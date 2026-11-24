@@ -72,6 +72,9 @@ DEFAULT_VIEWPORT_HEIGHT = config.viewport_height
 AspectRatio = Literal["5:4", "16:9"]
 DialogPolicy = Literal["auto", "client"]
 SessionOs = Literal["windows", "macos", "android"]
+# What a local session does when a dialog the site opened blocks a click or fill on a selector: nothing (`off`), close
+# or decline it, or press Escape (`close`), and accept it when nothing else closes it (`any`)
+DismissBlockingDialogs = Literal["off", "close", "any"]
 
 DEFAULT_BROWSER_TYPE = config.browser_type
 DEFAULT_USER_AGENT = config.user_agent
@@ -1147,6 +1150,12 @@ class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
     headless: bool
     cdp_url: str | None
     """The CDP URL of a running browser to connect to, instead of launching one."""
+    dismiss_blocking_dialogs: DismissBlockingDialogs
+    """When a click or fill on a selector fails because a dialog the site opened blocks its element (cookie consent,
+    terms, sign-in prompt, promo sheet), dismiss the dialog through its own controls and retry the action once.
+    `off` (default): nothing is dismissed. `close`: a close or decline control, then Escape; never an accept
+    control. `any`: an accept control as a last resort. The action's result message says what was dismissed. Not
+    about JavaScript alert dialogs."""
 
 
 _SessionBrowserType = TypeVar("_SessionBrowserType", bound=str, default=BrowserType)
@@ -1618,6 +1627,18 @@ class LocalSessionStartRequest(_SessionStartRequest[BrowserType]):
                     "When cdp_url is provided, viewport_height must be None. Set the viewport height with your external session CDP provider."
                 )
         return self
+    dismiss_blocking_dialogs: Annotated[
+        DismissBlockingDialogs,
+        Field(
+            description=(
+                "When a click or fill on a selector fails because a dialog the site opened blocks its element "
+                "(cookie consent, terms, sign-in prompt, promo sheet), dismiss the dialog through its own controls "
+                "and retry the action once. `off` (default): nothing is dismissed. `close`: a close or decline "
+                "control, then Escape; never an accept control. `any`: an accept control as a last resort. The "
+                "action's result message says what was dismissed."
+            )
+        ),
+    ] = "off"
 
     @model_validator(mode="after")
     def validate_local_cdp_headless(self) -> "LocalSessionStartRequest":
