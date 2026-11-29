@@ -519,6 +519,46 @@ describe('handleProxyRequest', () => {
   });
 
   describe('response handling', () => {
+    it('forwards the headers the retry policy reads (X-Error-Class, Retry-After)', async () => {
+      vi.mocked(globalThis.fetch).mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Worker request timeout' }), {
+          status: 529,
+          headers: { 'content-type': 'application/json', 'x-error-class': 'WorkerRequestTimeout', 'retry-after': '10', 'x-other': 'kept-out' },
+        }),
+      );
+
+      const response = await handleProxyRequest(makeRequest('sessions/start', { method: 'POST', body: '{}' }), ['sessions', 'start'], baseConfig());
+
+      expect(response.status).toBe(529);
+      expect(response.headers.get('x-error-class')).toBe('WorkerRequestTimeout');
+      expect(response.headers.get('retry-after')).toBe('10');
+      expect(response.headers.get('x-other')).toBeNull();
+    });
+
+    it.each([0, 3])('lets a client behind the proxy see the worker timeout and start once (maxRetries %i)', async maxRetries => {
+      // The API worker may already have created the session: a second start could leave two running.
+      const upstream: Request[] = [];
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const request = new Request(input, init);
+        const url = new URL(request.url);
+        if (url.host === 'app.example.com') {
+          const segments = url.pathname.replace(/^\/api\/notte\//, '').split('/');
+          return handleProxyRequest(request, segments, baseConfig());
+        }
+        upstream.push(request);
+        return new Response(
+          JSON.stringify({ error: 'Worker request timeout', detail: 'Worker at 10.0.0.1:8000 did not respond in time' }),
+          { status: 529, headers: { 'content-type': 'application/json', 'x-error-class': 'WorkerRequestTimeout', 'retry-after': '0' } },
+        );
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const client = new NotteClient({ apiKey: 'client-key', baseUrl: 'https://app.example.com/api/notte', maxRetries }); // pragma: allowlist secret
+
+      await expect(client.Session().start()).rejects.toMatchObject({ statusCode: 529 });
+      expect(upstream.map(request => new URL(request.url).pathname)).toEqual(['/sessions/start']);
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('retrying'));
+    });
+
     it('should forward JSON responses', async () => {
       const responseBody = { session_id: '123', status: 'active' };
       vi.mocked(globalThis.fetch).mockResolvedValue(

@@ -9,6 +9,10 @@ this 529 is now retried like a 504: only for GET, HEAD, OPTIONS, PUT and DELETE.
 session while the first keeps running. Other 503 and 529 answers are still
 retried for every method. Python's SDK does the same.
 
+The proxy handler (`handleProxyRequest`, `notte-sdk/proxy`) now passes the API's
+`X-Error-Class` and `Retry-After` response headers through, so a client behind
+it gets the same retry decisions and waits as one calling the API directly.
+
 ## Unreleased: session.page() sends the SDK's User-Agent
 
 `session.page()` now sends the SDK's User-Agent, including the GitHub Actions job
