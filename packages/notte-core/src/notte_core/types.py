@@ -2804,6 +2804,12 @@ class GetFunctionResponse(SdkResponse):
     status: Annotated[str, Field(description="The status of the function")]
     name: Annotated[str | None, Field(description="The name of the function")] = None
     description: Annotated[str | None, Field(description="The description of the function")] = None
+    slug: Annotated[
+        str | None,
+        Field(
+            description="The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
+        ),
+    ] = None
     shared: Annotated[bool, Field(description="Whether the function is public and can beshared with other users")] = (
         False
     )
