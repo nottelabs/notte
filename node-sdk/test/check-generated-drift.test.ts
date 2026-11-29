@@ -59,6 +59,9 @@ describe('check-generated-drift', () => {
         expect(() => run('npm', ['run', 'generate', '&&', 'calc'])).toThrow(
           'Refusing to run npm run generate && calc through the Windows shell',
         );
+        expect(() => run('npm', ['run generate'])).toThrow(
+          'Refusing to run npm run generate through the Windows shell',
+        );
       } finally {
         Object.defineProperty(process, 'platform', platform);
       }

@@ -32,7 +32,7 @@ function run(command, args, options = {}) {
   // npm is a .cmd shim on Windows, which spawnSync can start only through a shell.
   // That shell gets a fixed command line, so no argument or path reaches it.
   const windowsNpm = process.platform === 'win32' && command === 'npm';
-  if (windowsNpm && args.join(' ') !== 'run generate') {
+  if (windowsNpm && !(args.length === 2 && args[0] === 'run' && args[1] === 'generate')) {
     throw new Error(`Refusing to run npm ${args.join(' ')} through the Windows shell`);
   }
 
