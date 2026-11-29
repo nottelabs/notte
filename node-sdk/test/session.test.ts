@@ -250,6 +250,19 @@ describe('Session Unit Tests', () => {
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('cluster overload, retrying in 30 seconds (1/2)'));
     });
 
+    it.each([0, 3])('does not repeat a start after the gateway worker timeout (maxRetries %i)', async maxRetries => {
+      // The worker may already have created the session: a second start could leave two running.
+      vi.mocked(mockClient.getConfig).mockReturnValue({ baseUrl: 'https://api.notte.cc', timeoutMs: 60_000, maxRetries });
+      const error = new NotteAPIError('/sessions/start', 529,
+        { error: 'Worker request timeout', detail: 'Worker at 10.0.0.1:8000 did not respond in time' },
+        new Response(null, { status: 529, headers: { 'x-error-class': 'WorkerRequestTimeout' } }));
+      vi.mocked(sessionStart).mockRejectedValue(error);
+
+      await expect(new Session(mockClient).start()).rejects.toBe(error);
+      expect(sessionStart).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+    });
+
     describe('with client retries enabled', () => {
       beforeEach(() => {
         vi.mocked(mockClient.getConfig).mockReturnValue({ baseUrl: 'https://api.notte.cc', timeoutMs: 60_000, maxRetries: 3 });

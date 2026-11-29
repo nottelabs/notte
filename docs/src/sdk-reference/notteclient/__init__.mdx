@@ -30,5 +30,5 @@ of SessionsClient, FunctionsClient, VaultsClient, and PersonasClient.
 </ParamField>
 
 <ParamField path="max_retries" type="int" default="3">
-  Retries for transient failures (502, 503, 504, 529, and connection errors),         with exponential backoff and full jitter. ``Retry-After`` is honored. POST and PATCH         requests are only retried when the API cannot have processed them (503, 529,         connection refused), so they are never applied twice. Set to 0 to disable retries.
+  Retries for transient failures (502, 503, 504, 529, and connection errors),         with exponential backoff and full jitter. ``Retry-After`` is honored. POST and PATCH         requests are only retried when the API cannot have processed them (503, 529,         connection refused), so they are never applied twice. A 529 whose         ``X-Error-Class`` header is ``WorkerRequestTimeout`` (an API worker did not answer         in time) is treated like a 504. Set to 0 to disable retries.
 </ParamField>

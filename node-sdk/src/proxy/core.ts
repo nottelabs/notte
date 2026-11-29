@@ -6,6 +6,23 @@ import { ACCEPT_RUN_STATUSES_HEADER } from '../run-statuses';
 const DEFAULT_API_URL = 'https://api.notte.cc';
 const DEFAULT_FORWARD_HEADERS = ['content-type', 'accept', ACCEPT_RUN_STATUSES_HEADER];
 const METHODS_WITH_BODY = ['POST', 'PUT', 'PATCH'];
+/**
+ * Upstream response headers the client's retry policy reads (`retry.ts`): a
+ * 529 marked `X-Error-Class: WorkerRequestTimeout` may already have been
+ * processed and must not be retried as a refusal, and `Retry-After` sets the
+ * wait. `X-Error-Class` also marks execution errors (`NotteAPIExecutionError`).
+ */
+const FORWARDED_RESPONSE_HEADERS = ['x-error-class', 'retry-after'];
+
+/** The proxied response's headers: `headers`, plus the upstream headers the client reads. */
+function responseHeaders(upstream: globalThis.Response, headers: Record<string, string>): Headers {
+  const result = new Headers(headers);
+  for (const name of FORWARDED_RESPONSE_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value !== null) result.set(name, value);
+  }
+  return result;
+}
 
 /**
  * Framework-agnostic proxy handler that forwards requests to the Notte API.
@@ -158,11 +175,11 @@ export async function handleProxyRequest(
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
-        headers: {
+        headers: responseHeaders(response, {
           'Content-Type': contentType,
           'Cache-Control': 'no-cache',
           Connection: 'keep-alive',
-        },
+        }),
       });
     }
 
@@ -171,9 +188,7 @@ export async function handleProxyRequest(
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
-        headers: {
-          'Content-Type': contentType,
-        },
+        headers: responseHeaders(response, { 'Content-Type': contentType }),
       });
     }
 
@@ -183,7 +198,7 @@ export async function handleProxyRequest(
       return new Response(data, {
         status: response.status,
         statusText: response.statusText,
-        headers: { 'Content-Type': contentType },
+        headers: responseHeaders(response, { 'Content-Type': contentType }),
       });
     }
 
@@ -192,7 +207,7 @@ export async function handleProxyRequest(
     return new Response(data, {
       status: response.status,
       statusText: response.statusText,
-      headers: { 'Content-Type': contentType },
+      headers: responseHeaders(response, { 'Content-Type': contentType }),
     });
   } catch (error) {
     // NotteProxyAuthError from authenticate() → 401

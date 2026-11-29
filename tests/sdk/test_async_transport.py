@@ -327,6 +327,30 @@ async def test_status_retries(monkeypatch: pytest.MonkeyPatch, method: str, code
     assert len(result.requests) in (1, 2, 3)
 
 
+def worker_timeout() -> httpx.Response:
+    """The gateway's 529 when an API worker did not answer in time: the worker may have done the work."""
+    return httpx.Response(
+        529,
+        json={"error": "Worker request timeout", "detail": "Worker at 10.0.0.1:8000 did not respond in time"},
+        headers={"X-Error-Class": "WorkerRequestTimeout"},
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method,retried", [("GET", True), ("DELETE", True), ("POST", False), ("PATCH", False)])
+@pytest.mark.parametrize("max_retries", [0, 2])
+async def test_worker_timeout_529_retries(
+    monkeypatch: pytest.MonkeyPatch, method: str, retried: bool, max_retries: int
+) -> None:
+    result = await same(
+        monkeypatch,
+        sequence(worker_timeout, worker_timeout, ok()),
+        lambda api: api._request(endpoint(method)),
+        max_retries=max_retries,
+    )
+    assert len(result.requests) == (3 if retried and max_retries else 1)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("header", ["0", "4", "20", "21", "Wed, 14 Oct 2026 12:00:04 GMT", "invalid"])
 async def test_retry_after(monkeypatch: pytest.MonkeyPatch, header: str) -> None:
