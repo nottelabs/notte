@@ -432,7 +432,7 @@ def test_bot_is_the_app_that_merges():
     assert bot.BOT == f"{bot.APP_SLUG}[bot]" == "diffrey[bot]"
     workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
     job = workflow["jobs"]["complete"]
-    assert job["environment"] == {"name": "diffrey", "deployment": False}
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
     token, run = job["steps"][1], job["steps"][2]
     assert token["uses"].startswith("actions/create-github-app-token@")
     assert run["env"]["MERGE_GH_TOKEN"] == "${{ steps.app.outputs.token }}"
@@ -900,7 +900,7 @@ def test_update_workflow_regenerates_from_trusted_main_only():
     # find reads with the workflow token; only the release job holds the bot app's key.
     assert jobs["find"]["steps"][1]["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert "environment" not in jobs["find"] and "environment" not in jobs["openapi"]
-    assert jobs["release"]["environment"] == {"name": "diffrey", "deployment": False}
+    assert jobs["release"]["environment"] == {"name": "review-carryover", "deployment": False}
     assert jobs["openapi"]["permissions"] == {"actions": "write"}
     assert "gh workflow run openapi-bump.yml" in jobs["openapi"]["steps"][0]["run"]
     assert "--ref main" in jobs["openapi"]["steps"][0]["run"]

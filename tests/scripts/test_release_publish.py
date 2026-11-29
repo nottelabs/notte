@@ -195,12 +195,12 @@ def test_development_bump_waits_for_successful_publish_and_opens_reviewable_pr()
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "GH_TOKEN" not in job["env"]
     write_step = next(step for step in job["steps"] if step.get("name") == "Open version bump pull request")
-    # The bot app opens the PR, so its checks run; its key comes from the diffrey environment.
+    # The bot app opens the PR, so its checks run; its key comes from the review-carryover environment.
     assert write_step["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
-    assert job["environment"] == {"name": "diffrey", "deployment": False}
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
     token = next(step for step in job["steps"] if step.get("id") == "app")
     assert token["uses"].startswith("actions/create-github-app-token@")
-    assert token["with"]["private-key"] == "${{ secrets.DIFFREY_APP_PRIVATE_KEY }}"
+    assert token["with"]["private-key"] == "${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}"
     checkout = job["steps"][0]
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
     assert checkout["with"]["persist-credentials"] is False
@@ -702,7 +702,7 @@ def test_publish_release_checks_production_before_publishing_as_the_bot_app() ->
     # Only the publish step holds the bot app's token, so the tag push starts the release workflows.
     publish = _publish_step("Publish the draft")
     assert publish["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
-    assert job["environment"] == {"name": "diffrey", "deployment": False}
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
     token = _publish_step("Create the bot token")
     assert names.index("Check the wire models against production") < names.index("Create the bot token")
     assert token["with"]["permission-contents"] == "write"

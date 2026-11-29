@@ -77,7 +77,7 @@ jobs:
     # Holds the bot app's key. Its deployment branch policy accepts only main,
     # so a dispatch from another branch fails here instead of pushing the refresh branch.
     environment:
-      name: diffrey
+      name: review-carryover
       deployment: false
     env:
       BRANCH: chore/bump-openapi
@@ -159,7 +159,7 @@ jobs:
         with:
           # The Diffrey GitHub App opens, updates and merges every bot PR.
           client-id: Iv23li09acz6kXEZl7fg
-          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
           # The branch is rebuilt on a newer main, and a push whose update

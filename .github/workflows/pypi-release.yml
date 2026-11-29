@@ -141,7 +141,7 @@ jobs:
       cancel-in-progress: false
     # Holds the bot app's key. Its deployment branch policy accepts main and the v* release tags this runs from.
     environment:
-      name: diffrey
+      name: review-carryover
       deployment: false
     env:
       RELEASE_TAG: ${{ github.ref_name }}
@@ -176,7 +176,7 @@ jobs:
         with:
           # The Diffrey GitHub App opens, updates and merges every bot PR.
           client-id: Iv23li09acz6kXEZl7fg
-          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
 

@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 5
     # Holds the bot app's key. Its deployment branch policy accepts only main, which these events run on.
     environment:
-      name: diffrey
+      name: review-carryover
       deployment: false
     steps:
       # These events use the default branch. Never check out or execute PR code.
@@ -45,7 +45,7 @@ jobs:
         with:
           # The Diffrey GitHub App opens, updates and merges every bot PR.
           client-id: Iv23li09acz6kXEZl7fg
-          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - name: Complete owned bot PRs whose checks and reviews passed
