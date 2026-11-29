@@ -59,7 +59,13 @@ import {
   type ZodLikeSchema,
 } from '@/scrape';
 import { openBrowser } from '@/utils';
-import { backoffDelayMs, isRetryableNetworkError, isRetryableStatus, retryDelayMs } from '@/retry';
+import {
+  backoffDelayMs,
+  isRetryableNetworkError,
+  isRetryableStatus,
+  retryDelayMs,
+  WORKER_TIMEOUT_ERROR_CLASS,
+} from '@/retry';
 import type { RemoteFileStorage } from '@/files';
 import {
   getSessionSteps,
@@ -332,7 +338,9 @@ export class Session {
    * (`NotteClientConfig.maxRetries`, honoring `Retry-After`). Other 5xx
    * errors are retried up to `SESSION_START_TRIES` times. With client
    * retries disabled, 529 waits `CLUSTER_OVERLOAD_RETRY_DELAY_MS` instead.
-   * 4xx errors are never retried.
+   * 4xx errors are never retried, nor is a 529 marked
+   * `X-Error-Class: WorkerRequestTimeout`: an API worker did not answer in
+   * time and may already have created the session.
    *
    * Managed-auth sessions wait for readiness by default. Pass
    * `{ wait_for_authentication: false }` for an explicit nonblocking start,
@@ -389,8 +397,13 @@ export class Session {
         sessionData = response.data;
         break;
       } catch (error) {
+        const errorClass = error instanceof NotteAPIError ? error.response?.headers.get('x-error-class') : undefined;
+        // The worker may already have created a session: starting another could leave two running.
+        if (error instanceof NotteAPIError && error.statusCode === 529 && errorClass === WORKER_TIMEOUT_ERROR_CLASS) {
+          throw error;
+        }
         const transient = error instanceof NotteAPIError
-          ? isRetryableStatus(error.statusCode, 'POST')
+          ? isRetryableStatus(error.statusCode, 'POST', errorClass)
           : isRetryableNetworkError(error, 'POST');
         if (maxRetries > 0 && transient) {
           const wait = transientRetries >= maxRetries ? undefined : error instanceof NotteAPIError

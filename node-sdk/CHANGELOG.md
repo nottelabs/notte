@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: a worker-timeout 529 no longer repeats a POST
+
+The API gateway answers 529 with `X-Error-Class: WorkerRequestTimeout` when an
+API worker did not answer in time. The worker may already have done the work, so
+this 529 is now retried like a 504: only for GET, HEAD, OPTIONS, PUT and DELETE.
+`session.start()` no longer retries it either, so it cannot start a second
+session while the first keeps running. Other 503 and 529 answers are still
+retried for every method. Python's SDK does the same.
+
 ## Unreleased: session.page() sends the SDK's User-Agent
 
 `session.page()` now sends the SDK's User-Agent, including the GitHub Actions job

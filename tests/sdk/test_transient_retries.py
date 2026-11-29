@@ -104,6 +104,41 @@ def test_retry_budget_and_disabled_retries(transport, status):
     sleep.assert_not_called()
 
 
+def worker_timeout() -> httpx.Response:
+    """The gateway's 529 when an API worker did not answer in time: the worker may have done the work."""
+    return httpx.Response(
+        529,
+        json={"error": "Worker request timeout", "detail": "Worker at 10.0.0.1:8000 did not respond in time"},
+        headers={"X-Error-Class": "WorkerRequestTimeout"},
+    )
+
+
+@pytest.mark.parametrize("method,retried", [("GET", True), ("DELETE", True), ("POST", False), ("PATCH", False)])
+def test_worker_timeout_529_is_retried_like_a_504(transport, method, retried):
+    client, sleep = transport
+    failed, success = worker_timeout(), response(200)
+    client._send.side_effect = [failed, success]
+    assert send(client, method) is (success if retried else failed)
+    assert client._send.call_count == (2 if retried else 1)
+    assert sleep.call_count == int(retried)
+
+
+@pytest.mark.parametrize("max_retries", [0, 2])
+def test_session_start_is_not_repeated_after_a_worker_timeout(max_retries, monkeypatch):
+    sleep = Mock()
+    monkeypatch.setattr("notte_sdk.endpoints.sessions.time.sleep", sleep)
+    session = object.__new__(RemoteSession)
+    error = NotteAPIError(path="sessions/start", response=worker_timeout())
+    session.response = None
+    session.request = SessionStartRequest()
+    session.client = SimpleNamespace(max_retries=max_retries, start=Mock(side_effect=error))
+    with pytest.raises(NotteAPIError) as caught:
+        session.start()
+    assert caught.value is error
+    session.client.start.assert_called_once()
+    sleep.assert_not_called()
+
+
 def test_connection_exception_shapes(transport):
     client, sleep = transport
     refused = failure(httpx.ConnectError("refused"), ConnectionRefusedError(61, "refused"))

@@ -5,7 +5,10 @@
  *
  * What is retried:
  * - 503 and 529: the API declined the request before doing any work, so every
- *   method is retried.
+ *   method is retried. The exception is the gateway's 529 marked
+ *   `X-Error-Class: WorkerRequestTimeout`: an API worker did not answer in
+ *   time and may already have processed the request, so it is treated like a
+ *   504.
  * - 502 and 504: a gateway lost or timed out on the upstream response, which
  *   may already have been processed. Only idempotent methods (GET, HEAD,
  *   OPTIONS, PUT, DELETE) are retried, so a POST such as starting a session
@@ -31,6 +34,8 @@ const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE']);
 const REFUSED_STATUSES = new Set([503, 529]);
 /** Gateway statuses: the upstream may already have processed the request. */
 const GATEWAY_STATUSES = new Set([502, 504]);
+/** `X-Error-Class` of the gateway's 529 when an API worker did not answer in time. */
+export const WORKER_TIMEOUT_ERROR_CLASS = 'WorkerRequestTimeout';
 /** The connection was never established, so the request was not sent. */
 const NOT_SENT_ERROR_CODES = new Set([
   'ECONNREFUSED',
@@ -52,8 +57,9 @@ export function isIdempotentMethod(method: string): boolean {
   return IDEMPOTENT_METHODS.has(method.toUpperCase());
 }
 
-/** Whether a response with this status is retried for this method. */
-export function isRetryableStatus(status: number, method: string): boolean {
+/** Whether a response with this status (and `X-Error-Class`) is retried for this method. */
+export function isRetryableStatus(status: number, method: string, errorClass?: string | null): boolean {
+  if (status === 529 && errorClass === WORKER_TIMEOUT_ERROR_CLASS) return isIdempotentMethod(method);
   return REFUSED_STATUSES.has(status) || (GATEWAY_STATUSES.has(status) && isIdempotentMethod(method));
 }
 
@@ -137,7 +143,7 @@ export function createRetryingFetch(options: RetryingFetchOptions): typeof fetch
         await wait(delay, signal);
         continue;
       }
-      if (last || !isRetryableStatus(response.status, method)) return response;
+      if (last || !isRetryableStatus(response.status, method, response.headers.get('x-error-class'))) return response;
       const delay = retryDelayMs(attempt, response.headers.get('retry-after'), options.random);
       if (delay === undefined || !fitsDeadline(delay)) return response;
       await response.body?.cancel().catch(() => undefined);

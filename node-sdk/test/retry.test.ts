@@ -12,6 +12,7 @@ import {
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_DELAY_MS,
   retryDelayMs,
+  WORKER_TIMEOUT_ERROR_CLASS,
 } from '@/retry';
 
 const networkError = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
@@ -183,6 +184,20 @@ describe('NotteClient retries', () => {
   it.each([502, 504])('does not retry POST requests on %i, which may have been processed', async status => {
     failThenSucceed(status, 1);
     await expect(search(client())).rejects.toMatchObject({ statusCode: status });
+    expect(hits).toBe(1);
+  });
+
+  it('retries the gateway worker-timeout 529 like a 504: GET only, never POST', async () => {
+    // The API worker did not answer in time and may already have processed the request.
+    handler = (_req, res) => {
+      if (hits > 1) return json(res, 200, { status: 'ok' });
+      res.writeHead(529, { 'content-type': 'application/json', 'x-error-class': WORKER_TIMEOUT_ERROR_CLASS });
+      res.end(JSON.stringify({ error: 'Worker request timeout', detail: 'Worker at 10.0.0.1:8000 did not respond in time' }));
+    };
+    await client().healthCheck();
+    expect(hits).toBe(2);
+    hits = 0;
+    await expect(search(client())).rejects.toMatchObject({ statusCode: 529 });
     expect(hits).toBe(1);
   });
 
