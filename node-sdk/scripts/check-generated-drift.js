@@ -22,28 +22,35 @@ const GENERATED_PATHS = [
 ];
 // The only programs this script shells out to.
 const ALLOWED_COMMANDS = new Set(['git', 'npm']);
+const WINDOWS_NPM_GENERATE = 'npm run generate';
 
 function run(command, args, options = {}) {
   if (!ALLOWED_COMMANDS.has(command)) {
     throw new Error(`Refusing to run unexpected command: ${command}`);
   }
 
+  // npm is a .cmd shim on Windows, which spawnSync can start only through a shell.
+  // That shell gets a fixed command line, so no argument or path reaches it.
+  const windowsNpm = process.platform === 'win32' && command === 'npm';
+  if (windowsNpm && args.join(' ') !== 'run generate') {
+    throw new Error(`Refusing to run npm ${args.join(' ')} through the Windows shell`);
+  }
+
   // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- command is allowlisted above
-  const result =
-    process.platform === 'win32' && command === 'npm'
-      ? spawnSync([command, ...args].join(' '), {
-          cwd: options.cwd || SDK_DIR,
-          env: process.env,
-          encoding: 'utf8',
-          stdio: options.stdio || 'pipe',
-          shell: true,
-        })
-      : spawnSync(command, args, {
-          cwd: options.cwd || SDK_DIR,
-          env: process.env,
-          encoding: 'utf8',
-          stdio: options.stdio || 'pipe',
-        });
+  const result = windowsNpm
+    ? spawnSync(WINDOWS_NPM_GENERATE, {
+        cwd: options.cwd || SDK_DIR,
+        env: process.env,
+        encoding: 'utf8',
+        stdio: options.stdio || 'pipe',
+        shell: true,
+      })
+    : spawnSync(command, args, {
+        cwd: options.cwd || SDK_DIR,
+        env: process.env,
+        encoding: 'utf8',
+        stdio: options.stdio || 'pipe',
+      });
 
   if (result.status !== 0) {
     const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();

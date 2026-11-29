@@ -51,6 +51,18 @@ describe('check-generated-drift', () => {
     it('runs allowlisted commands', () => {
       expect(run('git', ['--version'])).toMatch(/^git version/);
     });
+
+    it('refuses npm commands other than the fixed one through the Windows shell', () => {
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      try {
+        expect(() => run('npm', ['run', 'generate', '&&', 'calc'])).toThrow(
+          'Refusing to run npm run generate && calc through the Windows shell',
+        );
+      } finally {
+        Object.defineProperty(process, 'platform', platform);
+      }
+    });
   });
 
   describe('listFiles', () => {
