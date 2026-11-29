@@ -186,7 +186,9 @@ function main() {
     for (const generatedPath of GENERATED_PATHS) {
       fs.rmSync(resolveInside(tempSdkDir, generatedPath), { recursive: true, force: true });
     }
-    fs.symlinkSync(sourceNodeModules, path.join(tempSdkDir, 'node_modules'), 'dir');
+    // A junction needs no symlink privilege on Windows (the type is ignored elsewhere);
+    // its target must be absolute, which sourceNodeModules is.
+    fs.symlinkSync(sourceNodeModules, path.join(tempSdkDir, 'node_modules'), 'junction');
 
     console.log('Regenerating SDK from openapi/openapi.json in a temporary directory...');
     runIn(tempSdkDir, 'npm', ['run', 'generate'], { stdio: 'inherit' });

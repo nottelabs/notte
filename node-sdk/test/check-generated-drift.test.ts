@@ -17,7 +17,7 @@ const { collectGeneratedDiffs, listFiles, resolveInside, run } = require('../scr
 describe('check-generated-drift', () => {
   let root: string;
 
-  const write = (relativePath: string, content: string) => {
+  const write = (relativePath: string, content: string | Buffer) => {
     const filePath = path.join(root, relativePath);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, content);
@@ -85,6 +85,20 @@ describe('check-generated-drift', () => {
         'src/lib/client/nested/only-actual.ts',
         'src/lib/client/only-expected.ts',
         'src/proxy/patterns.ts',
+      ]);
+    });
+
+    it('treats CRLF and LF line endings as equal, but keeps other byte differences', () => {
+      write('expected/src/lib/client/crlf.ts', 'a\r\nb\r\n');
+      write('actual/src/lib/client/crlf.ts', 'a\nb\n');
+      write('expected/src/lib/client/lone-cr.ts', 'a\rb');
+      write('actual/src/lib/client/lone-cr.ts', 'ab');
+      write('expected/src/lib/client/invalid-utf8.ts', Buffer.from([0x61, 0xff]));
+      write('actual/src/lib/client/invalid-utf8.ts', 'a�');
+
+      expect(collectGeneratedDiffs(path.join(root, 'expected'), path.join(root, 'actual'))).toEqual([
+        'src/lib/client/invalid-utf8.ts',
+        'src/lib/client/lone-cr.ts',
       ]);
     });
   });
