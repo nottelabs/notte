@@ -25,6 +25,10 @@ jobs:
     if: github.repository == 'nottelabs/notte' && github.ref == 'refs/heads/main'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
+    # Holds the bot app's key. Its deployment branch policy accepts only the refs this job runs from.
+    environment:
+      name: review-carryover
+      deployment: false
     env:
       BRANCH: chore/refresh-llms
       TARGET: docs/src/llms.txt
@@ -33,7 +37,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # The bot token is created only for the push, after the generator ran.
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -94,12 +99,25 @@ jobs:
           echo "stat=$(git diff --numstat -- "$TARGET" | awk '{print "+"$1" -"$2}')" >> "$GITHUB_OUTPUT"
           git diff --stat -- "$TARGET"
 
+      # Workflows: write because the branch is rebuilt on a newer main, and a push
+      # whose update includes workflow file changes needs it.
+      - name: Create the bot token
+        if: steps.generate.outputs.changes == 'true'
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Open or update the refresh pull request
         if: steps.generate.outputs.changes == 'true'
         env:
-          # The same token as the checkout, so the push and the pull request come
-          # from a real account and the PR therefore runs CI.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           STAT: ${{ steps.generate.outputs.stat }}
         run: |
           set -euo pipefail
@@ -113,6 +131,7 @@ jobs:
             "Opened by .github/workflows/refresh-llms.yml. Merges automatically once the required checks pass.")
 
           # Always rebuild the branch from the current main so it stays mergeable.
+          gh auth setup-git
           git checkout -B "$BRANCH"
           git add -- "$TARGET"
           git commit -m "$TITLE"

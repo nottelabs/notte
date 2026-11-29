@@ -195,7 +195,12 @@ def test_development_bump_waits_for_successful_publish_and_opens_reviewable_pr()
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "GH_TOKEN" not in job["env"]
     write_step = next(step for step in job["steps"] if step.get("name") == "Open version bump pull request")
-    assert write_step["env"]["GH_TOKEN"] == "${{ secrets.SUBMODULE_BUMP_PAT }}"
+    # The bot app opens the PR, so its checks run; its key comes from the review-carryover environment.
+    assert write_step["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
+    token = next(step for step in job["steps"] if step.get("id") == "app")
+    assert token["uses"].startswith("actions/create-github-app-token@")
+    assert token["with"]["private-key"] == "${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}"
     checkout = job["steps"][0]
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
     assert checkout["with"]["persist-credentials"] is False
@@ -667,7 +672,7 @@ def _publish_step(name: str) -> dict:
     return next(step for step in steps if step.get("name") == name)
 
 
-def test_publish_release_checks_production_before_publishing_with_the_automation_pat() -> None:
+def test_publish_release_checks_production_before_publishing_as_the_bot_app() -> None:
     workflow = _load_workflow("publish-release.yml")
     job = workflow["jobs"]["publish"]
     steps = job["steps"]
@@ -694,15 +699,20 @@ def test_publish_release_checks_production_before_publishing_with_the_automation
     assert names[-1] == "Publish the draft"
     assert "make openapi-check-prod" in _publish_step("Check the wire models against production")["run"]
 
-    # Only the publish step holds the PAT, so the tag push starts the release workflows.
+    # Only the publish step holds the bot app's token, so the tag push starts the release workflows.
     publish = _publish_step("Publish the draft")
-    assert publish["env"]["GH_TOKEN"] == "${{ secrets.SUBMODULE_BUMP_PAT }}"
+    assert publish["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
+    token = _publish_step("Create the bot token")
+    assert names.index("Check the wire models against production") < names.index("Create the bot token")
+    assert token["with"]["permission-contents"] == "write"
     assert "-F draft=false" in publish["run"]
     # Publish exactly the draft the lookup found and the tag it validated.
     assert publish["env"]["ID"] == "${{ steps.draft.outputs.id }}"
     assert publish["env"]["TAG"] == "${{ steps.draft.outputs.tag }}"
-    others = [step for step in steps if step.get("name") != "Publish the draft"]
-    assert "SUBMODULE_BUMP_PAT" not in yaml.safe_dump(others)
+    others = [step for step in steps if step.get("name") not in {"Publish the draft", "Create the bot token"}]
+    assert "steps.app.outputs" not in yaml.safe_dump(others)
+    assert "secrets." not in yaml.safe_dump(others)
 
 
 @pytest.mark.parametrize(

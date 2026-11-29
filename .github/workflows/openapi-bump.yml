@@ -74,6 +74,11 @@ jobs:
     if: needs.owner.outputs.manual == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Holds the bot app's key. Its deployment branch policy accepts only main,
+    # so a dispatch from another branch fails here instead of pushing the refresh branch.
+    environment:
+      name: review-carryover
+      deployment: false
     env:
       BRANCH: chore/bump-openapi
       SCHEMA_BRANCH: openapi-schema
@@ -82,7 +87,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # The bot token is created only after the generators ran.
+          persist-credentials: false
 
       - name: Set up uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -147,6 +153,19 @@ jobs:
           echo "changes=true" >> "$GITHUB_OUTPUT"
           git diff --cached --stat
 
+      - name: Create the bot token
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # The branch is rebuilt on a newer main, and a push whose update
+          # includes workflow file changes needs this.
+          permission-workflows: write
+
       - name: Close a refresh PR main no longer needs
         # The published schema went back to what main has, so the open PR would
         # land an outdated contract. Only on main (a dispatch from another ref
@@ -154,7 +173,7 @@ jobs:
         # bot-only tip the owner job checked.
         if: steps.drift.outputs.changes == 'false' && github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           TIP: ${{ needs.owner.outputs.tip }}
         run: |
           set -euo pipefail
@@ -192,7 +211,8 @@ jobs:
       - name: Open or update the pull request
         if: steps.drift.outputs.changes == 'true'
         env:
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           REPORT: ${{ steps.contract.outputs.report }}
           GENERATORS: ${{ steps.generators.outputs.report }}
           GENERATORS_FAILED: ${{ steps.generators.outputs.failed }}
@@ -200,6 +220,7 @@ jobs:
           TIP: ${{ needs.owner.outputs.tip }}
         run: |
           set -euo pipefail
+          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
