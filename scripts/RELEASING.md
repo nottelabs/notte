@@ -19,8 +19,9 @@ publishing. The existing manual Node recovery release remains independent.
 
 After Python publishing and its installation check succeed, the release workflow
 opens a PR against the default branch for the next patch development version,
-including internal pins and the refreshed `uv.lock`. It uses the existing
-`SUBMODULE_BUMP_PAT` secret so PR checks run. The PR is left open for review;
+including internal pins and the refreshed `uv.lock`. It opens the PR as the
+Diffrey GitHub App, with a token created from the `DIFFREY_APP_PRIVATE_KEY` secret
+of the `diffrey` environment, so PR checks run. The PR is left open for review;
 merge it before preparing the next patch release. For a minor or major release,
 update all workspace versions and internal pins to that release's development
 version and run `uv lock` before tagging.

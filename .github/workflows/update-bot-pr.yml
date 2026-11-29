@@ -28,6 +28,11 @@ jobs:
     if: github.repository == 'nottelabs/notte' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Reads only: open PRs, their producer runs and the runs' ownership artifacts.
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
       openapi: ${{ steps.stale.outputs.openapi }}
       release_number: ${{ steps.stale.outputs.release_number }}
@@ -41,8 +46,8 @@ jobs:
       - name: Find owned bot PRs that main has moved past
         id: stale
         env:
-          # The same bot authorization complete-bot-pr reads with.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # The same read token complete-bot-pr reads with.
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/complete_bot_pr.py --stale
 
   openapi:
@@ -71,6 +76,10 @@ jobs:
     if: ${{ !cancelled() && needs.find.outputs.release_number != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Holds the bot app's key. Its deployment branch policy accepts only main, which find requires.
+    environment:
+      name: diffrey
+      deployment: false
     env:
       RELEASE_TAG: ${{ needs.find.outputs.release_tag }}
       BRANCH: ${{ needs.find.outputs.release_branch }}
@@ -101,10 +110,23 @@ jobs:
             make sdk-codegen
           fi
 
+      - name: Create the bot token
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # The head is replaced on a newer main, and a push whose update
+          # includes workflow file changes needs this.
+          permission-workflows: write
+
       - name: Replace the version bump PR's head
         id: bump
         env:
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           set -euo pipefail
           if git diff --quiet -- pyproject.toml packages/ uv.lock openapi/openapi.json; then

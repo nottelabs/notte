@@ -63,6 +63,10 @@ jobs:
     needs: cli-reference
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
+    # Holds the bot app's key. Its deployment branch policy accepts only the refs this job runs from.
+    environment:
+      name: diffrey
+      deployment: false
     env:
       BRANCH: chore/bump-submodules
     steps:
@@ -71,7 +75,8 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # Every submodule is public. The bot token is created only for the push.
+          persist-credentials: false
 
       - name: Configure git
         run: |
@@ -142,12 +147,25 @@ jobs:
         if: steps.bump.outputs.changes == 'true'
         run: git add -A -- docs/src/cli-reference docs/src/docs.json docs/src/llms.txt
 
+      # Workflows: write because the branch is rebuilt on a newer main, and a push
+      # whose update includes workflow file changes needs it.
+      - name: Create the bot token
+        if: steps.bump.outputs.changes == 'true'
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Open or update the bump pull request
         if: steps.bump.outputs.changes == 'true'
         env:
-          # The same token as the checkout, so the push and the pull request come
-          # from a real account and the PR therefore runs CI.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           SUMMARY: ${{ steps.bump.outputs.summary }}
         run: |
           set -euo pipefail
@@ -161,6 +179,7 @@ jobs:
             "Opened by .github/workflows/bump-submodules.yml. Merges automatically once the required checks pass.")
 
           # Always rebuild the branch from the current main so it stays mergeable.
+          gh auth setup-git
           git checkout -B "$BRANCH"
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"

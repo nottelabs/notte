@@ -18,7 +18,9 @@ sys.path.insert(0, str(ROOT))
 from scripts import release_version  # noqa: E402
 
 REPOSITORY = "nottelabs/notte"
-BOT = "andreakiro"
+# The GitHub App that opens and pushes every bot PR, and merges it here.
+APP_SLUG = "diffrey"
+BOT = f"{APP_SLUG}[bot]"
 GREPTILE_APP_ID = 867647
 GREPTILE_BOT_ID = 165735046
 # Fixed branches opened by scheduled or dispatched runs on main.
@@ -98,8 +100,10 @@ def producers(branch: str) -> list[Producer]:
     return []
 
 
-def gh(*args: str) -> bytes:
-    return subprocess.check_output(["gh", *args], timeout=45)
+def gh(*args: str, token_env: str = "GH_TOKEN") -> bytes:
+    """Run gh with the read token, or with the token in `token_env` for a write."""
+    env = {**os.environ, "GH_TOKEN": os.environ[token_env]}
+    return subprocess.check_output(["gh", *args], timeout=45, env=env)
 
 
 def api(path: str):
@@ -262,6 +266,8 @@ def complete(number: int) -> bool:
         "--squash",
         "--match-head-commit",
         pr["head"]["sha"],
+        # Reads use the workflow token; only the merge is made as the bot.
+        token_env="MERGE_GH_TOKEN",
     )
     # Leave branch deletion to the repository, avoiding a race with tomorrow's push.
     return True
@@ -349,8 +355,8 @@ def find_stale() -> tuple[dict[str, str], list[str]]:
 
 
 def main() -> int:
-    if os.environ["GITHUB_REPOSITORY"] != REPOSITORY or api("user")["login"] != BOT:
-        raise RuntimeError("Unexpected bot repository or authorization")
+    if os.environ["GITHUB_REPOSITORY"] != REPOSITORY:
+        raise RuntimeError("Unexpected bot repository")
     if sys.argv[1:] == ["--stale"]:
         found, errors = find_stale()
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -360,6 +366,10 @@ def main() -> int:
             print(error, file=sys.stderr)
         # The PRs found are still regenerated; the failed lookups fail this run's find job.
         return int(bool(errors))
+    # The merge token must belong to the app that authors the bot PRs. An app
+    # installation token cannot read GET /user, so the token step reports its slug.
+    if os.environ.get("MERGE_APP_SLUG") != APP_SLUG or not os.environ.get("MERGE_GH_TOKEN"):
+        raise RuntimeError("Unexpected bot authorization")
     failed = False
 
     def attempt(label: str, number: int) -> None:

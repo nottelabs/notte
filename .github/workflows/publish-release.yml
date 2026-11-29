@@ -34,6 +34,10 @@ jobs:
     name: Check and publish the draft
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
+    # Holds the bot app's key. Its deployment branch policy accepts only main, which this job requires.
+    environment:
+      name: diffrey
+      deployment: false
     # The workflow token lists draft releases only with push access.
     permissions:
       contents: write
@@ -102,11 +106,20 @@ jobs:
           uv sync --all-packages
           make openapi-check-prod
 
+      - name: Create the bot token
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.DIFFREY_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Publish the draft
         env:
           # A tag created with the workflow token would not start the tag-push
-          # release workflows, so publish with the existing automation PAT.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # release workflows, so publish as the bot app.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ steps.draft.outputs.tag }}
           ID: ${{ steps.draft.outputs.id }}
         run: |

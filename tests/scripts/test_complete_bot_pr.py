@@ -49,6 +49,12 @@ def fixture():
     return pr, run, manifest
 
 
+def bot_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    monkeypatch.setenv("MERGE_GH_TOKEN", "app-token")
+    monkeypatch.setenv("MERGE_APP_SLUG", bot.APP_SLUG)
+
+
 def archive(manifest):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as zipped:
@@ -222,6 +228,9 @@ def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, chang
             args = gh.call_args.args
             assert args[:3] == ("pr", "merge", "42")
             assert args[args.index("--match-head-commit") + 1] == HEAD
+            # Only the merge runs as the bot; every read before it used the workflow token.
+            assert gh.call_args.kwargs == {"token_env": "MERGE_GH_TOKEN"}
+            assert all(not call.kwargs for call in gh.call_args_list[:-1])
             assert "--delete-branch" not in args
             assert "--admin" not in args
 
@@ -383,9 +392,9 @@ def test_unauthorized_change_request_does_not_block_trusted_app_approval(fixture
     ],
 )
 def test_first_producer_error_does_not_block_second_and_returns_failure(monkeypatch, capsys, error):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     with (
-        patch.object(bot, "api", side_effect=[{"login": bot.BOT}, [{"number": 42}], [{"number": 43}], []]),
+        patch.object(bot, "api", side_effect=[[{"number": 42}], [{"number": 43}], []]),
         patch.object(bot, "release_pulls", return_value=[]),
         patch.object(bot, "complete", side_effect=[error, True]) as complete,
     ):
@@ -398,12 +407,43 @@ def test_first_producer_error_does_not_block_second_and_returns_failure(monkeypa
         assert str(error) in output.err
 
 
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"MERGE_APP_SLUG": "other-app"},
+        {"MERGE_APP_SLUG": ""},
+        {"MERGE_GH_TOKEN": ""},
+        {"GITHUB_REPOSITORY": "attacker/notte"},
+    ],
+)
+def test_completion_refuses_a_token_of_another_app_or_repository(monkeypatch, env):
+    bot_token(monkeypatch)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    with patch.object(bot, "api") as api, patch.object(bot, "complete") as complete:
+        with pytest.raises(RuntimeError):
+            bot.main()
+        api.assert_not_called()
+        complete.assert_not_called()
+
+
+def test_bot_is_the_app_that_merges():
+    # PRs are owned by the app's bot account, the identity its token pushes and opens PRs as.
+    assert bot.BOT == f"{bot.APP_SLUG}[bot]" == "diffrey[bot]"
+    workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
+    job = workflow["jobs"]["complete"]
+    assert job["environment"] == {"name": "diffrey", "deployment": False}
+    token, run = job["steps"][1], job["steps"][2]
+    assert token["uses"].startswith("actions/create-github-app-token@")
+    assert run["env"]["MERGE_GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert run["env"]["MERGE_APP_SLUG"] == "${{ steps.app.outputs.app-slug }}"
+    assert run["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
 def test_branch_lookup_error_is_reported_after_other_branch_processed(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     with (
-        patch.object(
-            bot, "api", side_effect=[{"login": bot.BOT}, RuntimeError("First lookup failed"), [{"number": 43}], []]
-        ),
+        patch.object(bot, "api", side_effect=[RuntimeError("First lookup failed"), [{"number": 43}], []]),
         patch.object(bot, "release_pulls", return_value=[]),
         patch.object(bot, "complete", return_value=False) as complete,
     ):
@@ -415,10 +455,10 @@ def test_branch_lookup_error_is_reported_after_other_branch_processed(monkeypatc
 
 
 def test_pending_results_are_not_errors_and_both_raised_errors_are_reported(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     for results, expected in (([False, False], 0), ([RuntimeError("First failure"), ValueError("Second failure")], 1)):
         with (
-            patch.object(bot, "api", side_effect=[{"login": bot.BOT}, [{"number": 42}], [{"number": 43}], []]),
+            patch.object(bot, "api", side_effect=[[{"number": 42}], [{"number": 43}], []]),
             patch.object(bot, "release_pulls", return_value=[]),
             patch.object(bot, "complete", side_effect=results) as complete,
         ):
@@ -580,10 +620,10 @@ def test_release_pulls_lists_only_same_repository_version_branches():
 
 
 def test_release_prs_are_completed_after_fixed_branches(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     fixed = [[] for _ in bot.PRODUCERS]
     with (
-        patch.object(bot, "api", side_effect=[{"login": bot.BOT}, *fixed]),
+        patch.object(bot, "api", side_effect=[*fixed]),
         patch.object(bot, "release_pulls", return_value=[50, 51]),
         patch.object(bot, "complete", side_effect=[RuntimeError("Release failure"), True]) as complete,
     ):
@@ -595,10 +635,10 @@ def test_release_prs_are_completed_after_fixed_branches(monkeypatch, capsys):
 
 
 def test_release_listing_error_is_reported_after_fixed_branches(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     fixed = [[{"number": 42}], [], []]
     with (
-        patch.object(bot, "api", side_effect=[{"login": bot.BOT}, *fixed]),
+        patch.object(bot, "api", side_effect=[*fixed]),
         patch.object(bot, "release_pulls", side_effect=RuntimeError("Listing failed")),
         patch.object(bot, "complete", return_value=False) as complete,
     ):
@@ -812,12 +852,14 @@ def test_stale_mode_writes_outputs_and_completes_nothing(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setattr(bot.sys, "argv", ["complete_bot_pr.py", "--stale"])
     with (
-        patch.object(bot, "api", return_value={"login": bot.BOT}),
+        patch.object(bot, "api") as api,
         patch.object(bot, "find_stale", return_value=({"openapi": "42", "release_number": ""}, [])),
         patch.object(bot, "complete") as complete,
     ):
         assert bot.main() == 0
         complete.assert_not_called()
+        # Stale mode reads with the workflow token and needs no bot token.
+        api.assert_not_called()
     assert output.read_text() == "openapi=42\nrelease_number=\n"
 
 
@@ -827,10 +869,11 @@ def test_stale_mode_records_found_prs_before_failing_on_lookup_errors(monkeypatc
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setattr(bot.sys, "argv", ["complete_bot_pr.py", "--stale"])
     with (
-        patch.object(bot, "api", return_value={"login": bot.BOT}),
+        patch.object(bot, "api") as api,
         patch.object(bot, "find_stale", return_value=({"release_number": "51"}, ["PR #50: RuntimeError: gone"])),
     ):
         assert bot.main() == 1
+        api.assert_not_called()
     assert output.read_text() == "release_number=51\n"
     assert "PR #50: RuntimeError: gone" in capsys.readouterr().err
 
@@ -852,7 +895,12 @@ def test_update_workflow_regenerates_from_trusted_main_only():
     assert jobs["find"]["steps"][0]["with"] == {"persist-credentials": False}
     assert jobs["find"]["steps"][1]["run"] == "python3 scripts/complete_bot_pr.py --stale"
     # Only the dispatch job may write, and only to start the refresh workflow on main.
-    assert "permissions" not in jobs["release"] and "permissions" not in jobs["find"]
+    assert "permissions" not in jobs["release"]
+    assert jobs["find"]["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
+    # find reads with the workflow token; only the release job holds the bot app's key.
+    assert jobs["find"]["steps"][1]["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "environment" not in jobs["find"] and "environment" not in jobs["openapi"]
+    assert jobs["release"]["environment"] == {"name": "diffrey", "deployment": False}
     assert jobs["openapi"]["permissions"] == {"actions": "write"}
     assert "gh workflow run openapi-bump.yml" in jobs["openapi"]["steps"][0]["run"]
     assert "--ref main" in jobs["openapi"]["steps"][0]["run"]
