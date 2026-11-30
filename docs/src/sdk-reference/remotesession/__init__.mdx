@@ -120,8 +120,8 @@ RemoteSession instance configured with the specified parameters.
 <ParamField path="advanced_stealth" type="bool">
 </ParamField>
 
-<ParamField path="os" type="typing.Literal['windows', 'macos'] | None">
-  The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
+<ParamField path="os" type="typing.Literal['windows', 'macos', 'android'] | None">
+  The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
 </ParamField>
 
 ## Returns
