@@ -1926,7 +1926,8 @@ class RemoteSession(SyncResource):
         - `wait`: Wait for specified milliseconds
         - `press_key`: Press keyboard keys
         - `mouse_click`/`mouse_move`/`mouse_drag`: Pointer input at viewport coordinates, for canvas, WebGL
-          or 3D content without element IDs (read the coordinates from a screenshot)
+          or 3D content without element IDs. Coordinates are CSS viewport pixels: a screenshot's
+          pixels at device scale 1 (divide by the scale otherwise)
 
         **Interaction Actions** (require element ID from observe):
         - `click`: Click on an element
