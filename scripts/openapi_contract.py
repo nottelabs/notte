@@ -140,6 +140,12 @@ def superseded_by(spec: JsonObject) -> str | None:
     change and break the SDK code that uses it. Only commits since the last refresh count: a refresh
     records what the API served, so a schema equal to the snapshot from before a refresh is the API
     going back, a real change. Returns "<sha> <subject>", or None, also without git history.
+
+    The API catching up records nothing (the refresh finds no change), so a later schema equal to the
+    snapshot from before such a commit is kept too. That is how the API looks when it pins a notte
+    commit without the change again, for example a reverted dependency bump: it lags main as before.
+    The run says so as a warning, and the monorepo's refresh gate warns while the snapshot and the
+    published schema keep differing after a refresh.
     """
     target = comparison_json(spec)
     path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
@@ -265,8 +271,10 @@ def main() -> int:
         if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
         elif superseded:
+            # An annotation on the run in GitHub Actions, so a kept snapshot is visible without the log.
+            prefix = "::warning::" if os.getenv("GITHUB_ACTIONS") == "true" else ""
             print(
-                f"{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} from before {superseded}; "
+                f"{prefix}{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} from before {superseded}; "
                 + "main is ahead of the API, so the snapshot is kept"
             )
         elif args.dry_run:

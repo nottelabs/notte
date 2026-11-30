@@ -430,7 +430,8 @@ if the published schema still differs from main's snapshot (`openapi_contract.py
 A pull request that changes the snapshot with notte_core leads the API until the monorepo installs
 that notte commit; meanwhile the published schema is main's snapshot from before it. `--fetch` counts
 that as unchanged (`superseded_by`, which reads history back to the last refresh commit), so the refresh
-keeps main's snapshot instead of reverting the change, and closes its own bot-only PR.
+keeps main's snapshot instead of reverting the change, and closes its own bot-only PR. The same holds when
+the API goes back to such a schema later (a reverted notte pin); the run warns about it.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 only at the exact head the producing run pushed, after its checks pass and a repository
 writer or Greptile approves that head. A manual commit leaves the PR for a person.

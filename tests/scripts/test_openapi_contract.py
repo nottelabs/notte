@@ -174,7 +174,7 @@ def _head(repo: Path, back: int) -> str:
 
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_fetch_keeps_a_snapshot_main_changed_before_the_api(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dry_run: bool
 ) -> None:
     # A pull request changed the snapshot (with notte_core) after the last refresh, and a release
     # stamped it; the API still publishes the snapshot from before that pull request.
@@ -190,8 +190,10 @@ def test_fetch_keeps_a_snapshot_main_changed_before_the_api(
     contract.stamp_api_version(published, "0.9")  # the API's own notte version
     monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
     monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", *(["--dry-run"] if dry_run else [])])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert contract.main() == 0
     assert contract.SNAPSHOT.read_text() == current
+    assert capsys.readouterr().out.splitlines()[-1].startswith("::warning::")
     assert contract.superseded_by(_stamped(published, "1")) == f"{_head(tmp_path, 1)} Add pointer gesture actions (#2)"
 
 
