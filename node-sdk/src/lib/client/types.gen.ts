@@ -76,6 +76,12 @@ export type ActResult = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -227,11 +233,11 @@ export type ActionSpace = {
     /**
      * Actions
      */
-    readonly actions: Array<FormFillAction | GotoAction | GotoNewTabAction | CloseTabAction | SwitchTabAction | GoBackAction | GoForwardAction | ReloadAction | WaitActionOutput | PressKeyAction | ScrollUpAction | ScrollDownAction | CaptchaSolveAction | HelpAction | CompletionAction | ScrapeAction | EmailReadAction | EmailVerificationReadAction | SmsReadAction | EvaluateJsAction | ClickActionOutput | FillActionOutput | MultiFactorFillActionOutput | FallbackFillActionOutput | CheckActionOutput | SelectDropdownOptionActionOutput | UploadFileActionOutput | DownloadFileActionOutput>;
+    readonly actions: Array<FormFillAction | GotoAction | GotoNewTabAction | CloseTabAction | SwitchTabAction | GoBackAction | GoForwardAction | ReloadAction | WaitActionOutput | PressKeyAction | ScrollUpAction | ScrollDownAction | MouseClickAction | MouseMoveAction | MouseDragAction | CaptchaSolveAction | HelpAction | CompletionAction | ScrapeAction | EmailReadAction | EmailVerificationReadAction | SmsReadAction | EvaluateJsAction | ClickActionOutput | FillActionOutput | MultiFactorFillActionOutput | FallbackFillActionOutput | CheckActionOutput | SelectDropdownOptionActionOutput | UploadFileActionOutput | DownloadFileActionOutput>;
     /**
      * Browser Actions
      */
-    readonly browser_actions: Array<FormFillAction | GotoAction | GotoNewTabAction | CloseTabAction | SwitchTabAction | GoBackAction | GoForwardAction | ReloadAction | WaitActionOutput | PressKeyAction | ScrollUpAction | ScrollDownAction | CaptchaSolveAction | HelpAction | CompletionAction | ScrapeAction | EmailReadAction | EmailVerificationReadAction | SmsReadAction | EvaluateJsAction>;
+    readonly browser_actions: Array<FormFillAction | GotoAction | GotoNewTabAction | CloseTabAction | SwitchTabAction | GoBackAction | GoForwardAction | ReloadAction | WaitActionOutput | PressKeyAction | ScrollUpAction | ScrollDownAction | MouseClickAction | MouseMoveAction | MouseDragAction | CaptchaSolveAction | HelpAction | CompletionAction | ScrapeAction | EmailReadAction | EmailVerificationReadAction | SmsReadAction | EvaluateJsAction>;
     /**
      * Markdown
      */
@@ -326,6 +332,12 @@ export type ApiExecutionResponse = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -2751,6 +2763,12 @@ export type ExecutionResult = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -4921,6 +4939,152 @@ export type MarkdownParams = {
      * Inlineimages
      */
     inlineImages?: 'placeholder' | 'preserve' | null;
+};
+
+/**
+ * MouseClickAction
+ */
+export type MouseClickAction = {
+    /**
+     * Type
+     */
+    type?: 'mouse_click';
+    /**
+     * Category
+     */
+    category?: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * X
+     *
+     * Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    x: number;
+    /**
+     * Y
+     *
+     * Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    y: number;
+    /**
+     * Button
+     */
+    button?: 'left' | 'right' | 'middle';
+    /**
+     * Click Count
+     *
+     * 1 for a click, 2 for a double click
+     */
+    click_count?: number;
+};
+
+/**
+ * MouseDragAction
+ */
+export type MouseDragAction = {
+    /**
+     * Type
+     */
+    type?: 'mouse_drag';
+    /**
+     * Category
+     */
+    category?: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * From X
+     *
+     * Horizontal start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    from_x: number;
+    /**
+     * From Y
+     *
+     * Vertical start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    from_y: number;
+    /**
+     * To X
+     *
+     * Horizontal end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    to_x: number;
+    /**
+     * To Y
+     *
+     * Vertical end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    to_y: number;
+    /**
+     * Steps
+     *
+     * Number of intermediate pointer moves: more steps make a smoother, slower gesture
+     */
+    steps?: number;
+    /**
+     * Button
+     */
+    button?: 'left' | 'right' | 'middle';
+    /**
+     * Hold Ms
+     *
+     * Time to hold the button down before moving, in milliseconds
+     */
+    hold_ms?: number;
+};
+
+/**
+ * MouseMoveAction
+ */
+export type MouseMoveAction = {
+    /**
+     * Type
+     */
+    type?: 'mouse_move';
+    /**
+     * Category
+     */
+    category?: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * X
+     *
+     * Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    x: number;
+    /**
+     * Y
+     *
+     * Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+     */
+    y: number;
+    /**
+     * From X
+     *
+     * Start of the sweep (horizontal); omit to move from the current pointer position
+     */
+    from_x?: number | null;
+    /**
+     * From Y
+     *
+     * Start of the sweep (vertical); omit to move from the current pointer position
+     */
+    from_y?: number | null;
+    /**
+     * Steps
+     *
+     * Number of intermediate pointer moves: more steps make a smoother, slower gesture
+     */
+    steps?: number;
 };
 
 /**
@@ -10271,6 +10435,12 @@ export type ActResultWritable = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -10409,6 +10579,12 @@ export type ApiExecutionResponseWritable = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -10530,6 +10706,12 @@ export type ExecutionResultWritable = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -12723,6 +12905,12 @@ export type PageExecuteData = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';

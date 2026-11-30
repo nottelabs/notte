@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from typing import final
 
 import pytest
 import pytest_asyncio
@@ -7,6 +8,7 @@ from notte_browser.execution import execute_browser_action
 from notte_browser.window import BrowserWindow, BrowserWindowOptions
 from notte_core.actions import BaseAction, MouseClickAction, MouseDragAction, MouseMoveAction
 from notte_core.errors import ActionExecutionError
+from notte_core.space import ActionSpace
 from notte_core.types import LocalSessionStartRequest
 from pydantic import ValidationError
 
@@ -106,12 +108,63 @@ async def test_mouse_click_buttons_and_double_click(page: Page) -> None:
 
 
 @pytest.mark.asyncio
-async def test_point_outside_the_viewport_fails_with_guidance(page: Page) -> None:
+@pytest.mark.parametrize(
+    "action",
+    [
+        MouseDragAction(from_x=100, from_y=100, to_x=1200, to_y=100),
+        # the viewport ends before x == width and y == height
+        MouseClickAction(x=800, y=300),
+        MouseMoveAction(x=400, y=600),
+    ],
+)
+async def test_point_outside_the_viewport_fails_with_guidance(page: Page, action: BaseAction) -> None:
     with pytest.raises(ActionExecutionError, match="outside the 800x600 viewport"):
-        _ = await run(page, MouseDragAction(from_x=100, from_y=100, to_x=1200, to_y=100))
+        _ = await run(page, action)
     # nothing was pressed: a failed drag does not leave the button down
     events: list[Event] = await page.evaluate(EVENTS)
     assert not of_type(events, "pointerdown")
+
+
+@pytest.mark.asyncio
+async def test_last_pixel_of_the_viewport_is_reachable(page: Page) -> None:
+    events = await run(page, MouseClickAction(x=799, y=599))
+    [click] = of_type(events, "click")
+    assert (click["x"], click["y"]) == (799, 599)
+
+
+@final
+class FailingMouse:
+    """Presses, then fails on the move that follows, as a page closing mid-drag would."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def move(self, x: float, y: float, steps: int = 1) -> None:
+        if "down left" in self.calls:
+            raise RuntimeError("page closed")
+        self.calls.append(f"move {x:g},{y:g}")
+
+    async def down(self, button: str = "left") -> None:
+        self.calls.append(f"down {button}")
+
+    async def up(self, button: str = "left") -> None:
+        self.calls.append(f"up {button}")
+
+
+@pytest.mark.asyncio
+async def test_failed_drag_releases_the_button(page: Page, monkeypatch: pytest.MonkeyPatch) -> None:
+    mouse = FailingMouse()
+    monkeypatch.setattr(type(page), "mouse", property(lambda _: mouse))
+    with pytest.raises(RuntimeError, match="page closed"):
+        _ = await run(page, MouseDragAction(from_x=10, from_y=10, to_x=20, to_y=20))
+    assert mouse.calls == ["move 10,10", "down left", "up left"]
+
+
+def test_action_space_shows_the_gesture_arguments() -> None:
+    markdown = ActionSpace(interaction_actions=[], description="").markdown
+    assert "`mouse_click(x: float, y: float)`" in markdown
+    assert "`mouse_move(x: float, y: float, from_x: float | None, from_y: float | None)`" in markdown
+    assert "`mouse_drag(from_x: float, from_y: float, to_x: float, to_y: float)`" in markdown
 
 
 def test_actions_validate_and_parse_from_wire() -> None:

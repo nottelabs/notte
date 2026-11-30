@@ -154,6 +154,11 @@ class BrowserAction(BaseAction, metaclass=ABCMeta):
     def param(self) -> ActionParameter | None:
         raise NotImplementedError("This method should be implemented by the subclass")
 
+    @property
+    def signature(self) -> tuple[ActionParameter, ...]:
+        """The arguments `ActionSpace.render_actions` shows: `param`, or all of them for actions that take several."""
+        return () if self.param is None else (self.param,)
+
     @staticmethod
     def from_param(action_type: str, value: str | int | None = None) -> "BrowserAction":
         if action_type not in BrowserAction.BROWSER_ACTION_REGISTRY:
@@ -632,6 +637,14 @@ class MouseClickAction(BrowserAction):
     def param(self) -> ActionParameter | None:
         return None
 
+    @property
+    @override
+    def signature(self) -> tuple[ActionParameter, ...]:
+        return (
+            ActionParameter(name="x", type="float"),
+            ActionParameter(name="y", type="float"),
+        )
+
 
 class MouseMoveAction(BrowserAction):
     """
@@ -684,6 +697,16 @@ class MouseMoveAction(BrowserAction):
     def param(self) -> ActionParameter | None:
         return None
 
+    @property
+    @override
+    def signature(self) -> tuple[ActionParameter, ...]:
+        return (
+            ActionParameter(name="x", type="float"),
+            ActionParameter(name="y", type="float"),
+            ActionParameter(name="from_x", type="float | None"),
+            ActionParameter(name="from_y", type="float | None"),
+        )
+
 
 class MouseDragAction(BrowserAction):
     """
@@ -725,6 +748,16 @@ class MouseDragAction(BrowserAction):
     @override
     def param(self) -> ActionParameter | None:
         return None
+
+    @property
+    @override
+    def signature(self) -> tuple[ActionParameter, ...]:
+        return (
+            ActionParameter(name="from_x", type="float"),
+            ActionParameter(name="from_y", type="float"),
+            ActionParameter(name="to_x", type="float"),
+            ActionParameter(name="to_y", type="float"),
+        )
 
 
 class CaptchaSolveAction(BrowserAction):

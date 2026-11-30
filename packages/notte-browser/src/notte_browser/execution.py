@@ -672,7 +672,8 @@ async def _viewport_point(window: BrowserWindow, action: BaseAction, x: float, y
         width, height = await window.page.evaluate("[window.innerWidth, window.innerHeight]")
     else:
         width, height = size["width"], size["height"]
-    if x > width or y > height:
+    # the viewport spans [0, width) x [0, height): x == width is already past its last pixel
+    if x >= width or y >= height:
         raise ActionExecutionError(
             action.type,
             window.page.url,
