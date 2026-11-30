@@ -429,7 +429,9 @@ that PR alone once it has manual commits; when it merges or closes, `openapi-bum
 if the published schema still differs from main's snapshot (`openapi_contract.py --fetch --dry-run`).
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 only at the exact head the producing run pushed, after its checks pass and a repository
-writer or Greptile approves that head. A manual commit leaves the PR for a person.
+writer or Greptile approves that head. Once that head's checks pass, it approves it itself
+with the `BOT_PR_APPROVER_TOKEN` secret (a writer's token in the `review-carryover` environment),
+unless a writer requested changes. A manual commit leaves the PR for a person.
 When main moves past such a PR's attested head, `update-bot-pr.yml` regenerates it on
 main rather than merging main in: it reruns the refresh, or reruns the release's advance
 step and force-pushes with lease as the version branch's producer. The new head needs its own approval.

@@ -23,6 +23,9 @@ APP_SLUG = "diffrey"
 BOT = f"{APP_SLUG}[bot]"
 GREPTILE_APP_ID = 867647
 GREPTILE_BOT_ID = 165735046
+# A repository writer's token. When set, it approves an attested bot head whose
+# checks passed and that no authorized reviewer approved or blocked.
+APPROVE_TOKEN_ENV = "APPROVE_GH_TOKEN"
 # Fixed branches opened by scheduled or dispatched runs on main.
 PRODUCERS = {
     "chore/bump-submodules": ".github/workflows/bump-submodules.yml",
@@ -196,7 +199,8 @@ def attested(pr: Pull) -> bool:
     }
 
 
-def reviewed(pr: Pull) -> bool:
+def review_state(pr: Pull) -> str:
+    """Whether an authorized reviewer approved this head ("approved"), requested changes ("blocked"), or neither ("pending")."""
     reviews = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPOSITORY}/pulls/{pr['number']}/reviews"))
     latest: dict[str, Review] = {}
     for page in reviews:
@@ -218,8 +222,31 @@ def reviewed(pr: Pull) -> bool:
             if reviewer_permission(login) in {"write", "maintain", "admin"}:
                 authorized.append(review)
     # A public read-only approval cannot update an older authorized approval.
-    return not any(review["state"] == "CHANGES_REQUESTED" for review in authorized) and any(
-        review["state"] == "APPROVED" and review["commit_id"] == pr["head"]["sha"] for review in authorized
+    if any(review["state"] == "CHANGES_REQUESTED" for review in authorized):
+        return "blocked"
+    if any(review["state"] == "APPROVED" and review["commit_id"] == pr["head"]["sha"] for review in authorized):
+        return "approved"
+    return "pending"
+
+
+def reviewed(pr: Pull) -> bool:
+    return review_state(pr) == "approved"
+
+
+def approve(pr: Pull) -> None:
+    """Approve exactly this head as the writer whose token is in APPROVE_TOKEN_ENV."""
+    _ = gh(
+        "api",
+        "--method",
+        "POST",
+        f"repos/{REPOSITORY}/pulls/{pr['number']}/reviews",
+        "-f",
+        f"commit_id={pr['head']['sha']}",
+        "-f",
+        "event=APPROVE",
+        "-f",
+        "body=Approved automatically: this head is the exact one its producing workflow pushed, and its checks passed.",
+        token_env=APPROVE_TOKEN_ENV,
     )
 
 
@@ -245,11 +272,24 @@ def checks_passed(pr: Pull) -> bool:
 def complete(number: int) -> bool:
     path = f"repos/{REPOSITORY}/pulls/{number}"
     pr = cast(Pull, api(path))
-    if not owned(pr) or not attested(pr) or not reviewed(pr) or not checks_passed(pr):
+    if not owned(pr) or not attested(pr) or not checks_passed(pr):
+        return False
+
+    def unchanged() -> bool:
+        current = cast(Pull, api(path))
+        return owned(current) and current["head"]["sha"] == pr["head"]["sha"] and current["body"] == pr["body"]
+
+    review = review_state(pr)
+    # Approve only the attested head that passed its checks, never over a change request.
+    if review == "pending" and os.environ.get(APPROVE_TOKEN_ENV):
+        if not unchanged():
+            return False
+        approve(pr)
+        review = review_state(pr)
+    if review != "approved":
         return False
     # Revalidate ownership after reads, and let the merge API atomically enforce SHA.
-    current = cast(Pull, api(path))
-    if not owned(current) or current["head"]["sha"] != pr["head"]["sha"] or current["body"] != pr["body"]:
+    if not unchanged():
         return False
     # Keep the server's review, branch freshness and conversation rules in force.
     state = json.loads(
