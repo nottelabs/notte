@@ -24,6 +24,9 @@ schema round trip installs this repository's packages into the API, so ``--fetch
 this workspace's version there instead of the version of the notte commit the API pins.
 ``--stamp-version`` writes it into the committed snapshot without fetching, for the release
 workflow's development version bump: the round trip otherwise reports the old version as drift.
+
+``--fetch`` keeps the snapshot when the schema is the snapshot from before a commit that changed it
+since the last refresh (``superseded_by``): main changed the contract before the API serves it.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ import inspect
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 import types
@@ -58,6 +62,10 @@ BASELINE = REPO_ROOT / "openapi" / "known_drift.txt"
 DEFAULT_URL = "https://us-staging.notte.cc"
 # `--fetch --dry-run` exit status when the snapshot would change (1 stays an error).
 OUTDATED = 3
+# Subject of the commit a refresh PR lands (openapi-bump.yml's TITLE; a squash merge appends " (#N)").
+REFRESH_SUBJECT = "chore: refresh the OpenAPI snapshot"
+# At most this many of the snapshot's commits are read to recognize a schema main moved past.
+HISTORY_LIMIT = 50
 
 
 class _NoSchemaRedirect(urllib.request.HTTPRedirectHandler):
@@ -117,6 +125,38 @@ def stamp_api_version(spec: JsonObject, version: str) -> None:
     prop = cast(JsonObject, health.get("properties", {}).get("version", {}))
     if "default" in prop:
         prop["default"] = version
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", "-C", str(REPO_ROOT), *args], check=True, capture_output=True, text=True).stdout
+
+
+def superseded_by(spec: JsonObject) -> str | None:
+    """The commit that moved main's snapshot past `spec`, when `spec` is the snapshot from before it.
+
+    A pull request here can change the snapshot together with notte_core before the API serves
+    the change (a new action, a new field). Until the API installs that notte commit, the schema it
+    publishes is the snapshot from before the pull request, and refreshing from it would revert the
+    change and break the SDK code that uses it. Only commits since the last refresh count: a refresh
+    records what the API served, so a schema equal to the snapshot from before a refresh is the API
+    going back, a real change. Returns "<sha> <subject>", or None, also without git history.
+    """
+    target = comparison_json(spec)
+    path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
+    try:
+        log = _git("log", f"--max-count={HISTORY_LIMIT}", "--format=%H%x1f%s", "HEAD", "--", path)
+        for line in log.splitlines():
+            sha, subject = line.split("\x1f", 1)
+            if subject.startswith(REFRESH_SUBJECT):
+                return None
+            # Fails when the commit added the snapshot or a shallow checkout lacks its parent.
+            before = cast(JsonObject, json.loads(_git("show", f"{sha}^:{path}")))
+            stamp_api_version(before, api_version())
+            if comparison_json(before) == target:
+                return f"{sha[:12]} {subject}"
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return None
+    return None
 
 
 def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
@@ -221,8 +261,14 @@ def main() -> int:
         stamp_api_version(spec, api_version())
         previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else None
         unchanged = comparison_json(previous) == comparison_json(spec)
+        superseded = None if unchanged or previous is None else superseded_by(spec)
         if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
+        elif superseded:
+            print(
+                f"{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} from before {superseded}; "
+                + "main is ahead of the API, so the snapshot is kept"
+            )
         elif args.dry_run:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is out of date with {args.url}")
         else:
@@ -231,7 +277,7 @@ def main() -> int:
             _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
             print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}")
         if args.dry_run:
-            return 0 if unchanged else OUTDATED
+            return 0 if unchanged or superseded else OUTDATED
 
     if args.stamp_version:
         spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))

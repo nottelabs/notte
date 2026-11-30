@@ -10,7 +10,9 @@ name: bump-openapi
 # Drift cannot fail unrelated PRs. If a generator or the contract
 # check fails, the refresh PR is opened (or moved back) as a draft with the
 # failure at the top of its body, and the run fails. When main already matches
-# the published schema, an open refresh PR without manual commits is closed.
+# the published schema, or is ahead of it (the schema is main's snapshot from
+# before a later pull request changed it, see openapi_contract.py), an open
+# refresh PR without manual commits is closed.
 # A ready refresh PR from a successful run on main is merged by complete-bot-pr
 # once its checks pass and it has an approval on its current head.
 
@@ -189,7 +191,7 @@ jobs:
             echo "::notice::Refresh PR #$PR_NUMBER moved since the owner check; leaving it open."
             exit 0
           fi
-          gh pr close "$PR_NUMBER" --comment "Closing: openapi/openapi.json on main already matches the published schema."
+          gh pr close "$PR_NUMBER" --comment "Closing: openapi/openapi.json on main already matches the published schema, or is ahead of it."
 
       - name: Check the contract
         # Reported in the PR body and fails the run; the PR's own pre-commit run blocks the merge.

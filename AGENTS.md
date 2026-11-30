@@ -427,6 +427,10 @@ add or remove entries in the same change as the spec. The
 contract check fails. Fix it on `chore/bump-openapi`. Later refreshes leave
 that PR alone once it has manual commits; when it merges or closes, `openapi-bump-resume.yml` starts the refresh on main
 if the published schema still differs from main's snapshot (`openapi_contract.py --fetch --dry-run`).
+A pull request that changes the snapshot with notte_core leads the API until the monorepo installs
+that notte commit; meanwhile the published schema is main's snapshot from before it. `--fetch` counts
+that as unchanged (`superseded_by`, which reads history back to the last refresh commit), so the refresh
+keeps main's snapshot instead of reverting the change, and closes its own bot-only PR.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 only at the exact head the producing run pushed, after its checks pass and a repository
 writer or Greptile approves that head. A manual commit leaves the PR for a person.
