@@ -591,6 +591,142 @@ class ScrollDownAction(BrowserAction):
         return ActionParameter(name="amount", type="int")
 
 
+MouseButton = Literal["left", "right", "middle"]
+
+_COORDINATE_DESCRIPTION = "CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+_STEPS_DESCRIPTION = "Number of intermediate pointer moves: more steps make a smoother, slower gesture"
+
+
+class MouseClickAction(BrowserAction):
+    """
+    Click at a point of the viewport, for content without element ids: canvas, WebGL or 3D scenes, maps.
+
+    **Example:**
+    ```python
+    session.execute(type="mouse_click", x=640, y=360)
+    session.execute(type="mouse_click", x=640, y=360, click_count=2)  # double click
+    ```
+    """
+
+    type: Literal["mouse_click"] = "mouse_click"  # pyright: ignore [reportIncompatibleVariableOverride]
+    description: str = (
+        "Click at viewport coordinates (x, y), read from a screenshot. Use it for canvas, WebGL or 3D content "
+        + "that has no element id"
+    )
+    x: Annotated[float, Field(ge=0, description=f"Horizontal coordinate in {_COORDINATE_DESCRIPTION}")]
+    y: Annotated[float, Field(ge=0, description=f"Vertical coordinate in {_COORDINATE_DESCRIPTION}")]
+    button: MouseButton = "left"
+    click_count: Annotated[int, Field(ge=1, le=3, description="1 for a click, 2 for a double click")] = 1
+
+    @override
+    def execution_message(self) -> str:
+        return f"Clicked at ({self.x:g}, {self.y:g})"
+
+    @override
+    @staticmethod
+    def example() -> "MouseClickAction":
+        return MouseClickAction(x=0, y=0)
+
+    @property
+    @override
+    def param(self) -> ActionParameter | None:
+        return None
+
+
+class MouseMoveAction(BrowserAction):
+    """
+    Move the pointer without pressing a button, to trigger hover effects. With `from_x`/`from_y`, the pointer
+    first jumps to that point, then sweeps to (x, y): a hover trail across canvas or WebGL objects.
+
+    **Example:**
+    ```python
+    session.execute(type="mouse_move", x=640, y=360)  # hover a point
+    session.execute(type="mouse_move", from_x=200, from_y=360, x=1000, y=360, steps=40)  # sweep across
+    ```
+    """
+
+    type: Literal["mouse_move"] = "mouse_move"  # pyright: ignore [reportIncompatibleVariableOverride]
+    description: str = (
+        "Move the pointer to viewport coordinates (x, y) without pressing, optionally sweeping from "
+        + "(from_x, from_y): hover effects on canvas, WebGL or 3D content"
+    )
+    x: Annotated[float, Field(ge=0, description=f"Horizontal coordinate in {_COORDINATE_DESCRIPTION}")]
+    y: Annotated[float, Field(ge=0, description=f"Vertical coordinate in {_COORDINATE_DESCRIPTION}")]
+    from_x: Annotated[
+        float | None,
+        Field(ge=0, description="Start of the sweep (horizontal); omit to move from the current pointer position"),
+    ] = None
+    from_y: Annotated[
+        float | None,
+        Field(ge=0, description="Start of the sweep (vertical); omit to move from the current pointer position"),
+    ] = None
+    steps: Annotated[int, Field(ge=1, le=200, description=_STEPS_DESCRIPTION)] = 25
+
+    @model_validator(mode="after")
+    def _start_point(self) -> "MouseMoveAction":
+        if (self.from_x is None) != (self.from_y is None):
+            raise ValueError("from_x and from_y must be given together")
+        return self
+
+    @override
+    def execution_message(self) -> str:
+        if self.from_x is not None and self.from_y is not None:
+            return f"Moved the pointer from ({self.from_x:g}, {self.from_y:g}) to ({self.x:g}, {self.y:g})"
+        return f"Moved the pointer to ({self.x:g}, {self.y:g})"
+
+    @override
+    @staticmethod
+    def example() -> "MouseMoveAction":
+        return MouseMoveAction(x=0, y=0)
+
+    @property
+    @override
+    def param(self) -> ActionParameter | None:
+        return None
+
+
+class MouseDragAction(BrowserAction):
+    """
+    Press at (from_x, from_y), move to (to_x, to_y) in `steps` moves, and release: drag, swipe or rotate
+    canvas, WebGL or 3D objects, sliders and drag-and-drop targets.
+
+    **Example:**
+    ```python
+    session.execute(type="mouse_drag", from_x=300, from_y=400, to_x=900, to_y=400)  # swipe right
+    session.execute(type="mouse_drag", from_x=640, from_y=500, to_x=640, to_y=200, steps=50, hold_ms=200)
+    ```
+    """
+
+    type: Literal["mouse_drag"] = "mouse_drag"  # pyright: ignore [reportIncompatibleVariableOverride]
+    description: str = (
+        "Press at viewport coordinates (from_x, from_y), move to (to_x, to_y) and release: swipe, drag or rotate "
+        + "canvas, WebGL or 3D objects and sliders"
+    )
+    from_x: Annotated[float, Field(ge=0, description=f"Horizontal start coordinate in {_COORDINATE_DESCRIPTION}")]
+    from_y: Annotated[float, Field(ge=0, description=f"Vertical start coordinate in {_COORDINATE_DESCRIPTION}")]
+    to_x: Annotated[float, Field(ge=0, description=f"Horizontal end coordinate in {_COORDINATE_DESCRIPTION}")]
+    to_y: Annotated[float, Field(ge=0, description=f"Vertical end coordinate in {_COORDINATE_DESCRIPTION}")]
+    steps: Annotated[int, Field(ge=1, le=200, description=_STEPS_DESCRIPTION)] = 25
+    button: MouseButton = "left"
+    hold_ms: Annotated[
+        int, Field(ge=0, le=5000, description="Time to hold the button down before moving, in milliseconds")
+    ] = 0
+
+    @override
+    def execution_message(self) -> str:
+        return f"Dragged from ({self.from_x:g}, {self.from_y:g}) to ({self.to_x:g}, {self.to_y:g})"
+
+    @override
+    @staticmethod
+    def example() -> "MouseDragAction":
+        return MouseDragAction(from_x=0, from_y=0, to_x=0, to_y=0)
+
+    @property
+    @override
+    def param(self) -> ActionParameter | None:
+        return None
+
+
 class CaptchaSolveAction(BrowserAction):
     """
     Solve a CAPTCHA challenge on the current page. CRITICAL: Use this action as soon as you notice a captcha.

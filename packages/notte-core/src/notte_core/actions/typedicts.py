@@ -58,6 +58,9 @@ ActionType = Literal[
     "press_key",
     "scroll_up",
     "scroll_down",
+    "mouse_click",
+    "mouse_move",
+    "mouse_drag",
     "captcha_solve",
     "help",
     "completion",
@@ -168,6 +171,34 @@ class ScrollDownActionDict(TypedDict, total=False):
     type: Required[Literal["scroll_down"]]
     amount: NotRequired[int | None]
     selector: NotRequired[str | None]
+
+
+class MouseClickActionDict(TypedDict, total=False):
+    type: Required[Literal["mouse_click"]]
+    x: Required[float]
+    y: Required[float]
+    button: NotRequired[Literal["left", "right", "middle"]]
+    click_count: NotRequired[int]
+
+
+class MouseMoveActionDict(TypedDict, total=False):
+    type: Required[Literal["mouse_move"]]
+    x: Required[float]
+    y: Required[float]
+    from_x: NotRequired[float | None]
+    from_y: NotRequired[float | None]
+    steps: NotRequired[int]
+
+
+class MouseDragActionDict(TypedDict, total=False):
+    type: Required[Literal["mouse_drag"]]
+    from_x: Required[float]
+    from_y: Required[float]
+    to_x: Required[float]
+    to_y: Required[float]
+    steps: NotRequired[int]
+    button: NotRequired[Literal["left", "right", "middle"]]
+    hold_ms: NotRequired[int]
 
 
 class CaptchaSolveActionDict(TypedDict, total=False):
@@ -317,6 +348,9 @@ ActionDict = (
     | PressKeyActionDict
     | ScrollUpActionDict
     | ScrollDownActionDict
+    | MouseClickActionDict
+    | MouseMoveActionDict
+    | MouseDragActionDict
     | CaptchaSolveActionDict
     | HelpActionDict
     | CompletionActionDict

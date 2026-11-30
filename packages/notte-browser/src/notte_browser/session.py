@@ -71,6 +71,9 @@ from notte_core.actions.typedicts import (
     GoForwardActionDict,
     GotoActionDict,
     GotoNewTabActionDict,
+    MouseClickActionDict,
+    MouseDragActionDict,
+    MouseMoveActionDict,
     MultiFactorFillActionDict,
     PressKeyActionDict,
     ReloadActionDict,
@@ -792,6 +795,18 @@ class NotteSession(AsyncResource, SyncResource):
     ) -> ExecutionResult: ...
     @overload
     async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[CaptchaSolveActionDict]
     ) -> ExecutionResult: ...
     @overload
@@ -1050,6 +1065,18 @@ class NotteSession(AsyncResource, SyncResource):
     @overload
     def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     def execute(

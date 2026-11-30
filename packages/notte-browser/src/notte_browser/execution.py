@@ -24,6 +24,9 @@ from notte_core.actions import (
     GotoNewTabAction,
     HelpAction,
     InteractionAction,
+    MouseClickAction,
+    MouseDragAction,
+    MouseMoveAction,
     MultiFactorFillAction,
     PressKeyAction,
     # ReadFileAction,
@@ -52,6 +55,7 @@ from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 
 from notte_browser.action_hooks import (
+    Point,
     active_action_hooks,
     notify_pointer_moved,
     run_after_navigation,
@@ -661,6 +665,57 @@ async def _scroll_target(window: BrowserWindow, action: ScrollUpAction | ScrollD
             await target.dispose()
 
 
+async def _viewport_point(window: BrowserWindow, action: BaseAction, x: float, y: float) -> Point:
+    """`(x, y)` checked against the viewport: a point outside it would send the pointer nowhere on the page."""
+    size = window.page.viewport_size
+    if size is None:
+        width, height = await window.page.evaluate("[window.innerWidth, window.innerHeight]")
+    else:
+        width, height = size["width"], size["height"]
+    if x > width or y > height:
+        raise ActionExecutionError(
+            action.type,
+            window.page.url,
+            reason=f"point ({x:g}, {y:g}) is outside the {width}x{height} viewport: take a screenshot and use its "
+            + "coordinates, or scroll the target into view first",
+        )
+    return (x, y)
+
+
+async def _pointer_gesture(window: BrowserWindow, action: MouseClickAction | MouseMoveAction | MouseDragAction) -> None:
+    """Pointer input at viewport coordinates, for what has no element to target: canvas, WebGL and 3D scenes,
+    sliders drawn by scripts. The pointer stays where the gesture ends, as a user's would."""
+    mouse = window.page.mouse
+    match action:
+        case MouseClickAction(x=x, y=y, button=button, click_count=click_count):
+            point = await _viewport_point(window, action, x, y)
+            await mouse.move(*point)
+            notify_pointer_moved(window.page, point)
+            await mouse.click(*point, button=button, click_count=click_count)
+        case MouseMoveAction(x=x, y=y, from_x=from_x, from_y=from_y, steps=steps):
+            end = await _viewport_point(window, action, x, y)
+            if from_x is not None and from_y is not None:
+                start = await _viewport_point(window, action, from_x, from_y)
+                await mouse.move(*start)
+                notify_pointer_moved(window.page, start)
+            await mouse.move(*end, steps=steps)
+            notify_pointer_moved(window.page, end)
+        case MouseDragAction(from_x=from_x, from_y=from_y, to_x=to_x, to_y=to_y, steps=steps, button=button):
+            start = await _viewport_point(window, action, from_x, from_y)
+            end = await _viewport_point(window, action, to_x, to_y)
+            await mouse.move(*start)
+            notify_pointer_moved(window.page, start)
+            await mouse.down(button=button)
+            try:
+                if action.hold_ms > 0:
+                    await window.page.wait_for_timeout(action.hold_ms)
+                await mouse.move(*end, steps=steps)
+                notify_pointer_moved(window.page, end)
+            finally:
+                # a button left down would turn every later pointer action into a drag
+                await mouse.up(button=button)
+
+
 # Records whether the document goes through its own history (a `pushState` or hash entry) until disposed
 _WATCH_POPSTATE = """() => {
     const watch = {moved: false};
@@ -705,7 +760,7 @@ def _can_create_tab(action: BaseAction) -> bool:
     Only actions that can open links or navigate can create tabs.
     """
     match action:
-        case ClickAction() | GotoAction() | GotoNewTabAction() | PressKeyAction():
+        case ClickAction() | GotoAction() | GotoNewTabAction() | PressKeyAction() | MouseClickAction():
             # these actions can potentially create a new tab
             # click -> button can open in new tab (target="_blank")
             # goto -> navigation can potentially open in new tab
@@ -731,6 +786,8 @@ def _settles(action: BaseAction) -> bool:
             ReloadAction,
             ScrollUpAction,
             ScrollDownAction,
+            MouseClickAction,
+            MouseDragAction,
         ),
     )
 
@@ -779,6 +836,9 @@ async def _settle(
             )
         case ScrollUpAction() | ScrollDownAction():
             # the scroll has ended: what it starts loading right away (more items, lazy content) is waited for
+            await settle.wait()
+        case MouseClickAction() | MouseDragAction():
+            # a canvas click can open a link, a drag can load what it reveals: like a scroll, that is waited for
             await settle.wait()
         case GoBackAction() | GoForwardAction():
             await settle.wait(document="loaded")
@@ -829,6 +889,8 @@ async def execute_browser_action(window: BrowserWindow, action: BaseAction, *, v
             _ = await window.page.reload()
         case PressKeyAction(key=key):
             await window.page.keyboard.press(key)
+        case MouseClickAction() | MouseMoveAction() | MouseDragAction():
+            await _pointer_gesture(window, action)
         case ScrollUpAction(amount=amount) | ScrollDownAction(amount=amount):
             # blur the active element to prevent scroll from being blocked by the element
             await window.page.evaluate(_BLUR_ACTIVE_ELEMENT)
