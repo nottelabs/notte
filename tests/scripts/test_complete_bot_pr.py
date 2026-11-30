@@ -295,7 +295,7 @@ def test_writer_token_approves_the_exact_attested_head_after_checks_pass(fixture
         patch.object(bot, "api", return_value=pr),
         patch.object(bot, "attested", return_value=True),
         patch.object(bot, "checks_passed", return_value=True) as checks,
-        patch.object(bot, "review_state", side_effect=["pending", "approved"]),
+        patch.object(bot, "review_state", side_effect=["pending", "pending", "approved"]),
         patch.object(bot, "gh", return_value=CLEAN) as gh,
     ):
         assert bot.complete(42)
@@ -336,6 +336,24 @@ def test_writer_token_never_approves_unpassed_blocked_or_moved_heads(
         gh.assert_not_called()
 
 
+@pytest.mark.parametrize("latest", ["blocked", "approved"])
+def test_reviews_are_read_again_right_before_approving(fixture, monkeypatch, latest):
+    # A change request (or another approval) posted after the first read is not overridden.
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = fixture[0]
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "review_state", side_effect=["pending", latest]),
+        patch.object(bot, "approve") as approve,
+        patch.object(bot, "gh") as gh,
+    ):
+        assert not bot.complete(42)
+        approve.assert_not_called()
+        gh.assert_not_called()
+
+
 def test_an_approval_that_does_not_count_does_not_merge(fixture, monkeypatch):
     # For example a token whose user lost write access: the re-read review state stays pending.
     monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
@@ -344,7 +362,7 @@ def test_an_approval_that_does_not_count_does_not_merge(fixture, monkeypatch):
         patch.object(bot, "api", return_value=pr),
         patch.object(bot, "attested", return_value=True),
         patch.object(bot, "checks_passed", return_value=True),
-        patch.object(bot, "review_state", side_effect=["pending", "pending"]),
+        patch.object(bot, "review_state", side_effect=["pending", "pending", "pending"]),
         patch.object(bot, "gh", return_value=b"{}") as gh,
     ):
         assert not bot.complete(42)

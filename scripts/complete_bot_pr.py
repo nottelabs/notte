@@ -282,7 +282,9 @@ def complete(number: int) -> bool:
     review = review_state(pr)
     # Approve only the attested head that passed its checks, never over a change request.
     if review == "pending" and os.environ.get(APPROVE_TOKEN_ENV):
-        if not unchanged():
+        # Read the reviews again right before posting, to keep the window for a new
+        # change request short. The read and the post cannot be made atomic.
+        if not unchanged() or review_state(pr) != "pending":
             return False
         approve(pr)
         review = review_state(pr)
