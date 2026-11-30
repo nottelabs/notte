@@ -86,7 +86,7 @@
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.2",
     "dotenv": "^18.0.7",
-    "mongodb": "7.9.0",
+    "mongodb": "7.9.1",
     "playwright-core": "1.65.1",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
