@@ -1538,6 +1538,15 @@
                     "$ref": "#/components/schemas/ScrollDownAction"
                   },
                   {
+                    "$ref": "#/components/schemas/MouseClickAction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MouseMoveAction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MouseDragAction"
+                  },
+                  {
                     "$ref": "#/components/schemas/CaptchaSolveAction"
                   },
                   {
@@ -1601,6 +1610,9 @@
                     "press_key": "#/components/schemas/PressKeyAction",
                     "scroll_up": "#/components/schemas/ScrollUpAction",
                     "scroll_down": "#/components/schemas/ScrollDownAction",
+                    "mouse_click": "#/components/schemas/MouseClickAction",
+                    "mouse_move": "#/components/schemas/MouseMoveAction",
+                    "mouse_drag": "#/components/schemas/MouseDragAction",
                     "captcha_solve": "#/components/schemas/CaptchaSolveAction",
                     "help": "#/components/schemas/HelpAction",
                     "completion": "#/components/schemas/CompletionAction",
@@ -17579,6 +17591,15 @@
                     "$ref": "#/components/schemas/ScrollDownAction"
                   },
                   {
+                    "$ref": "#/components/schemas/MouseClickAction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MouseMoveAction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MouseDragAction"
+                  },
+                  {
                     "$ref": "#/components/schemas/CaptchaSolveAction"
                   },
                   {
@@ -17647,6 +17668,9 @@
                     "goto": "#/components/schemas/GotoAction",
                     "goto_new_tab": "#/components/schemas/GotoNewTabAction",
                     "help": "#/components/schemas/HelpAction",
+                    "mouse_click": "#/components/schemas/MouseClickAction",
+                    "mouse_drag": "#/components/schemas/MouseDragAction",
+                    "mouse_move": "#/components/schemas/MouseMoveAction",
                     "multi_factor_fill": "#/components/schemas/MultiFactorFillAction-Output",
                     "press_key": "#/components/schemas/PressKeyAction",
                     "reload": "#/components/schemas/ReloadAction",
@@ -17955,6 +17979,15 @@
                   "$ref": "#/components/schemas/ScrollDownAction"
                 },
                 {
+                  "$ref": "#/components/schemas/MouseClickAction"
+                },
+                {
+                  "$ref": "#/components/schemas/MouseMoveAction"
+                },
+                {
+                  "$ref": "#/components/schemas/MouseDragAction"
+                },
+                {
                   "$ref": "#/components/schemas/CaptchaSolveAction"
                 },
                 {
@@ -18023,6 +18056,9 @@
                   "goto": "#/components/schemas/GotoAction",
                   "goto_new_tab": "#/components/schemas/GotoNewTabAction",
                   "help": "#/components/schemas/HelpAction",
+                  "mouse_click": "#/components/schemas/MouseClickAction",
+                  "mouse_drag": "#/components/schemas/MouseDragAction",
+                  "mouse_move": "#/components/schemas/MouseMoveAction",
                   "multi_factor_fill": "#/components/schemas/MultiFactorFillAction-Output",
                   "press_key": "#/components/schemas/PressKeyAction",
                   "reload": "#/components/schemas/ReloadAction",
@@ -18081,6 +18117,15 @@
                   "$ref": "#/components/schemas/ScrollDownAction"
                 },
                 {
+                  "$ref": "#/components/schemas/MouseClickAction"
+                },
+                {
+                  "$ref": "#/components/schemas/MouseMoveAction"
+                },
+                {
+                  "$ref": "#/components/schemas/MouseDragAction"
+                },
+                {
                   "$ref": "#/components/schemas/CaptchaSolveAction"
                 },
                 {
@@ -18120,6 +18165,9 @@
                   "goto": "#/components/schemas/GotoAction",
                   "goto_new_tab": "#/components/schemas/GotoNewTabAction",
                   "help": "#/components/schemas/HelpAction",
+                  "mouse_click": "#/components/schemas/MouseClickAction",
+                  "mouse_drag": "#/components/schemas/MouseDragAction",
+                  "mouse_move": "#/components/schemas/MouseMoveAction",
                   "press_key": "#/components/schemas/PressKeyAction",
                   "reload": "#/components/schemas/ReloadAction",
                   "scrape": "#/components/schemas/ScrapeAction",
@@ -18263,6 +18311,15 @@
                 "$ref": "#/components/schemas/ScrollDownAction"
               },
               {
+                "$ref": "#/components/schemas/MouseClickAction"
+              },
+              {
+                "$ref": "#/components/schemas/MouseMoveAction"
+              },
+              {
+                "$ref": "#/components/schemas/MouseDragAction"
+              },
+              {
                 "$ref": "#/components/schemas/CaptchaSolveAction"
               },
               {
@@ -18332,6 +18389,9 @@
                 "goto": "#/components/schemas/GotoAction",
                 "goto_new_tab": "#/components/schemas/GotoNewTabAction",
                 "help": "#/components/schemas/HelpAction",
+                "mouse_click": "#/components/schemas/MouseClickAction",
+                "mouse_drag": "#/components/schemas/MouseDragAction",
+                "mouse_move": "#/components/schemas/MouseMoveAction",
                 "multi_factor_fill": "#/components/schemas/MultiFactorFillAction-Output",
                 "press_key": "#/components/schemas/PressKeyAction",
                 "reload": "#/components/schemas/ReloadAction",
@@ -24453,6 +24513,15 @@
                 "$ref": "#/components/schemas/ScrollDownAction"
               },
               {
+                "$ref": "#/components/schemas/MouseClickAction"
+              },
+              {
+                "$ref": "#/components/schemas/MouseMoveAction"
+              },
+              {
+                "$ref": "#/components/schemas/MouseDragAction"
+              },
+              {
                 "$ref": "#/components/schemas/CaptchaSolveAction"
               },
               {
@@ -24522,6 +24591,9 @@
                 "goto": "#/components/schemas/GotoAction",
                 "goto_new_tab": "#/components/schemas/GotoNewTabAction",
                 "help": "#/components/schemas/HelpAction",
+                "mouse_click": "#/components/schemas/MouseClickAction",
+                "mouse_drag": "#/components/schemas/MouseDragAction",
+                "mouse_move": "#/components/schemas/MouseMoveAction",
                 "multi_factor_fill": "#/components/schemas/MultiFactorFillAction-Output",
                 "press_key": "#/components/schemas/PressKeyAction",
                 "reload": "#/components/schemas/ReloadAction",
@@ -28432,6 +28504,212 @@
         "additionalProperties": false,
         "type": "object",
         "title": "MarkdownParams"
+      },
+      "MouseClickAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "mouse_click",
+            "title": "Type",
+            "default": "mouse_click"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "Special Browser Actions"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "Click at viewport coordinates (x, y), read from a screenshot. Use it for canvas, WebGL or 3D content that has no element id"
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "title": "X",
+            "description": "Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Y",
+            "description": "Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "button": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "title": "Button",
+            "default": "left"
+          },
+          "click_count": {
+            "type": "integer",
+            "maximum": 3,
+            "minimum": 1,
+            "title": "Click Count",
+            "description": "1 for a click, 2 for a double click",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "MouseClickAction"
+      },
+      "MouseDragAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "mouse_drag",
+            "title": "Type",
+            "default": "mouse_drag"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "Special Browser Actions"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "Press at viewport coordinates (from_x, from_y), move to (to_x, to_y) and release: swipe, drag or rotate canvas, WebGL or 3D objects and sliders"
+          },
+          "from_x": {
+            "type": "number",
+            "minimum": 0,
+            "title": "From X",
+            "description": "Horizontal start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "from_y": {
+            "type": "number",
+            "minimum": 0,
+            "title": "From Y",
+            "description": "Vertical start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "to_x": {
+            "type": "number",
+            "minimum": 0,
+            "title": "To X",
+            "description": "Horizontal end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "to_y": {
+            "type": "number",
+            "minimum": 0,
+            "title": "To Y",
+            "description": "Vertical end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "steps": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Steps",
+            "description": "Number of intermediate pointer moves: more steps make a smoother, slower gesture",
+            "default": 25
+          },
+          "button": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "title": "Button",
+            "default": "left"
+          },
+          "hold_ms": {
+            "type": "integer",
+            "maximum": 5000,
+            "minimum": 0,
+            "title": "Hold Ms",
+            "description": "Time to hold the button down before moving, in milliseconds",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_x",
+          "from_y",
+          "to_x",
+          "to_y"
+        ],
+        "title": "MouseDragAction"
+      },
+      "MouseMoveAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "mouse_move",
+            "title": "Type",
+            "default": "mouse_move"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "Special Browser Actions"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "Move the pointer to viewport coordinates (x, y) without pressing, optionally sweeping from (from_x, from_y): hover effects on canvas, WebGL or 3D content"
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "title": "X",
+            "description": "Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Y",
+            "description": "Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1"
+          },
+          "from_x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From X",
+            "description": "Start of the sweep (horizontal); omit to move from the current pointer position"
+          },
+          "from_y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Y",
+            "description": "Start of the sweep (vertical); omit to move from the current pointer position"
+          },
+          "steps": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Steps",
+            "description": "Number of intermediate pointer moves: more steps make a smoother, slower gesture",
+            "default": 25
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "MouseMoveAction"
       },
       "MultiFactorFillAction-Input": {
         "properties": {

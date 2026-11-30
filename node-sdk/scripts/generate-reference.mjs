@@ -34,6 +34,7 @@ const hiddenMethods = new Set([
 const actionOrder = [
   'GotoAction', 'GotoNewTabAction', 'SwitchTabAction', 'GoBackAction', 'GoForwardAction',
   'ReloadAction', 'WaitAction', 'PressKeyAction', 'ScrollUpAction', 'ScrollDownAction',
+  'MouseClickAction', 'MouseMoveAction', 'MouseDragAction',
   'ClickAction', 'FillAction', 'CheckAction', 'FormFillAction', 'EvaluateJsAction',
   'SelectDropdownOptionAction', 'UploadFileAction', 'DownloadFileAction', 'ScrapeAction',
   'CaptchaSolveAction', 'SmsReadAction', 'EmailReadAction', 'EmailVerificationReadAction',
