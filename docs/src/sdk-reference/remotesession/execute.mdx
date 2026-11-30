@@ -42,6 +42,8 @@ result = session.execute(type="goto", url="https://example.com")
 - `scroll_up`/`scroll_down`: Scroll the page
 - `wait`: Wait for specified milliseconds
 - `press_key`: Press keyboard keys
+- `mouse_click`/`mouse_move`/`mouse_drag`: Pointer input at viewport coordinates, for canvas, WebGL
+  or 3D content without element IDs (read the coordinates from a screenshot)
 
 **Interaction Actions** (require element ID from observe):
 - `click`: Click on an element
