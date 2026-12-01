@@ -4,9 +4,10 @@ The API fills every field a start request omits from the profile's saved `sessio
 the request sends wins. These tests save cheap, observable settings (viewport and timeouts, no
 proxies) and read the values the API applied from the start response and the session status.
 
-Under pytest, `tests/test_notte_config.toml` configures a 1920x1080 viewport, which the SDK sends
-as the caller's own setting. `test_saved_viewport_applies_with_the_packaged_config` starts sessions
-in a subprocess with the packaged configuration, as installed, where the saved viewport applies.
+Under pytest, `tests/test_notte_config.toml` configures a 1920x1080 viewport. A start without a
+profile sends it as the caller's own setting; a start with a profile does not, so the saved viewport
+applies. `test_saved_viewport_applies_with_the_packaged_config` checks the packaged configuration,
+as installed, in a subprocess.
 """
 
 import json
@@ -63,12 +64,12 @@ def _viewport(response: SessionResponse) -> tuple[int | None, int | None]:
     return response.viewport_width, response.viewport_height
 
 
-# A start that leaves the viewport out gets the configured one, if any, else the saved one.
-CONFIGURED_OR_SAVED_VIEWPORT = (
-    (config.viewport_width, config.viewport_height)
-    if config.viewport_width is not None
-    else (SAVED["viewport_width"], SAVED["viewport_height"])
-)
+SAVED_VIEWPORT = (SAVED["viewport_width"], SAVED["viewport_height"])
+
+
+def test_the_test_config_sets_a_viewport() -> None:
+    # The profile tests below then also show that the saved viewport beats a configured one.
+    assert (config.viewport_width, config.viewport_height) == (1920, 1080)
 
 
 def test_the_environment_serves_profile_session_config(client: NotteClient) -> None:
@@ -91,7 +92,7 @@ def test_saved_settings_apply_when_the_start_leaves_them_out(client: NotteClient
         for response in (session.response, client.sessions.status(session.session_id)):
             assert response.idle_timeout_minutes == SAVED["idle_timeout_minutes"]
             assert response.max_duration_minutes == SAVED["max_duration_minutes"]
-            assert _viewport(response) == CONFIGURED_OR_SAVED_VIEWPORT
+            assert _viewport(response) == SAVED_VIEWPORT
 
 
 def test_the_resource_start_gets_the_saved_settings(client: NotteClient, profile_id: str) -> None:
@@ -99,7 +100,7 @@ def test_the_resource_start_gets_the_saved_settings(client: NotteClient, profile
     try:
         assert response.idle_timeout_minutes == SAVED["idle_timeout_minutes"]
         assert response.max_duration_minutes == SAVED["max_duration_minutes"]
-        assert _viewport(response) == CONFIGURED_OR_SAVED_VIEWPORT
+        assert _viewport(response) == SAVED_VIEWPORT
     finally:
         _ = client.sessions.stop(response.session_id)
 
@@ -111,7 +112,7 @@ async def test_an_async_start_gets_the_saved_settings(profile_id: str) -> None:
             response = await session.status()
             assert response.idle_timeout_minutes == SAVED["idle_timeout_minutes"]
             assert response.max_duration_minutes == SAVED["max_duration_minutes"]
-            assert _viewport(response) == CONFIGURED_OR_SAVED_VIEWPORT
+            assert _viewport(response) == SAVED_VIEWPORT
 
 
 def test_an_explicit_viewport_wins(client: NotteClient, profile_id: str) -> None:
@@ -128,7 +129,7 @@ def test_an_explicit_timeout_wins(client: NotteClient, profile_id: str) -> None:
         assert session.response is not None
         assert session.response.idle_timeout_minutes == 2
         assert session.response.max_duration_minutes == SAVED["max_duration_minutes"]
-        assert _viewport(session.response) == CONFIGURED_OR_SAVED_VIEWPORT
+        assert _viewport(session.response) == SAVED_VIEWPORT
 
 
 def test_use_profile_config_false_ignores_the_saved_settings(client: NotteClient, profile_id: str) -> None:
