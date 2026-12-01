@@ -1,4 +1,8 @@
-"""Complete only exact bot-produced heads, using trusted default-branch code."""
+"""Complete bot PRs whose head descends from a bot-produced head, using trusted default-branch code.
+
+The exact head a producing run pushed is approved here once its checks pass. A head
+with other commits on top of it merges only once Greptile or a writer approves it.
+"""
 
 from __future__ import annotations
 
@@ -24,8 +28,13 @@ BOT = f"{APP_SLUG}[bot]"
 GREPTILE_APP_ID = 867647
 GREPTILE_BOT_ID = 165735046
 # A repository writer's token. When set, it approves an attested bot head whose
-# checks passed and that no authorized reviewer approved or blocked.
+# checks passed and that no authorized reviewer approved or blocked. It never
+# approves a head with commits the producing run did not push.
 APPROVE_TOKEN_ENV = "APPROVE_GH_TOKEN"
+# Producer results that still pushed the recorded head. A refresh run fails after
+# pushing a draft PR when generation or the contract check fails, so that it is
+# fixed on the branch: such a head is never attested, but a fix on top of it can merge.
+PUSHED_RESULTS = {"success", "failure"}
 # Fixed branches opened by scheduled or dispatched runs on main.
 PRODUCERS = {
     "chore/bump-submodules": ".github/workflows/bump-submodules.yml",
@@ -161,13 +170,21 @@ def run_marker(pr: Pull) -> str | None:
     return markers[0] if len(markers) == 1 else None
 
 
-def attested(pr: Pull) -> bool:
+def provenance(pr: Pull, *, extend: bool = True) -> str | None:
+    """How the PR's head relates to the head its producing run pushed.
+
+    "attested": the head is exactly that head, and the run (or its pushing job) succeeded.
+    "extended": the head adds commits on top of that head (a fix pushed to the branch,
+    or a merge of main into it), and the run succeeded or failed after pushing it.
+    None: anything else, including a head that rewrote, dropped or never contained it.
+    With `extend` False, only the exact head is checked and nothing is compared.
+    """
     run_id = run_marker(pr)
     if run_id is None:
-        return False
+        return None
     expected = producers(pr["head"]["ref"])
     if not expected:
-        return False
+        return None
     run = api(f"repos/{REPOSITORY}/actions/runs/{run_id}")
     matched = [
         item
@@ -180,36 +197,56 @@ def attested(pr: Pull) -> bool:
         and len(matched) == 1
         and run["status"] == "completed"
     ):
-        return False
+        return None
     job = matched[0].get("job")
     if job is None:
-        if run["conclusion"] != "success":
-            return False
+        result = run["conclusion"]
     else:
         jobs = api(f"repos/{REPOSITORY}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
-        if [item["conclusion"] for item in jobs["jobs"] if item["name"] == job] != ["success"]:
-            return False
+        results = [item["conclusion"] for item in jobs["jobs"] if item["name"] == job]
+        result = results[0] if len(results) == 1 else None
+    if result not in PUSHED_RESULTS:
+        return None
     # The producer's workflow and code must have come from reviewed main history
     # (a release tag must point at a main commit).
     comparison = api(f"repos/{REPOSITORY}/compare/{run['head_sha']}...main")
     if comparison["status"] not in {"ahead", "identical"}:
-        return False
+        return None
     artifacts = api(f"repos/{REPOSITORY}/actions/runs/{run_id}/artifacts")
     matches = [item for item in artifacts["artifacts"] if item["name"] == "bot-pr" and not item["expired"]]
     if len(matches) != 1 or matches[0]["size_in_bytes"] > 4096:
-        return False
+        return None
     archive = gh("api", f"repos/{REPOSITORY}/actions/artifacts/{matches[0]['id']}/zip")
     with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
         if zipped.namelist() != ["bot-pr.json"] or zipped.getinfo("bot-pr.json").file_size > 4096:
-            return False
+            return None
         manifest = json.loads(zipped.read("bot-pr.json"))
-    return manifest == {
+    try:
+        produced = manifest["HEAD_SHA"]
+    except (KeyError, TypeError):
+        return None
+    if manifest != {
         "GITHUB_REPOSITORY": REPOSITORY,
         "GITHUB_RUN_ID": run_id,
         "BRANCH": pr["head"]["ref"],
         "PR_NUMBER": str(pr["number"]),
-        "HEAD_SHA": pr["head"]["sha"],
-    }
+        "HEAD_SHA": produced,
+    } or not (isinstance(produced, str) and re.fullmatch(r"[0-9a-f]{40}", produced)):
+        return None
+    if produced == pr["head"]["sha"]:
+        return "attested" if result == "success" else None
+    if not extend:
+        return None
+    # "ahead" means the produced head is an ancestor of the current head. A force-push
+    # that rewrote or dropped it reads "diverged", and a reset to an older commit "behind".
+    comparison = api(f"repos/{REPOSITORY}/compare/{produced}...{pr['head']['sha']}")
+    if comparison["status"] == "ahead" and comparison["behind_by"] == 0 and comparison["ahead_by"] > 0:
+        return "extended"
+    return None
+
+
+def attested(pr: Pull) -> bool:
+    return provenance(pr, extend=False) == "attested"
 
 
 def review_state(pr: Pull) -> str:
@@ -285,7 +322,10 @@ def checks_passed(pr: Pull) -> bool:
 def complete(number: int) -> bool:
     path = f"repos/{REPOSITORY}/pulls/{number}"
     pr = cast(Pull, api(path))
-    if not owned(pr) or not attested(pr) or not checks_passed(pr):
+    if not owned(pr):
+        return False
+    kind = provenance(pr)
+    if kind is None or not checks_passed(pr):
         return False
 
     def unchanged() -> bool:
@@ -294,7 +334,8 @@ def complete(number: int) -> bool:
 
     review = review_state(pr)
     # Approve only the attested head that passed its checks, never over a change request.
-    if review == "pending" and os.environ.get(APPROVE_TOKEN_ENV):
+    # Commits on top of it wait for Greptile's (or a writer's) approval of that exact head.
+    if kind == "attested" and review == "pending" and os.environ.get(APPROVE_TOKEN_ENV):
         # Read the reviews again right before posting, to keep the window for a new
         # change request short. The read and the post cannot be made atomic.
         if not unchanged() or review_state(pr) != "pending":
@@ -357,7 +398,7 @@ def stale(number: int) -> Pull | None:
     """The PR, if its current head is the exact attested bot head and main has moved past it.
 
     A head with any commit the producing run did not push (a person's push, or
-    GitHub's "Update branch") is not attested, so it stays with a person.
+    GitHub's "Update branch") is not attested, so it is never regenerated over.
     """
     pr = cast(Pull, api(f"repos/{REPOSITORY}/pulls/{number}"))
     if not owned(pr) or not attested(pr):

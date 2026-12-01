@@ -1,11 +1,12 @@
 name: update-bot-pr
 
-# Protected main requires an up-to-date branch, and complete-bot-pr merges only the
+# Protected main requires an up-to-date branch, and complete-bot-pr approves only the
 # exact head a producing run pushed. When another PR merges first, regenerate the
 # bot's change on the new main instead of merging main into it, so the new head is
 # again bot-produced and attested. Only a PR whose current head is still the attested
-# bot head is regenerated: a person's push, or GitHub's "Update branch", leaves the PR
-# for a person. The new head needs its own approval before complete-bot-pr merges it.
+# bot head is regenerated: after a person's push, or GitHub's "Update branch", the PR
+# waits for Greptile's or a writer's approval of its head. The new head needs its own
+# approval before complete-bot-pr merges it.
 
 on:
   push:
