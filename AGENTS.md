@@ -51,6 +51,12 @@ This is the standalone Python/Node SDK repository. The machine's monorepo
   Staging persona 403s naming the `CI/CD` workspace indicate a token/workspace
   mismatch. Lucas must supply the workspace-matched `NOTTE_API_KEY_CI_PY`;
   preserve the runtime checks rather than changing code to bypass those 403s.
+- A session start sends only the caller's fields, so a profile's saved launch settings
+  (`PUT /profiles/{id}/session-config`, served but absent from the OpenAPI snapshot) fill the rest.
+  Local config browser settings count as the caller's: `tests/test_notte_config.toml` sets a
+  1920x1080 viewport that every start sends under pytest. Check the packaged config in a subprocess
+  without `NOTTE_CONFIG_PATH`, as `tests/sdk/test_session_start_body.py` and
+  `tests/integration/sdk/test_profile_session_config.py` do.
 - `make test` is the offline gate. `make test-live` runs tests marked
   `staging` or `live` and needs `NOTTE_API_KEY`; set `NOTTE_API_URL` to point
   the SDK at a different API.
