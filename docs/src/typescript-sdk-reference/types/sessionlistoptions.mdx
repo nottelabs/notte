@@ -35,6 +35,10 @@ Whether to only return sessions for the current token (apikey)
 Whether to include internal system sessions
 </ParamField>
 
+<ParamField body="tags" type={"{ [key: string]: string; } | undefined"}>
+Only sessions with every one of these tags, as `tags[<key>]=<value>` (for example `tags[user]=123`). Exact match; several keys must all match.
+</ParamField>
+
 ## Related types
 
 - [ListSessionsData](/typescript-sdk-reference/types/listsessionsdata)

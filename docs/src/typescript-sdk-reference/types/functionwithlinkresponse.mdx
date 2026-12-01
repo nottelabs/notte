@@ -84,6 +84,12 @@ export type FunctionWithLinkResponse = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -135,12 +141,6 @@ export type FunctionWithLinkResponse = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Instructions
      *
@@ -252,6 +252,10 @@ The name of the function
 The description of the function
 </ParamField>
 
+<ParamField body="slug" type={"string | null | undefined"}>
+The function's short name, unique across all functions: it runs at https://functions.notte.cc/&lt;slug&gt;. Assigned at creation and renamable. Null for a function that has none.
+</ParamField>
+
 <ParamField body="shared" type={"boolean | undefined"}>
 Whether the function is public and can beshared with other users
 </ParamField>
@@ -290,10 +294,6 @@ Whether the build is finished and the function may be healed automatically. Can 
 
 <ParamField body="domain" type={"string | null | undefined"}>
 The site this function drives, used to group endpoints in the console. Null when the function never named a site.
-</ParamField>
-
-<ParamField body="slug" type={"string | null | undefined"}>
-The function's short name, unique across all functions: it runs at https://functions.notte.cc/&lt;slug&gt;. Assigned at creation and renamable. Null for a function that has none.
 </ParamField>
 
 <ParamField body="instructions" type={"string | null | undefined"}>

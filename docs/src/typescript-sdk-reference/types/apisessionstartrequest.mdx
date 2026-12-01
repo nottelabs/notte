@@ -56,7 +56,7 @@ export type ApiSessionStartRequest = {
     /**
      * Viewport Width
      *
-     * Viewport width in pixels (minimum 500). Set together with viewport_height.
+     * Viewport width in pixels (minimum 320). Set together with viewport_height.
      */
     viewport_width?: number | null;
     /**
@@ -173,6 +173,14 @@ export type ApiSessionStartRequest = {
      * Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false.
      */
     demonstrate?: boolean;
+    /**
+     * Tags
+     *
+     * Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
+     */
+    tags?: {
+        [key: string]: string;
+    };
 };
 ```
 
@@ -207,7 +215,7 @@ Overwrite the chrome instance arguments
 </ParamField>
 
 <ParamField body="viewport_width" type={"number | null | undefined"}>
-Viewport width in pixels (minimum 500). Set together with viewport_height.
+Viewport width in pixels (minimum 320). Set together with viewport_height.
 </ParamField>
 
 <ParamField body="viewport_height" type={"number | null | undefined"}>
@@ -288,6 +296,10 @@ Reusable launch preset revision from POST /launch-presets/recommend. Explicit re
 
 <ParamField body="demonstrate" type={"boolean | undefined"}>
 Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false.
+</ParamField>
+
+<ParamField body="tags" type={"{ [key: string]: string; } | undefined"}>
+Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
 </ParamField>
 
 ## Related types

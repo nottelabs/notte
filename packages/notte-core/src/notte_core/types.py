@@ -18,6 +18,7 @@ from pydantic import (
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
+    StringConstraints,
     ValidationInfo,
     computed_field,
     field_validator,
@@ -1008,10 +1009,22 @@ class _SessionStartRequestDict(TypedDict, total=False):
     wait_for_authentication: bool
 
 
+_SESSION_TAGS_MAX_KEYS = 20
+_SessionTagKey = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,40}$")]
+_SessionTagValue = Annotated[str, StringConstraints(min_length=1, max_length=256)]
+_SESSION_TAGS_DESCRIPTION = (
+    "Key-value pairs to attach to the session, such as the end user it runs for. "
+    + f"At most {_SESSION_TAGS_MAX_KEYS} keys of 1 to 40 letters, digits, `_`, `.` or `-`, "
+    + "each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. "
+    + "Filter the session list by them with `tags[<key>]=<value>`."
+)
+
+
 class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     browser_type: BrowserType | Literal["chrome-nitro"]
     record_session: bool
     log_session: bool
+    tags: dict[str, str]
     auth_retry: int
     """Public request dictionary for starting a remote session."""
 
@@ -1289,6 +1302,10 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
             description="Save browser session logs. False permanently disables saved logs, without disabling metering."
         ),
     ] = True
+    tags: Annotated[
+        dict[_SessionTagKey, _SessionTagValue],
+        Field(description=_SESSION_TAGS_DESCRIPTION, max_length=_SESSION_TAGS_MAX_KEYS),
+    ] = Field(default_factory=dict)
 
     """Public request for starting a remote Notte browser session."""
 
@@ -1441,6 +1458,8 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         # Older APIs reject the field, so a start without one leaves it out.
         if self.os is None:
             data.pop("os", None)
+        if not self.tags:
+            data.pop("tags", None)
         if not self.auth_ids:
             data.pop("auth_retry", None)
         # Let the API apply its default so ordinary starts also work with older APIs.
@@ -1505,15 +1524,27 @@ class SessionListRequestDict(ListRequestDict, total=False):
 
     Args:
         include_system: Include internal sessions whose response has ``system_hidden=True``.
+        tags: Only sessions with every one of these tags (exact match).
     """
 
     include_system: bool | None
+    tags: dict[str, str] | None
 
 
 class SessionListRequest(ListRequest):
     include_system: Annotated[
         bool | None,
         Field(description="Include internal sessions whose response has system_hidden=True."),
+    ] = None
+    tags: Annotated[
+        dict[str, str] | None,
+        Field(
+            description=(
+                "Only sessions with every one of these tags, sent as `tags[<key>]=<value>`. "
+                "Exact match; several keys must all match."
+            ),
+            max_length=_SESSION_TAGS_MAX_KEYS,
+        ),
     ] = None
 
 
@@ -1704,6 +1735,10 @@ class SessionResponse(SdkResponse):
             )
         ),
     ] = Field(default_factory=list)
+    tags: Annotated[
+        dict[str, str],
+        Field(description="The tags the session started with (`tags` on session start). Empty when it has none."),
+    ] = Field(default_factory=dict)
 
     @field_validator("closed_at", mode="before")
     @classmethod
@@ -2106,6 +2141,46 @@ class ProfileCreateRequest(SdkRequest):
     name: Annotated[str | None, Field(description="Name of the profile")] = None
 
 
+class ProfileNotteProxy(NotteProxy):
+    """A Notte proxy saved in a profile's session config."""
+
+
+class ProfileSessionConfig(SdkResponse):
+    """Session start settings saved on a profile. A session started with the profile applies them by default."""
+
+    proxies: Annotated[
+        Annotated[list[ProfileNotteProxy], Field(max_length=1)] | bool | None,
+        Field(
+            description=(
+                "The Notte proxy to use, or true/false to enable or disable the default proxies. "
+                "External proxies cannot be saved on a profile."
+            )
+        ),
+    ] = None
+    browser_type: Annotated[Literal["chromium", "chrome"] | None, Field(description="The browser type to use.")] = None
+    solve_captchas: Annotated[bool | None, Field(description="Whether to try to automatically solve captchas")] = None
+    block_ads: Annotated[bool | None, Field(description="Whether to block ads and trackers")] = None
+    user_agent: Annotated[str | None, Field(description="The user agent to use for the session")] = None
+    viewport_width: Annotated[int | None, Field(description="The width of the viewport")] = None
+    viewport_height: Annotated[int | None, Field(description="The height of the viewport")] = None
+    idle_timeout_minutes: Annotated[
+        int | None, Field(description="Idle timeout in minutes (resets on each operation).")
+    ] = None
+    max_duration_minutes: Annotated[int | None, Field(description="Maximum session lifetime in minutes.")] = None
+    start_url: Annotated[
+        str | None,
+        Field(description="An http(s) URL the session opens in its first tab before the start returns."),
+    ] = None
+
+
+class ProfileSessionConfigResponse(SdkResponse):
+    profile_id: str
+    session_config: Annotated[
+        ProfileSessionConfig | None,
+        Field(description="The session config saved on the profile, or null when none is saved"),
+    ] = None
+
+
 class ProfileResponse(SdkResponse):
     profile_id: Annotated[str, Field(description="Profile ID (format: notte-profile-{16 hex chars})")]
     name: Annotated[str | None, Field(description="Profile name")]
@@ -2115,6 +2190,15 @@ class ProfileResponse(SdkResponse):
         list[str],
         Field(description="List of domains with persisted browser state (cookies, localStorage, sessionStorage)"),
     ] = Field(default_factory=list)
+    session_config: Annotated[
+        ProfileSessionConfig | None,
+        Field(
+            description=(
+                "The session settings saved on the profile, which a session started with it applies by default, "
+                "or null when none are saved."
+            )
+        ),
+    ] = None
 
 
 class ProfileListRequestDict(TypedDict, total=False):
@@ -3199,7 +3283,10 @@ __all__ = [
     "ProfileCreateRequestDict",
     "ProfileListRequest",
     "ProfileListRequestDict",
+    "ProfileNotteProxy",
     "ProfileResponse",
+    "ProfileSessionConfig",
+    "ProfileSessionConfigResponse",
     "ProxyGeolocationCountry",
     "ProxyGeolocationCountryCode",
     "ProxySettings",

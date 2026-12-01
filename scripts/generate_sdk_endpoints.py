@@ -609,6 +609,7 @@ KEYWORD_ANNOTATIONS = {
         "viewport_height": "int | None",
         "profile": "SessionProfileDict | core.SessionProfile | None",
         "auth_ids": "list[str]",
+        "tags": "dict[str, str]",
     },
     "NotteProxy": {"country": "core.ProxyGeolocationCountry | None"},
     # Accept the `origins` list of Playwright's storage_state() as it is (see PLAYWRIGHT_STORAGE_DICTS).
@@ -616,7 +617,7 @@ KEYWORD_ANNOTATIONS = {
         "domains": "list[str] | None",
         "origins": "Sequence[models.PlaywrightStorageOrigin | PlaywrightStorageOriginDict] | None",
     },
-    "ListSessionsParametersQuery": {"include_system": "bool | None"},
+    "ListSessionsParametersQuery": {"include_system": "bool | None", "tags": "dict[str, str] | None"},
     "SessionStopParametersQuery": {"close_reason": 'Literal["manual", "error"]'},
     "BodySessionCookiesSetSessionsSessionIdCookiesPost": {"cookies": "list[core.Cookie] | list[config.CookieDict]"},
     "FunctionRunGetMetadataParametersQuery": {"payload_mode": "str"},
@@ -729,6 +730,7 @@ def _bound(index: dict[str, str], op: Operation, spec: JsonObject, *, method: bo
     if (method and set(op.header_params) != set(entry.get("pythonHeaders", []))) or op.method not in {
         "GET",
         "POST",
+        "PUT",
         "PATCH",
         "DELETE",
     }:

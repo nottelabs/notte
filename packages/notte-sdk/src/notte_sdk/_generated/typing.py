@@ -177,6 +177,7 @@ class SessionListRequestDict(TypedDict):
     page_size: NotRequired[int]
     only_active: NotRequired[bool]
     include_system: NotRequired[bool | None]
+    tags: NotRequired[dict[str, str] | None]
 
 
 class PageActParametersQueryDict(TypedDict):
@@ -265,6 +266,7 @@ class SessionStartRequestDict(TypedDict):
     dialog_policy: NotRequired[Literal["auto", "client"]]
     advanced_stealth: NotRequired[bool]
     os: NotRequired[Literal["windows", "macos"] | None]
+    tags: NotRequired[dict[str, str]]
 
 
 class SessionStopRequestDict(TypedDict):
@@ -336,6 +338,19 @@ class ProfileListRequestDict(TypedDict):
     page: NotRequired[int]
     page_size: NotRequired[int]
     name: NotRequired[str]
+
+
+class ProfileSessionConfigDict(TypedDict):
+    proxies: NotRequired[models.Proxies2 | bool | None]
+    browser_type: NotRequired[Literal["chromium", "chrome"] | None]
+    solve_captchas: NotRequired[bool | None]
+    block_ads: NotRequired[bool | None]
+    user_agent: NotRequired[str | None]
+    viewport_width: NotRequired[int | None]
+    viewport_height: NotRequired[int | None]
+    idle_timeout_minutes: NotRequired[int | None]
+    max_duration_minutes: NotRequired[int | None]
+    start_url: NotRequired[str | None]
 
 
 class ProfileStateImportRequestDict(TypedDict):

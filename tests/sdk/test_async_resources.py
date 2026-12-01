@@ -351,7 +351,11 @@ def upload(tmp_path: Path) -> str:
 # (call, response payload) pairs: paths, query strings, JSON and multipart bodies, headers,
 # timeouts and SDK-side defaults. Each runs through both clients.
 SAMPLE: list[tuple[str, Callable[[Any, str], Any], Any]] = [
-    ("sessions.list", lambda c, f: c.sessions.list(page_size=5, include_system=True), {**PAGE, "items": [SESSION]}),
+    (
+        "sessions.list",
+        lambda c, f: c.sessions.list(page_size=5, include_system=True, tags={"user": "u 1"}),
+        {**PAGE, "items": [SESSION]},
+    ),
     ("sessions.start", lambda c, f: c.sessions.start(proxies=True, max_duration_minutes=5), SESSION),
     ("sessions.status", lambda c, f: c.sessions.status("s/1"), SESSION),
     ("sessions.auth_readiness", lambda c, f: c.sessions.auth_readiness("s-1"), {"status": "ready"}),
@@ -379,6 +383,11 @@ SAMPLE: list[tuple[str, Callable[[Any, str], Any], Any]] = [
     ("sessions.delete_session_file", lambda c, f: c.sessions.delete_session_file("s-1", "file-1"), {}),
     ("profiles.list", lambda c, f: c.profiles.list(), {"items": [PROFILE], "page": 1, "page_size": 20}),
     ("profiles.delete", lambda c, f: c.profiles.delete("p-1"), {"success": True, "message": "deleted"}),
+    (
+        "profiles.session_config_set",
+        lambda c, f: c.profiles.session_config_set("p-1", block_ads=False, viewport_width=390, viewport_height=844),
+        {"profile_id": "p-1", "session_config": {"block_ads": False}},
+    ),
     ("vaults.list", lambda c, f: c.vaults.list(), {"items": [VAULT], "page": 1, "page_size": 10}),
     (
         "vaults.credentials_add",
@@ -429,7 +438,10 @@ async def test_sample_covers_bodies_queries_headers_and_timeouts(monkeypatch: py
         for name, call, payload in SAMPLE
     }
     assert calls["sessions.status"].url == f"{SERVER}/sessions/s%2F1"
-    assert calls["sessions.list"].params == {"page_size": "5", "include_system": "True"}
+    assert calls["sessions.list"].params == {"page_size": "5", "include_system": "True", "tags[user]": "u 1"}
+    assert calls["profiles.session_config_set"].method == "PUT"
+    assert calls["profiles.session_config_set"].url == f"{SERVER}/profiles/p-1/session-config"
+    assert calls["profiles.session_config_set"].data == '{"block_ads":false,"viewport_width":390,"viewport_height":844}'
     assert calls["profiles.list"].params == {"page_size": "20"}
     assert calls["functions.list_runs"].params == {"only_active": "True"}
     assert calls["sessions.create_payment"].headers["idempotency-key"] == "key-1"

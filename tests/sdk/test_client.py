@@ -25,6 +25,7 @@ from notte_sdk.types import (
     SessionStartRequestDict,
     VaultListRequest,
 )
+from pydantic import ValidationError
 
 from tests.sdk.test_generated_endpoints import FakeSession, fake
 
@@ -558,6 +559,18 @@ def test_system_session_filter_is_session_specific_and_only_sent_explicitly() ->
     assert "include_system" not in SessionListRequest().model_dump(exclude_none=True)
     assert SessionListRequest(include_system=False).model_dump(exclude_none=True)["include_system"] is False
     assert "include_system" not in VaultListRequest().model_dump()
+
+
+def test_session_tags_are_sent_only_when_set_and_read_back() -> None:
+    assert "tags" not in SessionStartRequest().model_dump(mode="json")
+    assert SessionStartRequest(tags={"user": "123"}).model_dump(mode="json")["tags"] == {"user": "123"}
+    for tags in ({"bad key": "1"}, {"user": ""}, {"user": "x" * 257}, {f"k{i}": "v" for i in range(21)}):
+        with pytest.raises(ValidationError):
+            _ = SessionStartRequest(tags=tags)
+    stamp = "2026-12-01T00:00:00Z"
+    base = dict(session_id="s-1", idle_timeout_minutes=3, created_at=stamp, last_accessed_at=stamp, status="active")
+    assert SessionResponse.model_validate({**base, "tags": {"user": "123"}}).tags == {"user": "123"}
+    assert SessionResponse.model_validate(base).tags == {}
 
 
 def test_new_timeout_parameters_explicit() -> None:

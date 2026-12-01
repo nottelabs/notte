@@ -448,10 +448,19 @@ def _as_values(value: Any) -> list[Any]:
 
 
 def with_query(url: str, params: Mapping[str, Any] | None) -> str:
-    """Append query parameters encoded as requests encodes them (`True`, not `true`)."""
+    """Append query parameters encoded as requests encodes them (`True`, not `true`).
+
+    A mapping value is an OpenAPI `deepObject` parameter: `{"tags": {"user": "1"}}` is sent as `tags[user]=1`.
+    """
     if not params:
         return url
-    pairs = [(key, value) for key, values in params.items() for value in _as_values(values) if value is not None]
+    pairs: list[tuple[str, Any]] = []
+    for key, values in params.items():
+        if isinstance(values, Mapping):
+            items = cast(Mapping[str, Any], values).items()
+            pairs += [(f"{key}[{name}]", value) for name, value in items if value is not None]
+        else:
+            pairs += [(key, value) for value in _as_values(values) if value is not None]
     query = urlencode(pairs, doseq=True)
     if not query:
         return url

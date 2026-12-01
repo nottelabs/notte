@@ -168,6 +168,8 @@ def test_unmigrated_and_page_operation_types_still_reexport_core() -> None:
             "ProfileListRequest",
             "ProfileListRequestDict",
             "ProfileResponse",
+            "ProfileSessionConfig",
+            "ProfileSessionConfigResponse",
             "AddCredentialsRequest",
             "AddCreditCardRequest",
             "DeleteCredentialsRequest",

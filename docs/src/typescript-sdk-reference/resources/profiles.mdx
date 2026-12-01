@@ -70,6 +70,30 @@ profileList: /profiles. Returns the API response body.
 client.profiles.list(query?: ProfileListData["query"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<ProfileListData["headers"]>, "x-notte-api-key">; }): Promise<PaginatedResponseProfileResponse>;
 ```
 
+## sessionConfigDelete
+
+profileSessionConfigDelete: /profiles/&#123;profile_id&#125;/session-config. Returns the API response body.
+
+```typescript
+client.profiles.sessionConfigDelete(profileId: ProfileSessionConfigDeleteData["path"]["profile_id"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<ProfileSessionConfigDeleteData["headers"]>, "x-notte-api-key">; }): Promise<ProfileSessionConfigResponse>;
+```
+
+## sessionConfigGet
+
+profileSessionConfigGet: /profiles/&#123;profile_id&#125;/session-config. Returns the API response body.
+
+```typescript
+client.profiles.sessionConfigGet(profileId: ProfileSessionConfigGetData["path"]["profile_id"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<ProfileSessionConfigGetData["headers"]>, "x-notte-api-key">; }): Promise<ProfileSessionConfigResponse>;
+```
+
+## sessionConfigSet
+
+profileSessionConfigSet: /profiles/&#123;profile_id&#125;/session-config. Returns the API response body.
+
+```typescript
+client.profiles.sessionConfigSet(profileId: ProfileSessionConfigSetData["path"]["profile_id"], body: ProfileSessionConfigSetData["body"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<ProfileSessionConfigSetData["headers"]>, "x-notte-api-key">; }): Promise<ProfileSessionConfigResponse>;
+```
+
 ## stateSet
 
 profileStateSet: /profiles/&#123;profile_id&#125;/state. Returns the API response body.
