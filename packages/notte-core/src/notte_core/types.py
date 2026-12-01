@@ -18,7 +18,6 @@ from pydantic import (
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
-    StringConstraints,
     ValidationInfo,
     computed_field,
     field_validator,
@@ -1010,21 +1009,12 @@ class _SessionStartRequestDict(TypedDict, total=False):
 
 
 _SESSION_TAGS_MAX_KEYS = 20
-_SessionTagKey = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,40}$")]
-_SessionTagValue = Annotated[str, StringConstraints(min_length=1, max_length=256)]
-_SESSION_TAGS_DESCRIPTION = (
-    "Key-value pairs to attach to the session, such as the end user it runs for. "
-    + f"At most {_SESSION_TAGS_MAX_KEYS} keys of 1 to 40 letters, digits, `_`, `.` or `-`, "
-    + "each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. "
-    + "Filter the session list by them with `tags[<key>]=<value>`."
-)
 
 
 class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     browser_type: BrowserType | Literal["chrome-nitro"]
     record_session: bool
     log_session: bool
-    tags: dict[str, str]
     auth_retry: int
     """Public request dictionary for starting a remote session."""
 
@@ -1302,10 +1292,6 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
             description="Save browser session logs. False permanently disables saved logs, without disabling metering."
         ),
     ] = True
-    tags: Annotated[
-        dict[_SessionTagKey, _SessionTagValue],
-        Field(description=_SESSION_TAGS_DESCRIPTION, max_length=_SESSION_TAGS_MAX_KEYS),
-    ] = Field(default_factory=dict)
 
     """Public request for starting a remote Notte browser session."""
 
@@ -1458,8 +1444,6 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         # Older APIs reject the field, so a start without one leaves it out.
         if self.os is None:
             data.pop("os", None)
-        if not self.tags:
-            data.pop("tags", None)
         if not self.auth_ids:
             data.pop("auth_retry", None)
         # Let the API apply its default so ordinary starts also work with older APIs.

@@ -609,7 +609,6 @@ KEYWORD_ANNOTATIONS = {
         "viewport_height": "int | None",
         "profile": "SessionProfileDict | core.SessionProfile | None",
         "auth_ids": "list[str]",
-        "tags": "dict[str, str]",
     },
     "NotteProxy": {"country": "core.ProxyGeolocationCountry | None"},
     # Accept the `origins` list of Playwright's storage_state() as it is (see PLAYWRIGHT_STORAGE_DICTS).
@@ -659,7 +658,8 @@ KEYWORD_DOCSTRINGS = {
 }
 # Existing public keyword surface; runtime exceptions live in _compat/profiles.py.
 HIDDEN_KEYWORDS = {
-    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id"},
+    # `tags` waits until notte_core can own it: see openapi/known_drift.txt.
+    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id", "tags"},
     "ListSessionsParametersQuery": {"only_current_token"},
     "BodyFunctionCreateFunctionsPost": {"response_format"},
     "BodyFunctionUpdateFunctionsFunctionIdPost": {"file", "response_format"},

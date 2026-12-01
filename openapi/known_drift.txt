@@ -45,3 +45,7 @@ SessionStartRequest: api-only field screenshot_type
 SessionStartRequest: api-only field demonstrate
 # Launch preset pilot: production rejects preset_id with 403 and does not serve it yet.
 SessionStartRequest: api-only field preset_id
+# The API's global scrape request inherits notte_core's SessionStartRequest without
+# taking tags, so a core `tags` field would change that schema. The session start
+# overrides it on the API side until the scrape request leaves it out.
+SessionStartRequest: api-only field tags
