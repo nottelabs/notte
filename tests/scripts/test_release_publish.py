@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -194,7 +195,12 @@ def test_development_bump_waits_for_successful_publish_and_opens_reviewable_pr()
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "GH_TOKEN" not in job["env"]
     write_step = next(step for step in job["steps"] if step.get("name") == "Open version bump pull request")
-    assert write_step["env"]["GH_TOKEN"] == "${{ secrets.SUBMODULE_BUMP_PAT }}"
+    # The bot app opens the PR, so its checks run; its key comes from the review-carryover environment.
+    assert write_step["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
+    token = next(step for step in job["steps"] if step.get("id") == "app")
+    assert token["uses"].startswith("actions/create-github-app-token@")
+    assert token["with"]["private-key"] == "${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}"
     checkout = job["steps"][0]
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
     assert checkout["with"]["persist-credentials"] is False
@@ -203,6 +209,14 @@ def test_development_bump_waits_for_successful_publish_and_opens_reviewable_pr()
     commands = "\n".join(step.get("run", "") for step in job["steps"])
     assert 'release_version.py next "$RELEASE_TAG"' in commands
     assert "uv lock" in commands
+    # The API reports the workspace version in its schema; the snapshot and its generated SDK follow it.
+    advance = next(step for step in job["steps"] if step.get("name") == "Advance workspace version and lockfile")
+    assert (
+        advance["run"].index('release_version.py next "$RELEASE_TAG"')
+        < advance["run"].index("uv lock")
+        < advance["run"].index("openapi_contract.py --stamp-version")
+        < advance["run"].index("make sdk-codegen")
+    )
     assert "gh pr create" in commands
     assert "--state all" in commands
     assert "gh pr merge" not in commands
@@ -259,6 +273,212 @@ fi
     if scenario == "new":
         assert "git push origin chore/python-version-after-v1.9.1" in commands
     assert "gh pr merge" not in commands
+
+
+def test_bump_pr_commits_the_stamped_snapshot_and_generated_sdk(tmp_path: Path) -> None:
+    # Real git against a local origin: the bump commit must carry every file the advance step changes.
+    workflow = _load_workflow("pypi-release.yml")
+    step = next(
+        step
+        for step in workflow["jobs"]["next-development-version"]["steps"]
+        if step.get("name") == "Open version bump pull request"
+    )
+    repo = tmp_path / "repo"
+    generated = repo / "packages/notte-sdk/src/notte_sdk/_generated"
+    generated.mkdir(parents=True)
+    (repo / "openapi").mkdir()
+    files = {
+        "pyproject.toml": '[project]\nversion = "{v}.dev0"\n',
+        "packages/notte-sdk/pyproject.toml": '[project]\nversion = "{v}.dev0"\n',
+        "uv.lock": "notte {v}.dev0\n",
+        "openapi/openapi.json": '{{"info": {{"version": "{v}"}}}}\n',
+        "packages/notte-sdk/src/notte_sdk/_generated/models.py": 'VERSION = "{v}"\n',
+        "packages/notte-sdk/src/notte_sdk/_generated/endpoints.py": "# Notte API {v}\n",
+    }
+    for path, text in files.items():
+        (repo / path).write_text(text.format(v="1.9.1"))
+    git_env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+    origin = tmp_path / "origin.git"
+    for command in (
+        ["git", "init", "--quiet", "--bare", "--initial-branch=main", str(origin)],
+        ["git", "init", "--quiet", "--initial-branch=main"],
+        ["git", "add", "."],
+        ["git", "commit", "--quiet", "-m", "base"],
+        ["git", "remote", "add", "origin", str(origin)],
+        ["git", "push", "--quiet", "origin", "main"],
+    ):
+        _ = subprocess.run(command, cwd=repo, env=git_env, check=True, capture_output=True)
+    for path, text in files.items():
+        (repo / path).write_text(text.format(v="1.9.2"))
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    gh = fake_bin / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        + "if [ \"$1 $2\" = 'pr create' ]; then echo 'https://github.com/nottelabs/notte/pull/1234'; fi\n"
+        + "exit 0\n"
+    )
+    gh.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        cwd=repo,
+        env={
+            **git_env,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_REPOSITORY": "nottelabs/notte",
+            "GITHUB_RUN_ID": "1",
+            "RELEASE_TAG": "v1.9.1",
+            "BASE_BRANCH": "main",
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    branch = "chore/python-version-after-v1.9.1"
+    pushed = _git(repo, "--git-dir", str(origin), "diff", "--name-only", "main", branch).splitlines()
+    assert sorted(pushed) == sorted(files)
+    assert _git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("scenario", ["attested", "moved", "no_changes"])
+def test_regenerated_bump_replaces_only_the_attested_head(tmp_path: Path, scenario: str) -> None:
+    # Real git against a local origin: main moved past the bot's bump; regenerate it on the new main.
+    workflow = _load_workflow("update-bot-pr.yml")
+    step = next(
+        step
+        for step in workflow["jobs"]["release"]["steps"]
+        if step.get("name") == "Replace the version bump PR's head"
+    )
+    branch = "chore/python-version-after-v1.9.1"
+    repo = tmp_path / "repo"
+    (repo / "packages/notte-sdk/src/notte_sdk/_generated").mkdir(parents=True)
+    (repo / "openapi").mkdir()
+    files = {
+        "pyproject.toml": '[project]\nversion = "{v}.dev0"\n',
+        "packages/notte-sdk/pyproject.toml": '[project]\nversion = "{v}.dev0"\n',
+        "uv.lock": "notte {v}.dev0\n",
+        "openapi/openapi.json": '{{"info": {{"version": "{v}"}}}}\n',
+        "packages/notte-sdk/src/notte_sdk/_generated/models.py": 'VERSION = "{v}"\n',
+    }
+
+    def write(version: str) -> None:
+        for path, text in files.items():
+            (repo / path).write_text(text.format(v=version))
+
+    git_env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=repo, env=git_env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    _ = subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(origin)], check=True)
+    _ = git("init", "--quiet", "--initial-branch=main")
+    write("1.9.1")
+    _ = git("add", ".")
+    _ = git("commit", "--quiet", "-m", "base")
+    _ = git("remote", "add", "origin", str(origin))
+    # The release run's bump, attested at this head.
+    _ = git("checkout", "--quiet", "-b", branch)
+    write("1.9.2")
+    _ = git("commit", "--quiet", "-am", "bump")
+    old_head = git("rev-parse", "HEAD")
+    _ = git("push", "--quiet", "origin", branch)
+    # Another PR merges first.
+    _ = git("checkout", "--quiet", "main")
+    (repo / "feature.txt").write_text("feature\n")
+    _ = git("add", "feature.txt")
+    _ = git("commit", "--quiet", "-m", "feature")
+    _ = git("push", "--quiet", "origin", "main")
+    main = git("rev-parse", "HEAD")
+    if scenario == "moved":
+        # A person pushes after the find job checked the head.
+        _ = git("checkout", "--quiet", branch)
+        (repo / "manual.txt").write_text("manual\n")
+        _ = git("add", "manual.txt")
+        _ = git("commit", "--quiet", "-m", "manual")
+        _ = git("push", "--quiet", "origin", branch)
+        _ = git("checkout", "--quiet", "main")
+    # The job checks out main only.
+    _ = git("branch", "--quiet", "-D", branch)
+    remote_before = git("ls-remote", "origin", f"refs/heads/{branch}").split()[0]
+    if scenario != "no_changes":
+        write("1.9.2")  # The advance step's result on the new main.
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    edited = tmp_path / "edited.md"
+    gh = fake_bin / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        + "if [ \"$1\" = api ]; then printf 'After publishing v1.9.1.\\n\\n<!-- bot-pr-run: 123 -->\\n'; fi\n"
+        + f'if [ "$1 $2" = "pr edit" ]; then cp "$5" "{edited}"; fi\n'
+        + "exit 0\n"
+    )
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        cwd=repo,
+        env={
+            **git_env,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_REPOSITORY": "nottelabs/notte",
+            "GITHUB_RUN_ID": "777",
+            "RELEASE_TAG": "v1.9.1",
+            "BRANCH": branch,
+            "PR_NUMBER": "51",
+            "OLD_HEAD": old_head,
+        },
+        capture_output=True,
+        text=True,
+    )
+    remote = git("ls-remote", "origin", f"refs/heads/{branch}").split()[0]
+    manifest = tmp_path / "bot-pr.json"
+    if scenario != "attested":
+        assert (result.returncode == 0) is (scenario == "no_changes"), result.stderr
+        if scenario == "moved":
+            assert "stale info" in result.stderr
+        assert remote == remote_before
+        assert not manifest.exists() and not edited.exists()
+        assert not output.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    head = git("rev-parse", "HEAD")
+    assert remote == head != old_head
+    assert git("rev-parse", "HEAD~1") == main
+    assert sorted(git("diff", "--name-only", "main", head).splitlines()) == sorted(files)
+    assert git("status", "--porcelain") == ""
+    assert edited.read_text() == "After publishing v1.9.1.\n\n<!-- bot-pr-run: 777 -->\n"
+    assert json.loads(manifest.read_text()) == {
+        "GITHUB_REPOSITORY": "nottelabs/notte",
+        "GITHUB_RUN_ID": "777",
+        "BRANCH": branch,
+        "PR_NUMBER": "51",
+        "HEAD_SHA": head,
+    }
+    assert output.read_text() == "owned=true\n"
 
 
 def _prepare_step(name: str) -> dict:
@@ -452,7 +672,7 @@ def _publish_step(name: str) -> dict:
     return next(step for step in steps if step.get("name") == name)
 
 
-def test_publish_release_checks_production_before_publishing_with_the_automation_pat() -> None:
+def test_publish_release_checks_production_before_publishing_as_the_bot_app() -> None:
     workflow = _load_workflow("publish-release.yml")
     job = workflow["jobs"]["publish"]
     steps = job["steps"]
@@ -479,15 +699,20 @@ def test_publish_release_checks_production_before_publishing_with_the_automation
     assert names[-1] == "Publish the draft"
     assert "make openapi-check-prod" in _publish_step("Check the wire models against production")["run"]
 
-    # Only the publish step holds the PAT, so the tag push starts the release workflows.
+    # Only the publish step holds the bot app's token, so the tag push starts the release workflows.
     publish = _publish_step("Publish the draft")
-    assert publish["env"]["GH_TOKEN"] == "${{ secrets.SUBMODULE_BUMP_PAT }}"
+    assert publish["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
+    token = _publish_step("Create the bot token")
+    assert names.index("Check the wire models against production") < names.index("Create the bot token")
+    assert token["with"]["permission-contents"] == "write"
     assert "-F draft=false" in publish["run"]
     # Publish exactly the draft the lookup found and the tag it validated.
     assert publish["env"]["ID"] == "${{ steps.draft.outputs.id }}"
     assert publish["env"]["TAG"] == "${{ steps.draft.outputs.tag }}"
-    others = [step for step in steps if step.get("name") != "Publish the draft"]
-    assert "SUBMODULE_BUMP_PAT" not in yaml.safe_dump(others)
+    others = [step for step in steps if step.get("name") not in {"Publish the draft", "Create the bot token"}]
+    assert "steps.app.outputs" not in yaml.safe_dump(others)
+    assert "secrets." not in yaml.safe_dump(others)
 
 
 @pytest.mark.parametrize(

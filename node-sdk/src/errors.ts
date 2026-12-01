@@ -4,7 +4,7 @@
  * callers can `catch (e) { if (e instanceof NotteError) ... }` and branch on the
  * concrete class or on `NotteAPIError.statusCode`.
  */
-import type { SerializedError } from '@/lib/client/types.gen';
+import type { FunctionRunError, SerializedError } from '@/lib/client/types.gen';
 
 export class NotteError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -84,15 +84,45 @@ export class FailedToRunCloudFunctionError extends NotteError {
   readonly functionRunId: string;
   readonly response: unknown;
 
-  constructor(functionId: string, functionRunId: string, response: unknown) {
+  constructor(functionId: string, functionRunId: string, response: unknown, message?: string) {
     super(
-      `Function ${functionId} run ${functionRunId} failed: ${
-        typeof response === 'string' ? response : describeBody((response ?? {}) as NotteAPIErrorBody)
-      }`,
+      message ??
+        `Function ${functionId} run ${functionRunId} failed: ${
+          typeof response === 'string' ? response : describeBody((response ?? {}) as NotteAPIErrorBody)
+        }`,
     );
     this.functionId = functionId;
     this.functionRunId = functionRunId;
     this.response = response;
+  }
+}
+
+/**
+ * A function run ended with status `rejected`: the function raised an
+ * `ExpectedFunctionError`, a deliberate refusal such as an account that is not
+ * uniquely authorized. `error` is the run's error payload and `code` its
+ * machine-readable code. It extends `FailedToRunCloudFunctionError`, so
+ * existing handlers still catch it, like `FunctionRunRejectedError` in Python.
+ */
+export class FunctionRunRejectedError extends FailedToRunCloudFunctionError {
+  readonly error: FunctionRunError | null;
+  readonly code: string | null;
+
+  constructor(functionId: string, functionRunId: string, response: { result: unknown; error?: FunctionRunError | null }) {
+    const error = response.error ?? null;
+    const code = typeof error?.code === 'string' && error.code ? error.code : null;
+    const detail =
+      typeof error?.message === 'string' && error.message
+        ? error.message
+        : `result '${typeof response.result === 'string' ? response.result : JSON.stringify(response.result)}'`;
+    super(
+      functionId,
+      functionRunId,
+      response,
+      `Function ${functionId} with run_id=${functionRunId} was rejected${code ? ` (${code})` : ''}: ${detail}`,
+    );
+    this.error = error;
+    this.code = code;
   }
 }
 
@@ -137,6 +167,68 @@ export class ActionExecutionError extends NotteError {
       user_message: message,
       agent_message: message,
     });
+  }
+}
+
+/**
+ * The site rejected the CAPTCHA answer and showed the CAPTCHA again
+ * (`code: 'captcha_rejected'`). Automatic solving stops for that CAPTCHA on the
+ * page, and a new answer in the same browser session is usually rejected too:
+ * start a new session instead of retrying. Thrown by `session.execute()` when
+ * failures throw. It extends `ActionExecutionError`, which other CAPTCHA
+ * failures throw, so existing handlers still catch it, like
+ * `CaptchaRejectedError` in Python.
+ */
+export class CaptchaRejectedError extends ActionExecutionError {
+  constructor(message: string) {
+    super({ error_type: 'CaptchaRejectedError', dev_message: message, user_message: message, agent_message: message });
+  }
+}
+
+/**
+ * The session is no longer running, so its browser cannot be reached. Thrown by
+ * `session.page()` when connecting fails because the session closed, for example
+ * after its idle timeout. Start a new session. Mirrors `SessionClosedError` in Python.
+ */
+export class SessionClosedError extends NotteError {
+  readonly sessionId: string;
+  readonly status: string;
+  readonly closeReason: string | null;
+
+  constructor(
+    sessionId: string,
+    status: string,
+    closeReason: string | null,
+    timeouts: { idleTimeoutMinutes?: number; maxDurationMinutes?: number } = {},
+    options?: { cause?: unknown },
+  ) {
+    super(`Session ${sessionId} is closed: ${closeDescription(status, closeReason, timeouts)}. Start a new session.`, options);
+    this.sessionId = sessionId;
+    this.status = status;
+    this.closeReason = closeReason;
+  }
+}
+
+function closeDescription(
+  status: string,
+  closeReason: string | null,
+  { idleTimeoutMinutes, maxDurationMinutes }: { idleTimeoutMinutes?: number; maxDurationMinutes?: number },
+): string {
+  switch (closeReason) {
+    case 'idle_timeout':
+      return idleTimeoutMinutes === undefined
+        ? 'it timed out without activity'
+        : `it timed out after ${idleTimeoutMinutes} minutes without activity`;
+    case 'max_duration':
+      return maxDurationMinutes === undefined
+        ? 'it reached its maximum duration'
+        : `it reached its maximum duration of ${maxDurationMinutes} minutes`;
+    case 'manual':
+      return 'it was stopped';
+    case 'error':
+      return 'it ended with an error';
+    default:
+      return `its status is ${status}`;
   }
 }
 

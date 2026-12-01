@@ -38,6 +38,17 @@
       ]
     }
   },
+  "functions/management/expected_errors.ts": {
+    "expected": {
+      "results": [
+        [
+          "AccountNotUnique",
+          "StaffReviewRequired"
+        ],
+        []
+      ]
+    }
+  },
   "functions/management/private_function.ts": {
     "expected": {
       "results": [
@@ -256,6 +267,13 @@
     },
     "closedSession": true,
     "logContains": "Response: https://example.com/ - 200"
+  },
+  "sessions/cdp/playwright_dialogs.ts": {
+    "expected": {
+      "status": "active",
+      "title": "accepted"
+    },
+    "closedSession": true
   },
   "sessions/cdp/playwright_timeout.ts": {
     "expected": {
@@ -528,6 +546,22 @@
     "expected": {
       "results": [
         true
+      ]
+    }
+  },
+  "sessions/profiles/import_state.ts": {
+    "expected": {
+      "results": [
+        1,
+        1,
+        "dark"
+      ]
+    }
+  },
+  "sessions/cdp/connect_url.ts": {
+    "expected": {
+      "results": [
+        "Example Domain"
       ]
     }
   }

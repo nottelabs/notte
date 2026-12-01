@@ -92,7 +92,9 @@ export type FunctionWithLinkResponse = {
     /**
      * Reference Workflow Id
      *
-     * The ID of the reference function (i.e whether the function was forked from another function or not)
+     * Deprecated: use reference_function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
      */
     reference_workflow_id?: string | null;
     /**
@@ -101,6 +103,12 @@ export type FunctionWithLinkResponse = {
      * Whether the function is protected from deletion. It must be turned off before a delete.
      */
     deletion_protected?: boolean;
+    /**
+     * Expected Errors
+     *
+     * Exception class names whose runs end rejected (an expected error) instead of failed.
+     */
+    expected_errors?: Array<string>;
     /**
      * Published
      */
@@ -127,6 +135,12 @@ export type FunctionWithLinkResponse = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
+    /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
     /**
      * Instructions
      *
@@ -162,9 +176,25 @@ export type FunctionWithLinkResponse = {
      */
     schedule_state?: 'enabled' | 'paused' | null;
     /**
+     * Version Origins
+     *
+     * Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
+     */
+    version_origins?: Array<FunctionVersionOriginInfo> | null;
+    /**
      * Workflow Id
+     *
+     * Deprecated: use function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
      */
     readonly workflow_id: string;
+    /**
+     * Reference Function Id
+     *
+     * The ID of the function this one was copied from, such as a fork's source, or null
+     */
+    readonly reference_function_id: string | null;
 };
 ```
 
@@ -227,11 +257,19 @@ Whether the function is public and can beshared with other users
 </ParamField>
 
 <ParamField body="reference_workflow_id" type={"string | null | undefined"}>
-The ID of the reference function (i.e whether the function was forked from another function or not)
+Deprecated: use reference_function_id. Removed on 2026-12-28.
+
+**deprecated:**
+
+
 </ParamField>
 
 <ParamField body="deletion_protected" type={"boolean | undefined"}>
 Whether the function is protected from deletion. It must be turned off before a delete.
+</ParamField>
+
+<ParamField body="expected_errors" type={"string[] | undefined"}>
+Exception class names whose runs end rejected (an expected error) instead of failed.
 </ParamField>
 
 <ParamField body="published" type={"boolean | undefined"}>
@@ -254,6 +292,10 @@ Whether the build is finished and the function may be healed automatically. Can 
 The site this function drives, used to group endpoints in the console. Null when the function never named a site.
 </ParamField>
 
+<ParamField body="slug" type={"string | null | undefined"}>
+The function's short name, unique across all functions: it runs at https://functions.notte.cc/&lt;slug&gt;. Assigned at creation and renamable. Null for a function that has none.
+</ParamField>
+
 <ParamField body="instructions" type={"string | null | undefined"}>
 Builder's operating notes: typical run duration, known failure modes, which parameters matter.
 </ParamField>
@@ -274,10 +316,23 @@ Variables passed to each scheduled run, or null if it is not scheduled.
 'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.
 </ParamField>
 
-<ParamField body="workflow_id" type={"string"} required>
+<ParamField body="version_origins" type={"FunctionVersionOriginInfo[] | null | undefined"}>
+Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
+</ParamField>
 
+<ParamField body="workflow_id" type={"string"} required>
+Deprecated: use function_id. Removed on 2026-12-28.
+
+**deprecated:**
+
+
+</ParamField>
+
+<ParamField body="reference_function_id" type={"string | null"} required>
+The ID of the function this one was copied from, such as a fork's source, or null
 </ParamField>
 
 ## Related types
 
+- [FunctionVersionOriginInfo](/typescript-sdk-reference/types/functionversionorigininfo)
 - [ParameterInfo](/typescript-sdk-reference/types/parameterinfo)

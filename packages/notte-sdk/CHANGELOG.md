@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased: session steps page by page
+
+`client.sessions.steps(session_id, cursor=None, limit=None)` returns one page of a session's steps
+(`SessionStepsResponse`: `steps` and `next_cursor`), from `GET /sessions/{session_id}/steps`.
+`client.sessions.iter_steps(session_id, limit=None)` yields every step, following `next_cursor`.
+Session objects have both as `session.steps(...)` and `session.iter_steps(...)`, and `AsyncNotteClient`
+has them as a coroutine and an async iterator. Steps have the shape of `status().steps`, which is
+unchanged. The cursor is opaque; a 400 means it is no longer valid, and reading restarts from the
+first page (`iter_steps` raises the `NotteAPIError` rather than yield the first steps again). This
+needs an API that serves the route.
+
+## Unreleased: typed function errors and `rejected` runs
+
+`notte_sdk.errors` adds `FunctionError`, `ExpectedFunctionError` and `RetryableFunctionError`, also
+exported from `notte_sdk`. A Function raises a subclass to tell the runtime what a failure means: an
+`ExpectedFunctionError` is a deliberate refusal that ends the run as `rejected` and is never self-healed;
+a `RetryableFunctionError` keeps the run `failed`, is not self-healed, and sets `retry` for the caller.
+Subclasses override `heal`, `retry`, `status_code` and `code` (by default the snake_case class name) and
+can mix in built-in exceptions (`class AccountNotUnique(ValueError, ExpectedFunctionError)`).
+`function_error_payload(exc)` builds the run's `error` payload. Function run statuses gain `rejected`,
+and run responses gain an optional `error`. `NotteFunction.run()` raises `FunctionRunRejectedError`, a
+subclass of `FailedToRunCloudFunctionError` carrying `code` and `error`, for a rejected run.
+`FailedToRunCloudFunctionError` is no longer `@final`. The `rejected` status and `error` field need an API
+that reports them; older APIs keep returning `failed`.
+
+## Unreleased: `dialog_policy` for JavaScript dialogs
+
+Remote sessions accept `dialog_policy` (`client.Session(dialog_policy="client")`, or
+`client.Session({ dialog_policy: 'client' })` in the Node SDK). `auto`, the default, keeps today's
+behavior: Notte dismisses `alert`, `confirm` and `prompt` and accepts `beforeunload`. `client` leaves
+dialogs for your own CDP client (Playwright, Puppeteer or raw CDP) to accept or dismiss; one nobody
+answers within 10 seconds is dismissed (`beforeunload` accepted), and while it is open Notte's own page
+actions on the session wait. It applies to Notte-hosted browsers and `cdp_url` sessions. The SDKs send
+the field only when you set it, so ordinary starts keep working with older APIs; an explicit value needs
+an API that supports it.
+
 ## Unreleased: `act()`, `choose()` and `check()`
 
 Local sessions (`notte.Session`) gain `act(instruction)`: one observe → decide → execute step, where a

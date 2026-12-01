@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, BrowserContext, Dialog, Page } from 'playwright-core';
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_RETRIES_HEADER, NotteClient, REQUEST_ORIGIN, TIMEOUT_HEADER } from '@/client';
 import { SDK_VERSION } from '@/version';
+import { clientUserAgent } from '@/client-info';
 import type {
   AgentFunctionCodeResponse,
   ApiExecutionResponse,
@@ -36,7 +37,15 @@ import {
   sessionStatus,
   sessionStop,
 } from '@/lib/client/sdk.gen';
-import { ActionExecutionError, EvaluateJsNoDataError, NotteAPIError, NotteTimeoutError, sleep } from '@/errors';
+import {
+  ActionExecutionError,
+  CaptchaRejectedError,
+  EvaluateJsNoDataError,
+  NotteAPIError,
+  NotteTimeoutError,
+  SessionClosedError,
+  sleep,
+} from '@/errors';
 import type { ExecuteAction } from '@/actions';
 import { executeWithCaptcha, type CaptchaExecutionResponse } from '@/captcha';
 import { buildFetchScript, responseFromEvaluated, type PageFetchOptions, type PageFetchResponse } from '@/page-fetch';
@@ -50,8 +59,22 @@ import {
   type ZodLikeSchema,
 } from '@/scrape';
 import { openBrowser } from '@/utils';
-import { backoffDelayMs, isRetryableNetworkError, isRetryableStatus, retryDelayMs } from '@/retry';
+import {
+  backoffDelayMs,
+  isRetryableNetworkError,
+  isRetryableStatus,
+  retryDelayMs,
+  WORKER_TIMEOUT_ERROR_CLASS,
+} from '@/retry';
 import type { RemoteFileStorage } from '@/files';
+import {
+  getSessionSteps,
+  iterSessionSteps,
+  type SessionStep,
+  type SessionStepsIterOptions,
+  type SessionStepsOptions,
+  type SessionStepsResponse,
+} from '@/session-steps';
 
 /** Number of attempts `start()` makes on 5xx errors, like `RemoteSession.start(tries=3)`. */
 export const SESSION_START_TRIES = 3;
@@ -65,6 +88,101 @@ export const CLUSTER_OVERLOAD_RETRY_DELAY_MS = 30_000;
 export const CAPTCHA_SOLVE_TIMEOUT_MS = 100_000;
 
 export type PerceptionType = NonNullable<ObserveRequest['perception_type']>;
+
+/** Delay before the one retry of a CDP connection that dropped before the WebSocket upgrade. */
+const CDP_CONNECT_RETRY_DELAY_MS = 300;
+/** Network failures of a CDP connection before the server answered the WebSocket upgrade. */
+const CDP_TRANSPORT_FAILURES = [
+  'socket hang up',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'Client network socket disconnected before secure TLS connection was established',
+];
+
+/**
+ * The reason a CDP connection failed on the network before the WebSocket
+ * upgrade, else undefined. Mirrors `_cdp_transport_failure` in the Python SDK.
+ *
+ * Playwright's first line reads `WebSocket error: socket hang up` for such a
+ * failure, and `WebSocket error: <url> 403 Forbidden` when the server answered
+ * over HTTP (an expired URL, a closed session, a connection limit), which is
+ * never retried. Its later lines are the call log, which shows close code 1006
+ * in both cases, so only the first line is read. Playwright's own timeout is
+ * not retried either: that attempt already used the whole connection timeout.
+ * The HTTP answer's reason starts with the URL, which is never matched: a URL
+ * may contain any of the failure words.
+ */
+function cdpTransportFailure(error: unknown): string | undefined {
+  const firstLine = (error instanceof Error ? error.message : String(error)).split('\n', 1)[0] ?? '';
+  const marker = 'WebSocket error: ';
+  const at = firstLine.indexOf(marker);
+  if (at < 0) return undefined;
+  const reason = firstLine.slice(at + marker.length);
+  if (reason.startsWith('ws://') || reason.startsWith('wss://')) return undefined;
+  return CDP_TRANSPORT_FAILURES.some(failure => reason.includes(failure)) ? reason : undefined;
+}
+
+/**
+ * Whether `cdpUrl` is a WebSocket on the API's own origin: same host, the WebSocket scheme of the
+ * API's scheme (wss for https, ws for http) and the same effective port, as Python's `_cdp_headers`.
+ */
+export function onApiOrigin(cdpUrl: string, apiUrl: string | undefined): boolean {
+  if (!apiUrl) return false;
+  let target: URL;
+  let api: URL;
+  try {
+    target = new URL(cdpUrl);
+    api = new URL(apiUrl);
+  } catch {
+    return false;
+  }
+  const secure = target.protocol === 'wss:' && api.protocol === 'https:';
+  const plain = target.protocol === 'ws:' && api.protocol === 'http:';
+  if (!secure && !plain) return false;
+  const defaultPort = secure ? '443' : '80';
+  return target.hostname === api.hostname && (target.port || defaultPort) === (api.port || defaultPort);
+}
+
+/**
+ * Headers for Notte's CDP endpoint: the SDK identity and, under Node, its User-Agent. The User-Agent
+ * names the CI job running the SDK, so it is only sent to the API's own origin (`onApiOrigin`).
+ */
+export function cdpHeaders(cdpUrl: string, apiUrl: string | undefined): Record<string, string> {
+  const userAgent = onApiOrigin(cdpUrl, apiUrl) ? clientUserAgent() : undefined;
+  return {
+    ...(userAgent ? { 'user-agent': userAgent } : {}),
+    'x-notte-request-origin': REQUEST_ORIGIN,
+    'x-notte-sdk-version': SDK_VERSION,
+  };
+}
+
+/** Run `connect`, once more when the connection dropped before the WebSocket upgrade. */
+async function connectOverCdpWithRetry(connect: () => Promise<Browser>): Promise<Browser> {
+  try {
+    return await connect();
+  } catch (error) {
+    const reason = cdpTransportFailure(error);
+    if (reason === undefined) throw error;
+    console.warn(`[Session] CDP connection failed (${reason}), retrying once in ${CDP_CONNECT_RETRY_DELAY_MS / 1000}s`);
+  }
+  await delay(CDP_CONNECT_RETRY_DELAY_MS);
+  return connect();
+}
+
+/** The error for a page connection that failed because the session closed; null otherwise. */
+function closedSessionError(response: SessionResponse, cause: unknown): SessionClosedError | null {
+  if (response.status !== 'closed' && response.status !== 'error' && response.status !== 'timed_out') {
+    return null;
+  }
+  return new SessionClosedError(
+    response.session_id,
+    response.status,
+    response.close_reason ?? null,
+    { idleTimeoutMinutes: response.idle_timeout_minutes, maxDurationMinutes: response.max_duration_minutes },
+    { cause },
+  );
+}
 
 /** Migration guide for the observe options removed on December 1, 2026. */
 const OBSERVE_MIGRATION_URL = 'https://docs.notte.cc/features/sessions/observe-migration';
@@ -145,13 +263,17 @@ export interface SessionOptions extends ApiSessionStartRequest {
 }
 
 /**
- * Keep the external CDP client from competing with Notte for native dialogs.
+ * Keep the SDK's Playwright connection from answering native dialogs on its own.
  *
- * Playwright automatically handles a JavaScript dialog when no listener is
- * registered. Native dialogs are target-global, so that default races the
- * Notte browser controller attached to the same target. The backend owns
- * dialog handling; this listener makes the SDK Playwright connection an
- * observer without issuing a second `Page.handleJavaScriptDialog` command.
+ * Playwright automatically dismisses a JavaScript dialog when no listener is
+ * registered. Native dialogs are target-global, so that default would race
+ * whoever the session's `dialog_policy` puts in charge. This no-op listener
+ * turns the default off without sending a `Page.handleJavaScriptDialog`
+ * command, and does not stop your own `page.on('dialog', ...)` handler.
+ * With `dialog_policy: 'auto'` (the default), the Notte backend answers
+ * dialogs. With `dialog_policy: 'client'`, your handler answers them, and
+ * Notte dismisses one nobody answers within 10 seconds (beforeunload is
+ * accepted).
  */
 export function observeServerOwnedDialog(_dialog: Dialog): void {}
 
@@ -216,7 +338,9 @@ export class Session {
    * (`NotteClientConfig.maxRetries`, honoring `Retry-After`). Other 5xx
    * errors are retried up to `SESSION_START_TRIES` times. With client
    * retries disabled, 529 waits `CLUSTER_OVERLOAD_RETRY_DELAY_MS` instead.
-   * 4xx errors are never retried.
+   * 4xx errors are never retried, nor is a 529 marked
+   * `X-Error-Class: WorkerRequestTimeout`: an API worker did not answer in
+   * time and may already have created the session.
    *
    * Managed-auth sessions wait for readiness by default. Pass
    * `{ wait_for_authentication: false }` for an explicit nonblocking start,
@@ -273,8 +397,13 @@ export class Session {
         sessionData = response.data;
         break;
       } catch (error) {
+        const errorClass = error instanceof NotteAPIError ? error.response?.headers.get('x-error-class') : undefined;
+        // The worker may already have created a session: starting another could leave two running.
+        if (error instanceof NotteAPIError && error.statusCode === 529 && errorClass === WORKER_TIMEOUT_ERROR_CLASS) {
+          throw error;
+        }
         const transient = error instanceof NotteAPIError
-          ? isRetryableStatus(error.statusCode, 'POST')
+          ? isRetryableStatus(error.statusCode, 'POST', errorClass)
           : isRetryableNetworkError(error, 'POST');
         if (maxRetries > 0 && transient) {
           const wait = transientRetries >= maxRetries ? undefined : error instanceof NotteAPIError
@@ -697,6 +826,38 @@ export class Session {
     return response.data;
   }
 
+  /**
+   * Get one page of the session's steps. Each step has the shape of an item of
+   * `status().steps`. Pass the page's `next_cursor` back as `cursor`, as is, to
+   * get the next page; it is `null` on the last page. Works after `stop()`.
+   *
+   * @throws NotteAPIError with status 400 when `cursor` is no longer valid: restart from the first page (no `cursor`).
+   * @example
+   * let page = await session.steps({ limit: 50 });
+   * while (page.next_cursor !== null) {
+   *   page = await session.steps({ cursor: page.next_cursor, limit: 50 });
+   * }
+   */
+  async steps(options: SessionStepsOptions = {}): Promise<SessionStepsResponse> {
+    return getSessionSteps(this.client, this.lastSessionId(), options);
+  }
+
+  /**
+   * Iterate over all of the session's steps, following `next_cursor` page by page.
+   * A cursor that is no longer valid stops the iteration with a `NotteAPIError`
+   * with status 400, after the steps already yielded; it is not restarted here,
+   * since that would yield those steps again. To read the steps again, start a
+   * new iteration. Works after `stop()`.
+   *
+   * @example
+   * for await (const step of session.iterSteps({ limit: 50 })) {
+   *   console.log(step);
+   * }
+   */
+  async *iterSteps(options: SessionStepsIterOptions = {}): AsyncGenerator<SessionStep, void, undefined> {
+    yield* iterSessionSteps(this.client, this.lastSessionId(), options);
+  }
+
   // #######################################################################
   // ############################# Debug / CDP #############################
   // #######################################################################
@@ -758,7 +919,9 @@ export class Session {
   /**
    * Get a Playwright page connected to the session via CDP. The connection is
    * established lazily on first access, cached, and closed by `stop()`.
-   * Native dialogs are left to the Notte backend.
+   * The SDK never answers native dialogs itself. With `dialog_policy: 'auto'`
+   * (the default) the Notte backend answers them; with `dialog_policy: 'client'`
+   * register `page.on('dialog', ...)` to accept or dismiss them.
    *
    * Requires the optional `playwright-core` peer dependency
    * (`npm install playwright-core`).
@@ -783,13 +946,16 @@ export class Session {
     try {
       if (!this.playwrightBrowser) {
         const cdpUrl = await this.cdpUrl();
-        // Identify the SDK to Notte's CDP endpoint, as every API call does; a caller's
+        // Identify the SDK to Notte's CDP endpoint, as every API call does: on the API's own
+        // origin its User-Agent replaces Playwright's own on the WebSocket upgrade. A caller's
         // own browser (`cdp_url` option) gets nothing extra.
-        this.playwrightBrowser = this.options.cdp_url
-          ? await playwright.chromium.connectOverCDP(cdpUrl)
-          : await playwright.chromium.connectOverCDP(cdpUrl, {
-              headers: { 'x-notte-request-origin': REQUEST_ORIGIN, 'x-notte-sdk-version': SDK_VERSION },
-            });
+        this.playwrightBrowser = await connectOverCdpWithRetry(() =>
+          this.options.cdp_url
+            ? playwright.chromium.connectOverCDP(cdpUrl)
+            : playwright.chromium.connectOverCDP(cdpUrl, {
+                headers: cdpHeaders(cdpUrl, this.client.getConfig().baseUrl),
+              }),
+        );
         installServerOwnedDialogPolicy(this.playwrightBrowser);
       }
       const page = this.playwrightBrowser.contexts()[0]?.pages()[0];
@@ -799,6 +965,15 @@ export class Session {
       this.playwrightPage = page;
       return page;
     } catch (error) {
+      let closed: SessionClosedError | null = null;
+      try {
+        closed = closedSessionError(await this.status(), error);
+      } catch {
+        // The status is only read to explain the failure.
+      }
+      if (closed) {
+        throw closed;
+      }
       throw new Error(`Failed to access the playwright page from CDP: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error,
       });
@@ -806,7 +981,7 @@ export class Session {
   }
 
   /**
-   * Get the workflow code generated from the session steps
+   * Get the function code generated from the session steps
    * (`GET /sessions/{id}/workflow/code`).
    *
    * @example
@@ -867,6 +1042,9 @@ export class Session {
     // Gate on "did the action fail", not "did something throw", to mirror the local session.
     if (raiseOnFailure && !result.success) {
       console.error(`🚨 Execution failed with message: '${result.message}'`);
+      if (result.code === 'captcha_rejected') {
+        throw new CaptchaRejectedError(String(result.message ?? '').trim() || 'CAPTCHA rejected by the site');
+      }
       if (result.exception_detail) {
         // The structured wire payload carries the concrete error type, messages and flags.
         throw new ActionExecutionError(result.exception_detail);

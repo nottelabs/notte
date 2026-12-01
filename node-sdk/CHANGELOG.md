@@ -1,5 +1,100 @@
 # Changelog
 
+## Unreleased: a worker-timeout 529 no longer repeats a POST
+
+The API gateway answers 529 with `X-Error-Class: WorkerRequestTimeout` when an
+API worker did not answer in time. The worker may already have done the work, so
+this 529 is now retried like a 504: only for GET, HEAD, OPTIONS, PUT and DELETE.
+`session.start()` no longer retries it either, so it cannot start a second
+session while the first keeps running. Other 503 and 529 answers are still
+retried for every method. Python's SDK does the same.
+
+The proxy handler (`handleProxyRequest`, `notte-sdk/proxy`) now passes the API's
+`X-Error-Class` and `Retry-After` response headers through, so a client behind
+it gets the same retry decisions and waits as one calling the API directly.
+
+## Unreleased: session.page() sends the SDK's User-Agent
+
+`session.page()` now sends the SDK's User-Agent, including the GitHub Actions job
+when there is one, on the CDP WebSocket connection to the Notte API, in place of
+Playwright's default. A browser passed with the `cdp_url` option still gets no
+extra headers. Python's `session.page` does the same.
+
+## Unreleased: the SDK names itself in its User-Agent
+
+Requests to the Notte API now send `User-Agent: notte-sdk-node/<version> (node
+<version>; <platform>)` instead of Node's default. Inside a GitHub Actions job it
+also names the job: `github-actions (repo=<owner/name>; run=<id>/<attempt>;
+job=<id>)`, so a failing session can be traced back to the workflow run that
+started it. Python's SDK sends the same, as `notte-sdk-python/<version>`. Browsers
+keep their own User-Agent.
+
+## Unreleased: session.page() retries a dropped CDP connection
+
+When `session.page()` connects over CDP and the connection fails on the
+network before the server answers the WebSocket upgrade (`socket hang up`,
+`ECONNRESET`, `ECONNREFUSED` or `ETIMEDOUT`), it waits 300 ms and connects once
+more, with a `console.warn`. An HTTP answer, such as 403 for an expired URL,
+410 for a closed session or 503, is not retried, nor is Playwright's own
+connection timeout. Python's `session.page` does the same, logging a warning.
+
+## Unreleased: closed sessions in session.page()
+
+When `session.page()` cannot connect because the session is no longer running
+(it timed out without activity, reached its maximum duration, or was stopped),
+it throws the new `SessionClosedError`, with the session's `status` and
+`closeReason`, instead of a generic connection error. The message says why the
+session closed, for example `Session <id> is closed: it timed out after 6
+minutes without activity. Start a new session.` The original error is its
+`cause`. Other connection failures throw the same error as before. Python's
+`session.page` raises `notte_sdk.errors.SessionClosedError` in the same case, a
+`RuntimeError` like its other connection failures.
+
+## Unreleased: sessions started without a proxy
+
+`SessionResponse` has two new fields. `started_without_proxy` is `true` when a
+session asked for the default managed proxy, none was available, and it started
+without a proxy instead. `warnings` lists such conditions as `SessionWarning`
+objects with a stable `code` (here `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK`) and a
+`message`. A workspace can turn this fallback off in Settings > Proxies; its
+starts then fail instead.
+
+## Unreleased: session steps page by page
+
+`client.sessions.steps(sessionId, { cursor, limit })` returns one page of a
+session's steps (`SessionStepsResponse`: `steps` and `next_cursor`), from
+`GET /sessions/{session_id}/steps`. `client.sessions.iterSteps(sessionId, { limit })`
+is an async iterator over every step, following `next_cursor`. Session objects
+have both as `session.steps(...)` and `session.iterSteps(...)`, like the Python
+SDK. Steps have the shape of `status().steps`, which is unchanged. The cursor is
+opaque; a 400 `NotteAPIError` means it is no longer valid, and reading restarts
+from the first page (`iterSteps` throws rather than yield the first steps
+again). This needs an API that serves the route.
+
+## Unreleased: rejected CAPTCHAs
+
+When the site rejects a CAPTCHA answer and shows the CAPTCHA again,
+`session.execute()` reports `code: 'captcha_rejected'` instead of
+`captcha_failed` and throws the new `CaptchaRejectedError`, a subclass of
+`ActionExecutionError`, so existing handlers still catch it. The API marks such
+a solve with `captcha.failure_reason: 'rejected'`; other or unknown reasons keep
+`captcha_failed`.
+
+## Unreleased: the `rejected` function run status
+
+Function requests opt in to the `rejected` run status with the
+`x-notte-accept-run-statuses: rejected` header, like the Python SDK, and
+`handleProxyRequest()` forwards that header, also alongside a custom
+`forwardHeaders` list. A run is `rejected` when the function raised an
+`ExpectedFunctionError`, a deliberate refusal. `NotteFunction.run()` throws the
+new `FunctionRunRejectedError`, a subclass of `FailedToRunCloudFunctionError`
+carrying `code` and `error`, so existing handlers still catch it; with
+`raiseOnFailure: false` the run is returned with `status: 'rejected'`. A
+rejected run is never returned as a success. Run results keep the API's `error`
+payload when it reports one. `FailedToRunCloudFunctionError` accepts an optional
+message. APIs that predate the status ignore the header and keep reporting such
+runs as `failed`.
+
 ## 1.10.0
 
 - **Breaking:** the agent API is removed: `client.Agent()`, `client.agents`,

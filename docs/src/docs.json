@@ -301,7 +301,8 @@
               "features/sessions/secret-proxies/credentials",
               "features/sessions/browser-profiles",
               "concepts/personas",
-              "guides/managed-auth"
+              "guides/managed-auth",
+              "concepts/access-tokens"
             ]
           },
           {
@@ -310,6 +311,7 @@
             "pages": [
               "concepts/functions",
               "features/functions/creating",
+              "features/functions/errors",
               "features/functions/invocations",
               "features/functions/schedules",
               "features/functions/management"
@@ -452,7 +454,8 @@
             "icon": "chart-line",
             "pages": [
               "integrations/braintrust",
-              "integrations/laminar"
+              "integrations/laminar",
+              "integrations/traceroot"
             ]
           },
           {
@@ -578,6 +581,9 @@
                       "sdk-reference/misc/presskeyaction",
                       "sdk-reference/misc/scrollupaction",
                       "sdk-reference/misc/scrolldownaction",
+                      "sdk-reference/misc/mouseclickaction",
+                      "sdk-reference/misc/mousemoveaction",
+                      "sdk-reference/misc/mousedragaction",
                       "sdk-reference/misc/clickaction",
                       "sdk-reference/misc/fillaction",
                       "sdk-reference/misc/checkaction",
@@ -702,6 +708,8 @@
                       "typescript-sdk-reference/session/waitforauth",
                       "typescript-sdk-reference/session/downloadreplay",
                       "typescript-sdk-reference/session/saveprofile",
+                      "typescript-sdk-reference/session/steps",
+                      "typescript-sdk-reference/session/itersteps",
                       "typescript-sdk-reference/session/debuginfo",
                       "typescript-sdk-reference/session/debugtabinfo",
                       "typescript-sdk-reference/session/cdpurl",
@@ -725,6 +733,9 @@
                       "typescript-sdk-reference/types/presskeyaction",
                       "typescript-sdk-reference/types/scrollupaction",
                       "typescript-sdk-reference/types/scrolldownaction",
+                      "typescript-sdk-reference/types/mouseclickaction",
+                      "typescript-sdk-reference/types/mousemoveaction",
+                      "typescript-sdk-reference/types/mousedragaction",
                       "typescript-sdk-reference/types/clickactionoutput",
                       "typescript-sdk-reference/types/fillactionoutput",
                       "typescript-sdk-reference/types/checkactionoutput",

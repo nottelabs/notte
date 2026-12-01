@@ -166,8 +166,16 @@ Save browser session logs. False permanently disables saved logs, without disabl
 Block ads and trackers in managed browsers using Basic filtering. Set false to disable. Does not configure externally supplied CDP browsers.
 </ParamField>
 
+<ParamField body="dialog_policy" type={"\"auto\" | \"client\" | undefined"}>
+Who answers JavaScript dialogs (alert, confirm, prompt, beforeunload). `auto` (default): Notte answers them, dismissing alert, confirm and prompt and accepting beforeunload. `client`: Notte leaves them for your CDP client to accept or dismiss, and dismisses one nobody answers within 10 seconds.
+</ParamField>
+
 <ParamField body="advanced_stealth" type={"boolean | undefined"}>
 Enable Notte's highest-fidelity browser environment for sites with sophisticated bot detection. Available to approved workspaces.
+</ParamField>
+
+<ParamField body="os" type={"\"windows\" | \"macos\" | null | undefined"}>
+The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
 </ParamField>
 
 <ParamField body="screenshot_type" type={"\"raw\" | \"full\" | \"last_action\" | undefined"}>
@@ -176,6 +184,10 @@ Ignored since notte 1.10: screenshots are returned without highlighting.
 **deprecated:**
 
 
+</ParamField>
+
+<ParamField body="preset_id" type={"string | null | undefined"}>
+Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
 </ParamField>
 
 <ParamField body="demonstrate" type={"boolean | undefined"}>

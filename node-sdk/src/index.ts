@@ -40,10 +40,13 @@ export {
   InvalidRequestError,
   NotteTimeoutError,
   FailedToRunCloudFunctionError,
+  FunctionRunRejectedError,
   ScrapeFailedError,
   ActionExecutionError,
+  CaptchaRejectedError,
   EvaluateJsNoDataError,
   FetchResponseDecodeError,
+  SessionClosedError,
   retry,
 } from '@/errors';
 export type { NotteAPIErrorBody, RetryOptions } from '@/errors';
@@ -166,3 +169,4 @@ export type { CaptchaStatus, CaptchaExecutionResponse } from '@/captcha';
 export { NotteManagedAuth, ManagedAuthError } from '@/managed-auth';
 export type { AuthSessionResponse as SessionResponse, AuthSessionResponse, ManagedAuthOperation, ManagedAuthReadiness, ManagedAuthRunResponse, AuthWaitOptions, ManagedAuthRunOptions } from '@/managed-auth';
 export type { SessionStartOptions } from '@/session';
+export type { SessionStep, SessionStepsResponse, SessionStepsOptions, SessionStepsIterOptions } from '@/session-steps';

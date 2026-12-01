@@ -68,6 +68,9 @@ export const wait = builder('wait');
 export const pressKey = builder('press_key');
 export const scrollUp = builder('scroll_up');
 export const scrollDown = builder('scroll_down');
+export const mouseClick = builder('mouse_click');
+export const mouseMove = builder('mouse_move');
+export const mouseDrag = builder('mouse_drag');
 export const captchaSolve = builder('captcha_solve');
 export const help = builder('help');
 export const completion = builder('completion');
@@ -101,6 +104,9 @@ export const actions = {
   pressKey,
   scrollUp,
   scrollDown,
+  mouseClick,
+  mouseMove,
+  mouseDrag,
   captchaSolve,
   help,
   completion,

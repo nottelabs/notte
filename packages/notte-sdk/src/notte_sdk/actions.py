@@ -44,6 +44,15 @@ from notte_core.actions import (
     InteractionActionUnion as InteractionActionUnion,
 )
 from notte_core.actions import (
+    MouseClickAction as MouseClick,
+)
+from notte_core.actions import (
+    MouseDragAction as MouseDrag,
+)
+from notte_core.actions import (
+    MouseMoveAction as MouseMove,
+)
+from notte_core.actions import (
     MultiFactorFillAction as MultiFactorFill,
 )
 from notte_core.actions import (
@@ -86,6 +95,9 @@ __all__ = [
     "PressKey",
     "ScrollUp",
     "ScrollDown",
+    "MouseClick",
+    "MouseMove",
+    "MouseDrag",
     "CaptchaSolve",
     "EmailVerificationRead",
     "EvaluateJs",

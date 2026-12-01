@@ -521,7 +521,10 @@ class _RetryBudget:
 
     def after_response(self, response: httpx.Response) -> float | None:
         """The delay before retrying a response (the caller closes it), or `None` to return it."""
-        if not (self._can_retry() and is_retryable_status(response.status_code, self._endpoint.method)):
+        if not (
+            self._can_retry()
+            and is_retryable_status(response.status_code, self._endpoint.method, response.headers.get("X-Error-Class"))
+        ):
             return None
         delay = retry_delay(self._attempt, response.headers.get("Retry-After"))
         if delay is None or time.monotonic() + delay >= self._deadline or not _rewind_files(self._positions):

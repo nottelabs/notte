@@ -67,6 +67,9 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^functions\/[^\/]+\/schedules\/resume$/, // /functions/{function_id}/schedules/resume
   /^functions\/health$/, // /functions/health
 
+  // Launch-presets endpoints
+  /^launch-presets\/recommend$/, // /launch-presets/recommend
+
   // Mailboxes endpoints
   /^mailboxes$/, // /mailboxes
   /^mailboxes\/[^\/]+$/, // /mailboxes/{mailbox_id}
@@ -140,16 +143,20 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^sessions\/[^\/]+\/page\/act$/, // /sessions/{session_id}/page/act
   /^sessions\/[^\/]+\/page\/check$/, // /sessions/{session_id}/page/check
   /^sessions\/[^\/]+\/page\/choose$/, // /sessions/{session_id}/page/choose
+  /^sessions\/[^\/]+\/page\/document$/, // /sessions/{session_id}/page/document
   /^sessions\/[^\/]+\/page\/execute$/, // /sessions/{session_id}/page/execute
   /^sessions\/[^\/]+\/page\/execute\/file$/, // /sessions/{session_id}/page/execute/file
   /^sessions\/[^\/]+\/page\/observe$/, // /sessions/{session_id}/page/observe
   /^sessions\/[^\/]+\/page\/scrape$/, // /sessions/{session_id}/page/scrape
   /^sessions\/[^\/]+\/page\/screenshot$/, // /sessions/{session_id}/page/screenshot
+  /^sessions\/[^\/]+\/pause$/, // /sessions/{session_id}/pause
   /^sessions\/[^\/]+\/payments$/, // /sessions/{session_id}/payments
   /^sessions\/[^\/]+\/profile-preview$/, // /sessions/{session_id}/profile-preview
   /^sessions\/[^\/]+\/profile\/save$/, // /sessions/{session_id}/profile/save
   /^sessions\/[^\/]+\/replay$/, // /sessions/{session_id}/replay
   /^sessions\/[^\/]+\/replay\/mouse$/, // /sessions/{session_id}/replay/mouse
+  /^sessions\/[^\/]+\/resume$/, // /sessions/{session_id}/resume
+  /^sessions\/[^\/]+\/steps$/, // /sessions/{session_id}/steps
   /^sessions\/[^\/]+\/stop$/, // /sessions/{session_id}/stop
   /^sessions\/[^\/]+\/workflow\/code$/, // /sessions/{session_id}/workflow/code
   /^sessions\/start$/, // /sessions/start

@@ -39,12 +39,12 @@ jobs:
           git submodule update --init --remote notte-cli
           echo "sha=$(git -C notte-cli rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: notte-cli/go.mod
           cache-dependency-path: notte-cli/go.sum
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Generate the CLI reference
         run: python3 docs/src/scripts/generate_cli_reference.py
@@ -63,6 +63,10 @@ jobs:
     needs: cli-reference
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
+    # Holds the bot app's key. Its deployment branch policy accepts only the refs this job runs from.
+    environment:
+      name: review-carryover
+      deployment: false
     env:
       BRANCH: chore/bump-submodules
     steps:
@@ -71,7 +75,8 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # Every submodule is public. The bot token is created only for the push.
+          persist-credentials: false
 
       - name: Configure git
         run: |
@@ -142,12 +147,25 @@ jobs:
         if: steps.bump.outputs.changes == 'true'
         run: git add -A -- docs/src/cli-reference docs/src/docs.json docs/src/llms.txt
 
+      # Workflows: write because the branch is rebuilt on a newer main, and a push
+      # whose update includes workflow file changes needs it.
+      - name: Create the bot token
+        if: steps.bump.outputs.changes == 'true'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Open or update the bump pull request
         if: steps.bump.outputs.changes == 'true'
         env:
-          # The same token as the checkout, so the push and the pull request come
-          # from a real account and the PR therefore runs CI.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           SUMMARY: ${{ steps.bump.outputs.summary }}
         run: |
           set -euo pipefail
@@ -161,6 +179,7 @@ jobs:
             "Opened by .github/workflows/bump-submodules.yml. Merges automatically once the required checks pass.")
 
           # Always rebuild the branch from the current main so it stays mergeable.
+          gh auth setup-git
           git checkout -B "$BRANCH"
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"

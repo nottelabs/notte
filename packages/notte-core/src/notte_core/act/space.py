@@ -66,6 +66,11 @@ _DESCRIPTION_LINE = re.compile(r"^([A-Z]\d+)\[:\](.*)$")
 _DESCRIPTION_BLOCK = re.compile(r"^([A-Z]\d+|_)\[:\](.*)$")
 _RENDERED_ELEMENT = re.compile(r"^<(\w+)([^>]*)>(.*)</\1>$", re.DOTALL)
 _RENDERED_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+# the opening tag of a rendered element, after its `<id>[:]` prefix when the line has one
+_OPENING_TAG = re.compile(r'^(\s*(?:[A-Z]\d+\[:\])?<(\w+))((?:\s+\w+(?:="[^"]*")?)*)(\s*>.*)$', re.DOTALL)
+_TAG_ATTRIBUTE = re.compile(r'\s+(\w+)(?:="([^"]*)")?')
+# the live state the observation renders on a control with an id as bare flags (`checked`)
+_LIVE_STATE_FLAGS = frozenset(["checked", "mixed", "pressed", "selected", "expanded"])
 # a text next to a field is taken as its label (the rendered page has no `<label for>` links) when short
 MAX_NEARBY_LABEL_LENGTH = 80
 # the only value format the browser accepts for these input types (`fill` rejects any other)
@@ -283,6 +288,28 @@ def _description_blocks(description: str) -> tuple[tuple[str | None, str], ...]:
     return tuple(blocks)
 
 
+def without_live_state(line: str, state: ElementState | None) -> str:
+    """A rendered control with an id (`I1[:]<input type="text" value="a@b.co">`, or without its prefix) without the
+    live state the observation renders on it: its `checked`, `mixed`, `pressed`, `selected` and `expanded` flags and
+    its live `value`. The models are told that state once, from `page.states` (`_element`). Unchanged without a live
+    state (an observation that renders none), or when the tag cannot be read."""
+    if state is None:
+        return line
+    match = _OPENING_TAG.match(line)
+    if match is None:
+        return line
+    attributes = [(found.group(0), found.group(1), found.group(2)) for found in _TAG_ATTRIBUTE.finditer(match.group(3))]
+    input_type = next((value for _, name, value in attributes if name == "type"), None)
+    # a password field (`filled`) is never shown with a value, not even the one it was served with
+    live_value = state.filled is not None or state.rendered_value(match.group(2), input_type) is not None
+    kept = "".join(
+        text
+        for text, name, value in attributes
+        if not (value is None and name in _LIVE_STATE_FLAGS) and not (live_value and name == "value")
+    )
+    return match.group(1) + kept + match.group(4)
+
+
 def _approximate_name(action: InteractionAction, rendered: str, before: str | None, after: str | None) -> str:
     """A name from the rendered element, for observations without `accessible_name` (an older server):
     `aria-label`, the label-like text or `<label>` next to a form field (before a text field, after a checkbox or
@@ -311,9 +338,10 @@ def _approximate_name(action: InteractionAction, rendered: str, before: str | No
         if tag == "select" and match is not None:
             candidates.append(_option_range([line.strip() for line in match.group(3).splitlines()]))
         candidates += [attributes.get("placeholder"), attributes.get("title")]
-        # notte's `text_label` of a field is its `aria-label`, `name`, value or options text
+        # notte's `text_label` of a field is its `aria-label`, `name`, value or options text; a textarea's is the text
+        # it was served with, its first value (rendered as its value attribute once the observation has live state)
         text_label = " ".join((action.text_label or "").split())
-        if text_label not in (content, attributes.get("value")):
+        if tag != "textarea" and text_label not in (content, attributes.get("value")):
             candidates.append(text_label)
     else:
         candidates += [content, attributes.get("alt"), attributes.get("placeholder"), attributes.get("title")]
@@ -842,7 +870,11 @@ def _page_text(
 ) -> str:
     if labels == "html":
         empty = _empty_listboxes(page)
-        lines = [(key, line) for key, line in _description_lines(page.description) if key not in empty]
+        lines = [
+            (key, line if key is None else without_live_state(line, page.states.get(key)))
+            for key, line in _description_lines(page.description)
+            if key not in empty
+        ]
     else:
         lines = _accessible_lines(page, display_text)
     viewport = _viewport_lines(page, lines) if windowed else None
@@ -1086,6 +1118,7 @@ def build_act_space(
     typed: Mapping[str, "TypedValue"] | None = None,
     no_effect: Collection[tuple[str, str | None]] = (),
     failed: Collection[tuple[str, str | None]] = (),
+    refused: Mapping[str, str] | None = None,
 ) -> ActSpace:
     """`display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
     browser cut, where a protected value can start at the cut. `no_text`: the ids of the fields
@@ -1096,7 +1129,9 @@ def build_act_space(
     "California"). `no_effect`: the (operation, target key, None for a control) that already ran on this very page
     state and changed nothing, not offered again: repeating them cannot change the page either. `failed`: those that
     failed the same way twice on this page state, not offered again either, checkboxes included (a click that fails
-    did not toggle anything)."""
+    did not toggle anything). `refused`: what the decider is told about the fields whose page refused the goal's
+    value (see `ActHistory.refused`), by id."""
+    refused = refused or {}
     # Determine IDs, roles and supported operations from the original page. Only
     # presentation strings pass through display_text, before their display caps.
     lines = _rendered_lines(page.description)
@@ -1124,15 +1159,17 @@ def build_act_space(
         if not action.id or (names is not None and action.id in names.labels) or action.id in empty:
             continue
         line = lines.get(action.id, "")
-        shown = line if names is None else names.names.get(action.id)
+        state = page.states.get(action.id)
+        shown = without_live_state(line, state) if names is None else names.names.get(action.id)
         label = _cut(display_text(shown or action.accessible_name or action.text_label or action.id), MAX_LABEL_LENGTH)
         role = _role(action, line)
-        state = page.states.get(action.id)
         element = _element(
             action, label, role, state, has_live_state, display_text, labels, display_cut or display_text
         )
         if element.get("draggable") is True:
             space.draggable = True
+        if action.id in refused:
+            element["refused"] = refused[action.id]
         input_type = _input_type(line) if role == "textbox" else None
         value_format = None if input_type is None else INPUT_FORMATS.get(input_type)
         if input_type is not None:
@@ -1365,6 +1402,51 @@ def compact(text: str) -> str:
     """The letters and digits of `text`, case-folded: two forms of one value ("110 00" and "11000", "+1 415-555"
     and "+1 (415) 555") have the same."""
     return "".join(c for c in text.casefold() if c.isalnum())
+
+
+# a phone number as typed: digits, spaces and the punctuation of its layouts ("+44 (0)7700-900123")
+_PHONE = re.compile(r"[\d\s().+/-]*\d[\d\s().+/-]*")
+# "-" and whitespace: the layout of a value typed as text ("john - doe", "SW1A 1AA")
+_TEXT_LAYOUT = re.compile(r"[\s-]+")
+
+
+def same_typed_value(a: str, b: str) -> bool:
+    """`a` and `b`, both typed in a field, are one value in two layouts: for a phone number, the same digits after its
+    leading 0s, a country code (at most `MAX_COUNTRY_CODE_DIGITS` digits) or `00` before them ("07700900123",
+    "7700900123", "+44 7700 900123", "0044 7700900123"); otherwise the same text without its case, spaces and dashes."""
+    if _PHONE.fullmatch(a.strip()) and _PHONE.fullmatch(b.strip()):
+        digits = ["".join(c for c in text if c.isdigit()).lstrip("0") for text in (a, b)]
+        short, long = sorted(digits, key=len)
+        if short == long:
+            return bool(short)
+        return (
+            len(short) >= MIN_KEPT_LENGTH and long.endswith(short) and len(long) - len(short) <= MAX_COUNTRY_CODE_DIGITS
+        )
+    plain = [_TEXT_LAYOUT.sub("", text).casefold() for text in (a, b)]
+    return bool(plain[0]) and plain[0] == plain[1]
+
+
+# a field's label or placeholder saying it can be left empty
+_OPTIONAL = re.compile(
+    r"\b(optional|optionnel|optionnelle|facultatif|facultative|facultativo|facultativa|opcional|facoltativo|"
+    + r"optioneel|freiwillig|valfritt|valgfri|valgfritt|nepovinné|nepovinný|opcjonalnie|opcjonalne)\b",
+    re.IGNORECASE,
+)
+
+
+def optional_field(page: ObservedPage, element_id: str) -> bool:
+    """The field `element_id` of `page` says it can be left empty: its name, label or placeholder reads "optional"
+    ("Telephone number (optional)"). The page's `required` attribute is not observed: a field that does not say so is
+    taken as required."""
+    texts = [accessible_names(page).get(element_id, "")]
+    match = _RENDERED_ELEMENT.match(_rendered_lines(page.description).get(element_id, ""))
+    if match is not None:
+        attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+        texts += [attributes.get("placeholder", ""), attributes.get("aria_label", "")]
+        # the content of an input or a textarea is the value typed in it, never what the field says about itself
+        if match.group(1).lower() not in ("input", "textarea"):
+            texts.append(match.group(3))
+    return any(_OPTIONAL.search(text) for text in texts if text)
 
 
 def _numbers(text: str) -> frozenset[float]:

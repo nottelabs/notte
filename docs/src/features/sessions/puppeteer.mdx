@@ -41,6 +41,10 @@ Start a Notte session in Python and pass its CDP URL to a Node.js Puppeteer scri
 
 <PuppeteerPythonStart />
 
+## Approach 3: Connect with a Single URL
+
+Pass `wss://api.notte.cc/sessions/connect?token=<NOTTE_API_KEY>` as `browserWSEndpoint` to `puppeteer.connect()`. Connecting starts a new session, and `browser.disconnect()` or `browser.close()` stops it within a few seconds. See [Connect with a Single URL](/features/sessions/playwright#connect-with-a-single-url) for the supported query parameters and limits.
+
 ## Network Interception
 
 Use Puppeteer's request interception with Notte sessions:
@@ -65,6 +69,10 @@ Listen to browser events using Puppeteer:
 
 <PuppeteerEvents />
 
+## Handle JavaScript Dialogs
+
+By default Notte answers JavaScript dialogs itself. To accept or dismiss them from Puppeteer, start the session with `dialog_policy: 'client'` and register `page.on('dialog', dialog => dialog.accept())` before the page opens one. A dialog nobody answers within 10 seconds is dismissed. See [Handle JavaScript dialogs](/features/sessions/playwright#handle-javascript-dialogs) for the full behavior.
+
 ## Screenshots and PDFs
 
 Generate screenshots and PDFs using Puppeteer:
@@ -85,9 +93,11 @@ npm install puppeteer-core
 
 CDP connections can be interrupted. Catch connection errors around `puppeteer.connect()`. Put browser operations inside `try/finally` so errors still reach your session cleanup.
 
+A connection can also drop before it is established, with `socket hang up` or `ECONNRESET`. Connecting again right away usually works, so retry such a failure once after a short delay, as the `connect()` helper in Approach 1 above does. Don't retry an HTTP answer such as 403, 410 or 503 (`Unexpected server response`): connecting again gets the same answer.
+
 ### 3. Disconnect Properly
 
-Call `browser.disconnect()` in `finally` to disconnect Puppeteer. Also stop the Notte session, or use `session.use()` to manage that lifecycle. Disconnecting the client and stopping the session are separate operations.
+Call `browser.disconnect()` in `finally` to disconnect Puppeteer. For a session started with the SDK or the REST API, also stop the Notte session, or use `session.use()` to manage that lifecycle: disconnecting the client and stopping the session are separate operations. A session opened with a [single URL](#approach-3-connect-with-a-single-url) stops when you disconnect.
 
 ### 4. Session Timeout
 

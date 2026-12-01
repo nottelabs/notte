@@ -2,11 +2,11 @@ import asyncio
 import os
 import random
 import time
-from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Unpack, overload
+from typing import TYPE_CHECKING, Any, Literal, Unpack, cast, overload
 from urllib.parse import urlsplit
 from webbrowser import open as open_browser
 
@@ -28,6 +28,9 @@ from notte_core.actions.typedicts import (
     GoForwardActionDict,
     GotoActionDict,
     GotoNewTabActionDict,
+    MouseClickActionDict,
+    MouseDragActionDict,
+    MouseMoveActionDict,
     MultiFactorFillActionDict,
     PressKeyActionDict,
     ReloadActionDict,
@@ -55,6 +58,8 @@ from notte_core.types import (
     PaginationParamsDict,
     ScrapeMarkdownParamsDict,
     ScrapeRequestDict,
+    SessionStepsRequest,
+    SessionStepsResponse,
     TabSessionDebugRequest,
 )
 from pydantic import BaseModel
@@ -79,10 +84,11 @@ from notte_sdk._generated.public import (
 from notte_sdk._generated.resources import AsyncSessionsOperations, SessionsOperations
 from notte_sdk._retry import is_retryable_status
 from notte_sdk._transport import TransportError
+from notte_sdk.client_info import client_user_agent
 from notte_sdk.endpoints.base import NotteEndpoint
 from notte_sdk.endpoints.files import AsyncRemoteFileStorage, RemoteFileStorage
 from notte_sdk.endpoints.page import AsyncPageClient, PageClient
-from notte_sdk.errors import NotteAPIError
+from notte_sdk.errors import NotteAPIError, SessionClosedError
 from notte_sdk.websockets.base import WebsocketService
 from notte_sdk.websockets.jupyter import display_image_in_notebook
 
@@ -91,6 +97,7 @@ if TYPE_CHECKING:
 
 # Retry configuration constants
 CLUSTER_OVERLOAD_RETRY_DELAY = 30  # seconds to wait before retrying on 529 errors
+CDP_CONNECT_RETRY_DELAY = 0.3  # seconds before the one retry of a CDP connection dropped before the WebSocket upgrade
 CONSOLE_VIEWER_URL = (
     "https://console.notte.cc/static/viewer?ws=wss://api.notte.cc/sessions/{session_id}/debug/recording?token={token}"
 )
@@ -99,13 +106,17 @@ _async_playwright_available = False
 
 
 def _observe_server_owned_dialog(_dialog: Any) -> None:
-    """Keep the external CDP client from competing with Notte for native dialogs.
+    """Keep the SDK's Playwright connection from answering native dialogs on its own.
 
-    Playwright automatically handles a JavaScript dialog when no listener is
-    registered. Native dialogs are target-global, so that default races the
-    Notte browser controller attached to the same target. The backend owns
-    dialog handling; this listener makes the SDK Playwright connection an
-    observer without issuing a second ``Page.handleJavaScriptDialog`` command.
+    Playwright automatically dismisses a JavaScript dialog when no listener is
+    registered. Native dialogs are target-global, so that default would race
+    whoever the session's ``dialog_policy`` puts in charge. This no-op listener
+    turns the default off without sending a ``Page.handleJavaScriptDialog``
+    command, and does not stop your own ``page.on("dialog", ...)`` handler.
+    With ``dialog_policy="auto"`` (the default), the Notte backend answers
+    dialogs. With ``dialog_policy="client"``, your handler answers them, and
+    Notte dismisses one nobody answers within 10 seconds (beforeunload is
+    accepted).
     """
 
 
@@ -165,6 +176,8 @@ class SessionsClient(SessionsOperations):
     SESSION_DEBUG_TAB = "{session_id}/debug/tab"
     SESSION_DEBUG_REPLAY = "{session_id}/replay"
     SESSION_DEBUG_OFFSET = "{session_id}/offset"
+    # Absent from the committed OpenAPI schema until the API publishes it.
+    SESSION_STEPS = "{session_id}/steps"
 
     def __init__(
         self,
@@ -274,6 +287,46 @@ class SessionsClient(SessionsOperations):
             TabSessionDebugResponse: The response containing debug information for the specified tab.
         """
         return self.request(_debug_tab_endpoint(session_id, tab_idx))
+
+    @track_usage("cloud.session.steps")
+    def steps(self, session_id: str, cursor: str | None = None, limit: int | None = None) -> SessionStepsResponse:
+        """
+        Get one page of the session's steps.
+
+        Each step has the shape of an item of `status().steps`. Pass the page's `next_cursor`
+        back as `cursor`, as is, to get the next page; it is None on the last page. The cursor
+        is opaque. A `NotteAPIError` with status 400 means it is no longer valid: restart
+        from the first page (no `cursor`).
+
+        Args:
+            session_id: The identifier of the session.
+            cursor: The `next_cursor` of the previous page; omit it for the first page.
+            limit: Maximum number of steps in the page; the API's default when omitted.
+
+        Returns:
+            SessionStepsResponse: The page's `steps` and its `next_cursor`.
+        """
+        return self.request(_steps_endpoint(session_id, cursor, limit))
+
+    def iter_steps(self, session_id: str, limit: int | None = None) -> Iterator[dict[str, Any]]:
+        """
+        Iterate over all of the session's steps, following `next_cursor` page by page.
+
+        Each step has the shape of an item of `status().steps`. A cursor that is no longer
+        valid stops the iteration with a `NotteAPIError` with status 400, after the steps
+        already yielded; it is not restarted here, since that would yield those steps again.
+        To read the steps again, start a new iteration.
+
+        Args:
+            session_id: The identifier of the session.
+            limit: Maximum number of steps per page; the API's default when omitted.
+        """
+        cursor: str | None = None
+        while True:
+            page = self.steps(session_id, cursor=cursor, limit=limit)
+            yield from page.steps
+            if (cursor := page.next_cursor) is None:
+                return
 
     @override
     @track_usage("cloud.session.replay")
@@ -389,6 +442,15 @@ def _cookies_to_set(
 def _debug_tab_endpoint(session_id: str, tab_idx: int | None) -> NotteEndpoint[TabSessionDebugResponse]:
     params = TabSessionDebugRequest(tab_idx=tab_idx) if tab_idx is not None else None
     return SessionsClient._session_debug_tab_endpoint(session_id=session_id, params=params)  # pyright: ignore [reportPrivateUsage]
+
+
+def _steps_endpoint(session_id: str, cursor: str | None, limit: int | None) -> NotteEndpoint[SessionStepsResponse]:
+    return NotteEndpoint(
+        path=SessionsClient.SESSION_STEPS.format(session_id=session_id),
+        response=SessionStepsResponse,
+        method="GET",
+        params=SessionStepsRequest(cursor=cursor, limit=limit),
+    )
 
 
 def _replay_session_closed(response: SessionResponse | None, session_id: str) -> bool:
@@ -619,6 +681,19 @@ def _forget_stopped_session(session: "RemoteSession | AsyncRemoteSession") -> No
         session._async_playwright_page = None  # pyright: ignore [reportPrivateUsage]
 
 
+def _closed_session_error(response: SessionResponse) -> SessionClosedError | None:
+    """The error for a page connection that failed because the session closed; None otherwise."""
+    if response.status not in ("closed", "error", "timed_out"):
+        return None
+    return SessionClosedError(
+        session_id=response.session_id,
+        status=response.status,
+        close_reason=response.close_reason,
+        idle_timeout_minutes=response.idle_timeout_minutes,
+        max_duration_minutes=response.max_duration_minutes,
+    )
+
+
 def _already_stopped(error: Exception) -> bool:
     return "already stopped" in str(error).lower() or "already closed" in str(error).lower()
 
@@ -666,6 +741,7 @@ def _cdp_headers(
 ) -> dict[str, str] | None:
     """Headers for this API's CDP connection: the SDK identity, and the runner capability if set.
 
+    The SDK's User-Agent replaces Playwright's own on the WebSocket upgrade, as on every API call.
     Nothing is sent to a CDP endpoint served by someone else.
     """
     if request.cdp_url is not None:
@@ -679,11 +755,57 @@ def _cdp_headers(
     api_port = api.port if api.port is not None else default_port
     if not ((secure or plain) and target.hostname == api.hostname and target_port == api_port):
         return None
-    headers = {"x-notte-request-origin": client.REQUEST_ORIGIN, "x-notte-sdk-version": notte_core_version}
+    headers = {
+        "User-Agent": client_user_agent(),
+        "x-notte-request-origin": client.REQUEST_ORIGIN,
+        "x-notte-sdk-version": notte_core_version,
+    }
     # The capability is a credential: only ever sent over TLS.
     if secure and (capability := os.getenv("NOTTE_AUTH_CAPABILITY")):
         headers["x-notte-auth-capability"] = capability
     return headers
+
+
+# Network failures of a CDP connection before the server answered the WebSocket upgrade.
+_CDP_TRANSPORT_FAILURES = (
+    "socket hang up",
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ETIMEDOUT",
+    "Client network socket disconnected before secure TLS connection was established",
+)
+
+
+def _cdp_transport_failure(error: Exception) -> str | None:
+    """The reason a CDP connection failed on the network before the WebSocket upgrade, else `None`.
+
+    Playwright's first line reads `WebSocket error: socket hang up` for such a failure, and
+    `WebSocket error: <url> 403 Forbidden` when the server answered over HTTP (an expired URL,
+    a closed session, a connection limit), which is never retried. Its later lines are the call
+    log, which shows close code 1006 in both cases, so only the first line is read. Playwright's
+    own timeout is not retried either: that attempt already used the whole connection timeout.
+    The HTTP answer's reason starts with the URL, which is never matched: a URL may contain any
+    of the failure words.
+    """
+    _, separator, reason = str(error).partition("\n")[0].partition("WebSocket error: ")
+    if not separator or reason.startswith(("ws://", "wss://")):
+        return None
+    if any(failure in reason for failure in _CDP_TRANSPORT_FAILURES):
+        return reason
+    return None
+
+
+def _cdp_connect_flow(url: str, headers: dict[str, str] | None) -> "Flow[BrowserSync | BrowserAsync]":
+    """`connect_over_cdp`, tried once more when the connection dropped before the WebSocket upgrade."""
+    try:
+        return (yield Call("connect_over_cdp", (url,), {"headers": headers}))
+    except Exception as e:
+        reason = _cdp_transport_failure(e)
+        if reason is None:
+            raise
+        logger.warning(f"CDP connection failed ({reason}), retrying once in {CDP_CONNECT_RETRY_DELAY}s")
+    yield Sleep(CDP_CONNECT_RETRY_DELAY)
+    return (yield Call("connect_over_cdp", (url,), {"headers": headers}))
 
 
 async def _async_page(session: "AsyncRemoteSession", cdp_url: Callable[[], Awaitable[str]]) -> "PageAsync":
@@ -705,9 +827,12 @@ async def _async_page(session: "AsyncRemoteSession", cdp_url: Callable[[], Await
         # Connect to browser via CDP
         if session._async_playwright_browser is None:  # pyright: ignore [reportPrivateUsage]
             url = await cdp_url()
-            session._async_playwright_browser = await session._async_playwright_context.chromium.connect_over_cdp(  # pyright: ignore [reportPrivateUsage]
-                url,
-                headers=session._cdp_headers(url),  # pyright: ignore [reportPrivateUsage]
+            session._async_playwright_browser = cast(  # pyright: ignore [reportPrivateUsage]
+                "BrowserAsync",
+                await arun(
+                    session._async_playwright_context.chromium,  # pyright: ignore [reportPrivateUsage]
+                    _cdp_connect_flow(url, session._cdp_headers(url)),  # pyright: ignore [reportPrivateUsage]
+                ),
             )
             _install_server_owned_dialog_policy(session._async_playwright_browser)  # pyright: ignore [reportPrivateUsage]
 
@@ -715,6 +840,13 @@ async def _async_page(session: "AsyncRemoteSession", cdp_url: Callable[[], Await
         session._async_playwright_page = session._async_playwright_browser.contexts[0].pages[0]  # pyright: ignore [reportPrivateUsage]
         return session._async_playwright_page  # pyright: ignore [reportPrivateUsage]
     except Exception as e:
+        try:
+            closed = _closed_session_error(await session.status())
+        except Exception:
+            # The status is only read to explain the failure.
+            closed = None
+        if closed is not None:
+            raise closed from e
         raise RuntimeError("Failed to access the async playwright page from CDP") from e
 
 
@@ -1279,6 +1411,57 @@ class RemoteSession(SyncResource):
         """
         return self.client.debug_info(session_id=self.session_id)
 
+    def steps(self, cursor: str | None = None, limit: int | None = None) -> SessionStepsResponse:
+        """
+        Get one page of the session's steps.
+
+        Each step has the shape of an item of `status().steps`. Pass the page's `next_cursor`
+        back as `cursor`, as is, to get the next page; it is None on the last page. The cursor
+        is opaque. A `NotteAPIError` with status 400 means it is no longer valid: restart
+        from the first page (no `cursor`).
+
+        **Example:**
+        ```python
+        page = session.steps(limit=50)
+        while page.next_cursor is not None:
+            page = session.steps(cursor=page.next_cursor, limit=50)
+        ```
+
+        Args:
+            cursor: The `next_cursor` of the previous page; omit it for the first page.
+            limit: Maximum number of steps in the page; the API's default when omitted.
+
+        Returns:
+            SessionStepsResponse: The page's `steps` and its `next_cursor`.
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+        """
+        return self.client.steps(session_id=self.session_id, cursor=cursor, limit=limit)
+
+    def iter_steps(self, limit: int | None = None) -> Iterator[dict[str, Any]]:
+        """
+        Iterate over all of the session's steps, following `next_cursor` page by page.
+
+        Each step has the shape of an item of `status().steps`. A cursor that is no longer
+        valid stops the iteration with a `NotteAPIError` with status 400, after the steps
+        already yielded; it is not restarted here, since that would yield those steps again.
+        To read the steps again, start a new iteration.
+
+        **Example:**
+        ```python
+        for step in session.iter_steps(limit=50):
+            print(step)
+        ```
+
+        Args:
+            limit: Maximum number of steps per page; the API's default when omitted.
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+        """
+        yield from self.client.iter_steps(session_id=self.session_id, limit=limit)
+
     def cdp_url(self) -> str:
         """
         Get the Chrome DevTools Protocol WebSocket URL for the session.
@@ -1335,6 +1518,7 @@ class RemoteSession(SyncResource):
         Raises:
             ImportError: If playwright is not installed. Install with `pip install notte-sdk[playwright]`
             ValueError: If the session hasn't been started yet (no session_id available).
+            SessionClosedError: If the session closed (for example after its idle timeout). Start a new session.
         """
         if not _playwright_available:
             raise ImportError("Playwright not installed. Use `pip install notte-sdk[playwright]` to install it.")
@@ -1353,8 +1537,9 @@ class RemoteSession(SyncResource):
             # Connect to browser via CDP
             if self._playwright_browser is None:
                 cdp_url = self.cdp_url()
-                self._playwright_browser = self._playwright_context.chromium.connect_over_cdp(
-                    cdp_url, headers=self._cdp_headers(cdp_url)
+                self._playwright_browser = cast(
+                    "BrowserSync",
+                    run(self._playwright_context.chromium, _cdp_connect_flow(cdp_url, self._cdp_headers(cdp_url))),
                 )
                 _install_server_owned_dialog_policy(self._playwright_browser)
 
@@ -1362,6 +1547,13 @@ class RemoteSession(SyncResource):
             self._playwright_page = self._playwright_browser.contexts[0].pages[0]
             return self._playwright_page
         except Exception as e:
+            try:
+                closed = _closed_session_error(self.status())
+            except Exception:
+                # The status is only read to explain the failure.
+                closed = None
+            if closed is not None:
+                raise closed from e
             raise RuntimeError("Failed to access the playwright page from CDP") from e
 
     # #######################################################################
@@ -1630,6 +1822,18 @@ class RemoteSession(SyncResource):
     ) -> ExecutionResult: ...
     @overload
     def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[CaptchaSolveActionDict]
     ) -> ExecutionResult: ...
     @overload
@@ -1721,6 +1925,9 @@ class RemoteSession(SyncResource):
         - `scroll_up`/`scroll_down`: Scroll the page
         - `wait`: Wait for specified milliseconds
         - `press_key`: Press keyboard keys
+        - `mouse_click`/`mouse_move`/`mouse_drag`: Pointer input at viewport coordinates, for canvas, WebGL
+          or 3D content without element IDs. Coordinates are CSS viewport pixels: a screenshot's
+          pixels at device scale 1 (divide by the scale otherwise)
 
         **Interaction Actions** (require element ID from observe):
         - `click`: Click on an element
@@ -1906,6 +2113,47 @@ class AsyncSessionsClient(AsyncSessionsOperations):
             TabSessionDebugResponse: The response containing debug information for the specified tab.
         """
         return await self.request(_debug_tab_endpoint(session_id, tab_idx))
+
+    @track_usage("cloud.session.steps")
+    async def steps(self, session_id: str, cursor: str | None = None, limit: int | None = None) -> SessionStepsResponse:
+        """
+        Get one page of the session's steps.
+
+        Each step has the shape of an item of `status().steps`. Pass the page's `next_cursor`
+        back as `cursor`, as is, to get the next page; it is None on the last page. The cursor
+        is opaque. A `NotteAPIError` with status 400 means it is no longer valid: restart
+        from the first page (no `cursor`).
+
+        Args:
+            session_id: The identifier of the session.
+            cursor: The `next_cursor` of the previous page; omit it for the first page.
+            limit: Maximum number of steps in the page; the API's default when omitted.
+
+        Returns:
+            SessionStepsResponse: The page's `steps` and its `next_cursor`.
+        """
+        return await self.request(_steps_endpoint(session_id, cursor, limit))
+
+    async def iter_steps(self, session_id: str, limit: int | None = None) -> AsyncIterator[dict[str, Any]]:
+        """
+        Iterate over all of the session's steps, following `next_cursor` page by page.
+
+        Each step has the shape of an item of `status().steps`. A cursor that is no longer
+        valid stops the iteration with a `NotteAPIError` with status 400, after the steps
+        already yielded; it is not restarted here, since that would yield those steps again.
+        To read the steps again, start a new iteration.
+
+        Args:
+            session_id: The identifier of the session.
+            limit: Maximum number of steps per page; the API's default when omitted.
+        """
+        cursor: str | None = None
+        while True:
+            page = await self.steps(session_id, cursor=cursor, limit=limit)
+            for step in page.steps:
+                yield step
+            if (cursor := page.next_cursor) is None:
+                return
 
     @override
     @track_usage("cloud.session.replay")
@@ -2281,6 +2529,25 @@ class AsyncRemoteSession:
         """Get detailed debug information for the session."""
         return await self.client.debug_info(session_id=self.session_id)
 
+    async def steps(self, cursor: str | None = None, limit: int | None = None) -> SessionStepsResponse:
+        """
+        Get one page of the session's steps; see `RemoteSession.steps`.
+
+        Raises:
+            NotteAPIError: With status 400 when `cursor` is no longer valid: restart from the first page.
+        """
+        return await self.client.steps(session_id=self.session_id, cursor=cursor, limit=limit)
+
+    async def iter_steps(self, limit: int | None = None) -> AsyncIterator[dict[str, Any]]:
+        """
+        Iterate over all of the session's steps, following `next_cursor`; see `RemoteSession.iter_steps`.
+
+        Raises:
+            NotteAPIError: With status 400 when a cursor is no longer valid; start a new iteration.
+        """
+        async for step in self.client.iter_steps(session_id=self.session_id, limit=limit):
+            yield step
+
     async def cdp_url(self) -> str:
         """
         Get the Chrome DevTools Protocol WebSocket URL for the session.
@@ -2311,6 +2578,7 @@ class AsyncRemoteSession:
 
         Raises:
             ImportError: If playwright is not installed. Install with `pip install notte-sdk[playwright]`
+            SessionClosedError: If the session closed (for example after its idle timeout). Start a new session.
         """
         return await _async_page(self, self.cdp_url)
 
@@ -2513,6 +2781,18 @@ class AsyncRemoteSession:
     @overload
     async def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     async def execute(

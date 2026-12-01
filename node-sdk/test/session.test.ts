@@ -169,6 +169,21 @@ describe('Session Unit Tests', () => {
       expect(sessionStart).toHaveBeenCalledWith(expect.objectContaining({ body: {} }));
     });
 
+    it.each(['client', 'auto'] as const)('forwards dialog_policy=%s to the session API', async dialog_policy => {
+      const options: SessionOptions = { dialog_policy };
+      expectTypeOf<SessionOptions['dialog_policy']>().toEqualTypeOf<'auto' | 'client' | undefined>();
+      const session = new Session(mockClient, options);
+      await session.start();
+      expect(sessionStart).toHaveBeenCalledWith(expect.objectContaining({ body: { dialog_policy } }));
+    });
+
+    it('leaves an omitted dialog policy to the server default', async () => {
+      const session = new Session(mockClient);
+      await session.start();
+      const { body } = vi.mocked(sessionStart).mock.calls[0][0] as { body: Record<string, unknown> };
+      expect(body).not.toHaveProperty('dialog_policy');
+    });
+
     it('should discard deprecated headless true before calling the API', async () => {
       const session = new Session(mockClient, { headless: true });
       await session.start();
@@ -233,6 +248,19 @@ describe('Session Unit Tests', () => {
       expect(sleep).toHaveBeenCalledWith(CLUSTER_OVERLOAD_RETRY_DELAY_MS);
       expect(CLUSTER_OVERLOAD_RETRY_DELAY_MS).toBe(30_000);
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('cluster overload, retrying in 30 seconds (1/2)'));
+    });
+
+    it.each([0, 3])('does not repeat a start after the gateway worker timeout (maxRetries %i)', async maxRetries => {
+      // The worker may already have created the session: a second start could leave two running.
+      vi.mocked(mockClient.getConfig).mockReturnValue({ baseUrl: 'https://api.notte.cc', timeoutMs: 60_000, maxRetries });
+      const error = new NotteAPIError('/sessions/start', 529,
+        { error: 'Worker request timeout', detail: 'Worker at 10.0.0.1:8000 did not respond in time' },
+        new Response(null, { status: 529, headers: { 'x-error-class': 'WorkerRequestTimeout' } }));
+      vi.mocked(sessionStart).mockRejectedValue(error);
+
+      await expect(new Session(mockClient).start()).rejects.toBe(error);
+      expect(sessionStart).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
     });
 
     describe('with client retries enabled', () => {

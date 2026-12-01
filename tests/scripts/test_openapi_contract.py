@@ -8,7 +8,7 @@ import threading
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeAlias
 
 import pytest
 from pydantic import AliasChoices, BaseModel, Field
@@ -26,6 +26,7 @@ def test_fetch_is_an_ordering_only_noop_but_keeps_real_changes(tmp_path: Path, m
     monkeypatch.setattr(contract, "SNAPSHOT", tmp_path / "openapi.json")
     monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
     monkeypatch.setattr(contract, "download", lambda _: document)
+    monkeypatch.setattr(contract, "api_version", lambda: "1")
     assert contract.main() == 0
     before = contract.SNAPSHOT.read_bytes()
     assert list(json.loads(before)["components"]["schemas"]["Zebra"]["properties"]) == ["z", "a"]
@@ -66,9 +67,162 @@ def test_fetch_keeps_real_contract_changes(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
     monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
     monkeypatch.setattr(contract, "download", lambda _: updated)
+    monkeypatch.setattr(contract, "api_version", lambda: "1")
     assert contract.main() == 0
     assert json.loads(snapshot.read_text()) == updated
     assert snapshot.read_text() != original
+
+
+def test_fetch_dry_run_reports_real_changes_without_writing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    document = json.loads((ROOT / "tests/data/openapi-order/input.json").read_text())
+    snapshot = tmp_path / "openapi.json"
+    original = json.dumps(document, indent=4) + "\n"
+    snapshot.write_text(original)
+    published = copy.deepcopy(document)
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run"])
+    monkeypatch.setattr(contract, "download", lambda _: published)
+    monkeypatch.setattr(contract, "api_version", lambda: document["info"]["version"])
+    assert contract.main() == 0
+    # Key order is not a change, as for the refresh itself.
+    published = json.loads(json.dumps(document), object_pairs_hook=lambda pairs: dict(reversed(pairs)))
+    assert contract.main() == 0
+    published["components"]["schemas"]["Zebra"]["properties"]["a"]["minimum"] = 2
+    assert contract.main() == contract.OUTDATED
+    assert snapshot.read_text() == original
+
+
+def test_fetch_dry_run_ignores_the_version_the_refresh_stamps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    document = json.loads((ROOT / "tests/data/openapi-order/input.json").read_text())
+    contract.stamp_api_version(document, "1.2.3")
+    snapshot = tmp_path / "openapi.json"
+    snapshot.write_text(json.dumps(document))
+    published = copy.deepcopy(document)
+    contract.stamp_api_version(published, "1.2.2")
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run"])
+    monkeypatch.setattr(contract, "download", lambda _: published)
+    monkeypatch.setattr(contract, "api_version", lambda: "1.2.3")
+    assert contract.main() == 0
+
+
+def test_fetch_dry_run_without_a_snapshot_is_outdated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = tmp_path / "openapi" / "openapi.json"
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run"])
+    monkeypatch.setattr(contract, "download", lambda _: {"info": {"version": "1"}})
+    monkeypatch.setattr(contract, "api_version", lambda: "1")
+    assert contract.main() == contract.OUTDATED
+    assert not snapshot.parent.exists()
+
+
+def test_fetch_dry_run_writes_nothing_with_other_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    document = json.loads((ROOT / "tests/data/openapi-order/input.json").read_text())
+    snapshot = tmp_path / "openapi.json"
+    original = json.dumps(document, indent=4) + "\n"
+    snapshot.write_text(original)
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run", "--stamp-version"])
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(document))
+    monkeypatch.setattr(contract, "api_version", lambda: document["info"]["version"])
+    assert contract.main() == 0
+    assert snapshot.read_text() == original
+
+
+def test_dry_run_requires_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--dry-run"])
+    with pytest.raises(SystemExit) as error:
+        contract.main()
+    assert error.value.code == 2
+
+
+Json: TypeAlias = "str | dict[str, Json]"
+
+
+def _versioned_schema(version: str) -> dict[str, Json]:
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "Notte API", "version": version},
+        "components": {
+            "schemas": {
+                "HealthResponse": {"properties": {"version": {"type": "string", "default": version}}},
+                "FunctionVersionOriginInfo": {"properties": {"version": {"type": "string"}}},
+                "RunFunctionRequest": {"properties": {"version": {"type": "string", "default": "latest"}}},
+                "FunctionRollbackRequest": {"properties": {"version": {"type": "string", "default": "1.10.15"}}},
+            }
+        },
+    }
+
+
+def test_fetch_writes_the_version_the_api_reports_with_this_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The published schema comes from the API's pinned notte (1.10.15); the round trip installs
+    # this workspace (1.10.16.dev0), and the API then reports 1.10.16.
+    snapshot = tmp_path / "openapi.json"
+    snapshot.write_text(json.dumps(_versioned_schema("1.10.15"), indent=2) + "\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "notte"\nversion = "1.10.16.dev0"\n')
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract, "PYPROJECT", tmp_path / "pyproject.toml")
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
+    monkeypatch.setattr(contract, "download", lambda _: _versioned_schema("1.10.15"))
+    assert contract.main() == 0
+    # Only the API's own version moves: other `version` properties keep their defaults.
+    written = json.loads(snapshot.read_text())
+    schemas = written["components"]["schemas"]
+    assert written["info"]["version"] == "1.10.16"
+    assert schemas["HealthResponse"]["properties"]["version"]["default"] == "1.10.16"
+    assert schemas["FunctionRollbackRequest"]["properties"]["version"]["default"] == "1.10.15"
+    assert schemas["RunFunctionRequest"]["properties"]["version"]["default"] == "latest"
+    assert "default" not in schemas["FunctionVersionOriginInfo"]["properties"]["version"]
+    before = snapshot.read_bytes()
+    assert contract.main() == 0
+    assert snapshot.read_bytes() == before
+
+
+def test_stamp_version_moves_only_the_api_version_in_the_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The release workflow's development bump stamps the snapshot without fetching it.
+    snapshot = tmp_path / "openapi.json"
+    snapshot.write_text(json.dumps(_versioned_schema("1.10.18"), indent=2) + "\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "notte"\nversion = "1.10.19.dev0"\n')
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(contract, "PYPROJECT", tmp_path / "pyproject.toml")
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--stamp-version"])
+    monkeypatch.setattr(contract, "download", lambda _: pytest.fail("--stamp-version must not fetch"))
+    assert contract.main() == 0
+    expected = _versioned_schema("1.10.18")
+    expected["info"]["version"] = "1.10.19"
+    expected["components"]["schemas"]["HealthResponse"]["properties"]["version"]["default"] = "1.10.19"
+    assert snapshot.read_text() == json.dumps(expected, indent=2) + "\n"
+
+
+def test_the_committed_snapshot_reports_this_workspace_version() -> None:
+    # The schema round trip installs this workspace into the API, which then reports its version.
+    # A version bump that leaves the snapshot behind fails there; run `openapi_contract.py --stamp-version`.
+    snapshot = json.loads((ROOT / "openapi/openapi.json").read_text())
+    version = contract.api_version()
+    assert snapshot["info"]["version"] == version
+    assert snapshot["components"]["schemas"]["HealthResponse"]["properties"]["version"]["default"] == version
+
+
+@pytest.mark.parametrize(
+    ("workspace", "reported"),
+    [("1.10.16.dev0", "1.10.16"), ("1.10.16.dev", "1.10.16"), ("1.9.1.dev12", "1.9.1"), ("1.10.16", "1.10.16")],
+)
+def test_the_api_version_drops_only_the_dev_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace: str, reported: str
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nname = "notte"\nversion = "{workspace}"\n')
+    monkeypatch.setattr(contract, "PYPROJECT", tmp_path / "pyproject.toml")
+    assert contract.api_version() == reported
 
 
 class RunRequest(BaseModel):
@@ -98,6 +252,22 @@ def test_requiredness_is_compared_through_the_alias() -> None:
     assert contract._model_drift("RunRequest", RunRequest, schema) == [  # pyright: ignore[reportPrivateUsage]
         "RunRequest: workflow_id (read as function_id) required api=False sdk=True"
     ]
+
+
+@pytest.mark.parametrize(
+    "prop",
+    [
+        {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        {"type": ["string", "null"]},
+    ],
+    ids=["any-of", "type-list"],
+)
+def test_both_ways_of_writing_a_nullable_field_are_nullable(prop: dict[str, Any]) -> None:
+    assert contract._nullable(prop)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_type_list_without_null_is_not_nullable() -> None:
+    assert not contract._nullable({"type": ["string", "integer"]})  # pyright: ignore[reportPrivateUsage]
 
 
 def test_unknown_names_are_still_drift() -> None:

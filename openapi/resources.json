@@ -355,6 +355,9 @@
     "resource": "sessions",
     "telemetry": "cloud.session.choose"
   },
+  "page_document_read": {
+    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+  },
   "page_execute": {
     "method": "execute",
     "resource": "sessions",
@@ -458,6 +461,9 @@
   "ready_check": {
     "exclude": "Specialized transport or non-resource API; retained by the existing handwritten client."
   },
+  "recommend_launch_preset": {
+    "exclude": "Pilot API: production does not serve it yet (403 during the pilot); no SDK wrapper until it is generally available."
+  },
   "retrieve": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },
@@ -526,6 +532,9 @@
     "resource": "sessions",
     "telemetry": "cloud.session.offset"
   },
+  "session_pause": {
+    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+  },
   "session_profile_preview": {
     "method": "profilePreview",
     "resource": "sessions",
@@ -541,6 +550,9 @@
     "resource": "sessions",
     "telemetry": "cloud.session.replay"
   },
+  "session_resume": {
+    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+  },
   "session_start": {
     "method": "start",
     "resource": "sessions",
@@ -550,6 +562,9 @@
     "method": "status",
     "resource": "sessions",
     "telemetry": "cloud.session.status"
+  },
+  "session_steps": {
+    "exclude": "Behind a rollout flag that is off on prod; no high-level resource wrapper until it ships."
   },
   "session_stop": {
     "method": "stop",

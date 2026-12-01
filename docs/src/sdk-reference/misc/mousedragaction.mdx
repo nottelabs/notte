@@ -1,0 +1,58 @@
+---
+title: "MouseDragAction"
+description: "Press at (from_x, from_y), move to (to_x, to_y) in `steps` moves, and release: drag, swipe or rotate"
+---
+import AgentMdNotice from '/partials/agent-md-notice.mdx';
+
+<AgentMdNotice />
+
+canvas, WebGL or 3D objects, sliders and drag-and-drop targets.
+
+**Example:**
+```python
+session.execute(type="mouse_drag", from_x=300, from_y=400, to_x=900, to_y=400)  # swipe right
+session.execute(type="mouse_drag", from_x=640, from_y=500, to_x=640, to_y=200, steps=50, hold_ms=200)
+```
+
+## Fields
+
+<ParamField path="type" type="Literal['mouse_drag']" default="mouse_drag">
+</ParamField>
+
+<ParamField path="category" type="str" default="Special Browser Actions">
+</ParamField>
+
+<ParamField path="description" type="str" default="Press at viewport coordinates (from_x, from_y), move to (to_x, to_y) and release: swipe, drag or rotate canvas, WebGL or 3D objects and sliders">
+</ParamField>
+
+<ParamField path="from_x" type="float" required>
+  Horizontal start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="from_y" type="float" required>
+  Vertical start coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="to_x" type="float" required>
+  Horizontal end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="to_y" type="float" required>
+  Vertical end coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="steps" type="int" default="25">
+  Number of intermediate pointer moves: more steps make a smoother, slower gesture
+</ParamField>
+
+<ParamField path="button" type="Literal['left', 'right', 'middle']" default="left">
+</ParamField>
+
+<ParamField path="hold_ms" type="int" default="0">
+  Time to hold the button down before moving, in milliseconds
+</ParamField>
+
+
+## Module
+
+`notte_core.actions.actions`

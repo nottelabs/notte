@@ -39,6 +39,14 @@ Set cookies from a JSON file
 | `--file <string>` | JSON file with the cookies as &#123;"cookies": [...]&#125; (required) |
 | `--session-id <string>` | Session ID (uses current session if not specified) |
 
+## `notte sessions function-code`
+
+Export session steps as code
+
+| Flag | Description |
+| - | - |
+| `--session-id <string>` | Session ID (uses current session if not specified) |
+
 ## `notte sessions list`
 
 List active sessions
@@ -122,11 +130,14 @@ Start a new browser session
 | `--chrome-args <strings>` | Overwrite the chrome instance arguments (repeatable) |
 | `--count <int>`, `-n` | Number of sessions to start in parallel, with the same settings (at most 20) (default: `1`) |
 | `--demonstrate` | Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false. (API default: false) |
+| `--dialog-policy <auto>` | Who answers JavaScript dialogs (alert, confirm, prompt, beforeunload). auto (default): Notte answers them, dismissing alert, confirm and prompt and accepting beforeunload. `client`: Notte leaves them for your CDP client to accept or dismiss, and dismisses one nobody answers within 10 seconds. (API default: auto) (auto, client) |
 | `--extra-http-headers <string>` | Extra HTTP headers as JSON (e.g. '&#123;"Authorization": "Bearer xxx"&#125;') |
 | `--idle-timeout-minutes <int>` | Idle timeout in minutes. Session closes after this period of inactivity (resets on each operation). (API default: 3) |
 | `--log-session` | Save browser session logs. False permanently disables saved logs, without disabling metering. (API default: true) |
 | `--max-duration-minutes <int>` | Maximum session lifetime in minutes (absolute maximum, not affected by activity). (API default: 15) |
 | `--no-solve-captchas` | Do not attempt to solve captchas automatically |
+| `--os <string>` | The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers. |
+| `--preset-id <string>` | Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production. |
 | `--profile-id <string>` | Profile ID to use for this session |
 | `--profile-persist` | Whether to save browser state to profile on session close (API default: false) |
 | `--proxy` | Use default proxies |
@@ -147,7 +158,7 @@ Start a new browser session
 | `--wait-for-authentication` | SDK waiting preference. The API always verifies inline and returns authenticating when background login is needed; SDKs implement waiting through readiness polling. (API default: true) |
 | `--web-bot-auth` | Whether to use web bot authentication. (API default: false) |
 
-## `notte sessions status`
+## `notte sessions status [session-id]`
 
 Get session status
 
@@ -156,7 +167,25 @@ Get session status
 | `--auth` | Show managed authentication readiness and operations |
 | `--session-id <string>` | Session ID (uses current session if not specified) |
 
-## `notte sessions stop`
+## `notte sessions steps`
+
+List the session's steps, oldest first, one page at a time.
+
+When more steps follow, the next page's cursor is printed on stderr; pass it back with `--cursor`.
+
+| Flag | Description |
+| - | - |
+| `--cursor <string>` | Cursor of the page to read, from the previous page's next_cursor |
+| `--limit <int>`, `-n` | Maximum number of steps to return |
+| `--session-id <string>` | Session ID (uses current session if not specified) |
+
+```bash
+notte sessions steps
+notte sessions steps --limit 20
+notte sessions steps --cursor <next-cursor>
+```
+
+## `notte sessions stop [session-id]`
 
 Stop the session
 
@@ -168,14 +197,6 @@ Stop the session
 ## `notte sessions viewer`
 
 Open session viewer in browser
-
-| Flag | Description |
-| - | - |
-| `--session-id <string>` | Session ID (uses current session if not specified) |
-
-## `notte sessions workflow-code`
-
-Export session steps as code
 
 | Flag | Description |
 | - | - |

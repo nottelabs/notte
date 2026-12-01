@@ -111,11 +111,15 @@ class ActionSpace(BaseModel):
             # Sort actions by ID lexicographically
             sorted_actions = sorted(actions, key=get_sort_key)
             for action in sorted_actions:
-                param_str = f"id={action.id}" if isinstance(action, InteractionAction) else ""
-                if action.param is not None:
-                    if len(param_str) > 0:
-                        param_str += ", "
-                    param_str += f"{action.param.description()}"
+                params = (
+                    action.signature
+                    if isinstance(action, BrowserAction)
+                    else (() if action.param is None else (action.param,))
+                )
+                param_str = ", ".join(
+                    ([f"id={action.id}"] if isinstance(action, InteractionAction) else [])
+                    + [param.description() for param in params]
+                )
                 line = f"* `{action.type}({param_str})`: {action.description}"
                 output.append(line)
         return "\n".join(output)

@@ -611,22 +611,39 @@ KEYWORD_ANNOTATIONS = {
         "auth_ids": "list[str]",
     },
     "NotteProxy": {"country": "core.ProxyGeolocationCountry | None"},
-    "ProfileStateImportRequest": {"domains": "list[str] | None"},
+    # Accept the `origins` list of Playwright's storage_state() as it is (see PLAYWRIGHT_STORAGE_DICTS).
+    "ProfileStateImportRequest": {
+        "domains": "list[str] | None",
+        "origins": "Sequence[models.PlaywrightStorageOrigin | PlaywrightStorageOriginDict] | None",
+    },
     "ListSessionsParametersQuery": {"include_system": "bool | None"},
     "SessionStopParametersQuery": {"close_reason": 'Literal["manual", "error"]'},
     "BodySessionCookiesSetSessionsSessionIdCookiesPost": {"cookies": "list[core.Cookie] | list[config.CookieDict]"},
     "FunctionRunGetMetadataParametersQuery": {"payload_mode": "str"},
+    # `ExpectedErrors` is a RootModel of RootModel[str] items: callers pass a plain list of class names.
+    "FunctionMetadataUpdateRequest": {"expected_errors": "list[str] | None"},
     "FunctionRunUpdateRequest": {
         "logs": "list[str] | None",
         "result": "Any | None",
-        "status": 'Literal["closed", "active", "failed"]',
+        "status": 'Literal["closed", "active", "failed", "rejected"]',
     },
     "ListSessionFilesParametersQuery": {"source": "str | None"},
 }
+# Playwright's storage_state() returns TypedDicts. Read-only fields let a type checker accept them here
+# (mutable TypedDict fields and lists are invariant); IndexedDB, which profiles do not import, is left out
+# so an export without it matches.
+PLAYWRIGHT_STORAGE_DICTS = {
+    "PlaywrightStorageItemDict": "class PlaywrightStorageItemDict(TypedDict):\n    name: ReadOnly[str]\n    value: ReadOnly[str]\n",
+    "PlaywrightStorageOriginDict": (
+        "class PlaywrightStorageOriginDict(TypedDict):\n"
+        "    origin: ReadOnly[str]\n"
+        "    localStorage: ReadOnly[Sequence[models.PlaywrightStorageItem | PlaywrightStorageItemDict]]\n"
+    ),
+}
 KEYWORD_DOCSTRINGS = {
-    "SessionStartRequestDict": 'Request dictionary for starting a session.\n\nArgs:\n    record_session: Defaults to true. Set to false at session creation to disable saved replay for the entire session. Live View remains available.\n    log_session: Defaults to true. Set to false at session creation to disable saved browser activity and network logs for the entire session. Usage metering remains available.\n    solve_captchas: Whether to try to automatically solve captchas\n    max_duration_minutes: Maximum session lifetime in minutes (absolute maximum).\n    idle_timeout_minutes: Idle timeout in minutes. Session closes after this period of inactivity.\n    proxies: List of custom proxies to use for the session. If True, the default proxies will be used.\n    browser_type: The browser type to use. chrome-nitro starts a managed Chrome Nitro session.\n    user_agent: The user agent to use for the session\n    chrome_args: Overwrite the chrome instance arguments\n    viewport_width: The width of the viewport\n    viewport_height: The height of the viewport\n    aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.\n    cdp_url: The CDP URL of another remote session provider.\n    profile: Browser profile configuration for state persistence.\n    auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.\n    wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.\n    auth_retry: Number of additional retries for transient managed-auth login failures, from 0 to 2. Each retry verifies the session again before submitting credentials. A blocked connection permits one explicit login attempt.',
-    "CreateFunctionRequestDict": "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.",
-    "UpdateFunctionRequestDict": "Request dictionary for updating a function.\n\nArgs:\n    path: The path to the function to upload.\n    function_id: The ID of the function to update.\n    version: The version of the function to update.",
+    "SessionStartRequestDict": 'Request dictionary for starting a session.\n\nArgs:\n    record_session: Defaults to true. Set to false at session creation to disable saved replay for the entire session. Live View remains available.\n    log_session: Defaults to true. Set to false at session creation to disable saved browser activity and network logs for the entire session. Usage metering remains available.\n    solve_captchas: Whether to try to automatically solve captchas\n    max_duration_minutes: Maximum session lifetime in minutes (absolute maximum).\n    idle_timeout_minutes: Idle timeout in minutes. Session closes after this period of inactivity.\n    proxies: List of custom proxies to use for the session. If True, the default proxies will be used.\n    browser_type: The browser type to use. chrome-nitro starts a managed Chrome Nitro session.\n    user_agent: The user agent to use for the session\n    chrome_args: Overwrite the chrome instance arguments\n    viewport_width: The width of the viewport\n    viewport_height: The height of the viewport\n    aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.\n    cdp_url: The CDP URL of another remote session provider.\n    profile: Browser profile configuration for state persistence.\n    auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.\n    wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.\n    auth_retry: Number of additional retries for transient managed-auth login failures, from 0 to 2. Each retry verifies the session again before submitting credentials. A blocked connection permits one explicit login attempt.\n    dialog_policy: Who answers JavaScript dialogs. "auto" (default): Notte dismisses alert, confirm and prompt and accepts beforeunload. "client": your CDP client accepts or dismisses them; Notte dismisses one nobody answers within 10 seconds.\n    os: The operating system the session\'s browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.',
+    "CreateFunctionRequestDict": "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.",
+    "UpdateFunctionRequestDict": "Request dictionary for updating a function.\n\nArgs:\n    path: The path to the function to upload.\n    function_id: The ID of the function to update.\n    version: The version of the function to update.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.",
     "GetFunctionRequestDict": "Request dictionary for getting a function.\n\nArgs:\n    function_id: The ID of the function to get.\n    version: The version of the function to get.",
     "ListFunctionsRequestDict": "Request dictionary for listing functions.\n\nArgs:\n    only_active: Whether to only list active functions.\n    page: The page number to list functions for.\n    page_size: The number of functions to list per page.",
     "PersonaCreateRequestDict": "Request dictionary for creating a new persona.",
@@ -641,14 +658,15 @@ KEYWORD_DOCSTRINGS = {
 }
 # Existing public keyword surface; runtime exceptions live in _compat/profiles.py.
 HIDDEN_KEYWORDS = {
-    "ApiSessionStartRequest": {"screenshot_type", "demonstrate"},
+    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id"},
     "ListSessionsParametersQuery": {"only_current_token"},
     "BodyFunctionCreateFunctionsPost": {"response_format"},
+    "BodyFunctionUpdateFunctionsFunctionIdPost": {"file", "response_format"},
     "FunctionUpdateParametersQuery": {"restricted"},
     "ListFunctionsParametersQuery": {"only_current_token", "include_system"},
     "ListFunctionRunsByFunctionIdParametersQuery": {"only_current_token", "include_system", "source"},
     "FunctionDownloadUrlParametersQuery": {"decryption_key"},
-    "FunctionRunUpdateRequest": {"payloads", "result_preview"},
+    "FunctionRunUpdateRequest": {"payloads", "result_preview", "error"},
     "ListPersonasParametersQuery": {"only_current_token", "include_system"},
     "ProfileListParametersQuery": {"only_active", "only_current_token"},
     "ListVaultsParametersQuery": {"only_current_token", "include_system"},
@@ -820,6 +838,8 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
                 "models",
                 "ProxySettingsDict",
                 "SessionProfileDict",
+                "PlaywrightStorageOriginDict",
+                "Sequence",
                 "Any",
                 "Literal",
             }
@@ -835,6 +855,9 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
         lines.append(f"    {public_field}: {required}[{ast.unparse(annotation)}]")
     if name == "FunctionUpdateParametersQuery":
         lines.append("    path: Required[str]")
+        # The multipart form fields of the update body are keywords too; its file is `path`.
+        body = cast(type[BaseModel], getattr(_generated_models(), "BodyFunctionUpdateFunctionsFunctionIdPost"))
+        lines.extend(_keywords(Binding("models", body.__name__, body), classes).splitlines()[1:])
     return "\n".join(lines) + "\n"
 
 
@@ -1073,6 +1096,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     nested_names = ["NotteProxyDict", "ExternalProxyDict", "TailnetProxyDict", "SecretProxyDict", "SessionProfileDict"]
     keywords = {
         **{name: keywords.pop(name) for name in nested_names},
+        **PLAYWRIGHT_STORAGE_DICTS,
         "ProxySettingsDict": 'ProxySettingsDict = Annotated[NotteProxyDict | ExternalProxyDict | TailnetProxyDict | SecretProxyDict, Field(discriminator="type")]\n',
         **keywords,
     }
@@ -1086,7 +1110,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     )
     typing = (
         RESOURCE_HEADER
-        + "from datetime import timedelta as timedelta_aliased\nfrom typing import Annotated, Any, Literal, NotRequired, Required\nfrom pydantic import Field\nfrom notte_core import types as core\nfrom notte_core import config\nfrom notte_sdk._generated import models\nfrom typing_extensions import TypedDict\n\n\n"
+        + "from collections.abc import Sequence\nfrom datetime import timedelta as timedelta_aliased\nfrom typing import Annotated, Any, Literal, NotRequired, Required\nfrom pydantic import Field\nfrom notte_core import types as core\nfrom notte_core import config\nfrom notte_sdk._generated import models\nfrom typing_extensions import ReadOnly, TypedDict\n\n\n"
         + "\n\n".join(keywords.values())
     )
     public.update({name: f"typing.{name}" for name in keyword_names})
@@ -1156,6 +1180,17 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     return outputs
 
 
+def _plain_numbers(value: object) -> object:
+    """JSON has one number type: a schema serialized as 0 and one serialized as 0.0 are the same."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, list):
+        return [_plain_numbers(item) for item in cast(list[object], value)]
+    if isinstance(value, dict):
+        return {key: _plain_numbers(item) for key, item in cast(JsonObject, value).items()}
+    return value
+
+
 def migrated_contracts(spec: JsonObject) -> dict[str, str]:
     """Include referenced schemas in the production gate, not just factory names."""
     wanted = {name for resource in RESOURCES for name in (*resource.operations, *_factories(resource.name))}
@@ -1216,7 +1251,7 @@ def migrated_contracts(spec: JsonObject) -> dict[str, str]:
 
             operation_contract = wire(operation)
             contracts[operation["operationId"]] = json.dumps(
-                [path, method, operation_contract, schemas], sort_keys=True
+                _plain_numbers([path, method, operation_contract, schemas]), sort_keys=True
             )
     return contracts
 

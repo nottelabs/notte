@@ -14,7 +14,16 @@ known drift recorded in ``openapi/known_drift.txt``:
     uv run --no-sync python scripts/openapi_contract.py --check                # committed snapshot
     uv run --no-sync python scripts/openapi_contract.py --check --against URL  # live API (release gate)
     uv run --no-sync python scripts/openapi_contract.py --fetch [--url URL]    # refresh the snapshot
+    uv run --no-sync python scripts/openapi_contract.py --fetch --dry-run [--url URL]  # exit 3 if it would change
+    uv run --no-sync python scripts/openapi_contract.py --stamp-version        # after a version bump
     uv run --no-sync python scripts/openapi_contract.py --update-baseline
+
+The API reports the installed ``notte`` package's version, without a ``.devN`` suffix, as
+its schema version (``info.version`` and ``HealthResponse``'s ``version`` default). The
+schema round trip installs this repository's packages into the API, so ``--fetch`` writes
+this workspace's version there instead of the version of the notte commit the API pins.
+``--stamp-version`` writes it into the committed snapshot without fetching, for the release
+workflow's development version bump: the round trip otherwise reports the old version as drift.
 """
 
 from __future__ import annotations
@@ -23,7 +32,9 @@ import argparse
 import inspect
 import json
 import os
+import re
 import sys
+import tomllib
 import types
 import typing
 import urllib.request
@@ -42,8 +53,11 @@ sys.path.insert(0, str(REPO_ROOT))
 from scripts.openapi_order import comparison_json  # noqa: E402
 
 SNAPSHOT = REPO_ROOT / "openapi" / "openapi.json"
+PYPROJECT = REPO_ROOT / "pyproject.toml"
 BASELINE = REPO_ROOT / "openapi" / "known_drift.txt"
 DEFAULT_URL = "https://us-staging.notte.cc"
+# `--fetch --dry-run` exit status when the snapshot would change (1 stays an error).
+OUTDATED = 3
 
 
 class _NoSchemaRedirect(urllib.request.HTTPRedirectHandler):
@@ -87,6 +101,24 @@ def download(url: str) -> JsonObject:
         return cast(JsonObject, json.load(response))
 
 
+def api_version() -> str:
+    """The version the API reports with this workspace's notte installed, as notte-api's `API_VERSION`.
+
+    The installed version is normalized (`1.10.16.dev` installs as `1.10.16.dev0`), so a bare `.dev` goes too.
+    """
+    version = cast(str, tomllib.loads(PYPROJECT.read_text())["project"]["version"])
+    return re.sub(r"\.dev\d*$", "", version)
+
+
+def stamp_api_version(spec: JsonObject, version: str) -> None:
+    """Write `version` where the API renders its own version: `info.version` and `HealthResponse`'s default."""
+    cast(JsonObject, spec["info"])["version"] = version
+    health = cast(JsonObject, spec.get("components", {}).get("schemas", {}).get("HealthResponse", {}))
+    prop = cast(JsonObject, health.get("properties", {}).get("version", {}))
+    if "default" in prop:
+        prop["default"] = version
+
+
 def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
     # FastAPI splits a model used both ways into `-Input` / `-Output` schemas.
     for candidate in (SCHEMA_NAMES.get(name, name), f"{name}-Output", f"{name}-Input"):
@@ -96,6 +128,11 @@ def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
 
 
 def _nullable(prop: JsonObject) -> bool:
+    # OpenAPI 3.1 writes a nullable field either as an `anyOf` with a null branch
+    # (FastAPI) or as a type list such as ["string", "null"] (the Go API).
+    types_ = prop.get("type")
+    if isinstance(types_, list) and "null" in types_:
+        return True
     branches = cast(list[JsonObject], prop.get("anyOf", []))
     return any(branch.get("type") == "null" for branch in branches)
 
@@ -164,21 +201,43 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _ = parser.add_argument("--fetch", action="store_true", help="refresh the committed snapshot from --url")
     _ = parser.add_argument("--url", default=DEFAULT_URL, help=f"API base URL for --fetch (default: {DEFAULT_URL})")
+    _ = parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=f"with --fetch, write nothing and exit {OUTDATED} if the snapshot would change",
+    )
+    _ = parser.add_argument(
+        "--stamp-version", action="store_true", help="write this workspace's API version into the committed snapshot"
+    )
     _ = parser.add_argument("--check", action="store_true", help="fail on drift that is not in the baseline")
     _ = parser.add_argument("--against", metavar="URL", help="check a live API instead of the snapshot")
     _ = parser.add_argument("--update-baseline", action="store_true", help="record the current drift as known")
     args = parser.parse_args()
+    if args.dry_run and not args.fetch:
+        parser.error("--dry-run requires --fetch")
 
     if args.fetch:
         spec = download(args.url)
-        SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        stamp_api_version(spec, api_version())
         previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else None
-        if comparison_json(previous) == comparison_json(spec):
+        unchanged = comparison_json(previous) == comparison_json(spec)
+        if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
+        elif args.dry_run:
+            print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is out of date with {args.url}")
         else:
             # Keep the API's declared order. Sorting is only for the comparison.
+            SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
             _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
             print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}")
+        if args.dry_run:
+            return 0 if unchanged else OUTDATED
+
+    if args.stamp_version:
+        spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))
+        stamp_api_version(spec, api_version())
+        _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
+        print(f"stamped {SNAPSHOT.relative_to(REPO_ROOT)} with version {api_version()}")
 
     if args.update_baseline:
         lines = drift(cast(JsonObject, json.loads(SNAPSHOT.read_text())))

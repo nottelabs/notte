@@ -49,6 +49,12 @@ def fixture():
     return pr, run, manifest
 
 
+def bot_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    monkeypatch.setenv("MERGE_GH_TOKEN", "app-token")
+    monkeypatch.setenv("MERGE_APP_SLUG", bot.APP_SLUG)
+
+
 def archive(manifest):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as zipped:
@@ -56,12 +62,15 @@ def archive(manifest):
     return data.getvalue()
 
 
-def attest(fixture, *, comparison="ahead", artifacts=None):
+def attest(fixture, *, comparison="ahead", artifacts=None, jobs=None):
     pr, run, manifest = fixture
     if artifacts is None:
         artifacts = [{"id": 1, "name": "bot-pr", "expired": False, "size_in_bytes": 512}]
+    responses = [run, {"status": comparison}, {"artifacts": artifacts}]
+    if jobs is not None:
+        responses.insert(1, {"jobs": jobs})
     with (
-        patch.object(bot, "api", side_effect=[run, {"status": comparison}, {"artifacts": artifacts}]),
+        patch.object(bot, "api", side_effect=responses),
         patch.object(bot, "gh", return_value=archive(manifest)),
     ):
         return bot.attested(pr)
@@ -219,6 +228,9 @@ def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, chang
             args = gh.call_args.args
             assert args[:3] == ("pr", "merge", "42")
             assert args[args.index("--match-head-commit") + 1] == HEAD
+            # Only the merge runs as the bot; every read before it used the workflow token.
+            assert gh.call_args.kwargs == {"token_env": "MERGE_GH_TOKEN"}
+            assert all(not call.kwargs for call in gh.call_args_list[:-1])
             assert "--delete-branch" not in args
             assert "--admin" not in args
 
@@ -239,6 +251,12 @@ def test_workflows_use_trusted_default_branch_and_no_waiting_runner():
         assert "--body-file" in text
         assert "HEAD_SHA" in text and "bot-pr.json" in text
         assert "github.ref == 'refs/heads/main'" in text
+    text = (ROOT / bot.RELEASE_PRODUCER).read_text()
+    job = yaml.safe_load(text)["jobs"]["next-development-version"]
+    assert job["permissions"] == {"contents": "read"}
+    assert "gh pr merge" not in text
+    assert "<!-- bot-pr-run: %s -->" in text
+    assert "HEAD_SHA" in text and "bot-pr.json" in text
 
 
 @pytest.mark.parametrize(
@@ -374,9 +392,10 @@ def test_unauthorized_change_request_does_not_block_trusted_app_approval(fixture
     ],
 )
 def test_first_producer_error_does_not_block_second_and_returns_failure(monkeypatch, capsys, error):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     with (
-        patch.object(bot, "api", side_effect=[{"login": bot.BOT}, [{"number": 42}], [{"number": 43}]]),
+        patch.object(bot, "api", side_effect=[[{"number": 42}], [{"number": 43}], []]),
+        patch.object(bot, "release_pulls", return_value=[]),
         patch.object(bot, "complete", side_effect=[error, True]) as complete,
     ):
         assert bot.main() == 1
@@ -388,12 +407,44 @@ def test_first_producer_error_does_not_block_second_and_returns_failure(monkeypa
         assert str(error) in output.err
 
 
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"MERGE_APP_SLUG": "other-app"},
+        {"MERGE_APP_SLUG": ""},
+        {"MERGE_GH_TOKEN": ""},
+        {"GITHUB_REPOSITORY": "attacker/notte"},
+    ],
+)
+def test_completion_refuses_a_token_of_another_app_or_repository(monkeypatch, env):
+    bot_token(monkeypatch)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    with patch.object(bot, "api") as api, patch.object(bot, "complete") as complete:
+        with pytest.raises(RuntimeError):
+            bot.main()
+        api.assert_not_called()
+        complete.assert_not_called()
+
+
+def test_bot_is_the_app_that_merges():
+    # PRs are owned by the app's bot account, the identity its token pushes and opens PRs as.
+    assert bot.BOT == f"{bot.APP_SLUG}[bot]" == "diffrey[bot]"
+    workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
+    job = workflow["jobs"]["complete"]
+    assert job["environment"] == {"name": "review-carryover", "deployment": False}
+    token, run = job["steps"][1], job["steps"][2]
+    assert token["uses"].startswith("actions/create-github-app-token@")
+    assert run["env"]["MERGE_GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert run["env"]["MERGE_APP_SLUG"] == "${{ steps.app.outputs.app-slug }}"
+    assert run["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
 def test_branch_lookup_error_is_reported_after_other_branch_processed(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     with (
-        patch.object(
-            bot, "api", side_effect=[{"login": bot.BOT}, RuntimeError("First lookup failed"), [{"number": 43}]]
-        ),
+        patch.object(bot, "api", side_effect=[RuntimeError("First lookup failed"), [{"number": 43}], []]),
+        patch.object(bot, "release_pulls", return_value=[]),
         patch.object(bot, "complete", return_value=False) as complete,
     ):
         assert bot.main() == 1
@@ -404,10 +455,11 @@ def test_branch_lookup_error_is_reported_after_other_branch_processed(monkeypatc
 
 
 def test_pending_results_are_not_errors_and_both_raised_errors_are_reported(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    bot_token(monkeypatch)
     for results, expected in (([False, False], 0), ([RuntimeError("First failure"), ValueError("Second failure")], 1)):
         with (
-            patch.object(bot, "api", side_effect=[{"login": bot.BOT}, [{"number": 42}], [{"number": 43}]]),
+            patch.object(bot, "api", side_effect=[[{"number": 42}], [{"number": 43}], []]),
+            patch.object(bot, "release_pulls", return_value=[]),
             patch.object(bot, "complete", side_effect=results) as complete,
         ):
             assert bot.main() == expected
@@ -497,3 +549,369 @@ def test_permission_404_handling_does_not_swallow_other_api_404s_or_missing_stat
             with pytest.raises(subprocess.CalledProcessError) as raised:
                 bot.reviewer_permission("reviewer")
             assert raised.value is error
+
+
+RELEASE = "chore/python-version-after-v1.10.17"
+
+
+def release_fixture(fixture):
+    pr, run, manifest = fixture
+    pr["head"]["ref"] = manifest["BRANCH"] = RELEASE
+    run.update(path=bot.RELEASE_PRODUCER, event="push", head_branch="v1.10.17")
+    return fixture
+
+
+def test_release_tag_run_owns_its_version_branch(fixture):
+    fixture = release_fixture(fixture)
+    assert bot.owned(fixture[0])
+    assert attest(fixture)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("head_branch", "main"),
+        ("head_branch", "v1.10.16"),
+        ("event", "schedule"),
+        ("event", "workflow_dispatch"),
+        ("path", ".github/workflows/bump-submodules.yml"),
+    ],
+)
+def test_release_branch_needs_the_release_run_of_its_own_tag(fixture, field, value):
+    fixture = release_fixture(fixture)
+    fixture[1][field] = value
+    assert not attest(fixture)
+
+
+def test_fixed_branch_cannot_be_attested_by_a_release_run(fixture):
+    fixture[1].update(path=bot.RELEASE_PRODUCER, event="push", head_branch="v1.10.17")
+    assert not attest(fixture)
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "chore/python-version-after-v1.10",
+        "chore/python-version-after-v1.10.17-rc1",
+        "chore/python-version-after-v01.10.17",
+        "chore/python-version-after-1.10.17",
+        "chore/python-version-after-v1.10.17/extra",
+    ],
+)
+def test_other_release_like_branches_are_not_owned(fixture, branch):
+    pr = fixture[0]
+    pr["head"]["ref"] = branch
+    assert not bot.owned(pr)
+
+
+def test_release_pulls_lists_only_same_repository_version_branches():
+    def pull(number, ref, repo=bot.REPOSITORY):
+        return {"number": number, "head": {"ref": ref, "repo": None if repo is None else {"full_name": repo}}}
+
+    pages = [
+        [pull(1, RELEASE), pull(2, "chore/bump-submodules"), pull(3, RELEASE, "attacker/notte")],
+        [pull(4, RELEASE, None), pull(5, "chore/python-version-after-v1.10.18"), pull(6, "feature")],
+    ]
+    with patch.object(bot, "gh", return_value=json.dumps(pages).encode()) as gh:
+        assert bot.release_pulls() == [1, 5]
+        args = gh.call_args.args
+        assert "--paginate" in args and "--slurp" in args
+        assert args[-1] == f"repos/{bot.REPOSITORY}/pulls?state=open&base=main&per_page=100"
+
+
+def test_release_prs_are_completed_after_fixed_branches(monkeypatch, capsys):
+    bot_token(monkeypatch)
+    fixed = [[] for _ in bot.PRODUCERS]
+    with (
+        patch.object(bot, "api", side_effect=[*fixed]),
+        patch.object(bot, "release_pulls", return_value=[50, 51]),
+        patch.object(bot, "complete", side_effect=[RuntimeError("Release failure"), True]) as complete,
+    ):
+        assert bot.main() == 1
+        assert [call.args for call in complete.call_args_list] == [(50,), (51,)]
+        output = capsys.readouterr()
+        assert "PR #51: merged" in output.out
+        assert "Release failure" in output.err
+
+
+def test_release_listing_error_is_reported_after_fixed_branches(monkeypatch, capsys):
+    bot_token(monkeypatch)
+    fixed = [[{"number": 42}], [], []]
+    with (
+        patch.object(bot, "api", side_effect=[*fixed]),
+        patch.object(bot, "release_pulls", side_effect=RuntimeError("Listing failed")),
+        patch.object(bot, "complete", return_value=False) as complete,
+    ):
+        assert bot.main() == 1
+        complete.assert_called_once_with(42)
+        output = capsys.readouterr()
+        assert "Listing failed" in output.err
+        assert "PR #42: left open" in output.out
+
+
+RELEASE_JOB_PASSED = [{"name": "find", "conclusion": "success"}, {"name": "release", "conclusion": "success"}]
+
+
+@pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
+def test_refresher_run_on_main_owns_the_regenerated_release_branch(fixture, event):
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event=event, head_branch="main")
+    assert attest(fixture, jobs=RELEASE_JOB_PASSED)
+
+
+@pytest.mark.parametrize("failed", ["openapi", "find"])
+def test_refresher_head_survives_a_failure_in_another_job(fixture, failed):
+    # The OpenAPI dispatch or another PR's lookup failing must not strand the pushed version head.
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event="push", head_branch="main", conclusion="failure")
+    jobs = [{"name": failed, "conclusion": "failure"}, {"name": "release", "conclusion": "success"}]
+    assert attest(fixture, jobs=jobs)
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [
+        [{"name": "release", "conclusion": "failure"}],
+        [{"name": "release", "conclusion": "skipped"}],
+        [{"name": "release", "conclusion": None}],
+        [{"name": "find", "conclusion": "success"}],
+        [{"name": "release", "conclusion": "success"}, {"name": "release", "conclusion": "success"}],
+    ],
+)
+def test_refresher_needs_exactly_one_successful_release_job(fixture, jobs):
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event="push", head_branch="main")
+    pr, run, manifest = fixture
+    with (
+        patch.object(bot, "api", side_effect=[run, {"jobs": jobs}]) as api,
+        patch.object(bot, "gh", return_value=archive(manifest)),
+    ):
+        assert not bot.attested(pr)
+        assert api.call_args.args == (f"repos/{bot.REPOSITORY}/actions/runs/123/jobs?filter=latest&per_page=100",)
+
+
+def test_refresher_run_must_be_complete(fixture):
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event="push", head_branch="main", status="in_progress")
+    with patch.object(bot, "api", side_effect=[fixture[1]]):
+        assert not bot.attested(fixture[0])
+
+
+def test_release_tag_run_still_needs_the_whole_run_to_succeed(fixture):
+    fixture = release_fixture(fixture)
+    fixture[1]["conclusion"] = "failure"
+    assert not attest(fixture)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("head_branch", "v1.10.17"),
+        ("head_branch", "feature"),
+        ("event", "pull_request"),
+        ("event", "workflow_run"),
+    ],
+)
+def test_refresher_attests_only_from_trusted_main_events(fixture, field, value):
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event="push", head_branch="main")
+    fixture[1][field] = value
+    assert not attest(fixture, jobs=RELEASE_JOB_PASSED)
+
+
+@pytest.mark.parametrize("branch", bot.PRODUCERS)
+def test_refresher_cannot_attest_fixed_branches(fixture, branch):
+    pr, run, manifest = fixture
+    pr["head"]["ref"] = manifest["BRANCH"] = branch
+    run.update(path=bot.RELEASE_REFRESHER, event="schedule", head_branch="main")
+    assert not attest(fixture, jobs=RELEASE_JOB_PASSED)
+
+
+@pytest.mark.parametrize("behind_by,expected", [(0, False), (3, True)])
+def test_stale_needs_an_attested_head_that_main_moved_past(fixture, behind_by, expected):
+    pr = fixture[0]
+    with (
+        patch.object(bot, "api", side_effect=[pr, {"behind_by": behind_by}]) as api,
+        patch.object(bot, "attested", return_value=True),
+    ):
+        assert (bot.stale(42) is not None) is expected
+        assert api.call_args.args == (f"repos/{bot.REPOSITORY}/compare/main...{HEAD}",)
+
+
+@pytest.mark.parametrize("change", ["manual_head", "draft", "author"])
+def test_unattested_or_unowned_prs_are_never_regenerated(fixture, change):
+    # A person's push or GitHub's "Update branch" moves the head off the attested commit.
+    pr = fixture[0]
+    if change == "draft":
+        pr["draft"] = True
+    elif change == "author":
+        pr["user"] = {"login": "someone"}
+    with (
+        patch.object(bot, "api", return_value=pr) as api,
+        patch.object(bot, "attested", return_value=False),
+    ):
+        assert bot.stale(42) is None
+        api.assert_called_once()
+
+
+def test_find_stale_reports_the_refresh_pr_and_one_release_pr(fixture):
+    behind = copy.deepcopy(release_fixture(copy.deepcopy(fixture))[0])
+    behind["number"] = 51
+    with (
+        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "release_pulls", return_value=[52, 50, 51]),
+        patch.object(bot, "stale", side_effect=[fixture[0], None, behind]) as stale,
+        patch.object(bot, "advances", return_value=True),
+    ):
+        assert bot.find_stale() == (
+            {
+                "openapi": "42",
+                "release_number": "51",
+                "release_branch": RELEASE,
+                "release_tag": "v1.10.17",
+                "release_head": HEAD,
+            },
+            [],
+        )
+        # One release PR per run: each run uploads a single bot-pr artifact.
+        assert [call.args for call in stale.call_args_list] == [(42,), (50,), (51,)]
+
+
+def test_find_stale_reports_nothing_for_up_to_date_prs():
+    with (
+        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "release_pulls", return_value=[50]),
+        patch.object(bot, "stale", return_value=None),
+    ):
+        found, errors = bot.find_stale()
+        assert set(found.values()) == {""} and errors == []
+
+
+def release_pr(fixture, number, tag):
+    pr = copy.deepcopy(fixture[0])
+    pr["number"] = number
+    pr["head"]["ref"] = f"chore/python-version-after-{tag}"
+    return pr
+
+
+def test_an_obsolete_release_pr_does_not_take_the_slot_of_a_later_one(fixture, capsys):
+    # Main already past v1.10.16: its PR would never change, and would be chosen on every run.
+    old, current = release_pr(fixture, 50, "v1.10.16"), release_pr(fixture, 51, "v1.10.17")
+    with (
+        patch.object(bot, "api", return_value=[]),
+        patch.object(bot, "release_pulls", return_value=[51, 50]),
+        patch.object(bot, "stale", side_effect=[old, current]),
+        patch.object(bot, "advances", side_effect=lambda tag: tag == "v1.10.17") as advances,
+    ):
+        found, errors = bot.find_stale()
+    assert (found["release_number"], found["release_tag"], errors) == ("51", "v1.10.17", [])
+    assert [call.args for call in advances.call_args_list] == [("v1.10.16",), ("v1.10.17",)]
+    assert "PR #50: main is not at v1.10.16" in capsys.readouterr().out
+
+
+def test_a_failed_lookup_is_reported_and_other_prs_are_still_checked(fixture):
+    current = release_pr(fixture, 51, "v1.10.17")
+    with (
+        patch.object(bot, "api", side_effect=RuntimeError("Listing failed")),
+        patch.object(bot, "release_pulls", return_value=[50, 51]),
+        patch.object(bot, "stale", side_effect=[RuntimeError("Run 9 not found"), current]),
+        patch.object(bot, "advances", return_value=True),
+    ):
+        found, errors = bot.find_stale()
+    assert found["release_number"] == "51"
+    assert errors == [
+        "chore/bump-openapi: RuntimeError: Listing failed",
+        "PR #50: RuntimeError: Run 9 not found",
+    ]
+
+
+def test_a_failed_release_listing_still_reports_the_refresh_pr(fixture):
+    with (
+        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "release_pulls", side_effect=RuntimeError("Listing failed")),
+        patch.object(bot, "stale", return_value=fixture[0]),
+    ):
+        found, errors = bot.find_stale()
+    assert found["openapi"] == "42" and found["release_number"] == ""
+    assert errors == [f"{bot.RELEASE_BRANCH.pattern}: RuntimeError: Listing failed"]
+
+
+@pytest.mark.parametrize(
+    "workspace,expected",
+    [("1.10.17.dev0", True), ("1.10.17.dev", True), ("1.10.17", True), ("1.10.18.dev0", False), ("1.10.16", False)],
+)
+def test_advances_only_when_main_is_at_the_release(tmp_path, workspace, expected):
+    _ = (tmp_path / "pyproject.toml").write_text(f'[project]\nname = "notte"\nversion = "{workspace}"\n')
+    (tmp_path / "packages").mkdir()
+    assert bot.advances("v1.10.17", tmp_path) is expected
+
+
+def test_stale_mode_writes_outputs_and_completes_nothing(monkeypatch, tmp_path):
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(bot.sys, "argv", ["complete_bot_pr.py", "--stale"])
+    with (
+        patch.object(bot, "api") as api,
+        patch.object(bot, "find_stale", return_value=({"openapi": "42", "release_number": ""}, [])),
+        patch.object(bot, "complete") as complete,
+    ):
+        assert bot.main() == 0
+        complete.assert_not_called()
+        # Stale mode reads with the workflow token and needs no bot token.
+        api.assert_not_called()
+    assert output.read_text() == "openapi=42\nrelease_number=\n"
+
+
+def test_stale_mode_records_found_prs_before_failing_on_lookup_errors(monkeypatch, tmp_path, capsys):
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_REPOSITORY", bot.REPOSITORY)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(bot.sys, "argv", ["complete_bot_pr.py", "--stale"])
+    with (
+        patch.object(bot, "api") as api,
+        patch.object(bot, "find_stale", return_value=({"release_number": "51"}, ["PR #50: RuntimeError: gone"])),
+    ):
+        assert bot.main() == 1
+        api.assert_not_called()
+    assert output.read_text() == "release_number=51\n"
+    assert "PR #50: RuntimeError: gone" in capsys.readouterr().err
+
+
+def test_update_workflow_regenerates_from_trusted_main_only():
+    text = (ROOT / bot.RELEASE_REFRESHER).read_text()
+    workflow = yaml.safe_load(text)
+    assert set(workflow[True]) == {"push", "schedule", "workflow_dispatch"}
+    assert workflow[True]["push"] == {"branches": ["main"]}
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    jobs = workflow["jobs"]
+    assert "github.ref == 'refs/heads/main'" in jobs["find"]["if"]
+    # find fails on another PR's lookup error after recording the PRs it found; those still run.
+    assert jobs["openapi"]["if"] == "${{ !cancelled() && needs.find.outputs.openapi != '' }}"
+    assert jobs["release"]["if"] == "${{ !cancelled() && needs.find.outputs.release_number != '' }}"
+    [refresher] = [item for item in bot.producers(RELEASE) if item["path"] == bot.RELEASE_REFRESHER]
+    assert refresher["job"] in jobs and jobs[refresher["job"]] is jobs["release"]
+    assert jobs["find"]["steps"][0]["with"] == {"persist-credentials": False}
+    assert jobs["find"]["steps"][1]["run"] == "python3 scripts/complete_bot_pr.py --stale"
+    # Only the dispatch job may write, and only to start the refresh workflow on main.
+    assert "permissions" not in jobs["release"]
+    assert jobs["find"]["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
+    # find reads with the workflow token; only the release job holds the bot app's key.
+    assert jobs["find"]["steps"][1]["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "environment" not in jobs["find"] and "environment" not in jobs["openapi"]
+    assert jobs["release"]["environment"] == {"name": "review-carryover", "deployment": False}
+    assert jobs["openapi"]["permissions"] == {"actions": "write"}
+    assert "gh workflow run openapi-bump.yml" in jobs["openapi"]["steps"][0]["run"]
+    assert "--ref main" in jobs["openapi"]["steps"][0]["run"]
+    assert "gh pr merge" not in text and "gh pr checks" not in text
+    # The release regeneration is exactly the release's own step, run on main.
+    release = yaml.safe_load((ROOT / bot.RELEASE_PRODUCER).read_text())["jobs"]["next-development-version"]
+    name = "Advance workspace version and lockfile"
+    [ours] = [step for step in jobs["release"]["steps"] if step.get("name") == name]
+    [theirs] = [step for step in release["steps"] if step.get("name") == name]
+    assert ours == theirs
+    assert jobs["release"]["steps"][0] == release["steps"][0]
+    upload = jobs["release"]["steps"][-1]
+    assert upload["with"]["name"] == "bot-pr"
+    assert upload["if"] == "steps.bump.outputs.owned == 'true'"

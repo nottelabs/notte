@@ -92,6 +92,34 @@ jobs:
       scope: ${{ needs.changes.outputs.scope }}
     secrets: inherit # pragma: allowlist secret
 
+  schema:
+    needs: changes
+    if: >-
+      fromJSON(needs.changes.outputs.scope).schema_roundtrip &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
+    timeout-minutes: 22
+    concurrency:
+      group: sdk-schema-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      statuses: write # Public request/result protocol; no consumer credentials.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci_schema_status.py
+      # The public runner can request a check and read its public result.
+      # It receives no credentials or source from the consumer repository.
+      - name: Wait for the installed SDK contract check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_SHA: ${{ github.event.pull_request.head.sha }}
+          SDK_SCHEMA_STATUS_ACTOR_ID: ${{ vars.SDK_SCHEMA_STATUS_ACTOR_ID }}
+        run: python3 scripts/ci_schema_status.py
+
   docs:
     permissions:
       contents: read
@@ -133,7 +161,7 @@ jobs:
 
   # Only this job reads Actions data; it never checks out or runs PR code.
   job-results:
-    needs: [changes, python, node, docs, paired, readme]
+    needs: [changes, python, node, schema, docs, paired, readme]
     if: always()
     runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
     timeout-minutes: 5
@@ -154,7 +182,7 @@ jobs:
 
   # Preserve the required check name and wait for all selected suite families.
   tests:
-    needs: [changes, python, node, docs, paired, readme, job-results]
+    needs: [changes, python, node, schema, docs, paired, readme, job-results]
     if: always()
     runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
     timeout-minutes: 5

@@ -1,0 +1,44 @@
+---
+title: "MouseClickAction"
+description: "Click at a point of the viewport, for content without element ids: canvas, WebGL or 3D scenes, maps"
+---
+import AgentMdNotice from '/partials/agent-md-notice.mdx';
+
+<AgentMdNotice />
+
+**Example:**
+```python
+session.execute(type="mouse_click", x=640, y=360)
+session.execute(type="mouse_click", x=640, y=360, click_count=2)  # double click
+```
+
+## Fields
+
+<ParamField path="type" type="Literal['mouse_click']" default="mouse_click">
+</ParamField>
+
+<ParamField path="category" type="str" default="Special Browser Actions">
+</ParamField>
+
+<ParamField path="description" type="str" default="Click at viewport coordinates (x, y), read from a screenshot. Use it for canvas, WebGL or 3D content that has no element id">
+</ParamField>
+
+<ParamField path="x" type="float" required>
+  Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="y" type="float" required>
+  Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="button" type="Literal['left', 'right', 'middle']" default="left">
+</ParamField>
+
+<ParamField path="click_count" type="int" default="1">
+  1 for a click, 2 for a double click
+</ParamField>
+
+
+## Module
+
+`notte_core.actions.actions`

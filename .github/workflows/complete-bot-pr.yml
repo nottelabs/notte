@@ -29,14 +29,29 @@ jobs:
       (github.event_name != 'workflow_run' || github.event.workflow_run.name != 'complete-bot-pr')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Holds the bot app's key. Its deployment branch policy accepts only main, which these events run on.
+    environment:
+      name: review-carryover
+      deployment: false
     steps:
       # These events use the default branch. Never check out or execute PR code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - name: Create the bot token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Complete owned bot PRs whose checks and reviews passed
         env:
-          # Reuse the existing bot authorization; grant no additional token rights.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # Reads (reviews, checks, producer runs) use the workflow token; only the merge uses the bot's.
+          GH_TOKEN: ${{ github.token }}
+          MERGE_GH_TOKEN: ${{ steps.app.outputs.token }}
+          MERGE_APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: python3 scripts/complete_bot_pr.py

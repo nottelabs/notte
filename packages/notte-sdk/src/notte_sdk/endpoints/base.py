@@ -41,6 +41,7 @@ from notte_sdk._transport import (
     with_query,
 )
 from notte_sdk.auth import MISSING_API_KEY_MESSAGE, resolve_api_key
+from notte_sdk.client_info import client_user_agent
 from notte_sdk.errors import (
     AuthenticationError,
     NotteAPIError,
@@ -256,6 +257,8 @@ class _ClientCore(ABC, Generic[TRoot]):
 
     DEFAULT_NOTTE_API_URL: ClassVar[str] = "https://api.notte.cc"
     DEFAULT_REQUEST_TIMEOUT_SECONDS: ClassVar[int] = 60
+    # Headers a resource client adds to every request it sends.
+    RESOURCE_HEADERS: ClassVar[dict[str, str]] = {}
     DEFAULT_FILE_CHUNK_SIZE: ClassVar[int] = 8192
 
     HEALTH_CHECK_ENDPOINT: ClassVar[str] = "health"
@@ -480,8 +483,10 @@ class _ClientCore(ABC, Generic[TRoot]):
         preview = {"x-db-preview": self.db_preview} if self.db_preview else {}
         return {
             "Authorization": f"Bearer {self.token}",
+            "User-Agent": client_user_agent(),
             "x-notte-sdk-version": notte_core_version,
             "x-notte-request-origin": self.REQUEST_ORIGIN,
+            **self.RESOURCE_HEADERS,
             **preview,
             **(
                 {"x-notte-auth-capability": os.environ["NOTTE_AUTH_CAPABILITY"]}

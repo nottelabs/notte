@@ -48,6 +48,8 @@ from notte_core.actions import (
     FallbackFillAction,
     FillAction,
     FormFillAction,
+    GotoAction,
+    GotoNewTabAction,
     InteractionAction,
     MultiFactorFillAction,
     # ReadFileAction,
@@ -69,6 +71,9 @@ from notte_core.actions.typedicts import (
     GoForwardActionDict,
     GotoActionDict,
     GotoNewTabActionDict,
+    MouseClickActionDict,
+    MouseDragActionDict,
+    MouseMoveActionDict,
     MultiFactorFillActionDict,
     PressKeyActionDict,
     ReloadActionDict,
@@ -303,7 +308,7 @@ class LocalActDriver:
         # actions resolve their ids against the snapshot just checked
         self.session.snapshot = snapshot
         self._snapshot = snapshot
-        space = build_action_space(snapshot.dom_node)
+        space = build_action_space(snapshot.dom_node, secrets=self.secret_replacements())
         current = ObservedPage(
             url=snapshot.metadata.url,
             title=snapshot.metadata.title,
@@ -697,14 +702,15 @@ class NotteSession(AsyncResource, SyncResource):
             _ = PaginationParams.model_validate(pagination)
             if config.verbose:
                 logger.info(f"🧿 observing page {self.snapshot.metadata.url}")
-            space = build_action_space(self.snapshot.dom_node)
+            # values the vault typed are masked in the description (which renders what each control holds) and in the
+            # element states the observation carries (and serializes)
+            secrets = {} if self.vault is None else self.vault.get_replacement_map()
+            space = build_action_space(self.snapshot.dom_node, secrets=secrets)
 
         # --------------------------------
         # ------- Step 3: tracing --------
         # --------------------------------
 
-        # values the vault typed are masked in the element states the observation carries (and serializes)
-        secrets = {} if self.vault is None else self.vault.get_replacement_map()
         obs = Observation.from_snapshot(self.snapshot, space=space, span=span.close(), secrets=secrets)
 
         await self.trajectory.append(obs)
@@ -786,6 +792,18 @@ class NotteSession(AsyncResource, SyncResource):
     @overload
     async def aexecute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     async def aexecute(
@@ -908,6 +926,11 @@ class NotteSession(AsyncResource, SyncResource):
                         if not success:
                             # `message` still holds the success-phrased execution_message.
                             message = f"Action '{resolved_action.type}' failed during browser execution"
+                        elif isinstance(resolved_action, (GotoAction, GotoNewTabAction)):
+                            # a deny, rate-limit or challenge page loads like any other: say what it answered
+                            answer = await self.window.main_document_answer()
+                            if answer is not None:
+                                message = f"{message}. {answer}"
 
             except (
                 NoSnapshotObservedError,
@@ -1042,6 +1065,18 @@ class NotteSession(AsyncResource, SyncResource):
     @overload
     def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     def execute(

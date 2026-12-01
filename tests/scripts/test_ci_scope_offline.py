@@ -15,6 +15,14 @@ class OfflinePathRoutingTests(unittest.TestCase):
                 self.assertEqual(ci.scopes_for_path(path), {"python_static", "python_unit"})
                 self.assertEqual(ci.integration_examples_for_path(path), set())
 
+    def test_bot_and_types_generator_scripts_select_python_offline_checks(self) -> None:
+        for path in ("scripts/complete_bot_pr.py", "scripts/generate_types_all.py"):
+            with self.subTest(path=path):
+                self.assertEqual(ci.scopes_for_path(path), {"python_static", "python_unit"})
+                self.assertEqual(ci.integration_examples_for_path(path), set())
+        # The generated module is shipped code and keeps its runtime coverage.
+        self.assertTrue(ci.PYTHON_RUNTIME <= ci.scopes_for_path("packages/notte-core/src/notte_core/types.py"))
+
     def test_openapi_tools_and_order_fixtures_keep_generation_checks(self) -> None:
         expected = {"python_static", "python_unit", "node_static", "node_generated"}
         for path in (
@@ -78,6 +86,7 @@ class OfflinePathRoutingTests(unittest.TestCase):
                 self.assertTrue(ci.PYTHON_RUNTIME <= ci.scopes_for_path(path))
 
     def test_runtime_schemas_and_generated_outputs_keep_runtime_coverage(self) -> None:
+        # Generated Python keeps the staging smoke; generated Node keeps its drift check.
         for path in (
             "packages/notte-core/src/notte_core/schema.py",
             "packages/notte-sdk/src/notte_sdk/_generated/models.py",
@@ -87,7 +96,8 @@ class OfflinePathRoutingTests(unittest.TestCase):
                 self.assertTrue(ci.PYTHON_RUNTIME <= ci.scopes_for_path(path))
         for path in ("node-sdk/src/resources.gen.ts", "node-sdk/src/lib/client/types.gen.ts"):
             with self.subTest(path=path):
-                self.assertTrue({"node_static", "node_generated", "node_live"} <= ci.scopes_for_path(path))
+                self.assertTrue({"node_static", "node_generated"} <= ci.scopes_for_path(path))
+        self.assertIn("node_live", ci.scopes_for_path("node-sdk/src/session.ts"))
 
 
 class OfflineGitHistoryTests(unittest.TestCase):

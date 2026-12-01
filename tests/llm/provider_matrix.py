@@ -24,15 +24,14 @@ class Route:
 ROUTES = (
     Route("gemini", "google/gemini-3.5-flash-lite", "google-ai-studio"),
     Route("gemini-flash", "google/gemini-3.5-flash", "google-ai-studio"),
-    Route("claude", "anthropic/claude-sonnet-4-5", "anthropic"),
+    Route("claude", "anthropic/claude-sonnet-5.5", "anthropic"),
     Route("openai", "openai/gpt-4o", "openai"),
     Route("groq", "openai/gpt-oss-120b", "groq"),
     Route("cerebras", "openai/gpt-oss-120b", "cerebras"),
-    # Kimi has no Moonshot-hosted OpenRouter endpoint; pin an advertised upstream.
-    Route("kimi", "moonshotai/kimi-k2.5", "novita"),
+    Route("kimi", "moonshotai/kimi-k3", "moonshotai"),
     Route("xai", "x-ai/grok-4.3", "xai"),
     Route("qwen", "qwen/qwen3.5-397b-a17b", "alibaba"),
-    Route("minimax", "minimax/minimax-m2.5", "atlas-cloud"),
+    Route("minimax", "minimax/minimax-m2.5", "digitalocean"),
     # OpenRouter's deepseek/deepseek-chat is the December 2024 V3 release, not an alias
     # for DeepSeek's current chat model. V3.2 is the V3 line's current non-thinking release.
     Route("deepseek", "deepseek/deepseek-v3.2", "deepinfra"),
@@ -97,6 +96,11 @@ def routing_options(route: Route) -> tuple[str, dict[str, Any]]:
         "models": None,
         "provider": {"order": [route.upstream], "allow_fallbacks": False},
     }
+    if route.name == "kimi":
+        # Kimi reasons before it answers by default (K3 at maximum effort): with reasoning on,
+        # K2.5 cases took 30 to 190 s and some outlasted the engine's 60 s attempt deadline.
+        # The matrix checks extraction through the pinned upstream, not reasoning latency.
+        options["reasoning"] = {"enabled": False}
     if route.name in {"together", "zai"}:
         candidates = (model, "z-ai/glm-5.3") if route.name == "zai" else (model,)
         for candidate in candidates:
