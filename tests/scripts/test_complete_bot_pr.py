@@ -203,7 +203,8 @@ def test_checks_include_all_reported_and_all_required_checks(fixture):
 
 
 @pytest.mark.parametrize("changed", [False, True])
-def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, changed):
+def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, changed, monkeypatch):
+    monkeypatch.delenv(bot.APPROVE_TOKEN_ENV, raising=False)
     pr = fixture[0]
     current = copy.deepcopy(pr)
     if changed:
@@ -211,7 +212,7 @@ def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, chang
     with (
         patch.object(bot, "api", side_effect=[pr, current]),
         patch.object(bot, "attested", return_value=True),
-        patch.object(bot, "reviewed", return_value=True),
+        patch.object(bot, "review_state", return_value="approved"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(
             bot,
@@ -269,18 +270,125 @@ def test_workflows_use_trusted_default_branch_and_no_waiting_runner():
         ("reviewDecision", "REVIEW_REQUIRED"),
     ],
 )
-def test_server_freshness_review_and_conversation_rules_are_not_bypassed(fixture, field, value):
+def test_server_freshness_review_and_conversation_rules_are_not_bypassed(fixture, field, value, monkeypatch):
+    monkeypatch.delenv(bot.APPROVE_TOKEN_ENV, raising=False)
     pr = fixture[0]
     state = {"headRefOid": HEAD, "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED", field: value}
     with (
         patch.object(bot, "api", return_value=pr),
         patch.object(bot, "attested", return_value=True),
-        patch.object(bot, "reviewed", return_value=True),
+        patch.object(bot, "review_state", return_value="approved"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(bot, "gh", return_value=json.dumps(state).encode()) as gh,
     ):
         assert not bot.complete(42)
         assert all(call.args[1] != "merge" for call in gh.call_args_list)
+
+
+CLEAN = json.dumps({"headRefOid": HEAD, "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED"}).encode()
+
+
+def test_writer_token_approves_the_exact_attested_head_after_checks_pass(fixture, monkeypatch):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = fixture[0]
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "checks_passed", return_value=True) as checks,
+        patch.object(bot, "review_state", side_effect=["pending", "pending", "approved"]),
+        patch.object(bot, "gh", return_value=CLEAN) as gh,
+    ):
+        assert bot.complete(42)
+        checks.assert_called_once()
+        approval, view, merge = gh.call_args_list
+        assert approval.kwargs == {"token_env": bot.APPROVE_TOKEN_ENV}
+        assert approval.args[:4] == ("api", "--method", "POST", f"repos/{bot.REPOSITORY}/pulls/42/reviews")
+        assert f"commit_id={HEAD}" in approval.args and "event=APPROVE" in approval.args
+        assert view.args[:2] == ("pr", "view") and not view.kwargs
+        assert merge.args[:2] == ("pr", "merge") and merge.kwargs == {"token_env": "MERGE_GH_TOKEN"}
+
+
+@pytest.mark.parametrize(
+    "token,checks,review,changed",
+    [
+        ("", True, "pending", False),  # No writer token: wait for a review as before.
+        ("writer-token", False, "pending", False),  # Failed or pending checks are never approved.
+        ("writer-token", True, "blocked", False),  # A writer's change request stands.
+        ("writer-token", True, "pending", True),  # The head moved after the checks were read.
+    ],
+)
+def test_writer_token_never_approves_unpassed_blocked_or_moved_heads(
+    fixture, monkeypatch, token, checks, review, changed
+):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, token)
+    pr = fixture[0]
+    current = copy.deepcopy(pr)
+    if changed:
+        current["head"]["sha"] = OTHER
+    with (
+        patch.object(bot, "api", side_effect=[pr, current]),
+        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "checks_passed", return_value=checks),
+        patch.object(bot, "review_state", return_value=review),
+        patch.object(bot, "gh", return_value=CLEAN) as gh,
+    ):
+        assert not bot.complete(42)
+        gh.assert_not_called()
+
+
+@pytest.mark.parametrize("latest", ["blocked", "approved"])
+def test_reviews_are_read_again_right_before_approving(fixture, monkeypatch, latest):
+    # A change request (or another approval) posted after the first read is not overridden.
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = fixture[0]
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "review_state", side_effect=["pending", latest]),
+        patch.object(bot, "approve") as approve,
+        patch.object(bot, "gh") as gh,
+    ):
+        assert not bot.complete(42)
+        approve.assert_not_called()
+        gh.assert_not_called()
+
+
+def test_an_approval_that_does_not_count_does_not_merge(fixture, monkeypatch):
+    # For example a token whose user lost write access: the re-read review state stays pending.
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = fixture[0]
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "review_state", side_effect=["pending", "pending", "pending"]),
+        patch.object(bot, "gh", return_value=b"{}") as gh,
+    ):
+        assert not bot.complete(42)
+        assert [call.kwargs for call in gh.call_args_list] == [{"token_env": bot.APPROVE_TOKEN_ENV}]
+
+
+def test_review_state_distinguishes_blocked_from_pending(fixture):
+    approved = {"user": {"login": "reviewer"}, "state": "APPROVED", "commit_id": HEAD}
+    for reviews, expected in (
+        ([], "pending"),
+        ([{**approved, "commit_id": OTHER}], "pending"),
+        ([approved], "approved"),
+        ([{**approved, "state": "CHANGES_REQUESTED"}], "blocked"),
+    ):
+        with (
+            patch.object(bot, "gh", return_value=json.dumps([reviews]).encode()),
+            patch.object(bot, "reviewer_permission", return_value="write"),
+        ):
+            assert bot.review_state(fixture[0]) == expected
+
+
+def test_workflow_passes_the_optional_writer_token_from_the_main_only_environment():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
+    job = workflow["jobs"]["complete"]
+    assert job["environment"]["name"] == "review-carryover"
+    assert job["steps"][2]["env"][bot.APPROVE_TOKEN_ENV] == "${{ secrets.BOT_PR_APPROVER_TOKEN }}"
 
 
 @pytest.mark.parametrize("permission", ["none", "read", "triage", "write", "maintain", "admin"])

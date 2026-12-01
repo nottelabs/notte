@@ -54,4 +54,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MERGE_GH_TOKEN: ${{ steps.app.outputs.token }}
           MERGE_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          # Optional: a repository writer's token that approves attested heads whose checks passed.
+          APPROVE_GH_TOKEN: ${{ secrets.BOT_PR_APPROVER_TOKEN }}
         run: python3 scripts/complete_bot_pr.py
