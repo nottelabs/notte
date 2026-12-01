@@ -1,5 +1,6 @@
 """The OpenAPI refresh skips only additions the SDKs can leave out, and leaves the rest failing."""
 
+import ast
 import copy
 import importlib.util
 import json
@@ -9,6 +10,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).parents[2]
 
@@ -81,7 +83,11 @@ def test_only_http_operations_count() -> None:
     assert skip.exclude_new_operations(spec, {})[1] == ["a"]
 
 
-def test_new_optional_request_fields_of_mapped_operations_are_hidden() -> None:
+def _no_check(_: dict[str, Any]) -> dict[str, list[str]]:
+    raise AssertionError("the keyword check runs only for new optional request fields")
+
+
+def test_only_new_fields_the_python_keywords_cannot_express_are_hidden() -> None:
     previous = _spec(
         {"/things": {"get": _list_op(("page", False))}, "/new": {"post": _create_op()}}, _create_schema("name")
     )
@@ -93,11 +99,15 @@ def test_new_optional_request_fields_of_mapped_operations_are_hidden() -> None:
         "list_things": {"method": "list", "resource": "things", "pythonHiddenKeywords": ["zz"]},
         "create_thing": {"method": "create", "resource": "things"},
     }
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {"list_things": ["tags"], "create_thing": ["labels"]}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {"list_things": ["tags"], "create_thing": ["labels"]}
     assert blocking == []
+    assert "pythonHiddenKeywords" not in resources["create_thing"]
+    # `page` is not new: generation keeps failing on it rather than hiding an existing keyword.
+    hidden = skip.hide_unsupported(resources, new, {"list_things": ["page", "tags"]})
+    assert hidden == {"list_things": ["tags"]}
     assert resources["list_things"]["pythonHiddenKeywords"] == ["tags", "zz"]
-    assert resources["create_thing"]["pythonHiddenKeywords"] == ["labels"]
+    assert "pythonHiddenKeywords" not in resources["create_thing"]
 
 
 def test_new_required_request_fields_block_and_are_not_hidden() -> None:
@@ -107,10 +117,9 @@ def test_new_required_request_fields_block_and_are_not_hidden() -> None:
         _create_schema("name", "owner", required=("owner",)),
     )
     resources = {"list_things": {"method": "list"}, "create_thing": {"method": "create"}}
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {}
     assert sorted(blocking) == ["create_thing: owner (new and required)", "list_things: cursor (new and required)"]
-    assert "pythonHiddenKeywords" not in resources["list_things"]
 
 
 def test_existing_request_fields_that_become_required_block() -> None:
@@ -122,8 +131,8 @@ def test_existing_request_fields_that_become_required_block() -> None:
         _create_schema("name", required=("name",)),
     )
     resources = {"list_things": {"method": "list"}, "create_thing": {"method": "create"}}
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {}
     assert sorted(blocking) == ["create_thing: name (now required)", "list_things: page (now required)"]
 
 
@@ -137,13 +146,13 @@ def test_a_new_field_named_like_one_in_the_other_place_blocks() -> None:
         {"in": "query", "name": "dry_run", "required": False},
     ]
     resources = {"create_thing": {"method": "create"}}
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {"create_thing": ["dry_run"]}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {"create_thing": ["dry_run"]}
     assert blocking == ["create_thing: name (new and required)"]
     spec["paths"]["/new"]["post"]["parameters"][0]["required"] = False
     resources = {"create_thing": {"method": "create"}}
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {"create_thing": ["dry_run"]}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {"create_thing": ["dry_run"]}
     assert blocking == ["create_thing: name (new in the query, also in the body)"]
 
 
@@ -158,8 +167,8 @@ def test_headers_and_first_query_parameters_are_not_hidden() -> None:
     ]
     spec["paths"]["/new"]["post"]["parameters"] = [{"in": "query", "name": "dry_run", "required": False}]
     resources = {"list_things": {"method": "list"}, "create_thing": {"method": "create"}}
-    hidden, blocking = skip.hide_new_request_fields(previous, spec, resources)
-    assert hidden == {}
+    new, blocking = skip.new_request_fields(previous, spec, resources)
+    assert new == {}
     assert sorted(blocking) == [
         "create_thing: dry_run (the operation's first query parameter)",
         "list_things: x-needed (new and required)",
@@ -170,7 +179,7 @@ def test_a_first_request_body_blocks_even_with_optional_properties() -> None:
     previous = _spec({"/new": {"post": {"operationId": "create_thing"}}}, _create_schema("a"))
     spec = _spec({"/new": {"post": _create_op()}}, _create_schema("a"))
     resources = {"create_thing": {"method": "create"}}
-    assert skip.hide_new_request_fields(previous, spec, resources) == (
+    assert skip.new_request_fields(previous, spec, resources) == (
         {},
         ["create_thing: request body (the operation's first request body)"],
     )
@@ -181,7 +190,7 @@ def test_excluded_and_new_operations_get_no_hidden_keywords() -> None:
     previous = _spec({"/things": {"get": _list_op()}})
     spec = _spec({"/things": {"get": _list_op(("tags", True))}, "/new": {"post": _create_op()}}, _create_schema("a"))
     resources = {"list_things": {"exclude": "no wrapper"}, "create_thing": {"exclude": REASON}}
-    assert skip.hide_new_request_fields(previous, spec, resources) == ({}, [])
+    assert skip.new_request_fields(previous, spec, resources) == ({}, [])
     assert resources == {"list_things": {"exclude": "no wrapper"}, "create_thing": {"exclude": REASON}}
 
 
@@ -212,13 +221,52 @@ def test_real_snapshot_additions_end_with_a_clean_contract(snapshot: dict[str, A
     )
     spec["components"]["schemas"]["SessionResponse"]["properties"]["brand_new"] = {"type": "string"}
     known = skip.contract.known_drift()
-    merged, skipped = skip.skip(snapshot, spec, resources, known)
+    checked: list[dict[str, Any]] = []
+
+    def check(table: dict[str, Any]) -> dict[str, list[str]]:
+        checked.append(copy.deepcopy(table))
+        return {"list_sessions": ["brand_new_filter"]}
+
+    merged, skipped = skip.skip(snapshot, spec, copy.deepcopy(resources), known, check)
     assert skipped.operations == ["profile_brand_new"]
-    assert skipped.keywords == {"list_sessions": ["brand_new_filter"]}
+    assert skipped.hidden == {"list_sessions": ["brand_new_filter"]}
     assert skipped.fields == ["SessionResponse: api-only field brand_new"]
-    assert skipped.blocking == []
+    assert skipped.blocking == skipped.errors == []
     assert merged["profile_brand_new"] == {"exclude": REASON}
+    assert merged["list_sessions"]["pythonHiddenKeywords"] == ["brand_new_filter"]
     assert set(skip.contract.drift(spec)) <= known | set(skipped.fields)
+    # The check sees the new operation excluded and nothing hidden yet.
+    assert checked[0]["profile_brand_new"] == {"exclude": REASON}
+    assert "pythonHiddenKeywords" not in checked[0]["list_sessions"]
+
+
+def test_new_fields_the_python_keywords_can_express_become_keywords(
+    snapshot: dict[str, Any], resources: dict[str, Any]
+) -> None:
+    spec = copy.deepcopy(snapshot)
+    spec["paths"]["/sessions"]["get"]["parameters"].append(
+        {"in": "query", "name": "brand_new_filter", "required": False, "schema": {"type": "string"}}
+    )
+    merged, skipped = skip.skip(snapshot, spec, copy.deepcopy(resources), skip.contract.known_drift(), lambda _: {})
+    assert skipped.hidden == {}
+    assert merged == resources
+    assert skip.summary(skipped) == "Nothing was skipped."
+
+
+def test_a_failed_keyword_check_hides_nothing_and_fails(snapshot: dict[str, Any], resources: dict[str, Any]) -> None:
+    spec = copy.deepcopy(snapshot)
+    spec["paths"]["/sessions"]["get"]["parameters"].append(
+        {"in": "query", "name": "brand_new_filter", "required": False, "schema": {"type": "string"}}
+    )
+
+    def check(_: dict[str, Any]) -> dict[str, list[str]]:
+        raise skip.KeywordCheckError("generate_sdk_endpoints.py --unsupported-keywords: boom")
+
+    merged, skipped = skip.skip(snapshot, spec, copy.deepcopy(resources), skip.contract.known_drift(), check)
+    assert skipped.hidden == {}
+    assert skipped.errors == ["generate_sdk_endpoints.py --unsupported-keywords: boom"]
+    assert merged == resources
+    assert "boom" in skip.summary(skipped)
 
 
 def test_real_snapshot_breaking_drift_is_left_failing(snapshot: dict[str, Any], resources: dict[str, Any]) -> None:
@@ -228,7 +276,7 @@ def test_real_snapshot_breaking_drift_is_left_failing(snapshot: dict[str, Any], 
     response["required"].append("brand_new")
     removed = next(iter(name for name in response["properties"] if name in response["required"]))
     del response["properties"][removed]
-    _, skipped = skip.skip(snapshot, spec, resources, skip.contract.known_drift())
+    _, skipped = skip.skip(snapshot, spec, resources, skip.contract.known_drift(), _no_check)
     assert skipped.fields == []
     new = set(skip.contract.drift(spec)) - skip.contract.known_drift()
     assert "SessionResponse: api-only field brand_new (required)" in new
@@ -264,9 +312,17 @@ def test_main_writes_files_and_fails_on_blocking_fields(tmp_path: Path, monkeypa
     monkeypatch.setattr(skip.contract, "SNAPSHOT", tmp_path / "openapi.json")
     monkeypatch.setattr(skip.contract, "BASELINE", tmp_path / "known_drift.txt")
     monkeypatch.setattr(skip.contract, "drift", lambda _: ["Thing: api-only field tags"])
+    checked: list[str] = []
+
+    def check(table: dict[str, Any]) -> dict[str, list[str]]:
+        checked.append(json.dumps(table))
+        return {"list_things": ["tags"]}
+
+    monkeypatch.setattr(skip, "python_unsupported_keywords", check)
     argv = ["openapi_auto_skip.py", "--previous", str(tmp_path / "previous.json"), "--summary", str(tmp_path / "s.md")]
     monkeypatch.setattr(sys, "argv", argv)
     assert skip.main() == 0
+    assert len(checked) == 1
     assert (tmp_path / "resources.json").read_text() == json.dumps(
         {"list_things": {"method": "list", "pythonHiddenKeywords": ["tags"]}, "new_thing": {"exclude": REASON}},
         indent=2,
@@ -291,6 +347,7 @@ def test_main_leaves_files_alone_when_nothing_is_new(tmp_path: Path, monkeypatch
     monkeypatch.setattr(skip.contract, "SNAPSHOT", tmp_path / "openapi.json")
     monkeypatch.setattr(skip.contract, "BASELINE", tmp_path / "missing.txt")
     monkeypatch.setattr(skip.contract, "drift", lambda _: [])
+    monkeypatch.setattr(skip, "python_unsupported_keywords", _no_check)
     monkeypatch.setattr(sys, "argv", ["openapi_auto_skip.py", "--previous", str(tmp_path / "openapi.json")])
     assert skip.main() == 0
     assert (tmp_path / "resources.json").read_text() == '{"list_things": {"method": "list"}}'
@@ -315,3 +372,70 @@ def test_the_python_generator_rejects_stale_hidden_keywords(
     monkeypatch.setitem(gen.NAMING, "list_sessions", entry)
     with pytest.raises(gen.GenerationError, match="list_sessions: pythonHiddenKeywords lists fields"):
         _ = gen.render_resources(snapshot)
+
+
+def test_the_python_generator_lists_every_keyword_it_cannot_express(
+    snapshot: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fields with an unsupported annotation are all listed by operation, not only the first one."""
+    assert gen.unsupported_keywords(snapshot) == {}
+    annotations = {
+        **gen.KEYWORD_ANNOTATIONS,
+        "ListSessionsParametersQuery": {
+            **gen.KEYWORD_ANNOTATIONS["ListSessionsParametersQuery"],
+            "include_system": "Mystery | None",
+            "page_size": "dict[str, Mystery]",
+        },
+        "ApiSessionStartRequest": {**gen.KEYWORD_ANNOTATIONS["ApiSessionStartRequest"], "user_agent": "Mystery"},
+    }
+    monkeypatch.setattr(gen, "KEYWORD_ANNOTATIONS", annotations)
+    with pytest.raises(gen.GenerationError, match="unsupported keyword annotation"):
+        _ = gen.render_resources(snapshot)
+    assert gen.unsupported_keywords(snapshot) == {
+        "list_sessions": ["include_system", "page_size"],
+        "session_start": ["user_agent"],
+    }
+    for name, fields in gen.unsupported_keywords(snapshot).items():
+        monkeypatch.setitem(gen.NAMING, name, {**gen.NAMING[name], "pythonHiddenKeywords": fields})
+    typing = gen.render_resources(snapshot)["typing.py"]
+    block = typing.split("class SessionListRequestDict(TypedDict):\n", 1)[1].split("\n\n", 1)[0]
+    assert "only_active" in block and "include_system" not in block and "page_size" not in block
+
+
+def test_the_python_generator_matches_hidden_and_unsupported_keywords_by_wire_name() -> None:
+    """`pythonHiddenKeywords` lists wire names, so a field codegen renamed (`schema` -> `schema_`) matches by alias."""
+    source = (
+        "class Probe(BaseModel):\n"
+        '    schema_: Annotated[Mystery | None, Field(alias="schema")] = None\n'
+        "    keep: str | None = None\n"
+    )
+
+    class Probe(BaseModel):
+        schema_: str | None = Field(default=None, alias="schema")
+        keep: str | None = None
+
+    classes = {node.name: node for node in ast.parse(source).body if isinstance(node, ast.ClassDef)}
+    binding = gen.Binding("models", "Probe", Probe)
+    found: set[tuple[str, str]] = set()
+    text = gen._keywords(binding, classes, {}, found)
+    assert found == {("Probe", "schema")}
+    assert "keep: NotRequired[str | None]" in text and "schema" not in text
+    with pytest.raises(gen.GenerationError, match="Probe.schema_: unsupported keyword annotation"):
+        _ = gen._keywords(binding, classes, {})
+    assert "schema" not in gen._keywords(binding, classes, {"Probe": {"schema"}})
+
+
+def test_the_unsupported_keywords_command_prints_json(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["generate_sdk_endpoints.py", "--unsupported-keywords"])
+    monkeypatch.setattr(gen, "unsupported_keywords", lambda _: {"list_sessions": ["tags"]})
+    assert gen.main() == 0
+    assert json.loads(capsys.readouterr().out) == {"list_sessions": ["tags"]}
+
+    def fail(_: dict[str, Any]) -> dict[str, list[str]]:
+        raise gen.GenerationError("Unmapped operations: ['x']")
+
+    monkeypatch.setattr(gen, "unsupported_keywords", fail)
+    assert gen.main() == 1
+    assert "Unmapped operations" in capsys.readouterr().err

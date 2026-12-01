@@ -431,8 +431,10 @@ add or remove entries in the same change as the spec. The
 `openapi-bump.yml` refresh, started whenever the API's schema changes on the
 `openapi-schema` branch and three times a day, first runs `scripts/openapi_auto_skip.py`
 (owner decision, 2026-12-01: a schema that only adds things lands without SDK support):
-new operations get `exclude`, new optional request fields of mapped operations go to the
-entry's `pythonHiddenKeywords`, and new optional API-only fields go to `known_drift.txt`.
+new operations get `exclude`, new optional API-only fields go to `known_drift.txt`, and new
+optional request fields of mapped operations become Python keywords as before, except those whose
+annotation the Python generator cannot express (`generate_sdk_endpoints.py --unsupported-keywords`,
+which lists them all instead of failing on the first): those go to the entry's `pythonHiddenKeywords`.
 It opens a draft PR and fails when the skip step finds a new or newly required request field, or generation or the
 contract check fails. Fix it on `chore/bump-openapi`. Later refreshes leave
 that PR alone once it has manual commits; when it merges or closes, `openapi-bump-resume.yml` starts the refresh on main

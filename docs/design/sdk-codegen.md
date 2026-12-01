@@ -21,9 +21,11 @@ Python generates multipart bodies (file fields are local paths, sent with
 factories of `endpoints.py`.
 
 `pythonHiddenKeywords` lists request fields (query parameters or body properties) the
-Python keywords leave out. The OpenAPI refresh adds the optional fields the API adds to a
-mapped operation, so a new field gets no Python keyword until a pull request removes it
-from the list. The generator rejects a name the operation's request no longer has.
+Python keywords leave out. The OpenAPI refresh adds an optional field the API adds to a
+mapped operation only when the generator cannot express its annotation, as listed by
+`generate_sdk_endpoints.py --unsupported-keywords`; other new fields become keywords. A
+pull request that adds a `KEYWORD_ANNOTATIONS` entry can remove the name. The generator
+rejects a name the operation's request no longer has.
 
 Python's generated methods own API summary/description docstrings, telemetry event
 names and list-item unwrapping. `pythonUnwrapItems` preserves the existing Python

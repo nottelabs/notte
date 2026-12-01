@@ -8,9 +8,10 @@ name: bump-openapi
 # that arrived while the refresh PR had manual commits is caught up by
 # openapi-bump-resume.yml once that PR merges or closes, and by scheduled runs.
 # Drift cannot fail unrelated PRs. Before generating, scripts/openapi_auto_skip.py
-# excludes new operations, hides new optional request fields from the Python
-# keywords and records new optional API-only fields as known drift, so a schema
-# that only adds things lands without SDK support for them. If it finds a new or
+# excludes new operations, hides from the Python keywords the new optional request
+# fields its generator cannot express (the others become keywords) and records new
+# optional API-only fields as known drift, so a schema that only adds things lands
+# without SDK support for them. If it finds a new or
 # newly required request field of a wrapped operation, or a generator or the contract
 # check fails, the refresh PR is opened (or moved back) as a draft with the
 # failure at the top of its body, and the run fails. When main already matches
@@ -123,9 +124,10 @@ jobs:
 
       - name: Skip what the SDKs don't cover yet
         id: skip
-        # Excludes new operations in openapi/resources.json, hides new optional request fields
-        # from the Python keywords (`pythonHiddenKeywords`) and records new optional API-only
-        # fields in openapi/known_drift.txt. It fails on a request field of a wrapped operation
+        # Excludes new operations in openapi/resources.json, hides from the Python keywords
+        # (`pythonHiddenKeywords`) the new optional request fields that
+        # `generate_sdk_endpoints.py --unsupported-keywords` reports after regenerating the models,
+        # and records new optional API-only fields in openapi/known_drift.txt. It fails on a request field of a wrapped operation
         # that is new and required or became required; removed operations and other drift are left for the generators and
         # the contract check to fail on. Reported in the PR body; the last step fails the run.
         run: |

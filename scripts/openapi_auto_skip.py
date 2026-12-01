@@ -6,22 +6,28 @@ the generators and the contract check. Compared with the snapshot at `HEAD`:
 
 - an operation with no entry in `openapi/resources.json` gets `{"exclude": NEW_OPERATION_REASON}`:
   both SDKs keep only their generated low-level call for it, with no resource method;
-- a new optional request field (query parameter or body property) of a mapped operation is added
-  to the entry's `pythonHiddenKeywords`, so the Python SDK offers no keyword for it;
+- a new optional request field (query parameter or body property) of a mapped operation becomes
+  a Python keyword, as it would without this script, unless the Python generator cannot express its
+  annotation (`generate_sdk_endpoints.py --unsupported-keywords`, run on freshly generated models);
+  then it is added to the entry's `pythonHiddenKeywords`, so the Python SDK offers no keyword for it;
 - a new optional field the API has and the wire model in `notte_core.types` lacks
   (`<Model>: api-only field <name>`) is recorded in `openapi/known_drift.txt`. Responses ignore
   unknown fields and requests can leave it out, so no SDK call changes.
 
 A request field of a mapped operation that is new and required, that became required, or that
 is new in the query and the body at once cannot be skipped: existing SDK calls would not send
-it, or hiding one would hide the other. The script lists it and exits 1, and the workflow keeps the refresh a draft. Anything
+it, or hiding one would hide the other. The script lists it and exits 1, and the workflow keeps
+the refresh a draft. It also exits 1, hiding nothing, when the keyword check itself fails. Anything
 else is left for the generators and the contract check to fail on: an operation the API removed
 (its stale entry fails both generators), a required API-only field, an SDK-only field, and a
 required or nullable mismatch.
 
 Adding SDK support for something skipped later is a normal pull request: replace the `exclude`
-with a resource method, drop the name from `pythonHiddenKeywords`, or add the field to the model
-and drop its baseline line.
+with a resource method, drop the name from `pythonHiddenKeywords` (with a `KEYWORD_ANNOTATIONS`
+entry in generate_sdk_endpoints.py), or add the field to the model and drop its baseline line.
+
+When there are new optional request fields, the script regenerates the Python models
+(`scripts/generate_sdk_models.py`) to check them; the workflow's next step regenerates them anyway.
 
     uv run --no-sync python scripts/openapi_auto_skip.py [--previous PATH] [--summary PATH]
 """
@@ -33,6 +39,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -52,15 +59,25 @@ METHODS = ("get", "post", "put", "patch", "delete")
 ADDITIVE_DRIFT = re.compile(r"[A-Za-z0-9_]+: api-only field [A-Za-z0-9_]+")
 
 JsonObject = dict[str, Any]
+# Given `openapi/resources.json` as it will be written, the request fields of each mapped operation
+# the Python keywords cannot express (`generate_sdk_endpoints.unsupported_keywords`).
+KeywordCheck = Callable[[JsonObject], Mapping[str, Collection[str]]]
+
+
+class KeywordCheckError(RuntimeError):
+    """The keyword check could not run (for example another generation error)."""
 
 
 @dataclass
 class Skipped:
     operations: list[str] = field(default_factory=list)
-    keywords: dict[str, list[str]] = field(default_factory=dict)
+    # New optional request fields left out of the Python keywords, by operation.
+    hidden: dict[str, list[str]] = field(default_factory=dict)
     fields: list[str] = field(default_factory=list)
     # Request fields of mapped operations that cannot be skipped, as "<operation>: <field> (<why>)".
     blocking: list[str] = field(default_factory=list)
+    # Why the keyword check failed, if it did.
+    errors: list[str] = field(default_factory=list)
 
 
 def operations(spec: JsonObject) -> dict[str, JsonObject]:
@@ -114,19 +131,18 @@ def exclude_new_operations(spec: JsonObject, resources: JsonObject) -> tuple[Jso
     return merged, new
 
 
-def hide_new_request_fields(
+def new_request_fields(
     previous: JsonObject, spec: JsonObject, resources: JsonObject
 ) -> tuple[dict[str, list[str]], list[str]]:
-    """Add each mapped operation's new optional request fields to its `pythonHiddenKeywords`.
+    """Each mapped operation's new optional request fields, and the request fields that cannot be skipped.
 
-    Returns the hidden fields by operation, and the fields that cannot be skipped, which are left
-    as they are: new required ones, ones that became required, a new field whose name the request
-    also has in the other place (`pythonHiddenKeywords` would hide both), and the first query
-    parameters or request body of an operation (the Node method's arguments shift). A new optional header is left
-    to the Python generator, which rejects headers an entry does not list.
+    The second list holds new required fields, fields that became required, a new field whose name
+    the request also has in the other place (`pythonHiddenKeywords` would hide both), and the first
+    query parameters or request body of an operation (the Node method's arguments shift). A new
+    optional header is in neither: the Python generator rejects headers an entry does not list.
     """
     before, after = operations(previous), operations(spec)
-    hidden: dict[str, list[str]] = {}
+    new_fields: dict[str, list[str]] = {}
     blocking: list[str] = []
     for name, operation in after.items():
         entry = cast(JsonObject | None, resources.get(name))
@@ -155,9 +171,25 @@ def hide_new_request_fields(
             else:
                 optional.append(field)
         if optional:
-            entry[HIDDEN_KEY] = sorted({*cast(list[str], entry.get(HIDDEN_KEY, [])), *optional})
-            hidden[name] = optional
-    return hidden, blocking
+            new_fields[name] = optional
+    return new_fields, blocking
+
+
+def hide_unsupported(
+    resources: JsonObject, new_fields: dict[str, list[str]], unsupported: Mapping[str, Collection[str]]
+) -> dict[str, list[str]]:
+    """Add the new fields the Python keywords cannot express to their entry's `pythonHiddenKeywords`.
+
+    Returns the hidden fields by operation. The other new fields are generated as before (usually a
+    keyword). An unsupported field that is not new is not hidden: generation keeps failing on it.
+    """
+    hidden: dict[str, list[str]] = {}
+    for name, fields in new_fields.items():
+        if hide := [f for f in fields if f in unsupported.get(name, ())]:
+            entry = cast(JsonObject, resources[name])
+            entry[HIDDEN_KEY] = sorted({*cast(list[str], entry.get(HIDDEN_KEY, [])), *hide})
+            hidden[name] = hide
+    return hidden
 
 
 def _model(line: str) -> str:
@@ -192,10 +224,21 @@ def accept_additive_drift(spec: JsonObject, known: set[str]) -> list[str]:
     return [line for line in contract.drift(spec) if line not in known and ADDITIVE_DRIFT.fullmatch(line)]
 
 
-def skip(previous: JsonObject, spec: JsonObject, resources: JsonObject, known: set[str]) -> tuple[JsonObject, Skipped]:
+def skip(
+    previous: JsonObject, spec: JsonObject, resources: JsonObject, known: set[str], check: KeywordCheck
+) -> tuple[JsonObject, Skipped]:
+    """`check` runs only when a mapped operation has new optional request fields."""
     resources, new_operations = exclude_new_operations(spec, resources)
-    keywords, blocking = hide_new_request_fields(previous, spec, resources)
-    return resources, Skipped(new_operations, keywords, accept_additive_drift(spec, known), blocking)
+    new_fields, blocking = new_request_fields(previous, spec, resources)
+    errors: list[str] = []
+    unsupported: Mapping[str, Collection[str]] = {}
+    if new_fields:
+        try:
+            unsupported = check(resources)
+        except KeywordCheckError as e:
+            errors.append(str(e))
+    hidden = {} if errors else hide_unsupported(resources, new_fields, unsupported)
+    return resources, Skipped(new_operations, hidden, accept_additive_drift(spec, known), blocking, errors)
 
 
 def summary(skipped: Skipped) -> str:
@@ -204,7 +247,10 @@ def summary(skipped: Skipped) -> str:
         parts.append("Request fields of operations the SDKs wrap that cannot be skipped:")
         parts += [f"- `{line}`" for line in skipped.blocking]
         parts.append("")
-    if not (skipped.operations or skipped.keywords or skipped.fields):
+    if skipped.errors:
+        parts.append("Could not check which new request fields the Python keywords can express, so none was hidden:")
+        parts += ["```", *skipped.errors, "```", ""]
+    if not (skipped.operations or skipped.hidden or skipped.fields):
         parts.append("Nothing was skipped.")
         return "\n".join(parts)
     parts.append(
@@ -213,9 +259,11 @@ def summary(skipped: Skipped) -> str:
     if skipped.operations:
         parts.append(f'\nNew operations excluded in `openapi/resources.json` ("{NEW_OPERATION_REASON}"):')
         parts += [f"- `{name}`" for name in skipped.operations]
-    if skipped.keywords:
-        parts.append(f"\nNew optional request fields left out of the Python keywords (`{HIDDEN_KEY}`):")
-        parts += [f"- `{name}`: {', '.join(f'`{f}`' for f in fields)}" for name, fields in skipped.keywords.items()]
+    if skipped.hidden:
+        parts.append(
+            f"\nNew optional request fields left out of the Python keywords, whose generator cannot express them (`{HIDDEN_KEY}`):"
+        )
+        parts += [f"- `{name}`: {', '.join(f'`{f}`' for f in fields)}" for name, fields in skipped.hidden.items()]
     if skipped.fields:
         parts.append("\nNew optional API-only fields recorded in `openapi/known_drift.txt`:")
         parts += [f"- `{line}`" for line in skipped.fields]
@@ -230,6 +278,29 @@ def _previous_snapshot() -> JsonObject:
     return cast(JsonObject, json.loads(shown.stdout))
 
 
+def _dump(resources: JsonObject) -> str:
+    return json.dumps(resources, indent=2, ensure_ascii=False) + "\n"
+
+
+def python_unsupported_keywords(resources: JsonObject) -> dict[str, list[str]]:
+    """Write `resources`, regenerate the Python models from the snapshot and ask the generator which
+    request fields its keywords cannot express (`generate_sdk_endpoints.py --unsupported-keywords`)."""
+    _ = RESOURCES.write_text(_dump(resources))
+    out = ""
+    for command in (
+        ["scripts/generate_sdk_models.py"],
+        ["scripts/generate_sdk_endpoints.py", "--unsupported-keywords"],
+    ):
+        run = subprocess.run([sys.executable, *command], cwd=REPO_ROOT, capture_output=True, text=True)
+        if run.returncode:
+            raise KeywordCheckError(f"{' '.join(command)}: {run.stderr.strip() or f'exit {run.returncode}'}")
+        out = run.stdout
+    try:
+        return cast(dict[str, list[str]], json.loads(out))
+    except json.JSONDecodeError as e:
+        raise KeywordCheckError(f"generate_sdk_endpoints.py --unsupported-keywords printed no JSON: {e}") from e
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _ = parser.add_argument("--previous", type=Path, help="the snapshot before the refresh (default: HEAD's)")
@@ -238,18 +309,23 @@ def main() -> int:
 
     previous = cast(JsonObject, json.loads(args.previous.read_text())) if args.previous else _previous_snapshot()
     spec = cast(JsonObject, json.loads(contract.SNAPSHOT.read_text()))
+    original = RESOURCES.read_text()
     resources, skipped = skip(
-        previous, spec, cast(JsonObject, json.loads(RESOURCES.read_text())), contract.known_drift()
+        previous,
+        spec,
+        cast(JsonObject, json.loads(original)),
+        contract.known_drift(),
+        python_unsupported_keywords,
     )
-    if skipped.operations or skipped.keywords:
-        _ = RESOURCES.write_text(json.dumps(resources, indent=2, ensure_ascii=False) + "\n")
+    # The keyword check writes the table; rewrite it either way so an unchanged one keeps its bytes.
+    _ = RESOURCES.write_text(_dump(resources) if skipped.operations or skipped.hidden else original)
     if skipped.fields:
         _ = contract.BASELINE.write_text(add_baseline_lines(contract.BASELINE.read_text(), skipped.fields))
     report = summary(skipped)
     print(report)
     if args.summary:
         _ = args.summary.write_text(report + "\n")
-    return 1 if skipped.blocking else 0
+    return 1 if skipped.blocking or skipped.errors else 0
 
 
 if __name__ == "__main__":

@@ -76,8 +76,14 @@ runs before the generators and compares the new snapshot with main's:
 | Addition | Skipped as |
 | --- | --- |
 | Operation with no `openapi/resources.json` entry | `{"exclude": "New in the API; no SDK wrapper yet."}`: no resource method, only the generated low-level call |
-| Optional query parameter or body property of a mapped operation | Its name in the entry's `pythonHiddenKeywords`: no Python keyword |
+| Optional query parameter or body property of a mapped operation | Nothing: it becomes a Python keyword, as without the script. Only when the Python generator cannot express its annotation (for example a `dict` of a constrained string, which datamodel-codegen emits as a type alias) is its name added to the entry's `pythonHiddenKeywords`: no Python keyword |
 | Optional field the API has and the wire model lacks | A `<Model>: api-only field <name>` line in `openapi/known_drift.txt` |
+
+To know which new fields the Python keywords cannot express, the script regenerates the Python
+models and runs `scripts/generate_sdk_endpoints.py --unsupported-keywords`, which renders the
+resources as usual but lists every such field by operation instead of failing on the first one.
+It runs once, before the generators; a field that is not new is never hidden, so generation keeps
+failing on it, and if the check itself fails nothing is hidden and the PR stays a draft.
 
 The PR body lists everything skipped. A request field or header of a mapped operation that is
 new and required, or became required, cannot be skipped (existing SDK calls do not send it), nor
@@ -85,7 +91,7 @@ can the first query parameter or request body of a mapped operation (the Node me
 would shift), and an operation the API removed keeps
 its entry, which fails both generators; both leave the PR a draft. Supporting a skipped
 operation or field later is a normal pull request that removes the `exclude`, the
-`pythonHiddenKeywords` name or the baseline line.
+`pythonHiddenKeywords` name (with a `KEYWORD_ANNOTATIONS` entry in the generator) or the baseline line.
 
 ## Known drift (staging, 2026-10-12)
 
