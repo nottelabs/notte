@@ -472,6 +472,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PressKeyAction](https://docs.notte.cc/sdk-reference/misc/presskeyaction.md): Press a keyboard key: e
 - [ScrollUpAction](https://docs.notte.cc/sdk-reference/misc/scrollupaction.md): Scroll up by a given amount of pixels
 - [ScrollDownAction](https://docs.notte.cc/sdk-reference/misc/scrolldownaction.md): Scroll down by a given amount of pixels
+- [MouseClickAction](https://docs.notte.cc/sdk-reference/misc/mouseclickaction.md): Click at a point of the viewport, for content without element ids: canvas, WebGL or 3D scenes, maps
+- [MouseMoveAction](https://docs.notte.cc/sdk-reference/misc/mousemoveaction.md): Move the pointer without pressing a button, to trigger hover effects
+- [MouseDragAction](https://docs.notte.cc/sdk-reference/misc/mousedragaction.md): Press at (from_x, from_y), move to (to_x, to_y) in `steps` moves, and release: drag, swipe or rotate
 - [ClickAction](https://docs.notte.cc/sdk-reference/misc/clickaction.md): Click on an element of the current page
 - [FillAction](https://docs.notte.cc/sdk-reference/misc/fillaction.md): Fill an input field with a value
 - [CheckAction](https://docs.notte.cc/sdk-reference/misc/checkaction.md): Check a checkbox
@@ -590,6 +593,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PressKeyAction](https://docs.notte.cc/typescript-sdk-reference/types/presskeyaction.md)
 - [ScrollUpAction](https://docs.notte.cc/typescript-sdk-reference/types/scrollupaction.md)
 - [ScrollDownAction](https://docs.notte.cc/typescript-sdk-reference/types/scrolldownaction.md)
+- [MouseClickAction](https://docs.notte.cc/typescript-sdk-reference/types/mouseclickaction.md)
+- [MouseMoveAction](https://docs.notte.cc/typescript-sdk-reference/types/mousemoveaction.md)
+- [MouseDragAction](https://docs.notte.cc/typescript-sdk-reference/types/mousedragaction.md)
 - [ClickActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/clickactionoutput.md)
 - [FillActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/fillactionoutput.md)
 - [CheckActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/checkactionoutput.md)

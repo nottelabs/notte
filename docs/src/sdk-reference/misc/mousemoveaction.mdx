@@ -1,0 +1,52 @@
+---
+title: "MouseMoveAction"
+description: "Move the pointer without pressing a button, to trigger hover effects"
+---
+import AgentMdNotice from '/partials/agent-md-notice.mdx';
+
+<AgentMdNotice />
+
+With `from_x`/`from_y`, the pointer
+first jumps to that point, then sweeps to (x, y): a hover trail across canvas or WebGL objects.
+
+**Example:**
+```python
+session.execute(type="mouse_move", x=640, y=360)  # hover a point
+session.execute(type="mouse_move", from_x=200, from_y=360, x=1000, y=360, steps=40)  # sweep across
+```
+
+## Fields
+
+<ParamField path="type" type="Literal['mouse_move']" default="mouse_move">
+</ParamField>
+
+<ParamField path="category" type="str" default="Special Browser Actions">
+</ParamField>
+
+<ParamField path="description" type="str" default="Move the pointer to viewport coordinates (x, y) without pressing, optionally sweeping from (from_x, from_y): hover effects on canvas, WebGL or 3D content">
+</ParamField>
+
+<ParamField path="x" type="float" required>
+  Horizontal coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="y" type="float" required>
+  Vertical coordinate in CSS pixels from the top-left corner of the viewport, as in a screenshot at device scale 1
+</ParamField>
+
+<ParamField path="from_x" type="float | None">
+  Start of the sweep (horizontal); omit to move from the current pointer position
+</ParamField>
+
+<ParamField path="from_y" type="float | None">
+  Start of the sweep (vertical); omit to move from the current pointer position
+</ParamField>
+
+<ParamField path="steps" type="int" default="25">
+  Number of intermediate pointer moves: more steps make a smoother, slower gesture
+</ParamField>
+
+
+## Module
+
+`notte_core.actions.actions`

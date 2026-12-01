@@ -39,6 +39,12 @@ export type PageExecuteData = {
     } & ScrollUpAction) | ({
         type: 'scroll_down';
     } & ScrollDownAction) | ({
+        type: 'mouse_click';
+    } & MouseClickAction) | ({
+        type: 'mouse_move';
+    } & MouseMoveAction) | ({
+        type: 'mouse_drag';
+    } & MouseDragAction) | ({
         type: 'captcha_solve';
     } & CaptchaSolveAction) | ({
         type: 'help';
@@ -111,7 +117,7 @@ export type PageExecuteData = {
 
 ## Fields
 
-<ParamField body="body" type={"({ type: \"form_fill\"; } & FormFillActionWritable) | ({ type: \"goto\"; } & GotoAction) | ({ type: \"goto_new_tab\"; } & GotoNewTabAction) | ({ type: \"close_tab\"; } & CloseTabAction) | ({ type: \"switch_tab\"; } & SwitchTabAction) | ({ type: \"go_back\"; } & GoBackAction) | ({ type: \"go_forward\"; } & GoForwardAction) | ({ type: \"reload\"; } & ReloadAction) | ({ type: \"wait\"; } & NotteCoreActionsActionsWaitAction) | ({ type: \"press_key\"; } & PressKeyAction) | ({ type: \"scroll_up\"; } & ScrollUpAction) | ({ type: \"scroll_down\"; } & ScrollDownAction) | ({ type: \"captcha_solve\"; } & CaptchaSolveAction) | ({ type: \"help\"; } & HelpAction) | ({ type: \"completion\"; } & CompletionAction) | ({ type: \"scrape\"; } & ScrapeAction) | ({ type: \"email_read\"; } & EmailReadAction) | ({ type: \"email_verification_read\"; } & EmailVerificationReadAction) | ({ type: \"sms_read\"; } & SmsReadAction) | ({ type: \"evaluate_js\"; } & EvaluateJsAction) | ({ type: \"click\"; } & ClickActionInput) | ({ type: \"fill\"; } & FillActionInputWritable) | ({ type: \"multi_factor_fill\"; } & MultiFactorFillActionInputWritable) | ({ type: \"fallback_fill\"; } & FallbackFillActionInputWritable) | ({ type: \"check\"; } & CheckActionInput) | ({ type: \"select_dropdown_option\"; } & SelectDropdownOptionActionInputWritable) | ({ type: \"upload_file\"; } & UploadFileActionInput) | ({ type: \"download_file\"; } & DownloadFileActionInput)"} required>
+<ParamField body="body" type={"({ type: \"form_fill\"; } & FormFillActionWritable) | ({ type: \"goto\"; } & GotoAction) | ({ type: \"goto_new_tab\"; } & GotoNewTabAction) | ({ type: \"close_tab\"; } & CloseTabAction) | ({ type: \"switch_tab\"; } & SwitchTabAction) | ({ type: \"go_back\"; } & GoBackAction) | ({ type: \"go_forward\"; } & GoForwardAction) | ({ type: \"reload\"; } & ReloadAction) | ({ type: \"wait\"; } & NotteCoreActionsActionsWaitAction) | ({ type: \"press_key\"; } & PressKeyAction) | ({ type: \"scroll_up\"; } & ScrollUpAction) | ({ type: \"scroll_down\"; } & ScrollDownAction) | ({ type: \"mouse_click\"; } & MouseClickAction) | ({ type: \"mouse_move\"; } & MouseMoveAction) | ({ type: \"mouse_drag\"; } & MouseDragAction) | ({ type: \"captcha_solve\"; } & CaptchaSolveAction) | ({ type: \"help\"; } & HelpAction) | ({ type: \"completion\"; } & CompletionAction) | ({ type: \"scrape\"; } & ScrapeAction) | ({ type: \"email_read\"; } & EmailReadAction) | ({ type: \"email_verification_read\"; } & EmailVerificationReadAction) | ({ type: \"sms_read\"; } & SmsReadAction) | ({ type: \"evaluate_js\"; } & EvaluateJsAction) | ({ type: \"click\"; } & ClickActionInput) | ({ type: \"fill\"; } & FillActionInputWritable) | ({ type: \"multi_factor_fill\"; } & MultiFactorFillActionInputWritable) | ({ type: \"fallback_fill\"; } & FallbackFillActionInputWritable) | ({ type: \"check\"; } & CheckActionInput) | ({ type: \"select_dropdown_option\"; } & SelectDropdownOptionActionInputWritable) | ({ type: \"upload_file\"; } & UploadFileActionInput) | ({ type: \"download_file\"; } & DownloadFileActionInput)"} required>
 Action
 </ParamField>
 
@@ -152,6 +158,9 @@ Action
 - [GotoAction](/typescript-sdk-reference/types/gotoaction)
 - [GotoNewTabAction](/typescript-sdk-reference/types/gotonewtabaction)
 - [HelpAction](/typescript-sdk-reference/types/helpaction)
+- [MouseClickAction](/typescript-sdk-reference/types/mouseclickaction)
+- [MouseDragAction](/typescript-sdk-reference/types/mousedragaction)
+- [MouseMoveAction](/typescript-sdk-reference/types/mousemoveaction)
 - [MultiFactorFillActionInputWritable](/typescript-sdk-reference/types/multifactorfillactioninputwritable)
 - [NotteCoreActionsActionsWaitAction](/typescript-sdk-reference/types/nottecoreactionsactionswaitaction)
 - [PressKeyAction](/typescript-sdk-reference/types/presskeyaction)

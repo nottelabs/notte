@@ -28,6 +28,9 @@ from notte_core.actions.typedicts import (
     GoForwardActionDict,
     GotoActionDict,
     GotoNewTabActionDict,
+    MouseClickActionDict,
+    MouseDragActionDict,
+    MouseMoveActionDict,
     MultiFactorFillActionDict,
     PressKeyActionDict,
     ReloadActionDict,
@@ -1819,6 +1822,18 @@ class RemoteSession(SyncResource):
     ) -> ExecutionResult: ...
     @overload
     def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[CaptchaSolveActionDict]
     ) -> ExecutionResult: ...
     @overload
@@ -1910,6 +1925,9 @@ class RemoteSession(SyncResource):
         - `scroll_up`/`scroll_down`: Scroll the page
         - `wait`: Wait for specified milliseconds
         - `press_key`: Press keyboard keys
+        - `mouse_click`/`mouse_move`/`mouse_drag`: Pointer input at viewport coordinates, for canvas, WebGL
+          or 3D content without element IDs. Coordinates are CSS viewport pixels: a screenshot's
+          pixels at device scale 1 (divide by the scale otherwise)
 
         **Interaction Actions** (require element ID from observe):
         - `click`: Click on an element
@@ -2763,6 +2781,18 @@ class AsyncRemoteSession:
     @overload
     async def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     async def execute(
