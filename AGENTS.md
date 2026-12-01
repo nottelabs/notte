@@ -448,7 +448,8 @@ merge of main) is never approved by that token: it merges only once Greptile or 
 that exact head. The recorded head must be an ancestor of it (GitHub's compare API reads `ahead`),
 so a force-push that rewrote, dropped or replaced the bot's commit leaves the PR for a person.
 A refresh run that failed after pushing (generation or the contract check) counts as the base of
-such a fix, never as an attested head.
+such a fix, never as an attested head. Its PR is a draft: mark it ready after pushing the fix,
+since drafts are never merged.
 When main moves past such a PR's attested head, `update-bot-pr.yml` regenerates it on
 main rather than merging main in: it reruns the refresh, or reruns the release's advance
 step and force-pushes with lease as the version branch's producer. The new head needs its own approval.
