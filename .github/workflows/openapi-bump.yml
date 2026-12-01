@@ -14,7 +14,8 @@ name: bump-openapi
 # before a later pull request changed it, see openapi_contract.py), an open
 # refresh PR without manual commits is closed.
 # A ready refresh PR from a successful run on main is merged by complete-bot-pr
-# once its checks pass and it has an approval on its current head.
+# once its checks pass and it has an approval on its current head. A fix pushed on
+# top of a refresh head (also a failed run's draft) merges once Greptile or a writer approves it.
 
 on:
   schedule:

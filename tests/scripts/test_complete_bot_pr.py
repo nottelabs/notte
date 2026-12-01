@@ -203,8 +203,9 @@ def test_checks_include_all_reported_and_all_required_checks(fixture):
             bot.checks_passed(fixture[0])
 
 
+@pytest.mark.parametrize("kind", ["attested", "extended"])
 @pytest.mark.parametrize("changed", [False, True])
-def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, changed, monkeypatch):
+def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, changed, monkeypatch, kind):
     monkeypatch.delenv(bot.APPROVE_TOKEN_ENV, raising=False)
     pr = fixture[0]
     current = copy.deepcopy(pr)
@@ -212,7 +213,7 @@ def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, chang
         current["head"]["sha"] = OTHER
     with (
         patch.object(bot, "api", side_effect=[pr, current]),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value=kind),
         patch.object(bot, "review_state", return_value="approved"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(
@@ -271,13 +272,14 @@ def test_workflows_use_trusted_default_branch_and_no_waiting_runner():
         ("reviewDecision", "REVIEW_REQUIRED"),
     ],
 )
-def test_server_freshness_review_and_conversation_rules_are_not_bypassed(fixture, field, value, monkeypatch):
+@pytest.mark.parametrize("kind", ["attested", "extended"])
+def test_server_freshness_review_and_conversation_rules_are_not_bypassed(fixture, field, value, monkeypatch, kind):
     monkeypatch.delenv(bot.APPROVE_TOKEN_ENV, raising=False)
     pr = fixture[0]
     state = {"headRefOid": HEAD, "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED", field: value}
     with (
         patch.object(bot, "api", return_value=pr),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value=kind),
         patch.object(bot, "review_state", return_value="approved"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(bot, "gh", return_value=json.dumps(state).encode()) as gh,
@@ -294,7 +296,7 @@ def test_writer_token_approves_the_exact_attested_head_after_checks_pass(fixture
     pr = fixture[0]
     with (
         patch.object(bot, "api", return_value=pr),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value="attested"),
         patch.object(bot, "checks_passed", return_value=True) as checks,
         patch.object(bot, "review_state", side_effect=["pending", "pending", "approved"]),
         patch.object(bot, "gh", return_value=CLEAN) as gh,
@@ -328,7 +330,7 @@ def test_writer_token_never_approves_unpassed_blocked_or_moved_heads(
         current["head"]["sha"] = OTHER
     with (
         patch.object(bot, "api", side_effect=[pr, current]),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value="attested"),
         patch.object(bot, "checks_passed", return_value=checks),
         patch.object(bot, "review_state", return_value=review),
         patch.object(bot, "gh", return_value=CLEAN) as gh,
@@ -344,7 +346,7 @@ def test_reviews_are_read_again_right_before_approving(fixture, monkeypatch, lat
     pr = fixture[0]
     with (
         patch.object(bot, "api", return_value=pr),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value="attested"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(bot, "review_state", side_effect=["pending", latest]),
         patch.object(bot, "approve") as approve,
@@ -361,7 +363,7 @@ def test_an_approval_that_does_not_count_does_not_merge(fixture, monkeypatch):
     pr = fixture[0]
     with (
         patch.object(bot, "api", return_value=pr),
-        patch.object(bot, "attested", return_value=True),
+        patch.object(bot, "provenance", return_value="attested"),
         patch.object(bot, "checks_passed", return_value=True),
         patch.object(bot, "review_state", side_effect=["pending", "pending", "pending"]),
         patch.object(bot, "gh", return_value=b"{}") as gh,
@@ -780,7 +782,7 @@ def test_refresher_head_survives_a_failure_in_another_job(fixture, failed):
 @pytest.mark.parametrize(
     "jobs",
     [
-        [{"name": "release", "conclusion": "failure"}],
+        [{"name": "release", "conclusion": "cancelled"}],
         [{"name": "release", "conclusion": "skipped"}],
         [{"name": "release", "conclusion": None}],
         [{"name": "find", "conclusion": "success"}],
@@ -1345,3 +1347,231 @@ def test_a_pr_main_no_longer_needs_is_closed_only_at_the_head_given(tmp_path, br
         assert not closed.exists() and "moved since it was found behind main" in result.stdout
     else:
         assert closed.read_text() == "42\n"
+
+
+FIX = "c" * 40
+GREPTILE = {"login": "greptile-apps[bot]", "id": bot.GREPTILE_BOT_ID, "type": "Bot"}
+GREPTILE_APP = {"id": bot.GREPTILE_APP_ID, "slug": "greptile-apps"}
+AHEAD = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
+
+
+def trace(fixture, extension=None, *, jobs=None):
+    """provenance() for a producer run that pushed HEAD, with the PR's head now at FIX."""
+    pr, run, manifest = fixture
+    pr["head"]["sha"] = FIX
+    responses = [
+        run,
+        {"status": "ahead"},
+        {"artifacts": [{"id": 1, "name": "bot-pr", "expired": False, "size_in_bytes": 512}]},
+    ]
+    if jobs is not None:
+        responses.insert(1, {"jobs": jobs})
+    if extension is not None:
+        responses.append(extension)
+    with (
+        patch.object(bot, "api", side_effect=responses) as api,
+        patch.object(bot, "gh", return_value=archive(manifest)),
+    ):
+        result = bot.provenance(pr)
+        calls = [call.args[0] for call in api.call_args_list]
+    return result, calls
+
+
+def test_commits_on_top_of_the_produced_head_extend_it(fixture):
+    result, calls = trace(fixture, AHEAD)
+    assert result == "extended"
+    # The recorded head, not the PR body or branch, is the base of the ancestry check.
+    assert calls[-1] == f"repos/{bot.REPOSITORY}/compare/{HEAD}...{FIX}"
+
+
+def test_a_merge_of_main_into_the_branch_extends_the_produced_head(fixture):
+    # The merge commit keeps the produced head as a parent; Greptile reviews the PR's diff against main.
+    assert trace(fixture, {"status": "ahead", "ahead_by": 7, "behind_by": 0})[0] == "extended"
+
+
+@pytest.mark.parametrize(
+    "comparison",
+    [
+        {"status": "diverged", "ahead_by": 1, "behind_by": 1},  # Amended, rebased or replaced the produced commit.
+        {"status": "behind", "ahead_by": 0, "behind_by": 1},  # Reset to an older commit.
+        {"status": "ahead", "ahead_by": 1, "behind_by": 1},  # Inconsistent answer.
+        {"status": "ahead", "ahead_by": 0, "behind_by": 0},
+    ],
+)
+def test_a_head_that_rewrote_dropped_or_never_had_the_produced_head_is_rejected(fixture, comparison):
+    assert trace(fixture, comparison)[0] is None
+
+
+@pytest.mark.parametrize("sha", ["", "invalid", HEAD.upper(), None, 42])
+def test_an_invalid_recorded_head_is_rejected_without_comparing(fixture, sha):
+    fixture[2]["HEAD_SHA"] = sha
+    result, calls = trace(fixture)
+    assert result is None
+    assert not any(f"...{FIX}" in call for call in calls)
+
+
+@pytest.mark.parametrize("field", ["GITHUB_REPOSITORY", "GITHUB_RUN_ID", "BRANCH", "PR_NUMBER"])
+def test_a_manifest_of_another_run_branch_or_pr_cannot_be_extended(fixture, field):
+    fixture[2][field] = "different"
+    result, calls = trace(fixture)
+    assert result is None
+    assert not any(f"...{FIX}" in call for call in calls)
+
+
+def test_a_failed_producer_run_is_never_attested_but_a_fix_on_top_of_it_extends_it(fixture):
+    # The refresh pushes a draft PR and fails when generation or the contract check fails.
+    fixture[1]["conclusion"] = "failure"
+    assert not attest(fixture)
+    assert trace(fixture, AHEAD)[0] == "extended"
+
+
+@pytest.mark.parametrize("conclusion", ["cancelled", "timed_out", "skipped", "action_required", None])
+def test_producer_runs_that_may_not_have_pushed_are_never_extended(fixture, conclusion):
+    fixture[1]["conclusion"] = conclusion
+    pr, run, _ = fixture
+    pr["head"]["sha"] = FIX
+    with patch.object(bot, "api", side_effect=[run]):
+        assert bot.provenance(pr) is None
+
+
+def test_a_failed_release_job_head_can_be_extended_but_not_attested(fixture):
+    fixture = release_fixture(fixture)
+    fixture[1].update(path=bot.RELEASE_REFRESHER, event="push", head_branch="main")
+    jobs = [{"name": "release", "conclusion": "failure"}]
+    assert not attest(fixture, jobs=jobs)
+    assert trace(fixture, AHEAD, jobs=jobs)[0] == "extended"
+
+
+def extended_pr(fixture):
+    pr = fixture[0]
+    pr["head"]["sha"] = FIX
+    return pr
+
+
+def test_writer_token_never_approves_an_extended_head(fixture, monkeypatch):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = extended_pr(fixture)
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "review_state", return_value="pending"),
+        patch.object(bot, "approve") as approve,
+        patch.object(bot, "gh") as gh,
+    ):
+        assert not bot.complete(42)
+        approve.assert_not_called()
+        gh.assert_not_called()
+
+
+@pytest.mark.parametrize("token", ["", "writer-token"])
+def test_extended_head_merges_once_greptile_approves_that_exact_head(fixture, monkeypatch, token):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, token)
+    pr = extended_pr(fixture)
+    reviews = [[{"user": GREPTILE, "state": "APPROVED", "commit_id": FIX}]]
+    state = {"headRefOid": FIX, "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED"}
+    with (
+        patch.object(bot, "api", side_effect=[pr, GREPTILE_APP, pr]),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "gh", side_effect=[json.dumps(reviews).encode(), json.dumps(state).encode(), b""]) as gh,
+    ):
+        assert bot.complete(42)
+        _, view, merge = gh.call_args_list
+        assert view.args[:2] == ("pr", "view") and not view.kwargs
+        assert merge.args[:3] == ("pr", "merge", "42")
+        assert merge.args[merge.args.index("--match-head-commit") + 1] == FIX
+        assert merge.kwargs == {"token_env": "MERGE_GH_TOKEN"}
+        assert all(call.kwargs.get("token_env") != bot.APPROVE_TOKEN_ENV for call in gh.call_args_list)
+
+
+@pytest.mark.parametrize("approved", [HEAD, OTHER])
+def test_greptile_approval_of_an_older_head_does_not_count(fixture, monkeypatch, approved):
+    # HEAD is the produced head the fix was pushed on; OTHER an unrelated older head.
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = extended_pr(fixture)
+    reviews = [[{"user": GREPTILE, "state": "APPROVED", "commit_id": approved}]]
+    with (
+        patch.object(bot, "api", side_effect=[pr, GREPTILE_APP]),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "gh", return_value=json.dumps(reviews).encode()) as gh,
+    ):
+        assert not bot.complete(42)
+        # Only the review read: no approval, no merge.
+        assert len(gh.call_args_list) == 1 and not gh.call_args.kwargs
+
+
+def test_the_token_approval_of_the_produced_head_does_not_carry_over_to_a_fix(fixture, monkeypatch):
+    # The writer token approved the attested head before a fix was pushed on top of it.
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = extended_pr(fixture)
+    reviews = [[{"user": {"login": "approver"}, "state": "APPROVED", "commit_id": HEAD}]]
+    with (
+        patch.object(bot, "api", return_value=pr),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "reviewer_permission", return_value="write"),
+        patch.object(bot, "gh", return_value=json.dumps(reviews).encode()) as gh,
+    ):
+        assert not bot.complete(42)
+        assert len(gh.call_args_list) == 1
+
+
+def test_a_writer_approval_of_the_exact_extended_head_also_merges(fixture, monkeypatch):
+    monkeypatch.delenv(bot.APPROVE_TOKEN_ENV, raising=False)
+    pr = extended_pr(fixture)
+    reviews = [[{"user": {"login": "maintainer"}, "state": "APPROVED", "commit_id": FIX}]]
+    state = {"headRefOid": FIX, "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED"}
+    with (
+        patch.object(bot, "api", side_effect=[pr, pr]),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "reviewer_permission", return_value="write"),
+        patch.object(bot, "gh", side_effect=[json.dumps(reviews).encode(), json.dumps(state).encode(), b""]) as gh,
+    ):
+        assert bot.complete(42)
+        assert gh.call_args.args[:2] == ("pr", "merge")
+
+
+def test_a_writer_change_request_blocks_greptile_approval_of_an_extended_head(fixture, monkeypatch):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    pr = extended_pr(fixture)
+    reviews = [
+        [
+            {"user": GREPTILE, "state": "APPROVED", "commit_id": FIX},
+            {"user": {"login": "maintainer"}, "state": "CHANGES_REQUESTED", "commit_id": FIX},
+        ]
+    ]
+    with (
+        patch.object(bot, "api", side_effect=[pr, GREPTILE_APP]),
+        patch.object(bot, "provenance", return_value="extended"),
+        patch.object(bot, "checks_passed", return_value=True),
+        patch.object(bot, "reviewer_permission", return_value="write"),
+        patch.object(bot, "gh", return_value=json.dumps(reviews).encode()) as gh,
+    ):
+        assert not bot.complete(42)
+        assert len(gh.call_args_list) == 1
+
+
+def test_an_unrelated_head_never_reads_checks_or_reviews(fixture, monkeypatch):
+    monkeypatch.setenv(bot.APPROVE_TOKEN_ENV, "writer-token")
+    with (
+        patch.object(bot, "api", return_value=extended_pr(fixture)),
+        patch.object(bot, "provenance", return_value=None),
+        patch.object(bot, "checks_passed") as checks,
+        patch.object(bot, "review_state") as review,
+        patch.object(bot, "gh") as gh,
+    ):
+        assert not bot.complete(42)
+        checks.assert_not_called()
+        review.assert_not_called()
+        gh.assert_not_called()
+
+
+def test_stale_never_regenerates_over_an_extended_head(fixture):
+    with (
+        patch.object(bot, "api", return_value=extended_pr(fixture)),
+        patch.object(bot, "provenance", return_value="extended"),
+    ):
+        assert bot.stale(42) is None

@@ -439,10 +439,16 @@ that as unchanged (`superseded_by`, which reads history back to the last refresh
 keeps main's snapshot instead of reverting the change, and closes its own bot-only PR. The same holds when
 the API goes back to such a schema later (a reverted notte pin); the run warns about it.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
-only at the exact head the producing run pushed, after its checks pass and a repository
-writer or Greptile approves that head. Once that head's checks pass, it approves it itself
+once its checks pass and a repository writer or Greptile approves its current head, and only
+when that head is the head the producing run pushed or adds commits on top of it.
+At the exact pushed head (attested), it approves the head itself once its checks pass,
 with the `BOT_PR_APPROVER_TOKEN` secret (a writer's token in the `review-carryover` environment),
-unless a writer requested changes. A manual commit leaves the PR for a person.
+unless a writer requested changes. A head with other commits (a fix pushed to the branch, or a
+merge of main) is never approved by that token: it merges only once Greptile or a writer approves
+that exact head. The recorded head must be an ancestor of it (GitHub's compare API reads `ahead`),
+so a force-push that rewrote, dropped or replaced the bot's commit leaves the PR for a person.
+A refresh run that failed after pushing (generation or the contract check) counts as the base of
+such a fix, never as an attested head.
 When main moves past such a PR's attested head, `update-bot-pr.yml` regenerates it on
 main rather than merging main in: it reruns the refresh, or reruns the release's advance
 step and force-pushes with lease as the version branch's producer. The new head needs its own approval.
@@ -452,7 +458,8 @@ when main no longer needs it. While a later run of that producer is in progress 
 left for the next scheduled run, so a failing producer is not rerun on every main push.
 Its attestation reads that run's `release` job, not the run's conclusion, so a failed OpenAPI dispatch
 or lookup of another PR keeps the pushed head. A version PR whose tag main's workspace is not at is skipped.
-Don't click "Update branch" on these PRs: its merge commit hands the PR to a person.
+Don't click "Update branch" on these PRs: its merge commit stops the regeneration, and the PR then
+waits for Greptile's or a writer's approval of the new head.
 
 The API reports its installed notte version without `.devN` (`info.version`, `HealthResponse`'s
 `version` default). The published schema carries the notte commit the monorepo pins, but the round
