@@ -79,6 +79,18 @@ Fork/duplicate the function
 | - | - |
 | `--function-id <string>` | Function ID (uses current function if not specified) |
 
+## `notte functions git`
+
+Show whether the function is a file of a linked GitHub repository.
+
+For a linked function this prints the repository, the file, the production branch, whether the live version came from a deployment of the repository, and the previews of its open pull requests.
+
+Change a linked function with `notte functions pull-request`, and one that is not linked with `notte functions update`.
+
+| Flag | Description |
+| - | - |
+| `--function-id <string>` | Function ID (uses current function if not specified) |
+
 ## `notte functions health`
 
 Show the function runtime's health and available packages
@@ -92,6 +104,29 @@ List functions
 | `--include-deleted` | Include deleted functions |
 | `--page <int>` | Page number (1-indexed) |
 | `--page-size <int>`, `-n` | Number of items to show (per page) |
+
+## `notte functions pull-request`
+
+Open a pull request with new code for a function that is linked to a GitHub repository, or update the pull request already open for it.
+
+Use this instead of `notte functions update` when the function is linked: the change is proposed as a pull request rather than deployed. The pull request gets a preview version of the function, so the change can be run before it is merged with `notte functions run --version <version>`. `notte functions git` lists the open previews and their versions.
+
+A function that is not linked is refused: deploy its code with `notte functions update`.
+
+| Flag | Description |
+| - | - |
+| `--body <string>` | Pull request description |
+| `--file <string>` | Path to the function file to propose (required) |
+| `--function-id <string>` | Function ID (uses current function if not specified) |
+| `--title <string>` | Pull request title |
+
+```bash
+# Propose the file as the function's new code
+notte functions pull-request --file workflow.py
+
+# With a title and a description for the pull request
+notte functions pull-request --file workflow.py --title "Handle empty results" --body "Returns [] instead of raising."
+```
 
 ## `notte functions rollback`
 
@@ -114,6 +149,7 @@ Start the function, print its run ID, and poll until it finishes. Use `--no-wait
 | `--runtime <string>` | Run on standard or extended for this run only, overriding the function's default-runtime |
 | `--var <stringArray>` | Variable as key=value pair (can be used multiple times) |
 | `--vars <string>` | Variables as JSON object string |
+| `--version <version>` | Run this version instead of the live one. Only the function's owner can run another version, including the preview of an open pull request (see `notte functions git`). |
 | `--wait-timeout <duration>` | Maximum time to wait for completion (e.g. 30m; 0 waits indefinitely) |
 
 ## `notte functions run-metadata`
