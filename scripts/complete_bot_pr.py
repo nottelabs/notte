@@ -170,13 +170,14 @@ def run_marker(pr: Pull) -> str | None:
     return markers[0] if len(markers) == 1 else None
 
 
-def provenance(pr: Pull) -> str | None:
+def provenance(pr: Pull, *, extend: bool = True) -> str | None:
     """How the PR's head relates to the head its producing run pushed.
 
     "attested": the head is exactly that head, and the run (or its pushing job) succeeded.
     "extended": the head adds commits on top of that head (a fix pushed to the branch,
     or a merge of main into it), and the run succeeded or failed after pushing it.
     None: anything else, including a head that rewrote, dropped or never contained it.
+    With `extend` False, only the exact head is checked and nothing is compared.
     """
     run_id = run_marker(pr)
     if run_id is None:
@@ -234,6 +235,8 @@ def provenance(pr: Pull) -> str | None:
         return None
     if produced == pr["head"]["sha"]:
         return "attested" if result == "success" else None
+    if not extend:
+        return None
     # "ahead" means the produced head is an ancestor of the current head. A force-push
     # that rewrote or dropped it reads "diverged", and a reset to an older commit "behind".
     comparison = api(f"repos/{REPOSITORY}/compare/{produced}...{pr['head']['sha']}")
@@ -243,7 +246,7 @@ def provenance(pr: Pull) -> str | None:
 
 
 def attested(pr: Pull) -> bool:
-    return provenance(pr) == "attested"
+    return provenance(pr, extend=False) == "attested"
 
 
 def review_state(pr: Pull) -> str:

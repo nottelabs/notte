@@ -1575,3 +1575,16 @@ def test_stale_never_regenerates_over_an_extended_head(fixture):
         patch.object(bot, "provenance", return_value="extended"),
     ):
         assert bot.stale(42) is None
+
+
+def test_attested_never_compares_a_head_the_producer_did_not_push(fixture):
+    # stale() reads attested(): a pushed fix must not cost it a comparison, or fail it on one.
+    pr, run, manifest = fixture
+    pr["head"]["sha"] = FIX
+    artifacts = {"artifacts": [{"id": 1, "name": "bot-pr", "expired": False, "size_in_bytes": 512}]}
+    with (
+        patch.object(bot, "api", side_effect=[run, {"status": "ahead"}, artifacts]) as api,
+        patch.object(bot, "gh", return_value=archive(manifest)),
+    ):
+        assert not bot.attested(pr)
+        assert api.call_count == 3
