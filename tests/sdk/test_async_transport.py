@@ -1071,26 +1071,41 @@ def test_loops_in_two_threads_cannot_both_take_the_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_a_closed_loops_connections_are_replaced(keep_alive_server: tuple[str, dict[str, int]]) -> None:  # noqa: F811
+    # Do not attribute garbage left by earlier tests to this test's cleanup.
+    gc.collect()
     url, state = keep_alive_server
     client = notte(url)
 
-    def use_then_close_loop() -> None:
+    def use_then_close_loop() -> asyncio.AbstractEventLoop:
         loop = asyncio.new_event_loop()
         try:
             assert loop.run_until_complete(client.sessions._request(endpoint())) == {}
         finally:
-            loop.close()
+            stale = client._http._client
+            try:
+                if stale is not None:
+                    # Drain its sockets on the owning loop, but leave the client
+                    # registered so recovery still has to replace a closed-loop pool.
+                    loop.run_until_complete(stale._transport.aclose())
+            finally:
+                loop.close()
+        return loop
 
     # Independent loops cannot run on the test's already-running loop thread.
-    await asyncio.to_thread(use_then_close_loop)
+    closed_loop = await asyncio.to_thread(use_then_close_loop)
+    assert closed_loop.is_closed()
     stale = client._http._client
-    with warnings.catch_warnings():
-        # The stale loop's sockets were never closed; collecting them may warn.
-        warnings.simplefilter("ignore", ResourceWarning)
-        assert await client.sessions._request(endpoint()) == {}
+    assert await client.sessions._request(endpoint()) == {}
+    assert stale is not None and not stale.is_closed
     assert client._http._client is not stale
     assert state["connections"] == 2
     await client.aclose()
+
+    with warnings.catch_warnings(record=True) as collected:
+        warnings.simplefilter("always", ResourceWarning)
+        del stale
+        gc.collect()
+    assert not [warning for warning in collected if issubclass(warning.category, ResourceWarning)]
 
 
 @pytest.mark.asyncio
