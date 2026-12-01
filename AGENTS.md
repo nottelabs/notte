@@ -435,7 +435,8 @@ new operations get `exclude`, new optional API-only fields go to `known_drift.tx
 optional request fields of mapped operations become Python keywords as before, except those whose
 annotation the Python generator cannot express (`generate_sdk_endpoints.py --unsupported-keywords`,
 which lists them all instead of failing on the first): those go to the entry's `pythonHiddenKeywords`.
-It opens a draft PR and fails when the skip step finds a new or newly required request field, or generation or the
+It opens a draft PR and fails when the skip step finds a request field it cannot skip (new and required,
+newly required, or the operation's first query parameter or body), or generation or the
 contract check fails. Fix it on `chore/bump-openapi`. Later refreshes leave
 that PR alone once it has manual commits; when it merges or closes, `openapi-bump-resume.yml` starts the refresh on main
 if the published schema still differs from main's snapshot (`openapi_contract.py --fetch --dry-run`).

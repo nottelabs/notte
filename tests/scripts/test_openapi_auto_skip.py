@@ -186,6 +186,25 @@ def test_a_first_request_body_blocks_even_with_optional_properties() -> None:
     assert resources == {"create_thing": {"method": "create"}}
 
 
+def test_only_the_first_body_media_type_counts() -> None:
+    """The Python generator binds the first media type, so a later one cannot make a required field optional."""
+    create = _create_op()
+    create["requestBody"]["content"]["application/x-www-form-urlencoded"] = {
+        "schema": {"$ref": "#/components/schemas/ThingForm"}
+    }
+    schemas = {**_create_schema("name"), "ThingForm": {"properties": {"owner": {"type": "string"}}}}
+    previous = _spec({"/new": {"post": create}}, schemas)
+    spec = copy.deepcopy(previous)
+    spec["components"]["schemas"] = {
+        **_create_schema("name", "owner", required=("owner",)),
+        "ThingForm": {"properties": {"owner": {"type": "string"}}},
+    }
+    assert skip.new_request_fields(previous, spec, {"create_thing": {"method": "create"}}) == (
+        {},
+        ["create_thing: owner (new and required)"],
+    )
+
+
 def test_excluded_and_new_operations_get_no_hidden_keywords() -> None:
     previous = _spec({"/things": {"get": _list_op()}})
     spec = _spec({"/things": {"get": _list_op(("tags", True))}, "/new": {"post": _create_op()}}, _create_schema("a"))
@@ -198,6 +217,8 @@ def test_excluded_and_new_operations_get_no_hidden_keywords() -> None:
     ("line", "accepted"),
     [
         ("SessionResponse: api-only field tags", True),
+        ("SessionResponse: api-only field brand-new", True),
+        ("SessionResponse: api-only field brand-new (required)", False),
         ("SessionStartRequest: api-only field tags (required)", False),
         ("SessionResponse: sdk-only field tags", False),
         ("SessionResponse: tags required api=True sdk=False", False),

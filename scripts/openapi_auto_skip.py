@@ -56,7 +56,8 @@ HIDDEN_KEY = "pythonHiddenKeywords"
 # generate_sdk_endpoints.py, `checkCoverage` in node-sdk/scripts/generate-resources.mjs).
 METHODS = ("get", "post", "put", "patch", "delete")
 # Only an optional API-only field is additive; ` (required)` after the name does not match.
-ADDITIVE_DRIFT = re.compile(r"[A-Za-z0-9_]+: api-only field [A-Za-z0-9_]+")
+# The name is the wire name, which can hold characters a Python name cannot (`brand-new`).
+ADDITIVE_DRIFT = re.compile(r"[A-Za-z0-9_]+: api-only field \S+")
 
 JsonObject = dict[str, Any]
 # Given `openapi/resources.json` as it will be written, the request fields of each mapped operation
@@ -99,7 +100,8 @@ def request_fields(spec: JsonObject, operation: JsonObject) -> dict[tuple[str, s
         if p.get("in") in ("query", "header")
     }
     content = cast(JsonObject, cast(JsonObject, operation.get("requestBody", {})).get("content", {}))
-    for media in content.values():
+    # The Python generator binds only the first media type (`_parse` in generate_sdk_endpoints.py).
+    for media in list(content.values())[:1]:
         schema = cast(JsonObject, cast(JsonObject, media).get("schema", {}))
         # The generators bind only referenced body schemas (an inline body fails them).
         if not isinstance(ref := schema.get("$ref"), str):
