@@ -108,6 +108,7 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^profiles\/[^\/]+$/, // /profiles/{profile_id}
   /^profiles\/[^\/]+\/cookies$/, // /profiles/{profile_id}/cookies
   /^profiles\/[^\/]+\/duplicate$/, // /profiles/{profile_id}/duplicate
+  /^profiles\/[^\/]+\/session-config$/, // /profiles/{profile_id}/session-config
   /^profiles\/[^\/]+\/state$/, // /profiles/{profile_id}/state
   /^profiles\/create$/, // /profiles/create
 
