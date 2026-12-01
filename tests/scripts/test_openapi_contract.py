@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import subprocess
 import threading
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -131,6 +132,103 @@ def test_fetch_dry_run_writes_nothing_with_other_writes(tmp_path: Path, monkeypa
     monkeypatch.setattr(contract, "api_version", lambda: document["info"]["version"])
     assert contract.main() == 0
     assert snapshot.read_text() == original
+
+
+def _commit_snapshot(repo: Path, document: dict[str, Any], subject: str) -> None:
+    snapshot = repo / "openapi" / "openapi.json"
+    snapshot.parent.mkdir(exist_ok=True)
+    snapshot.write_text(json.dumps(document, indent=2) + "\n")
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "--quiet", "--no-gpg-sign", "-m", subject], check=True)
+
+
+def _snapshot_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *subjects: str) -> list[dict[str, Any]]:
+    """A repository whose snapshot gains one property per commit; returns each committed version."""
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    document = json.loads((ROOT / "tests/data/openapi-order/input.json").read_text())
+    contract.stamp_api_version(document, "1")
+    versions = []
+    for index, subject in enumerate(subjects):
+        document = copy.deepcopy(document)
+        document["components"]["schemas"]["Zebra"]["properties"][f"field_{index}"] = {"type": "boolean"}
+        _commit_snapshot(tmp_path, document, subject)
+        versions.append(document)
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", tmp_path / "openapi" / "openapi.json")
+    monkeypatch.setattr(contract, "api_version", lambda: "1")
+    return versions
+
+
+def _stamped(document: dict[str, Any], version: str) -> dict[str, Any]:
+    document = copy.deepcopy(document)
+    contract.stamp_api_version(document, version)
+    return document
+
+
+def _head(repo: Path, back: int) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--short=12", f"HEAD~{back}"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_fetch_keeps_a_snapshot_main_changed_before_the_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dry_run: bool
+) -> None:
+    # A pull request changed the snapshot (with notte_core) after the last refresh, and a release
+    # stamped it; the API still publishes the snapshot from before that pull request.
+    versions = _snapshot_history(
+        tmp_path,
+        monkeypatch,
+        "chore: refresh the OpenAPI snapshot (#1)",
+        "Add pointer gesture actions (#2)",
+        "chore: advance Python packages to 1.0.1.dev0 (#3)",
+    )
+    current = contract.SNAPSHOT.read_text()
+    published = copy.deepcopy(versions[0])
+    contract.stamp_api_version(published, "0.9")  # the API's own notte version
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", *(["--dry-run"] if dry_run else [])])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert contract.main() == 0
+    assert contract.SNAPSHOT.read_text() == current
+    assert capsys.readouterr().out.splitlines()[-1].startswith("::warning::")
+    assert contract.superseded_by(_stamped(published, "1")) == f"{_head(tmp_path, 1)} Add pointer gesture actions (#2)"
+
+
+def test_fetch_takes_a_schema_the_api_went_back_to_after_a_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The newer snapshot came from a refresh, so the API served it: going back is a real change.
+    versions = _snapshot_history(
+        tmp_path,
+        monkeypatch,
+        "chore: refresh the OpenAPI snapshot (#1)",
+        "chore: refresh the OpenAPI snapshot (#2)",
+    )
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(versions[0]))
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run"])
+    assert contract.main() == contract.OUTDATED
+    assert contract.superseded_by(versions[0]) is None
+
+
+def test_fetch_takes_a_schema_main_never_had(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
+    )
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["properties"]["slug"] = {"type": "string"}
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
+    assert contract.main() == 0
+    assert json.loads(contract.SNAPSHOT.read_text()) == published
+
+
+def test_a_schema_is_not_superseded_without_git_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(contract, "SNAPSHOT", tmp_path / "openapi" / "openapi.json")
+    assert contract.superseded_by({"info": {"version": "1"}}) is None
 
 
 def test_dry_run_requires_fetch(monkeypatch: pytest.MonkeyPatch) -> None:

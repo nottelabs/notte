@@ -94,7 +94,7 @@ def test_runs_trusted_main_code_only_and_writes_nothing_but_a_dispatch():
     assert "github.repository == 'nottelabs/notte' && github.ref == 'refs/heads/main'" in condition
     assert "github.event.pull_request.head.ref == 'chore/bump-openapi'" in condition
     assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
-    assert step("Checkout main")["with"] == {"ref": "main", "persist-credentials": False}
+    assert step("Checkout main")["with"] == {"ref": "main", "persist-credentials": False, "fetch-depth": 0}
     text = RESUME.read_text()
     assert "secrets." not in text
     assert "github.event.pull_request.head.sha" not in text

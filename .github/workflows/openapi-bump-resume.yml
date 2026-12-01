@@ -6,7 +6,9 @@ name: resume-bump-openapi
 # PR closes, and hourly, since a push to the `openapi-schema` branch runs no
 # workflow here. Only while no refresh PR is open and no refresh run is pending,
 # and only when the published schema differs from main's snapshot the way the
-# refresh compares them (`openapi_contract.py --fetch`, here with `--dry-run`).
+# refresh compares them (`openapi_contract.py --fetch`, here with `--dry-run`). A schema
+# that is main's snapshot from before a later pull request is not newer (the API
+# has not caught up with main) and starts nothing.
 
 on:
   push:
@@ -75,6 +77,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+          # openapi_contract.py reads the snapshot's history to recognize a schema main moved past.
+          fetch-depth: 0
 
       - name: Set up uv
         if: steps.pr.outputs.open == 'false'
