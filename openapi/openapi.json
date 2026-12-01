@@ -7511,6 +7511,255 @@
         "x-codeSamples": []
       }
     },
+    "/profiles/{profile_id}/session-config": {
+      "put": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Profile Session Config Set",
+        "description": "Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.",
+        "operationId": "profile_session_config_set",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSessionConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      },
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Profile Session Config Get",
+        "description": "Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.",
+        "operationId": "profile_session_config_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      },
+      "delete": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Profile Session Config Delete",
+        "description": "Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.",
+        "operationId": "profile_session_config_delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
     "/profiles": {
       "get": {
         "tags": [
@@ -16037,6 +16286,25 @@
             }
           },
           {
+            "description": "Only sessions with every one of these tags, as `tags[<key>]=<value>` (for example `tags[user]=123`). Exact match; several keys must all match.",
+            "explode": true,
+            "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "additionalProperties": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "description": "Only sessions with every one of these tags, as `tags[<key>]=<value>` (for example `tags[user]=123`). Exact match; several keys must all match.",
+              "maxProperties": 20,
+              "title": "Tags",
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
             "in": "header",
             "name": "x-notte-request-origin",
             "required": false,
@@ -18620,14 +18888,14 @@
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 500
+                "minimum": 320
               },
               {
                 "type": "null"
               }
             ],
             "title": "Viewport Width",
-            "description": "Viewport width in pixels (minimum 500). Set together with viewport_height."
+            "description": "Viewport width in pixels (minimum 320). Set together with viewport_height."
           },
           "viewport_height": {
             "anyOf": [
@@ -18816,6 +19084,17 @@
             "title": "Demonstrate",
             "description": "Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false.",
             "default": false
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Tags",
+            "description": "Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`."
           }
         },
         "additionalProperties": false,
@@ -25503,6 +25782,18 @@
             "title": "Description",
             "description": "The description of the function"
           },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
+          },
           "shared": {
             "type": "boolean",
             "title": "Shared",
@@ -25577,18 +25868,6 @@
             ],
             "title": "Domain",
             "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site."
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug",
-            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
           },
           "workflow_id": {
             "type": "string",
@@ -25875,6 +26154,18 @@
             "title": "Description",
             "description": "The description of the function"
           },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
+          },
           "shared": {
             "type": "boolean",
             "title": "Shared",
@@ -25949,18 +26240,6 @@
             ],
             "title": "Domain",
             "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site."
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug",
-            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
           },
           "instructions": {
             "anyOf": [
@@ -26803,6 +27082,18 @@
             "title": "Description",
             "description": "The description of the function"
           },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
+          },
           "shared": {
             "type": "boolean",
             "title": "Shared",
@@ -26877,18 +27168,6 @@
             ],
             "title": "Domain",
             "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site."
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug",
-            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
           },
           "instructions": {
             "anyOf": [
@@ -27333,14 +27612,14 @@
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 500
+                "minimum": 320
               },
               {
                 "type": "null"
               }
             ],
             "title": "Viewport Width",
-            "description": "Viewport width in pixels (minimum 500). Set together with viewport_height."
+            "description": "Viewport width in pixels (minimum 320). Set together with viewport_height."
           },
           "viewport_height": {
             "anyOf": [
@@ -32172,6 +32451,64 @@
         "type": "object",
         "title": "ProfileDuplicateRequest"
       },
+      "ProfileNotteProxy": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "notte",
+            "title": "Type",
+            "default": "notte"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyGeolocationCountry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "sticky_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sticky Session",
+            "description": "Keep the session's exit on one residential IP, shared with a proxy gateway credential minted with the same `sticky_session`. The IP holds while its residential device stays online and can change without notice; new connections with the same `sticky_session` then share a new IP. 1-64 letters, digits or hyphens."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileNotteProxy"
+      },
       "ProfileResponse": {
         "properties": {
           "profile_id": {
@@ -32209,6 +32546,17 @@
             },
             "type": "array",
             "title": "Persisted Domains"
+          },
+          "session_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSessionConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The session settings saved on the profile, which a session started with it applies by default, or null when none are saved."
           }
         },
         "type": "object",
@@ -32219,6 +32567,168 @@
           "updated_at"
         ],
         "title": "ProfileResponse"
+      },
+      "ProfileSessionConfig": {
+        "properties": {
+          "proxies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProfileNotteProxy"
+                },
+                "type": "array",
+                "maxItems": 1
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxies",
+            "description": "The Notte proxy to use, or true/false to enable or disable the default proxies. External proxies cannot be saved on a profile."
+          },
+          "browser_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "chromium",
+                  "chrome"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browser Type",
+            "description": "The browser type to use."
+          },
+          "solve_captchas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solve Captchas",
+            "description": "Whether to try to automatically solve captchas"
+          },
+          "block_ads": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Ads",
+            "description": "Whether to block ads and trackers"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "The user agent to use for the session"
+          },
+          "viewport_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport Width",
+            "description": "The width of the viewport"
+          },
+          "viewport_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport Height",
+            "description": "The height of the viewport"
+          },
+          "idle_timeout_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Timeout Minutes",
+            "description": "Idle timeout in minutes (resets on each operation)."
+          },
+          "max_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Minutes",
+            "description": "Maximum session lifetime in minutes."
+          },
+          "start_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Url",
+            "description": "An http(s) URL the session opens in its first tab before the start returns."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileSessionConfig"
+      },
+      "ProfileSessionConfigResponse": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "title": "Profile Id"
+          },
+          "session_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSessionConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The session config saved on the profile, or null when none is saved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_id"
+        ],
+        "title": "ProfileSessionConfigResponse"
       },
       "ProfileStateImportRequest": {
         "properties": {
@@ -34563,6 +35073,14 @@
             "type": "array",
             "title": "Warnings",
             "description": "Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one."
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Tags",
+            "description": "The tags the session started with (`tags` on POST /sessions/start). Absent when it has none."
           },
           "timeout_minutes": {
             "type": "integer",

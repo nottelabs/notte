@@ -54,6 +54,7 @@ from notte_sdk._generated.typing import (
     ProfileCreateRequestDict,
     ProfileDuplicateRequestDict,
     ProfileListRequestDict,
+    ProfileSessionConfigDict,
     ProfileStateImportRequestDict,
     RunPayloadUploadRequestDict,
     SessionListRequestDict,
@@ -1083,6 +1084,21 @@ class ProfilesOperations(BaseClient):
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return self.request_list(api.profile_list(params=request))
 
+    def session_config_delete(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`).\n\nRemove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request."
+        return self.request(api.profile_session_config_delete(profile_id))
+
+    def session_config_get(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Get (`GET /profiles/{profile_id}/session-config`).\n\nGet the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them."
+        return self.request(api.profile_session_config_get(profile_id))
+
+    def session_config_set(
+        self, profile_id: str, **data: Unpack[ProfileSessionConfigDict]
+    ) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`).\n\nSave the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own."
+        request = wire_request(models.ProfileSessionConfig, data)
+        return self.request(api.profile_session_config_set(profile_id, request))
+
     def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]
     ) -> models.ProfileStateImportResponse:
@@ -1149,6 +1165,21 @@ class AsyncProfilesOperations(AsyncBaseClient):
         _ = data.setdefault("page_size", 20)  # SDK default differs from API 10.
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return await self.request_list(api.profile_list(params=request))
+
+    async def session_config_delete(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`).\n\nRemove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request."
+        return await self.request(api.profile_session_config_delete(profile_id))
+
+    async def session_config_get(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Get (`GET /profiles/{profile_id}/session-config`).\n\nGet the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them."
+        return await self.request(api.profile_session_config_get(profile_id))
+
+    async def session_config_set(
+        self, profile_id: str, **data: Unpack[ProfileSessionConfigDict]
+    ) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`).\n\nSave the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own."
+        request = wire_request(models.ProfileSessionConfig, data)
+        return await self.request(api.profile_session_config_set(profile_id, request))
 
     async def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]

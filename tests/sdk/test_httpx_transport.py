@@ -410,6 +410,11 @@ def test_query_strings_match_requests(params: dict[str, Any]) -> None:
     assert str(httpx.Request("GET", with_query(url, params)).url) == expected
 
 
+def test_a_mapping_query_parameter_is_sent_as_a_deep_object() -> None:
+    url = with_query(f"{SERVER}/sessions/", {"page": 1, "tags": {"user": "u 1", "team": "a&b", "skip": None}})
+    assert httpx.URL(url).params.multi_items() == [("page", "1"), ("tags[user]", "u 1"), ("tags[team]", "a&b")]
+
+
 def multipart(content_type: str, body: bytes) -> list[tuple[str, str | None, bytes, str | None]]:
     message = BytesParser().parsebytes(f"Content-Type: {content_type}\r\n\r\n".encode() + body)
     parts = []

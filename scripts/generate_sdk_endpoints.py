@@ -616,7 +616,7 @@ KEYWORD_ANNOTATIONS = {
         "domains": "list[str] | None",
         "origins": "Sequence[models.PlaywrightStorageOrigin | PlaywrightStorageOriginDict] | None",
     },
-    "ListSessionsParametersQuery": {"include_system": "bool | None"},
+    "ListSessionsParametersQuery": {"include_system": "bool | None", "tags": "dict[str, str] | None"},
     "SessionStopParametersQuery": {"close_reason": 'Literal["manual", "error"]'},
     "BodySessionCookiesSetSessionsSessionIdCookiesPost": {"cookies": "list[core.Cookie] | list[config.CookieDict]"},
     "FunctionRunGetMetadataParametersQuery": {"payload_mode": "str"},
@@ -658,7 +658,8 @@ KEYWORD_DOCSTRINGS = {
 }
 # Existing public keyword surface; runtime exceptions live in _compat/profiles.py.
 HIDDEN_KEYWORDS = {
-    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id"},
+    # `tags` waits until notte_core can own it: see openapi/known_drift.txt.
+    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id", "tags"},
     "ListSessionsParametersQuery": {"only_current_token"},
     "BodyFunctionCreateFunctionsPost": {"response_format"},
     "BodyFunctionUpdateFunctionsFunctionIdPost": {"file", "response_format"},
@@ -729,6 +730,7 @@ def _bound(index: dict[str, str], op: Operation, spec: JsonObject, *, method: bo
     if (method and set(op.header_params) != set(entry.get("pythonHeaders", []))) or op.method not in {
         "GET",
         "POST",
+        "PUT",
         "PATCH",
         "DELETE",
     }:

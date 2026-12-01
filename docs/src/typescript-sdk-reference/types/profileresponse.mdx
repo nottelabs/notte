@@ -40,6 +40,10 @@ export type ProfileResponse = {
      * Persisted Domains
      */
     persisted_domains?: Array<string>;
+    /**
+     * The session settings saved on the profile, which a session started with it applies by default, or null when none are saved.
+     */
+    session_config?: ProfileSessionConfig | null;
 };
 ```
 
@@ -64,3 +68,11 @@ Profile last update timestamp
 <ParamField body="persisted_domains" type={"string[] | undefined"}>
 List of domains with persisted browser state (cookies, localStorage, sessionStorage).
 </ParamField>
+
+<ParamField body="session_config" type={"ProfileSessionConfig | null | undefined"}>
+The session settings saved on the profile, which a session started with it applies by default, or null when none are saved.
+</ParamField>
+
+## Related types
+
+- [ProfileSessionConfig](/typescript-sdk-reference/types/profilesessionconfig)

@@ -448,7 +448,7 @@ export type ApiSessionStartRequest = {
     /**
      * Viewport Width
      *
-     * Viewport width in pixels (minimum 500). Set together with viewport_height.
+     * Viewport width in pixels (minimum 320). Set together with viewport_height.
      */
     viewport_width?: number | null;
     /**
@@ -565,6 +565,14 @@ export type ApiSessionStartRequest = {
      * Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false.
      */
     demonstrate?: boolean;
+    /**
+     * Tags
+     *
+     * Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
+     */
+    tags?: {
+        [key: string]: string;
+    };
 };
 
 /**
@@ -3253,6 +3261,12 @@ export type FunctionListItemResponse = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -3304,12 +3318,6 @@ export type FunctionListItemResponse = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Workflow Id
      *
@@ -3459,6 +3467,12 @@ export type FunctionResponse = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -3510,12 +3524,6 @@ export type FunctionResponse = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Instructions
      *
@@ -4008,6 +4016,12 @@ export type FunctionWithLinkResponse = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -4059,12 +4073,6 @@ export type FunctionWithLinkResponse = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Instructions
      *
@@ -4304,7 +4312,7 @@ export type GlobalScrapeRequest = {
     /**
      * Viewport Width
      *
-     * Viewport width in pixels (minimum 500). Set together with viewport_height.
+     * Viewport width in pixels (minimum 320). Set together with viewport_height.
      */
     viewport_width?: number | null;
     /**
@@ -6759,6 +6767,31 @@ export type ProfileDuplicateRequest = {
 };
 
 /**
+ * ProfileNotteProxy
+ */
+export type ProfileNotteProxy = {
+    /**
+     * Type
+     */
+    type?: 'notte';
+    /**
+     * Id
+     */
+    id?: string | null;
+    country?: ProxyGeolocationCountry | null;
+    /**
+     * City
+     */
+    city?: string | null;
+    /**
+     * Sticky Session
+     *
+     * Keep the session's exit on one residential IP, shared with a proxy gateway credential minted with the same `sticky_session`. The IP holds while its residential device stays online and can change without notice; new connections with the same `sticky_session` then share a new IP. 1-64 letters, digits or hyphens.
+     */
+    sticky_session?: string | null;
+};
+
+/**
  * ProfileResponse
  */
 export type ProfileResponse = {
@@ -6790,6 +6823,90 @@ export type ProfileResponse = {
      * Persisted Domains
      */
     persisted_domains?: Array<string>;
+    /**
+     * The session settings saved on the profile, which a session started with it applies by default, or null when none are saved.
+     */
+    session_config?: ProfileSessionConfig | null;
+};
+
+/**
+ * ProfileSessionConfig
+ */
+export type ProfileSessionConfig = {
+    /**
+     * Proxies
+     *
+     * The Notte proxy to use, or true/false to enable or disable the default proxies. External proxies cannot be saved on a profile.
+     */
+    proxies?: Array<ProfileNotteProxy> | boolean | null;
+    /**
+     * Browser Type
+     *
+     * The browser type to use.
+     */
+    browser_type?: 'chromium' | 'chrome' | null;
+    /**
+     * Solve Captchas
+     *
+     * Whether to try to automatically solve captchas
+     */
+    solve_captchas?: boolean | null;
+    /**
+     * Block Ads
+     *
+     * Whether to block ads and trackers
+     */
+    block_ads?: boolean | null;
+    /**
+     * User Agent
+     *
+     * The user agent to use for the session
+     */
+    user_agent?: string | null;
+    /**
+     * Viewport Width
+     *
+     * The width of the viewport
+     */
+    viewport_width?: number | null;
+    /**
+     * Viewport Height
+     *
+     * The height of the viewport
+     */
+    viewport_height?: number | null;
+    /**
+     * Idle Timeout Minutes
+     *
+     * Idle timeout in minutes (resets on each operation).
+     */
+    idle_timeout_minutes?: number | null;
+    /**
+     * Max Duration Minutes
+     *
+     * Maximum session lifetime in minutes.
+     */
+    max_duration_minutes?: number | null;
+    /**
+     * Start Url
+     *
+     * An http(s) URL the session opens in its first tab before the start returns.
+     */
+    start_url?: string | null;
+};
+
+/**
+ * ProfileSessionConfigResponse
+ */
+export type ProfileSessionConfigResponse = {
+    /**
+     * Profile Id
+     */
+    profile_id: string;
+    /**
+     * The session config saved on the profile, or null when none is saved
+     */
+    session_config?: ProfileSessionConfig | null;
 };
 
 /**
@@ -8154,6 +8271,14 @@ export type SessionResponse = {
      * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
      */
     warnings?: Array<SessionWarning>;
+    /**
+     * Tags
+     *
+     * The tags the session started with (`tags` on POST /sessions/start). Absent when it has none.
+     */
+    tags?: {
+        [key: string]: string;
+    };
     /**
      * Timeout Minutes
      *
@@ -11065,6 +11190,12 @@ export type FunctionListItemResponseWritable = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -11116,12 +11247,6 @@ export type FunctionListItemResponseWritable = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
 };
 
 /**
@@ -11195,6 +11320,12 @@ export type FunctionResponseWritable = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -11246,12 +11377,6 @@ export type FunctionResponseWritable = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Instructions
      *
@@ -11403,6 +11528,12 @@ export type FunctionWithLinkResponseWritable = {
      */
     description?: string | null;
     /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
      * Shared
      *
      * Whether the function is public and can beshared with other users
@@ -11454,12 +11585,6 @@ export type FunctionWithLinkResponseWritable = {
      * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
      */
     domain?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
     /**
      * Instructions
      *
@@ -12150,6 +12275,14 @@ export type SessionResponseWritable = {
      * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
      */
     warnings?: Array<SessionWarning>;
+    /**
+     * Tags
+     *
+     * The tags the session started with (`tags` on POST /sessions/start). Absent when it has none.
+     */
+    tags?: {
+        [key: string]: string;
+    };
     [key: string]: unknown;
 };
 
@@ -15595,6 +15728,126 @@ export type ProfileStateSetResponses = {
 };
 
 export type ProfileStateSetResponse = ProfileStateSetResponses[keyof ProfileStateSetResponses];
+
+export type ProfileSessionConfigDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigDeleteError = ProfileSessionConfigDeleteErrors[keyof ProfileSessionConfigDeleteErrors];
+
+export type ProfileSessionConfigDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigDeleteResponse = ProfileSessionConfigDeleteResponses[keyof ProfileSessionConfigDeleteResponses];
+
+export type ProfileSessionConfigGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigGetError = ProfileSessionConfigGetErrors[keyof ProfileSessionConfigGetErrors];
+
+export type ProfileSessionConfigGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigGetResponse = ProfileSessionConfigGetResponses[keyof ProfileSessionConfigGetResponses];
+
+export type ProfileSessionConfigSetData = {
+    body: ProfileSessionConfig;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigSetError = ProfileSessionConfigSetErrors[keyof ProfileSessionConfigSetErrors];
+
+export type ProfileSessionConfigSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigSetResponse = ProfileSessionConfigSetResponses[keyof ProfileSessionConfigSetResponses];
 
 export type ProfileListData = {
     body?: never;
@@ -19107,6 +19360,14 @@ export type ListSessionsData = {
          * Whether to include internal system sessions
          */
         include_system?: boolean;
+        /**
+         * Tags
+         *
+         * Only sessions with every one of these tags, as `tags[<key>]=<value>` (for example `tags[user]=123`). Exact match; several keys must all match.
+         */
+        tags?: {
+            [key: string]: string;
+        };
     };
     url: '/sessions';
 };

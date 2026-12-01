@@ -92,7 +92,7 @@ class NotteEndpoint(BaseModel, Generic[TResponse]):
     path: str
     response: type[TResponse]
     request: BaseModel | None = None
-    method: Literal["GET", "POST", "DELETE", "PATCH"]
+    method: Literal["GET", "POST", "PUT", "DELETE", "PATCH"]
     params: BaseModel | None = None
     files: BaseModel | None = None
 
@@ -156,7 +156,7 @@ def _build_request(
     match endpoint.method:
         case "GET" | "DELETE":
             return client.build_request(endpoint.method, url, headers=headers, timeout=timeout)
-        case "POST" | "PATCH":
+        case "POST" | "PUT" | "PATCH":
             content = None
             data = None
             if endpoint.request is None:

@@ -453,6 +453,21 @@
     "resource": "profiles",
     "telemetry": "cloud.profile.list"
   },
+  "profile_session_config_delete": {
+    "method": "sessionConfigDelete",
+    "resource": "profiles",
+    "telemetry": null
+  },
+  "profile_session_config_get": {
+    "method": "sessionConfigGet",
+    "resource": "profiles",
+    "telemetry": null
+  },
+  "profile_session_config_set": {
+    "method": "sessionConfigSet",
+    "resource": "profiles",
+    "telemetry": null
+  },
   "profile_state_set": {
     "method": "stateSet",
     "resource": "profiles",

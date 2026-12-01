@@ -560,6 +560,13 @@ def test_system_session_filter_is_session_specific_and_only_sent_explicitly() ->
     assert "include_system" not in VaultListRequest().model_dump()
 
 
+def test_session_tags_are_read_back() -> None:
+    stamp = "2026-12-01T00:00:00Z"
+    base = dict(session_id="s-1", idle_timeout_minutes=3, created_at=stamp, last_accessed_at=stamp, status="active")
+    assert SessionResponse.model_validate({**base, "tags": {"user": "123"}}).tags == {"user": "123"}
+    assert SessionResponse.model_validate(base).tags == {}
+
+
 def test_new_timeout_parameters_explicit() -> None:
     """Test new explicit timeout parameters."""
     request = SessionStartRequest(max_duration_minutes=10, idle_timeout_minutes=5)

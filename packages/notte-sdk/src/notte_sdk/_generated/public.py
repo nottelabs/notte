@@ -144,6 +144,10 @@ from notte_sdk._generated.models import ProfileCreateRequest as ProfileCreateReq
 from notte_sdk._generated.models import (
     ProfileDuplicateRequest as ProfileDuplicateRequest,
 )
+from notte_sdk._generated.models import ProfileSessionConfig as ProfileSessionConfig
+from notte_sdk._generated.models import (
+    ProfileSessionConfigResponse as ProfileSessionConfigResponse,
+)
 from notte_sdk._generated.models import (
     ProfileStateImportRequest as ProfileStateImportRequest,
 )
@@ -314,6 +318,9 @@ from notte_sdk._generated.typing import (
 )
 from notte_sdk._generated.typing import ProfileListRequestDict as ProfileListRequestDict
 from notte_sdk._generated.typing import (
+    ProfileSessionConfigDict as ProfileSessionConfigDict,
+)
+from notte_sdk._generated.typing import (
     ProfileStateImportRequestDict as ProfileStateImportRequestDict,
 )
 from notte_sdk._generated.typing import ProxySettingsDict as ProxySettingsDict
@@ -475,6 +482,9 @@ __all__ = [
     "ProfileListRequest",
     "ProfileListRequestDict",
     "ProfileResponse",
+    "ProfileSessionConfig",
+    "ProfileSessionConfigDict",
+    "ProfileSessionConfigResponse",
     "ProfileStateImportRequest",
     "ProfileStateImportRequestDict",
     "ProfileStateImportResponse",

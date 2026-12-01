@@ -840,6 +840,41 @@ def profile_list(
     )
 
 
+def profile_session_config_delete(
+    profile_id: str,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="DELETE",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+    )
+
+
+def profile_session_config_get(
+    profile_id: str,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Get (`GET /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="GET",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+    )
+
+
+def profile_session_config_set(
+    profile_id: str,
+    body: BaseModel,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="PUT",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+        request=body,
+    )
+
+
 def profile_state_set(
     profile_id: str,
     body: BaseModel,
