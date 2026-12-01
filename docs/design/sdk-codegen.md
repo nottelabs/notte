@@ -20,6 +20,11 @@ Python generates multipart bodies (file fields are local paths, sent with
 `execute`, which keep their core request and response types and reuse the core-bound
 factories of `endpoints.py`.
 
+`pythonHiddenKeywords` lists request fields (query parameters or body properties) the
+Python keywords leave out. The OpenAPI refresh adds the optional fields the API adds to a
+mapped operation, so a new field gets no Python keyword until a pull request removes it
+from the list. The generator rejects a name the operation's request no longer has.
+
 Python's generated methods own API summary/description docstrings, telemetry event
 names and list-item unwrapping. `pythonUnwrapItems` preserves the existing Python
 list results; function listings keep their page envelopes. Node retains its existing

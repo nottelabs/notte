@@ -237,7 +237,7 @@ def drift(spec: JsonObject) -> list[str]:
     return lines
 
 
-def _baseline() -> set[str]:
+def known_drift() -> set[str]:
     if not BASELINE.exists():
         return set()
     return {line for line in BASELINE.read_text().splitlines() if line and not line.startswith("#")}
@@ -305,7 +305,7 @@ def main() -> int:
 
     source = args.against or str(SNAPSHOT.relative_to(REPO_ROOT))
     spec = download(args.against) if args.against else cast(JsonObject, json.loads(SNAPSHOT.read_text()))
-    current, known = set(drift(spec)), _baseline()
+    current, known = set(drift(spec)), known_drift()
     for line in sorted(known - current):
         print(f"resolved (remove from the baseline): {line}")
     if new := sorted(current - known):
