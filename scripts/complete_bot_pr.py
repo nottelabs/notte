@@ -32,6 +32,14 @@ PRODUCERS = {
     "chore/refresh-llms": ".github/workflows/refresh-llms.yml",
     "chore/bump-openapi": ".github/workflows/openapi-bump.yml",
 }
+# The update-bot-pr output that names each fixed branch's PR once main has moved past it.
+# The submodule and llms.txt producers also take the head to replace (`<output>_head`).
+STALE_OUTPUTS = {
+    "chore/bump-submodules": "submodules",
+    "chore/refresh-llms": "llms",
+    "chore/bump-openapi": "openapi",
+}
+HEAD_INPUT = {"chore/bump-submodules", "chore/refresh-llms"}
 # One branch per release, opened by the release run of that tag.
 RELEASE_PRODUCER = ".github/workflows/pypi-release.yml"
 # Regenerates an owned release branch on main once main has moved past it.
@@ -147,11 +155,16 @@ def owned(pr: Pull) -> bool:
     )
 
 
-def attested(pr: Pull) -> bool:
+def run_marker(pr: Pull) -> str | None:
+    """The producing run's ID recorded in the PR body, if it holds exactly one."""
     markers = re.findall(r"<!-- bot-pr-run: ([0-9]+) -->", pr["body"] or "")
-    if len(markers) != 1:
+    return markers[0] if len(markers) == 1 else None
+
+
+def attested(pr: Pull) -> bool:
+    run_id = run_marker(pr)
+    if run_id is None:
         return False
-    run_id = markers[0]
     expected = producers(pr["head"]["ref"])
     if not expected:
         return False
@@ -353,20 +366,47 @@ def stale(number: int) -> Pull | None:
     return pr if comparison["behind_by"] > 0 else None
 
 
+def retried(pr: Pull) -> bool:
+    """Whether the producer ran on main after the run that pushed this head, and that run has not succeeded.
+
+    Rerunning it then would queue behind a run still in progress, or retry a failing
+    run on every main push and every hour; the next scheduled run retries it instead.
+    """
+    workflow = Path(PRODUCERS[pr["head"]["ref"]]).name
+    runs = api(f"repos/{REPOSITORY}/actions/workflows/{workflow}/runs?branch=main&per_page=1")["workflow_runs"]
+    if not runs:
+        return False
+    latest = runs[0]
+    return str(latest["id"]) != run_marker(pr) and (
+        latest["status"] != "completed" or latest["conclusion"] != "success"
+    )
+
+
 def find_stale() -> tuple[dict[str, str], list[str]]:
-    """The refresh PR and one release PR (at most) that update-bot-pr regenerates on main.
+    """The fixed-branch PRs and one release PR (at most) that update-bot-pr regenerates on main.
 
     A failed lookup is reported for its own PR; the other PRs are still checked.
     """
-    found = {"openapi": "", "release_number": "", "release_branch": "", "release_tag": "", "release_head": ""}
+    found = {"release_number": "", "release_branch": "", "release_tag": "", "release_head": ""}
+    for branch, key in STALE_OUTPUTS.items():
+        found[key] = ""
+        if branch in HEAD_INPUT:
+            found[f"{key}_head"] = ""
     errors: list[str] = []
-    branch = "chore/bump-openapi"
-    try:
-        pulls = api(f"repos/{REPOSITORY}/pulls?state=open&base=main&head=nottelabs:{branch}&per_page=100")
-        if len(pulls) == 1 and stale(pulls[0]["number"]) is not None:
-            found["openapi"] = str(pulls[0]["number"])
-    except Exception as error:
-        errors.append(f"{branch}: {type(error).__name__}: {error}")
+    for branch, key in STALE_OUTPUTS.items():
+        try:
+            pulls = api(f"repos/{REPOSITORY}/pulls?state=open&base=main&head=nottelabs:{branch}&per_page=100")
+            pr = stale(pulls[0]["number"]) if len(pulls) == 1 else None
+            if pr is None:
+                continue
+            if branch in HEAD_INPUT:
+                if retried(pr):
+                    print(f"PR #{pr['number']}: its producer ran again and has not succeeded; not rerunning it.")
+                    continue
+                found[f"{key}_head"] = pr["head"]["sha"]
+            found[key] = str(pr["number"])
+        except Exception as error:
+            errors.append(f"{branch}: {type(error).__name__}: {error}")
     try:
         numbers = sorted(release_pulls())
     except Exception as error:

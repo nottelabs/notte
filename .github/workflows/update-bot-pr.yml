@@ -35,6 +35,10 @@ jobs:
       pull-requests: read
     outputs:
       openapi: ${{ steps.stale.outputs.openapi }}
+      submodules: ${{ steps.stale.outputs.submodules }}
+      submodules_head: ${{ steps.stale.outputs.submodules_head }}
+      llms: ${{ steps.stale.outputs.llms }}
+      llms_head: ${{ steps.stale.outputs.llms_head }}
       release_number: ${{ steps.stale.outputs.release_number }}
       release_branch: ${{ steps.stale.outputs.release_branch }}
       release_tag: ${{ steps.stale.outputs.release_tag }}
@@ -69,8 +73,46 @@ jobs:
           echo "Refresh PR #$PR_NUMBER is behind main; regenerating it."
           gh workflow run openapi-bump.yml --repo "$GITHUB_REPOSITORY" --ref main
 
+  submodules:
+    # The bump rebuilds the branch on main over this head only, or closes the PR when main needs nothing.
+    needs: find
+    if: ${{ !cancelled() && needs.find.outputs.submodules != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Rerun the submodule bump on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.find.outputs.submodules }}
+          OLD_HEAD: ${{ needs.find.outputs.submodules_head }}
+        run: |
+          set -euo pipefail
+          echo "Submodule bump PR #$PR_NUMBER is behind main; regenerating it."
+          gh workflow run bump-submodules.yml --repo "$GITHUB_REPOSITORY" --ref main -f head="$OLD_HEAD"
+
+  llms:
+    # The refresh rebuilds the branch on main over this head only, or closes the PR when main needs nothing.
+    needs: find
+    if: ${{ !cancelled() && needs.find.outputs.llms != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Rerun the llms.txt refresh on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.find.outputs.llms }}
+          OLD_HEAD: ${{ needs.find.outputs.llms_head }}
+        run: |
+          set -euo pipefail
+          echo "llms.txt refresh PR #$PR_NUMBER is behind main; regenerating it."
+          gh workflow run refresh-llms.yml --repo "$GITHUB_REPOSITORY" --ref main -f head="$OLD_HEAD"
+
   release:
-    # complete-bot-pr attests this job's result, not the run's: the openapi job and
+    # complete-bot-pr attests this job's result, not the run's: the dispatch jobs and
     # find's lookups of other PRs can fail without stranding the head pushed here.
     needs: find
     if: ${{ !cancelled() && needs.find.outputs.release_number != '' }}
