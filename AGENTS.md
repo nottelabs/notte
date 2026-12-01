@@ -446,6 +446,10 @@ unless a writer requested changes. A manual commit leaves the PR for a person.
 When main moves past such a PR's attested head, `update-bot-pr.yml` regenerates it on
 main rather than merging main in: it reruns the refresh, or reruns the release's advance
 step and force-pushes with lease as the version branch's producer. The new head needs its own approval.
+The submodule bump and llms.txt refresh PRs are regenerated the same way: their producers get the
+attested head as the `head` input, rebuild the branch on main with a lease on it, and close the PR
+when main no longer needs it. While a later run of that producer is in progress or failed, the PR is
+left for the next scheduled run, so a failing producer is not rerun on every main push.
 Its attestation reads that run's `release` job, not the run's conclusion, so a failed OpenAPI dispatch
 or lookup of another PR keeps the pushed head. A version PR whose tag main's workspace is not at is skipped.
 Don't click "Update branch" on these PRs: its merge commit hands the PR to a person.

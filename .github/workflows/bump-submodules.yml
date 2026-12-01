@@ -9,6 +9,14 @@ on:
   schedule:
     - cron: '0 5 * * *' # daily at 05:00 UTC
   workflow_dispatch: # allow manual triggering
+    inputs:
+      head:
+        # update-bot-pr passes the attested head of an open submodule bump PR that main has
+        # moved past: the branch is rebuilt on main only while it is still at that commit,
+        # and the PR is closed if main no longer needs it.
+        description: Head commit of the open PR to replace (optional)
+        required: false
+        default: ''
 
 concurrency:
   group: bump-submodules
@@ -150,7 +158,7 @@ jobs:
       # Workflows: write because the branch is rebuilt on a newer main, and a push
       # whose update includes workflow file changes needs it.
       - name: Create the bot token
-        if: steps.bump.outputs.changes == 'true'
+        if: steps.bump.outputs.changes == 'true' || inputs.head != ''
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
@@ -161,12 +169,36 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
 
+      - name: Close a PR main no longer needs
+        # update-bot-pr found it behind main at this head, and regenerated on main it
+        # changes nothing. Only while the PR is still at that head: a push made since is kept.
+        if: steps.bump.outputs.changes == 'false' && inputs.head != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          OLD_HEAD: ${{ inputs.head }}
+        run: |
+          set -euo pipefail
+          # A standalone assignment, so a failed lookup fails the step.
+          PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open \
+            --json number,headRefOid,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0] // empty | "\(.number) \(.headRefOid)"')
+          if [ -z "$PR" ]; then
+            exit 0
+          fi
+          read -r PR_NUMBER HEAD <<<"$PR"
+          if [ "$HEAD" != "$OLD_HEAD" ]; then
+            echo "::notice::PR #$PR_NUMBER moved since it was found behind main; leaving it open."
+            exit 0
+          fi
+          gh pr close "$PR_NUMBER" --comment "Closing: the submodules on main are already at the latest upstream commits."
+
       - name: Open or update the bump pull request
         if: steps.bump.outputs.changes == 'true'
         env:
           # An app token, not the workflow token, so the push and the pull request run CI.
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SUMMARY: ${{ steps.bump.outputs.summary }}
+          OLD_HEAD: ${{ inputs.head }}
         run: |
           set -euo pipefail
 
@@ -182,7 +214,16 @@ jobs:
           gh auth setup-git
           git checkout -B "$BRANCH"
           git commit -m "$TITLE"
-          git push --force origin "$BRANCH"
+          if [ -n "$OLD_HEAD" ]; then
+            if ! [[ "$OLD_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::The head input must be a full commit SHA."
+              exit 1
+            fi
+            # Replace only the head update-bot-pr found behind main; a push made since is kept.
+            git push --force-with-lease="$BRANCH:$OLD_HEAD" origin "$BRANCH"
+          else
+            git push --force origin "$BRANCH"
+          fi
 
           BODY_FILE="$RUNNER_TEMP/bot-pr-body.md"
           printf '%s\n\n<!-- bot-pr-run: %s -->\n' "$BODY" "$GITHUB_RUN_ID" > "$BODY_FILE"

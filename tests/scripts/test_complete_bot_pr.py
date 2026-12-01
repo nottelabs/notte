@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import os
 import subprocess
 import zipfile
 from pathlib import Path
@@ -862,17 +863,43 @@ def test_unattested_or_unowned_prs_are_never_regenerated(fixture, change):
         api.assert_called_once()
 
 
+def listing(**numbers):
+    """An api stub listing one open PR per fixed branch, keyed by its update-bot-pr output."""
+    branches = {key: branch for branch, key in bot.STALE_OUTPUTS.items()}
+
+    def api(path):
+        for key, number in numbers.items():
+            if path.endswith(f"head=nottelabs:{branches[key]}&per_page=100"):
+                return [{"number": number}]
+        return []
+
+    return api
+
+
+def fixed_pr(fixture, number, branch, sha=HEAD):
+    pr = copy.deepcopy(fixture[0])
+    pr["number"] = number
+    pr["head"]["ref"] = branch
+    pr["head"]["sha"] = sha
+    return pr
+
+
+NO_FIXED = {"openapi": "", "submodules": "", "submodules_head": "", "llms": "", "llms_head": ""}
+
+
 def test_find_stale_reports_the_refresh_pr_and_one_release_pr(fixture):
     behind = copy.deepcopy(release_fixture(copy.deepcopy(fixture))[0])
     behind["number"] = 51
+    refresh = fixed_pr(fixture, 42, "chore/bump-openapi")
     with (
-        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "api", side_effect=listing(openapi=42)),
         patch.object(bot, "release_pulls", return_value=[52, 50, 51]),
-        patch.object(bot, "stale", side_effect=[fixture[0], None, behind]) as stale,
+        patch.object(bot, "stale", side_effect=[refresh, None, behind]) as stale,
         patch.object(bot, "advances", return_value=True),
     ):
         assert bot.find_stale() == (
             {
+                **NO_FIXED,
                 "openapi": "42",
                 "release_number": "51",
                 "release_branch": RELEASE,
@@ -887,12 +914,101 @@ def test_find_stale_reports_the_refresh_pr_and_one_release_pr(fixture):
 
 def test_find_stale_reports_nothing_for_up_to_date_prs():
     with (
-        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "api", side_effect=listing(openapi=42, submodules=43, llms=44)),
         patch.object(bot, "release_pulls", return_value=[50]),
         patch.object(bot, "stale", return_value=None),
+        patch.object(bot, "retried") as retried,
     ):
         found, errors = bot.find_stale()
         assert set(found.values()) == {""} and errors == []
+        retried.assert_not_called()
+
+
+def test_find_stale_reports_submodule_and_llms_prs_with_the_heads_to_replace(fixture):
+    prs = {
+        43: fixed_pr(fixture, 43, "chore/bump-submodules", HEAD),
+        44: fixed_pr(fixture, 44, "chore/refresh-llms", OTHER),
+    }
+    with (
+        patch.object(bot, "api", side_effect=listing(submodules=43, llms=44)),
+        patch.object(bot, "release_pulls", return_value=[]),
+        patch.object(bot, "stale", side_effect=prs.get) as stale,
+        patch.object(bot, "retried", return_value=False),
+    ):
+        found, errors = bot.find_stale()
+    assert errors == []
+    assert {key: found[key] for key in NO_FIXED} == {
+        "openapi": "",
+        "submodules": "43",
+        "submodules_head": HEAD,
+        "llms": "44",
+        "llms_head": OTHER,
+    }
+    assert [call.args for call in stale.call_args_list] == [(43,), (44,)]
+
+
+def test_find_stale_does_not_rerun_a_producer_that_ran_again_without_success(fixture, capsys):
+    # Otherwise a failing producer would be dispatched on every main push and every hour.
+    prs = {43: fixed_pr(fixture, 43, "chore/bump-submodules"), 44: fixed_pr(fixture, 44, "chore/refresh-llms")}
+    with (
+        patch.object(bot, "api", side_effect=listing(submodules=43, llms=44)),
+        patch.object(bot, "release_pulls", return_value=[]),
+        patch.object(bot, "stale", side_effect=prs.get),
+        patch.object(bot, "retried", side_effect=lambda pr: pr["number"] == 43),
+    ):
+        found, errors = bot.find_stale()
+    assert errors == []
+    assert (found["submodules"], found["submodules_head"], found["llms"]) == ("", "", "44")
+    assert "PR #43: its producer ran again and has not succeeded" in capsys.readouterr().out
+
+
+def test_the_openapi_refresh_needs_no_head_or_retry_check(fixture):
+    # openapi-bump keeps manual commits by itself and closes a PR main no longer needs.
+    with (
+        patch.object(bot, "api", side_effect=listing(openapi=42)),
+        patch.object(bot, "release_pulls", return_value=[]),
+        patch.object(bot, "stale", return_value=fixed_pr(fixture, 42, "chore/bump-openapi")),
+        patch.object(bot, "retried") as retried,
+    ):
+        found, _ = bot.find_stale()
+    assert found["openapi"] == "42" and "openapi_head" not in found
+    retried.assert_not_called()
+
+
+def runs(*items):
+    return {
+        "workflow_runs": [
+            {"id": run_id, "status": status, "conclusion": conclusion} for run_id, status, conclusion in items
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    "latest,expected",
+    [
+        # The run that pushed this head is still the latest: rerun it on the new main.
+        ((123, "completed", "success"), False),
+        # A later run passed without updating the PR (nothing changed then): rerun it with the head.
+        ((124, "completed", "success"), False),
+        # A later run is queued or running, or failed: leave it for the next scheduled run.
+        ((124, "in_progress", None), True),
+        ((124, "queued", None), True),
+        ((124, "completed", "failure"), True),
+        ((124, "completed", "cancelled"), True),
+    ],
+)
+def test_retried_compares_the_latest_producer_run_with_the_run_that_pushed_the_head(fixture, latest, expected):
+    pr = fixture[0]
+    with patch.object(bot, "api", return_value=runs(latest)) as api:
+        assert bot.retried(pr) is expected
+    assert api.call_args.args == (
+        f"repos/{bot.REPOSITORY}/actions/workflows/bump-submodules.yml/runs?branch=main&per_page=1",
+    )
+
+
+def test_retried_with_no_producer_run_on_main(fixture):
+    with patch.object(bot, "api", return_value=runs()):
+        assert bot.retried(fixture[0]) is False
 
 
 def release_pr(fixture, number, tag):
@@ -928,16 +1044,31 @@ def test_a_failed_lookup_is_reported_and_other_prs_are_still_checked(fixture):
         found, errors = bot.find_stale()
     assert found["release_number"] == "51"
     assert errors == [
+        "chore/bump-submodules: RuntimeError: Listing failed",
+        "chore/refresh-llms: RuntimeError: Listing failed",
         "chore/bump-openapi: RuntimeError: Listing failed",
         "PR #50: RuntimeError: Run 9 not found",
     ]
 
 
+def test_a_failed_fixed_branch_lookup_does_not_hide_the_others(fixture):
+    llms = fixed_pr(fixture, 44, "chore/refresh-llms")
+    with (
+        patch.object(bot, "api", side_effect=listing(submodules=43, llms=44)),
+        patch.object(bot, "release_pulls", return_value=[]),
+        patch.object(bot, "stale", side_effect=[RuntimeError("Run 9 not found"), llms]),
+        patch.object(bot, "retried", return_value=False),
+    ):
+        found, errors = bot.find_stale()
+    assert (found["submodules"], found["llms"], found["llms_head"]) == ("", "44", HEAD)
+    assert errors == ["chore/bump-submodules: RuntimeError: Run 9 not found"]
+
+
 def test_a_failed_release_listing_still_reports_the_refresh_pr(fixture):
     with (
-        patch.object(bot, "api", return_value=[{"number": 42}]),
+        patch.object(bot, "api", side_effect=listing(openapi=42)),
         patch.object(bot, "release_pulls", side_effect=RuntimeError("Listing failed")),
-        patch.object(bot, "stale", return_value=fixture[0]),
+        patch.object(bot, "stale", return_value=fixed_pr(fixture, 42, "chore/bump-openapi")),
     ):
         found, errors = bot.find_stale()
     assert found["openapi"] == "42" and found["release_number"] == ""
@@ -1012,6 +1143,14 @@ def test_update_workflow_regenerates_from_trusted_main_only():
     assert jobs["openapi"]["permissions"] == {"actions": "write"}
     assert "gh workflow run openapi-bump.yml" in jobs["openapi"]["steps"][0]["run"]
     assert "--ref main" in jobs["openapi"]["steps"][0]["run"]
+    for job, workflow_file in (("submodules", "bump-submodules.yml"), ("llms", "refresh-llms.yml")):
+        assert jobs[job]["if"] == f"${{{{ !cancelled() && needs.find.outputs.{job} != '' }}}}"
+        assert jobs[job]["permissions"] == {"actions": "write"} and "environment" not in jobs[job]
+        [step] = jobs[job]["steps"]
+        assert step["env"]["OLD_HEAD"] == f"${{{{ needs.find.outputs.{job}_head }}}}"
+        assert (
+            f'gh workflow run {workflow_file} --repo "$GITHUB_REPOSITORY" --ref main -f head="$OLD_HEAD"' in step["run"]
+        )
     assert "gh pr merge" not in text and "gh pr checks" not in text
     # The release regeneration is exactly the release's own step, run on main.
     release = yaml.safe_load((ROOT / bot.RELEASE_PRODUCER).read_text())["jobs"]["next-development-version"]
@@ -1023,3 +1162,186 @@ def test_update_workflow_regenerates_from_trusted_main_only():
     upload = jobs["release"]["steps"][-1]
     assert upload["with"]["name"] == "bot-pr"
     assert upload["if"] == "steps.bump.outputs.owned == 'true'"
+
+
+def test_every_fixed_branch_has_a_stale_output_wired_through_the_find_job():
+    assert list(bot.STALE_OUTPUTS) == list(bot.PRODUCERS)
+    assert bot.HEAD_INPUT < set(bot.STALE_OUTPUTS)
+    outputs = yaml.safe_load((ROOT / bot.RELEASE_REFRESHER).read_text())["jobs"]["find"]["outputs"]
+    for branch, key in bot.STALE_OUTPUTS.items():
+        names = [key, f"{key}_head"] if branch in bot.HEAD_INPUT else [key]
+        for name in names:
+            assert outputs[name] == f"${{{{ steps.stale.outputs.{name} }}}}"
+
+
+HEAD_PRODUCERS = [
+    # (branch, producing job, its changes output, the step that pushes)
+    ("chore/bump-submodules", "bump", "steps.bump.outputs.changes", "Open or update the bump pull request"),
+    ("chore/refresh-llms", "refresh", "steps.generate.outputs.changes", "Open or update the refresh pull request"),
+]
+
+
+def producer_job(branch, job):
+    workflow = yaml.safe_load((ROOT / bot.PRODUCERS[branch]).read_text())
+    return workflow, workflow["jobs"][job]
+
+
+def step_named(job, name):
+    [step] = [step for step in job["steps"] if step.get("name") == name]
+    return step
+
+
+@pytest.mark.parametrize("branch,job,changes,push", HEAD_PRODUCERS)
+def test_head_producers_take_the_head_to_replace_from_a_dispatch_on_main(branch, job, changes, push):
+    assert branch in bot.HEAD_INPUT
+    workflow, steps = producer_job(branch, job)
+    triggers = workflow[True]
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert triggers["workflow_dispatch"]["inputs"]["head"]["required"] is False
+    # Pushes and closes only from main with the main-only environment's key.
+    assert "github.ref == 'refs/heads/main'" in steps["if"]
+    assert steps["environment"] == {"name": "review-carryover", "deployment": False}
+    # A dispatch that changes nothing still needs the token, to close the PR.
+    token = step_named(steps, "Create the bot token")
+    assert token["if"] == f"{changes} == 'true' || inputs.head != ''"
+    close = step_named(steps, "Close a PR main no longer needs")
+    assert close["if"] == f"{changes} == 'false' && inputs.head != ''"
+    assert close["env"] == {"GH_TOKEN": "${{ steps.app.outputs.token }}", "OLD_HEAD": "${{ inputs.head }}"}
+    update = step_named(steps, push)
+    assert update["if"] == f"{changes} == 'true'"
+    assert update["env"]["OLD_HEAD"] == "${{ inputs.head }}"
+    assert '--force-with-lease="$BRANCH:$OLD_HEAD"' in update["run"]
+
+
+GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+}
+
+
+def git_in(repo):
+    def git(*args):
+        return subprocess.run(
+            ["git", *args], cwd=repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    return git
+
+
+def fake_gh(tmp_path, script):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    gh = fake_bin / "gh"
+    _ = gh.write_text("#!/bin/sh\n" + script + "exit 0\n")
+    gh.chmod(0o755)
+    return f"{fake_bin}:{os.environ['PATH']}"
+
+
+def run_step(step, repo, path, env):
+    script = step["run"].replace("${{ github.repository }}", bot.REPOSITORY)
+    return subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=repo,
+        env={**os.environ, **GIT_ENV, "PATH": path, "GITHUB_REPOSITORY": bot.REPOSITORY, **env},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("branch,job,changes,push", HEAD_PRODUCERS)
+@pytest.mark.parametrize("scenario", ["attested", "moved", "scheduled"])
+def test_regenerated_head_replaces_only_the_head_it_was_given(tmp_path, branch, job, changes, push, scenario):
+    # Real git against a local origin: main moved past the bot's head; rebuild it on the new main.
+    _, steps = producer_job(branch, job)
+    repo, origin = tmp_path / "repo", tmp_path / "origin.git"
+    repo.mkdir()
+    git = git_in(repo)
+    _ = subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(origin)], check=True)
+    _ = git("init", "--quiet", "--initial-branch=main")
+    target = repo / "generated.txt"
+    _ = target.write_text("base\n")
+    _ = git("add", ".")
+    _ = git("commit", "--quiet", "-m", "base")
+    _ = git("remote", "add", "origin", str(origin))
+    # The producing run's head, attested on the PR.
+    _ = git("checkout", "--quiet", "-b", branch)
+    _ = target.write_text("bot\n")
+    _ = git("commit", "--quiet", "-am", "bot")
+    old_head = git("rev-parse", "HEAD")
+    _ = git("push", "--quiet", "origin", branch)
+    # Another PR merges first.
+    _ = git("checkout", "--quiet", "main")
+    _ = (repo / "feature.txt").write_text("feature\n")
+    _ = git("add", "feature.txt")
+    _ = git("commit", "--quiet", "-m", "feature")
+    main = git("rev-parse", "HEAD")
+    if scenario == "moved":
+        # A person pushes after update-bot-pr found the head.
+        _ = git("checkout", "--quiet", branch)
+        _ = (repo / "manual.txt").write_text("manual\n")
+        _ = git("add", "manual.txt")
+        _ = git("commit", "--quiet", "-m", "manual")
+        _ = git("push", "--quiet", "origin", branch)
+        _ = git("checkout", "--quiet", "main")
+    _ = git("branch", "--quiet", "-D", branch)
+    remote_before = git("ls-remote", "origin", f"refs/heads/{branch}").split()[0]
+    # The producer's regenerated change on the new main, staged as the earlier steps leave it.
+    _ = target.write_text("regenerated\n")
+    _ = git("add", "generated.txt")
+
+    created = tmp_path / "created"
+    path = fake_gh(
+        tmp_path,
+        f'if [ "$1 $2" = "pr create" ]; then touch "{created}"; echo https://github.com/{bot.REPOSITORY}/pull/42; fi\n',
+    )
+    result = run_step(
+        step_named(steps, push),
+        repo,
+        path,
+        {
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_RUN_ID": "777",
+            "BRANCH": branch,
+            "TARGET": "generated.txt",
+            "SUMMARY": "summary",
+            "STAT": "+1 -1",
+            "OLD_HEAD": "" if scenario == "scheduled" else old_head,
+        },
+    )
+    remote = git("ls-remote", "origin", f"refs/heads/{branch}").split()[0]
+    manifest = tmp_path / "bot-pr.json"
+    if scenario == "moved":
+        assert result.returncode != 0 and "stale info" in result.stderr
+        assert remote == remote_before
+        assert not manifest.exists() and not created.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    head = git("rev-parse", "HEAD")
+    assert remote == head != old_head
+    assert git("rev-parse", "HEAD~1") == main
+    assert json.loads(manifest.read_text())["HEAD_SHA"] == head
+
+
+@pytest.mark.parametrize("branch,job,changes,push", HEAD_PRODUCERS)
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_pr_main_no_longer_needs_is_closed_only_at_the_head_given(tmp_path, branch, job, changes, push, moved):
+    _, steps = producer_job(branch, job)
+    closed = tmp_path / "closed"
+    current = OTHER if moved else HEAD
+    path = fake_gh(
+        tmp_path,
+        f'if [ "$1 $2" = "pr list" ]; then echo "42 {current}"; fi\n'
+        + f'if [ "$1 $2" = "pr close" ]; then echo "$3" > "{closed}"; fi\n',
+    )
+    result = run_step(
+        step_named(steps, "Close a PR main no longer needs"), tmp_path, path, {"BRANCH": branch, "OLD_HEAD": HEAD}
+    )
+    assert result.returncode == 0, result.stderr
+    if moved:
+        assert not closed.exists() and "moved since it was found behind main" in result.stdout
+    else:
+        assert closed.read_text() == "42\n"
