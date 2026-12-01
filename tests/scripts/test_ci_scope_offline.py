@@ -28,6 +28,7 @@ class OfflinePathRoutingTests(unittest.TestCase):
         for path in (
             "scripts/openapi_order.py",
             "scripts/openapi_contract.py",
+            "scripts/openapi_auto_skip.py",
             "scripts/generate_sdk_models.py",
             "scripts/generate_sdk_endpoints.py",
             "tests/data/openapi-order/base.json",

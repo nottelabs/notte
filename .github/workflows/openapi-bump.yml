@@ -7,7 +7,12 @@ name: bump-openapi
 # snapshot equal to the API's source, never behind or ahead of it. A schema
 # that arrived while the refresh PR had manual commits is caught up by
 # openapi-bump-resume.yml once that PR merges or closes, and by scheduled runs.
-# Drift cannot fail unrelated PRs. If a generator or the contract
+# Drift cannot fail unrelated PRs. Before generating, scripts/openapi_auto_skip.py
+# excludes new operations, hides from the Python keywords the new optional request
+# fields its generator cannot express (the others become keywords) and records new
+# optional API-only fields as known drift, so a schema that only adds things lands
+# without SDK support for them. If it finds a new or
+# newly required request field of a wrapped operation, or a generator or the contract
 # check fails, the refresh PR is opened (or moved back) as a draft with the
 # failure at the top of its body, and the run fails. When main already matches
 # the published schema, or is ahead of it (the schema is main's snapshot from
@@ -33,8 +38,8 @@ permissions:
 
 jobs:
   owner:
-    # Someone who pushed to the open refresh PR (for example to map new operations or
-    # fix the contract) owns it until it merges or closes; never force-push over that.
+    # Someone who pushed to the open refresh PR (for example to fix the contract)
+    # owns it until it merges or closes; never force-push over that.
     if: github.repository == 'nottelabs/notte'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -116,6 +121,29 @@ jobs:
           mkdir -p "$RUNNER_TEMP/schema"
           git show FETCH_HEAD:openapi.json > "$RUNNER_TEMP/schema/openapi.json"
           make openapi-fetch OPENAPI_URL="file://$RUNNER_TEMP/schema"
+
+      - name: Skip what the SDKs don't cover yet
+        id: skip
+        # Excludes new operations in openapi/resources.json, hides from the Python keywords
+        # (`pythonHiddenKeywords`) the new optional request fields that
+        # `generate_sdk_endpoints.py --unsupported-keywords` reports after regenerating the models,
+        # and records new optional API-only fields in openapi/known_drift.txt. It fails on a request field of a wrapped operation
+        # that is new and required or became required; removed operations and other drift are left for the generators and
+        # the contract check to fail on. Reported in the PR body; the last step fails the run.
+        run: |
+          report="$RUNNER_TEMP/skipped.md"
+          status=0
+          uv run --no-sync python scripts/openapi_auto_skip.py --summary "$report" || status=$?
+          if [ ! -s "$report" ]; then
+            echo "scripts/openapi_auto_skip.py failed; see the run log." > "$report"
+          fi
+          delimiter="EOF_$(openssl rand -hex 8)"
+          {
+            echo "failed=$([ "$status" -eq 0 ] && echo false || echo true)"
+            echo "report<<$delimiter"
+            cat "$report"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Regenerate both SDKs and both SDK references
         id: generators
@@ -216,6 +244,8 @@ jobs:
           # An app token, not the workflow token, so the push and the pull request run CI.
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPORT: ${{ steps.contract.outputs.report }}
+          SKIPPED: ${{ steps.skip.outputs.report }}
+          SKIP_FAILED: ${{ steps.skip.outputs.failed }}
           GENERATORS: ${{ steps.generators.outputs.report }}
           GENERATORS_FAILED: ${{ steps.generators.outputs.failed }}
           CONTRACT_FAILED: ${{ steps.contract.outputs.failed }}
@@ -229,11 +259,14 @@ jobs:
           TITLE="chore: refresh the OpenAPI snapshot"
           STATUS="Generation and the contract check passed."
           DRAFT=false
-          if [ "$GENERATORS_FAILED" = "true" ] || [ "$CONTRACT_FAILED" = "true" ]; then
+          if [ "$SKIP_FAILED" = "true" ] || [ "$GENERATORS_FAILED" = "true" ] || [ "$CONTRACT_FAILED" = "true" ]; then
             DRAFT=true
             # shellcheck disable=SC2016
             STATUS='> [!CAUTION]
-          > **Not mergeable as is.** Fix the cause on this branch (map new operations in `openapi/resources.json`, change `notte_core.types`, or fix a generator), run `make sdk-generate-all docs-sdk` and push. Later refreshes leave this PR alone once it has manual commits.'
+          > **Not mergeable as is.** Fix the cause on this branch (remove the `openapi/resources.json` entries of operations the API dropped, change `notte_core.types`, or fix a generator), run `make sdk-generate-all docs-sdk` and push. Later refreshes leave this PR alone once it has manual commits.'
+            if [ "$SKIP_FAILED" = "true" ]; then
+              STATUS+=$'\n> - The API added or made required a request field of an operation the SDKs wrap, or `scripts/openapi_auto_skip.py` failed (listed below).'
+            fi
             if [ "$GENERATORS_FAILED" = "true" ]; then
               STATUS+=$'\n> - A generator or the Python SDK reference build failed, so some generated files are not regenerated.'
             fi
@@ -243,10 +276,11 @@ jobs:
           fi
           # The Markdown code fences in the format string are literal.
           # shellcheck disable=SC2016
-          BODY=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n```\n%s\n```\n\n%s\n\n```\n%s\n```\n' \
+          BODY=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n```\n%s\n```\n\n%s\n\n```\n%s\n```\n' \
             "Automated refresh of \`openapi/openapi.json\` from the published API schema (\`$SCHEMA_BRANCH\` branch, $(date -u '+%Y-%m-%d %H:%M UTC'))." \
             "Opened by \`.github/workflows/openapi-bump.yml\`. Review the contract and generated changes. Merges automatically once approved and the required checks pass." \
             "$STATUS" \
+            "$SKIPPED" \
             "Contract check (\`scripts/openapi_contract.py\`). If it reports new drift, change \`notte_core.types\` instead of merging:" \
             "$REPORT" \
             "Python models/endpoints, Node client/resources/proxy patterns and both SDK references (\`make sdk-generate-all docs-sdk\`):" \
@@ -304,11 +338,15 @@ jobs:
 
       - name: Fail if generation or the contract check failed
         # After the draft PR is pushed, so the failure is visible both here and in the PR.
-        if: steps.generators.outputs.failed == 'true' || steps.contract.outputs.failed == 'true'
+        if: steps.skip.outputs.failed == 'true' || steps.generators.outputs.failed == 'true' || steps.contract.outputs.failed == 'true'
         env:
+          SKIP_FAILED: ${{ steps.skip.outputs.failed }}
           GENERATORS_FAILED: ${{ steps.generators.outputs.failed }}
           CONTRACT_FAILED: ${{ steps.contract.outputs.failed }}
         run: |
+          if [ "$SKIP_FAILED" = "true" ]; then
+            echo "::error::scripts/openapi_auto_skip.py found something it cannot skip; see the 'Skip what the SDKs don't cover yet' step log."
+          fi
           if [ "$GENERATORS_FAILED" = "true" ]; then
             echo "::error::make sdk-generate-all docs-sdk failed; see the 'Regenerate both SDKs and both SDK references' step log."
           fi

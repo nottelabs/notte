@@ -780,7 +780,58 @@ def _bound(index: dict[str, str], op: Operation, spec: JsonObject, *, method: bo
     return Bound(op, body, response, query, files, page)
 
 
-def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
+def _request_models(index: dict[str, str], op: Operation, spec: JsonObject, entry: JsonObject) -> list[str]:
+    """The generated models of an operation's body and query, whose fields its keywords offer."""
+    bound = _bound(index, op, spec, method=not entry.get("pythonImplementation"))
+    return [request.model.__name__ for request in (bound.body, bound.query) if request]
+
+
+def _skipped_keywords(index: dict[str, str], operations: dict[str, Operation], spec: JsonObject) -> dict[str, set[str]]:
+    """Request fields each entry's `pythonHiddenKeywords` leaves out of the keywords, by request model.
+
+    The OpenAPI refresh (scripts/openapi_auto_skip.py) lists there the optional request fields the API
+    adds to a mapped operation that `unsupported_keywords` reports, so generation does not fail on them.
+    """
+    skipped: dict[str, set[str]] = {}
+    hidden_by: dict[str, str] = {}
+    for name, entry in NAMING.items():
+        if entry.get("exclude") or not (fields := set(entry.get("pythonHiddenKeywords", []))):
+            continue
+        op = operations[name]
+        wire = set(op.query_params)
+        if op.body_schema:
+            wire |= cast(JsonObject, spec["components"]["schemas"][op.body_schema]).get("properties", {}).keys()
+        if stale := fields - wire:
+            raise GenerationError(f"{name}: pythonHiddenKeywords lists fields its request lacks: {sorted(stale)}")
+        for model in _request_models(index, op, spec, entry):
+            skipped.setdefault(model, set()).update(fields)
+            _ = hidden_by.setdefault(model, name)
+    if not skipped:
+        return skipped
+    # Keywords are rendered per request model, so a field hidden for one operation is hidden for
+    # every operation whose keywords use that model. Each of them must list it too.
+    for name, entry in NAMING.items():
+        if entry.get("exclude"):
+            continue
+        own = set(entry.get("pythonHiddenKeywords", []))
+        for model in _request_models(index, operations[name], spec, entry):
+            if missing := skipped.get(model, set()) - own:
+                raise GenerationError(
+                    f"{name}: shares request model {model} with {hidden_by[model]}, whose pythonHiddenKeywords "
+                    + f"hides {sorted(missing)}; list them for {name} too"
+                )
+    return skipped
+
+
+def _keywords(
+    binding: Binding,
+    classes: dict[str, ast.ClassDef],
+    skipped: dict[str, set[str]],
+    unsupported: set[tuple[str, str]] | None = None,
+) -> str:
+    """The keyword TypedDict of a request model. `skipped` and `unsupported` hold wire names (a field's
+    alias, as `pythonHiddenKeywords` lists it). With `unsupported`, a field whose annotation the
+    keywords cannot express is added there as (model, wire name) and left out instead of failing."""
     name = binding.model.__name__
     keyword_name = KEYWORD_NAMES.get(name, f"{name}Dict")
     lines = [f"class {keyword_name}(TypedDict):"]
@@ -792,9 +843,12 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
         field = node.target.id
         if field not in binding.model.model_fields or field in HIDDEN_KEYWORDS.get(name, set()):
             continue
+        wire = binding.model.model_fields[field].alias or field
+        if wire in skipped.get(name, set()):
+            continue
         if nested := FLATTENED_KEYWORDS.get(name, {}).get(field):
             model = cast(type[BaseModel], getattr(_generated_models(), nested))
-            lines.extend(_keywords(Binding("models", nested, model), classes).splitlines()[1:])
+            lines.extend(_keywords(Binding("models", nested, model), classes, skipped, unsupported).splitlines()[1:])
             continue
         annotation = node.annotation
         if isinstance(annotation, ast.Subscript) and ast.unparse(annotation.value) == "Annotated":
@@ -847,7 +901,10 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
             }
             for n in ast.walk(annotation)
         ):
-            raise GenerationError(f"{name}.{field}: unsupported keyword annotation {ast.unparse(annotation)}")
+            if unsupported is None:
+                raise GenerationError(f"{name}.{field}: unsupported keyword annotation {ast.unparse(annotation)}")
+            unsupported.add((name, wire))
+            continue
         required = (
             "Required"
             if binding.model.model_fields[field].is_required() and field not in OPTIONAL_KEYWORDS.get(name, set())
@@ -859,7 +916,7 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
         lines.append("    path: Required[str]")
         # The multipart form fields of the update body are keywords too; its file is `path`.
         body = cast(type[BaseModel], getattr(_generated_models(), "BodyFunctionUpdateFunctionsFunctionIdPost"))
-        lines.extend(_keywords(Binding("models", body.__name__, body), classes).splitlines()[1:])
+        lines.extend(_keywords(Binding("models", body.__name__, body), classes, skipped, unsupported).splitlines()[1:])
     return "\n".join(lines) + "\n"
 
 
@@ -969,7 +1026,8 @@ def _method(bound: Bound, name: str, *, asynchronous: bool = False) -> str:
     return decorator + f"    {definition} {name}({', '.join(args)}) -> {returns}:\n" + "\n".join(lines) + "\n"
 
 
-def render_resources(spec: JsonObject) -> dict[str, str]:
+def render_resources(spec: JsonObject, unsupported: set[tuple[str, str]] | None = None) -> dict[str, str]:
+    """The generated resource modules. `unsupported` collects the keyword fields `_keywords` cannot express."""
     check_naming(spec)
     index = cast(dict[str, str], json.loads((SDK_SRC / "_generated/schema_index.json").read_text()))
     tree = ast.parse((SDK_SRC / "_generated/models.py").read_text())
@@ -1020,6 +1078,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
         "SessionFile": "models.SessionFile",
         "FileSource": "models.FileSource",
     }
+    skipped = _skipped_keywords(index, operations, spec)
     methods = {resource.name: {method for _, method in resource.methods} for resource in RESOURCES}
     for name, pending in ASYNC_PENDING.items():
         if unknown := set(pending) - methods.get(name, set()):
@@ -1080,7 +1139,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
                 async_class += "\n" + _method(bound, method, asynchronous=True)
             for request in (bound.body, bound.query):
                 if request and not (bound.page and request is bound.body):
-                    keywords[_keyword_name(request)] = _keywords(request, classes)
+                    keywords[_keyword_name(request)] = _keywords(request, classes, skipped, unsupported)
         clients += sync_class + async_class
     for nested in (
         "CredentialsDictInput",
@@ -1094,7 +1153,9 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
         "SessionProfile",
     ):
         model = cast(type[BaseModel], getattr(_generated_models(), nested))
-        keywords[KEYWORD_NAMES.get(nested, f"{nested}Dict")] = _keywords(Binding("models", nested, model), classes)
+        keywords[KEYWORD_NAMES.get(nested, f"{nested}Dict")] = _keywords(
+            Binding("models", nested, model), classes, skipped, unsupported
+        )
     nested_names = ["NotteProxyDict", "ExternalProxyDict", "TailnetProxyDict", "SecretProxyDict", "SessionProfileDict"]
     keywords = {
         **{name: keywords.pop(name) for name in nested_names},
@@ -1182,6 +1243,33 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     return outputs
 
 
+def unsupported_keywords(spec: JsonObject) -> dict[str, list[str]]:
+    """The request fields (wire names) of each mapped operation that the Python keywords cannot express.
+
+    Renders the resources as `main` does, but lists every keyword field with an unsupported annotation
+    instead of failing on the first one. A field of a request model several operations share is listed
+    for each of them. Any other generation error still raises. The OpenAPI refresh
+    (scripts/openapi_auto_skip.py) adds the new optional ones to `pythonHiddenKeywords`.
+    """
+    found: set[tuple[str, str]] = set()
+    _ = render_resources(spec, unsupported=found)
+    by_model: dict[str, set[str]] = {}
+    for model, name in found:
+        by_model.setdefault(model, set()).add(name)
+    if not by_model:
+        return {}
+    index = cast(dict[str, str], json.loads((SDK_SRC / "_generated/schema_index.json").read_text()))
+    operations = {op.name: op for op in _parse(spec)}
+    listed: dict[str, list[str]] = {}
+    for name, entry in NAMING.items():
+        if entry.get("exclude"):
+            continue
+        models = _request_models(index, operations[name], spec, entry)
+        if fields := set[str]().union(*(by_model.get(model, set()) for model in models)):
+            listed[name] = sorted(fields)
+    return listed
+
+
 def _plain_numbers(value: object) -> object:
     """JSON has one number type: a schema serialized as 0 and one serialized as 0.0 are the same."""
     if isinstance(value, float) and value.is_integer():
@@ -1263,9 +1351,21 @@ def main() -> int:
     _ = parser.add_argument("--check", action="store_true", help="fail if the generated module is stale")
     _ = parser.add_argument("--against", metavar="URL", help="with --check: compare the operations the SDK calls")
     _ = parser.add_argument("--report", action="store_true", help="list the operations the SDK calls and does not")
+    _ = parser.add_argument(
+        "--unsupported-keywords",
+        action="store_true",
+        help="print, as JSON by operation, the request fields the Python keywords cannot express; write nothing",
+    )
     args = parser.parse_args()
 
     spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))
+    if args.unsupported_keywords:
+        try:
+            print(json.dumps(unsupported_keywords(spec), sort_keys=True))
+        except ValueError as e:
+            print(f"Cannot generate SDK resources: {e}", file=sys.stderr)
+            return 1
+        return 0
     try:
         text, blocks = render(spec)
     except GenerationError as e:
