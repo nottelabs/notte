@@ -793,6 +793,7 @@ def _skipped_keywords(index: dict[str, str], operations: dict[str, Operation], s
     adds to a mapped operation that `unsupported_keywords` reports, so generation does not fail on them.
     """
     skipped: dict[str, set[str]] = {}
+    hidden_by: dict[str, str] = {}
     for name, entry in NAMING.items():
         if entry.get("exclude") or not (fields := set(entry.get("pythonHiddenKeywords", []))):
             continue
@@ -804,6 +805,21 @@ def _skipped_keywords(index: dict[str, str], operations: dict[str, Operation], s
             raise GenerationError(f"{name}: pythonHiddenKeywords lists fields its request lacks: {sorted(stale)}")
         for model in _request_models(index, op, spec, entry):
             skipped.setdefault(model, set()).update(fields)
+            _ = hidden_by.setdefault(model, name)
+    if not skipped:
+        return skipped
+    # Keywords are rendered per request model, so a field hidden for one operation is hidden for
+    # every operation whose keywords use that model. Each of them must list it too.
+    for name, entry in NAMING.items():
+        if entry.get("exclude"):
+            continue
+        own = set(entry.get("pythonHiddenKeywords", []))
+        for model in _request_models(index, operations[name], spec, entry):
+            if missing := skipped.get(model, set()) - own:
+                raise GenerationError(
+                    f"{name}: shares request model {model} with {hidden_by[model]}, whose pythonHiddenKeywords "
+                    + f"hides {sorted(missing)}; list them for {name} too"
+                )
     return skipped
 
 

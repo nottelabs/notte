@@ -395,6 +395,22 @@ def test_the_python_generator_rejects_stale_hidden_keywords(
         _ = gen.render_resources(snapshot)
 
 
+def test_the_python_generator_requires_every_operation_sharing_a_model_to_hide_its_field(
+    snapshot: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keywords are rendered per request model, so hiding a field for one operation must not drop it
+    silently from another operation that renders the same model."""
+    sharing = ("function_schedule_set", "function_schedules_add", "function_schedules_update")
+    monkeypatch.setitem(gen.NAMING, sharing[0], {**gen.NAMING[sharing[0]], "pythonHiddenKeywords": ["cron"]})
+    with pytest.raises(gen.GenerationError, match="shares request model FunctionScheduleCreateRequest"):
+        _ = gen.render_resources(snapshot)
+    for name in sharing[1:]:
+        monkeypatch.setitem(gen.NAMING, name, {**gen.NAMING[name], "pythonHiddenKeywords": ["cron"]})
+    typing = gen.render_resources(snapshot)["typing.py"]
+    block = typing.split("class FunctionScheduleCreateRequestDict(TypedDict):\n", 1)[1].split("\n\n", 1)[0]
+    assert "variables" in block and "cron" not in block
+
+
 def test_the_python_generator_lists_every_keyword_it_cannot_express(
     snapshot: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
