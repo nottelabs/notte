@@ -8937,9 +8937,9 @@ class ApiSessionStartRequest(BaseModel):
         ),
     ] = False
     os: Annotated[
-        Literal["windows", "macos"] | None,
+        Literal["windows", "macos", "android"] | None,
         Field(
-            description="The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.",
+            description="The operating system the session's browser presents: windows, macos or android. `android` starts an Android phone session: mobile viewport, touch and Android user agent, with the viewport taken from the device. When unset, each session gets windows or macos at random among those the environment offers.",
             title="Os",
         ),
     ] = None
