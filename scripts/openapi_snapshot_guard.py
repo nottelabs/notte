@@ -108,8 +108,16 @@ def check(repo: Path, base: str, head: str, published: JsonObject) -> tuple[bool
         "",
         "Only the refresh (openapi-bump.yml) writes this file: a hand edit is reverted by the next refresh.",
         "Change the API first. Once it publishes the new schema, the refresh brings it here and",
-        "regenerates both SDKs; build the SDK change on top of that. On a refresh PR, rerun the",
-        "refresh if a newer schema was published since it ran.",
+        "regenerates both SDKs; build the SDK change on top of that.",
+        "",
+        "On a refresh PR, a newer schema was published since it ran. A bot-only refresh PR is",
+        "updated by rerunning openapi-bump.yml. One with manual commits is left alone by the",
+        "refresh: fetch the published schema on its branch and regenerate, keeping your fixes:",
+        "  git fetch origin openapi-schema && mkdir -p /tmp/schema &&",
+        "  git show FETCH_HEAD:openapi.json > /tmp/schema/openapi.json &&",
+        "  make openapi-fetch OPENAPI_URL=file:///tmp/schema &&",
+        "  uv run --no-sync python scripts/openapi_auto_skip.py && make sdk-generate-all docs-sdk",
+        "or close the PR so the refresh opens a new one.",
     ]
     return False, "\n".join(lines)
 
