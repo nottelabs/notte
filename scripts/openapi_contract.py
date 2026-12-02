@@ -26,12 +26,15 @@ this workspace's version there instead of the version of the notte commit the AP
 workflow's development version bump: the round trip otherwise reports the old version as drift.
 
 ``--fetch`` keeps the snapshot when the schema is the snapshot from before a commit that changed it
-since the last refresh (``superseded_by``): main changed the contract before the API serves it.
+since the last refresh (``superseded_by``): main changed the contract before the API serves it. When
+the API changed other things meanwhile, it keeps main's value at each path the schema still has from
+before such a commit and takes the rest (``keep_main_leads``).
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import inspect
 import json
 import os
@@ -165,6 +168,85 @@ def superseded_by(spec: JsonObject) -> str | None:
     return None
 
 
+def _snapshots_since_refresh() -> list[JsonObject]:
+    """Main's snapshot before each commit that changed it since the last refresh, newest first.
+
+    Stamped with this workspace's version, as `superseded_by` compares them. Empty without git history.
+    """
+    path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
+    snapshots: list[JsonObject] = []
+    try:
+        log = _git("log", f"--max-count={HISTORY_LIMIT}", "--format=%H%x1f%s", "HEAD", "--", path)
+        for line in log.splitlines():
+            sha, subject = line.split("\x1f", 1)
+            if subject.startswith(REFRESH_SUBJECT):
+                break
+            before = cast(JsonObject, json.loads(_git("show", f"{sha}^:{path}")))
+            stamp_api_version(before, api_version())
+            snapshots.append(before)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return []
+    return snapshots
+
+
+_MISSING = object()
+
+
+def _same(left: object, right: object) -> bool:
+    if left is _MISSING or right is _MISSING:
+        return left is right
+    return comparison_json(left) == comparison_json(right)  # pyright: ignore[reportArgumentType]
+
+
+def _keep_leads(ours: object, theirs: object, earlier: list[object], pointer: str, kept: list[str]) -> object:
+    if _same(ours, theirs):
+        return theirs
+    # The API still serves what main had here before a commit since the last refresh: main leads.
+    if any(_same(theirs, value) for value in earlier):
+        kept.append(pointer or "/")
+        return ours
+    if not (isinstance(ours, dict) and isinstance(theirs, dict)):
+        return theirs
+    ours_keys = list(cast(JsonObject, ours))
+    # The API's declared order, with keys only main has after the key main has before them.
+    order = list(cast(JsonObject, theirs))
+    for index, key in enumerate(ours_keys):
+        if key not in order:
+            previous = next((k for k in reversed(ours_keys[:index]) if k in order), None)
+            order.insert(order.index(previous) + 1 if previous is not None else 0, key)
+    merged: JsonObject = {}
+    for key in order:
+        value = _keep_leads(
+            cast(JsonObject, ours).get(key, _MISSING),
+            cast(JsonObject, theirs).get(key, _MISSING),
+            [cast(JsonObject, v).get(key, _MISSING) if isinstance(v, dict) else _MISSING for v in earlier],
+            f"{pointer}/{key.replace('~', '~0').replace('/', '~1')}",
+            kept,
+        )
+        if value is not _MISSING:
+            merged[key] = value
+    return merged
+
+
+def keep_main_leads(snapshot: JsonObject, spec: JsonObject) -> tuple[JsonObject, list[str]]:
+    """`spec` with main's snapshot kept wherever the API still serves what main had before a later commit.
+
+    `superseded_by` covers a schema that is wholly an earlier snapshot. The API can also change
+    something else meanwhile (a description, a new operation), and taking its schema as is would
+    revert main's lead there. This keeps main's value at each JSON path (array values whole) where
+    the schema equals main's snapshot from before a commit since the last refresh, and the API's
+    value everywhere else. Returns the merged schema and the JSON pointers kept from main.
+    """
+    earlier = _snapshots_since_refresh()
+    if not earlier:
+        return spec, []
+    ours = copy.deepcopy(snapshot)
+    stamp_api_version(ours, api_version())
+    kept: list[str] = []
+    merged = _keep_leads(ours, spec, list(earlier), "", kept)
+    return cast(JsonObject, merged), kept
+
+
 def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
     # FastAPI splits a model used both ways into `-Input` / `-Output` schemas.
     for candidate in (SCHEMA_NAMES.get(name, name), f"{name}-Output", f"{name}-Input"):
@@ -268,11 +350,21 @@ def main() -> int:
         previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else None
         unchanged = comparison_json(previous) == comparison_json(spec)
         superseded = None if unchanged or previous is None else superseded_by(spec)
+        # An annotation on the run in GitHub Actions, so a kept snapshot is visible without the log.
+        prefix = "::warning::" if os.getenv("GITHUB_ACTIONS") == "true" else ""
+        if not unchanged and not superseded and previous is not None:
+            spec, kept = keep_main_leads(cast(JsonObject, previous), spec)
+            if kept:
+                print(
+                    f"{prefix}{args.url} serves main's {SNAPSHOT.relative_to(REPO_ROOT)} from before a later commit at "
+                    + ", ".join(kept)
+                    + "; main is ahead of the API there, so main's values are kept"
+                )
+                if comparison_json(previous) == comparison_json(spec):
+                    superseded = "a commit since the last refresh"
         if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
         elif superseded:
-            # An annotation on the run in GitHub Actions, so a kept snapshot is visible without the log.
-            prefix = "::warning::" if os.getenv("GITHUB_ACTIONS") == "true" else ""
             print(
                 f"{prefix}{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} from before {superseded}; "
                 + "main is ahead of the API, so the snapshot is kept"

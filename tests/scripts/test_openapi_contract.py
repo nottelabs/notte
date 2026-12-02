@@ -222,7 +222,79 @@ def test_fetch_takes_a_schema_main_never_had(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
     monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
     assert contract.main() == 0
-    assert json.loads(contract.SNAPSHOT.read_text()) == published
+    # The API's new field is taken; field_1, which main added since the refresh, is kept.
+    expected = copy.deepcopy(versions[1])
+    expected["components"]["schemas"]["Zebra"]["properties"]["slug"] = {"type": "string"}
+    assert json.loads(contract.SNAPSHOT.read_text()) == expected
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_fetch_keeps_main_leads_and_takes_the_apis_other_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dry_run: bool
+) -> None:
+    # A pull request added field_1 after the last refresh; the API does not serve it yet,
+    # but changed something else meanwhile.
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
+    )
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", *(["--dry-run"] if dry_run else [])])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert contract.main() == (contract.OUTDATED if dry_run else 0)
+    out = capsys.readouterr().out
+    assert "::warning::" in out and "/components/schemas/Zebra/properties" in out
+    if not dry_run:
+        expected = copy.deepcopy(versions[1])
+        expected["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+        written = json.loads(contract.SNAPSHOT.read_text())
+        assert written == expected
+        # Main's new key keeps its place after the key main has before it.
+        assert list(written["components"]["schemas"]["Zebra"]["properties"])[-2:] == ["field_0", "field_1"]
+
+
+def test_main_leads_keep_the_newest_change_when_the_api_caught_up_on_an_older_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Main added field_1, then made it an integer; the API serves the first of the two.
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
+    )
+    snapshot = copy.deepcopy(versions[1])
+    snapshot["components"]["schemas"]["Zebra"]["properties"]["field_1"] = {"type": "integer"}
+    _commit_snapshot(tmp_path, snapshot, "Make field_1 an integer (#3)")
+    published = copy.deepcopy(versions[1])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    merged, kept = contract.keep_main_leads(snapshot, published)
+    expected = copy.deepcopy(snapshot)
+    expected["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    assert merged == expected
+    assert kept == ["/components/schemas/Zebra/properties"]
+
+
+def test_main_leads_take_a_value_main_never_had(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
+    )
+    published = copy.deepcopy(versions[1])
+    published["components"]["schemas"]["Zebra"]["properties"]["field_1"] = {"type": "string"}
+    merged, kept = contract.keep_main_leads(versions[1], published)
+    assert merged == published
+    assert kept == []
+
+
+def test_main_leads_stop_at_the_last_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Both commits are refreshes: the API serving an older schema is a real change.
+    versions = _snapshot_history(
+        tmp_path,
+        monkeypatch,
+        "chore: refresh the OpenAPI snapshot (#1)",
+        "chore: refresh the OpenAPI snapshot (#2)",
+    )
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    assert contract.keep_main_leads(versions[1], published) == (published, [])
 
 
 def test_a_schema_is_not_superseded_without_git_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
