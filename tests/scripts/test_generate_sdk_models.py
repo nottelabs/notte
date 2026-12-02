@@ -47,3 +47,63 @@ def test_unpinned_generator_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(gen, "version", lambda _: "0.0.0")
     with pytest.raises(ValueError, match="datamodel-code-generator==0.86.0 required"):
         gen.render()
+
+
+def test_generated_models_defer_their_build() -> None:
+    from notte_sdk._generated import models
+    from pydantic import BaseModel, RootModel
+
+    generated = [
+        value
+        for value in vars(models).values()
+        if isinstance(value, type)
+        and issubclass(value, BaseModel)
+        and value.__module__ == models.__name__
+        # Not pydantic's `RootModel[_RootT]`, the parametrization `_DeferredRootModel` derives from.
+        and "[" not in value.__name__
+    ]
+    assert len(generated) > 400
+    assert all(model.model_config.get("defer_build") is True for model in generated)
+    roots = [model for model in generated if issubclass(model, RootModel) and model is not models._DeferredRootModel]
+    assert roots and all(issubclass(model, models._DeferredRootModel) for model in roots)
+
+
+def test_a_deferred_model_validates_and_keeps_its_config() -> None:
+    from notte_sdk._generated import models
+    from pydantic import ValidationError
+
+    # BrandAddress keeps its generated `extra="forbid"` next to `defer_build`.
+    assert models.BrandAddress.model_config.get("extra") == "forbid"
+    assert models.BrandAddress.model_validate({"street": "1 Main St"}).street == "1 Main St"
+    assert models.BrandAddress.__pydantic_complete__
+    with pytest.raises(ValidationError):
+        _ = models.BrandAddress.model_validate({"unknown": 1})
+    assert models.ViewportWidth.model_validate(1280).root == 1280
+
+
+def test_defer_model_builds_edits_models_only() -> None:
+    source = (
+        "from typing import Annotated\n\n"
+        "from pydantic import BaseModel, ConfigDict, Field, RootModel\n\n\n"
+        "class Plain(BaseModel):\n"
+        '    """Docs."""\n\n'
+        "    value: int\n\n\n"
+        "class Configured(BaseModel):\n"
+        '    model_config = ConfigDict(\n        extra="forbid",\n    )\n'
+        '    name: Annotated[str, Field(title="Name é")] = "é"\n\n\n'
+        "class Root(RootModel[list[Plain]]):\n"
+        "    root: list[Plain]\n\n\n"
+        "class NotAModel:\n"
+        "    value = 1\n"
+    )
+    result = gen.defer_model_builds(source)
+    namespace: dict[str, object] = {}
+    exec(compile(result, "<generated>", "exec"), namespace)
+    plain, configured, root = (namespace[name] for name in ("Plain", "Configured", "Root"))
+    assert plain.__doc__ == "Docs."  # type: ignore[union-attr]
+    assert plain.model_config == {"defer_build": True}  # type: ignore[union-attr]
+    assert configured.model_config == {"defer_build": True, "extra": "forbid"}  # type: ignore[union-attr]
+    assert root.__bases__[0].__name__ == "_DeferredRootModel[list[Plain]]"  # type: ignore[union-attr]
+    assert root.model_validate([{"value": 1}]).root[0].value == 1  # type: ignore[union-attr]
+    assert "NotAModel:\n    value = 1\n" in result
+    assert gen.defer_model_builds("x = 1\n") == "x = 1\n"

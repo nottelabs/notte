@@ -869,7 +869,11 @@ def _keywords(
             def visit_Name(self, node: ast.Name) -> ast.expr:
                 if node.id in classes:
                     for base in classes[node.id].bases:
-                        if isinstance(base, ast.Subscript) and ast.unparse(base.value) == "RootModel":
+                        # generate_sdk_models.py derives root models from `_DeferredRootModel`.
+                        if isinstance(base, ast.Subscript) and ast.unparse(base.value) in {
+                            "RootModel",
+                            "_DeferredRootModel",
+                        }:
                             primitive = base.slice
                             if isinstance(primitive, ast.Name) and primitive.id in {"str", "int", "float", "bool"}:
                                 return primitive
@@ -1207,9 +1211,25 @@ def render_resources(spec: JsonObject, unsupported: set[tuple[str, str]] | None 
                 return ast.Attribute(value=ast.Name(id="core", ctx=ast.Load()), attr=name, ctx=ast.Load())
             return node
 
+        # The copies keep their generated `model_config` (`defer_build`, see generate_sdk_models.py),
+        # annotated as pydantic declares it: basedpyright requires class attributes to be.
+        @override
+        def visit_Assign(self, node: ast.Assign) -> ast.stmt:
+            match node.targets:
+                case [ast.Name(id="model_config") as target]:
+                    pass
+                case _:
+                    return node
+            return ast.AnnAssign(
+                target=target,
+                annotation=ast.parse("ClassVar[ConfigDict]", mode="eval").body,
+                value=node.value,
+                simple=1,
+            )
+
     nested = (
         RESOURCE_HEADER
-        + "from typing import Annotated\nfrom pydantic import BaseModel, Field\nfrom notte_core import types as core\n\n"
+        + "from typing import Annotated, ClassVar\nfrom pydantic import BaseModel, ConfigDict, Field\nfrom notte_core import types as core\n\n"
     )
     for name, (alias, _) in MODEL_OVERRIDES.items():
         if alias == "nested_models":

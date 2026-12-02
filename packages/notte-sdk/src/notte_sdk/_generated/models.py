@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from datetime import timedelta as timedelta_aliased
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 from uuid import UUID
 
 from pydantic import (
@@ -23,8 +23,15 @@ from pydantic import (
 )
 from typing_extensions import TypeAliasType
 
+_RootT = TypeVar("_RootT")
+
+
+class _DeferredRootModel(RootModel[_RootT]):
+    model_config = ConfigDict(defer_build=True)
+
 
 class ActRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     instruction: Annotated[
         str,
         Field(
@@ -59,6 +66,7 @@ class ActRequest(BaseModel):
 
 
 class ActTimings(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     observe_ms: Annotated[float, Field(title="Observe Ms")] = 0
     decide_ms: Annotated[float, Field(title="Decide Ms")] = 0
     write_ms: Annotated[float, Field(title="Write Ms")] = 0
@@ -68,6 +76,7 @@ class ActTimings(BaseModel):
 
 
 class ActionParameter(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
     type: Annotated[str, Field(title="Type")]
     default: Annotated[str | None, Field(title="Default")] = None
@@ -75,14 +84,16 @@ class ActionParameter(BaseModel):
 
 
 class AddCredentialsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[str, Field(description="Status of the created credentials", title="Status")]
 
 
 class AddCreditCardResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[str, Field(description="Status of the created credit card", title="Status")]
 
 
-class ViewportWidth(RootModel[int]):
+class ViewportWidth(_DeferredRootModel[int]):
     root: Annotated[
         int,
         Field(
@@ -93,7 +104,7 @@ class ViewportWidth(RootModel[int]):
     ]
 
 
-class ViewportHeight(RootModel[int]):
+class ViewportHeight(_DeferredRootModel[int]):
     root: Annotated[
         int,
         Field(
@@ -104,7 +115,7 @@ class ViewportHeight(RootModel[int]):
     ]
 
 
-class PresetId(RootModel[str]):
+class PresetId(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -119,10 +130,12 @@ TagsAdditionalProperty = TypeAliasType("TagsAdditionalProperty", Annotated[str, 
 
 
 class BaseModelModel(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     pass
 
 
 class BodyFunctionCreateFunctionsPost(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     file: Annotated[
         str,
         Field(
@@ -150,6 +163,7 @@ class BodyFunctionCreateFunctionsPost(BaseModel):
 
 
 class BodyFunctionUpdateFunctionsFunctionIdPost(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     file: Annotated[
         str,
         Field(
@@ -174,6 +188,7 @@ class BodyFunctionUpdateFunctionsFunctionIdPost(BaseModel):
 
 
 class BodyUploadSessionFileSessionsSessionIdFilesPost(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     file: Annotated[
         str,
         Field(
@@ -184,6 +199,7 @@ class BodyUploadSessionFileSessionsSessionIdFilesPost(BaseModel):
 
 
 class BoundingBox(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     x: Annotated[float, Field(title="X")]
     y: Annotated[float, Field(title="Y")]
     width: Annotated[float, Field(title="Width")]
@@ -199,6 +215,7 @@ class BoundingBox(BaseModel):
 
 class BrandAddress(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     street: Annotated[str | None, Field(title="Street")] = None
@@ -210,12 +227,13 @@ class BrandAddress(BaseModel):
     postal_code: Annotated[str | None, Field(title="Postal Code")] = None
 
 
-class Tag(RootModel[str]):
+class Tag(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=50, min_length=1)]
 
 
 class BrandCacheMetadata(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["hit", "miss", "zdr"], Field(title="Status")]
@@ -224,6 +242,7 @@ class BrandCacheMetadata(BaseModel):
 
 class BrandColor(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     hex: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$", title="Hex")]
@@ -231,12 +250,13 @@ class BrandColor(BaseModel):
     source: Annotated[Literal["site", "logo"], Field(title="Source")]
 
 
-class Exact(RootModel[int]):
+class Exact(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=0, title="Exact")]
 
 
 class BrandEmployees(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     range: Annotated[
@@ -251,6 +271,7 @@ class BrandEmployees(BaseModel):
 
 class BrandIndustry(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     industry: Annotated[
@@ -511,6 +532,7 @@ class BrandIndustry(BaseModel):
 
 class BrandKeyMetadata(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     credits_consumed: Annotated[int, Field(title="Credits Consumed")]
@@ -519,6 +541,7 @@ class BrandKeyMetadata(BaseModel):
 
 class BrandLinks(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     careers: Annotated[str | None, Field(title="Careers")] = None
@@ -531,6 +554,7 @@ class BrandLinks(BaseModel):
 
 class BrandSocial(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[
@@ -574,6 +598,7 @@ class BrandSocial(BaseModel):
 
 class BrandStock(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     ticker: Annotated[str | None, Field(title="Ticker")] = None
@@ -582,6 +607,7 @@ class BrandStock(BaseModel):
 
 class BrandTimeout(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     milliseconds: Annotated[int, Field(ge=1000, le=300000, title="Milliseconds")]
@@ -590,6 +616,7 @@ class BrandTimeout(BaseModel):
 
 class ButtonStyle(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     backgroundColor: Annotated[str, Field(title="Backgroundcolor")]
@@ -613,6 +640,7 @@ class ButtonStyle(BaseModel):
 
 class ButtonStyles(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     primary: ButtonStyle | None = None
@@ -621,6 +649,7 @@ class ButtonStyles(BaseModel):
 
 
 class CapabilityEndpoint(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     name: Annotated[str, Field(title="Name")]
     method: Annotated[str, Field(title="Method")]
@@ -628,6 +657,7 @@ class CapabilityEndpoint(BaseModel):
 
 
 class CaptchaSolveAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["captcha_solve"], Field(title="Type")] = "captcha_solve"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -653,6 +683,7 @@ class CaptchaSolveAction(BaseModel):
 
 
 class CaptchaStatus(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     captcha_id: Annotated[str, Field(title="Captcha Id")]
     page_id: Annotated[str, Field(title="Page Id")]
     generation: Annotated[int, Field(title="Generation")]
@@ -670,6 +701,7 @@ class CaptchaStatus(BaseModel):
 
 class CardStyle(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     backgroundColor: Annotated[str, Field(title="Backgroundcolor")]
@@ -684,10 +716,12 @@ class CardStyle(BaseModel):
 
 
 class CheckRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     question: Annotated[str, Field(min_length=1, title="Question")]
 
 
 class CheckResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     probability: Annotated[
         float,
         Field(
@@ -698,6 +732,7 @@ class CheckResponse(BaseModel):
 
 
 class Choice(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     choice: Annotated[str, Field(title="Choice")]
     probabilities: Annotated[dict[str, float], Field(title="Probabilities")]
     confidence: Annotated[float, Field(title="Confidence")]
@@ -705,6 +740,7 @@ class Choice(BaseModel):
 
 
 class ChooseRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     question: Annotated[str, Field(min_length=1, title="Question")]
     options: Annotated[
         list[str] | dict[str, str],
@@ -716,6 +752,7 @@ class ChooseRequest(BaseModel):
 
 
 class CloseTabAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["close_tab"], Field(title="Type")] = "close_tab"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Close the current tab"
@@ -723,6 +760,7 @@ class CloseTabAction(BaseModel):
 
 class Color(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     hex: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$", title="Hex")]
@@ -731,6 +769,7 @@ class Color(BaseModel):
 
 class Colors(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     accent: Annotated[str, Field(title="Accent")]
@@ -739,6 +778,7 @@ class Colors(BaseModel):
 
 
 class CompletionAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["completion"], Field(title="Type")] = "completion"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -750,6 +790,7 @@ class CompletionAction(BaseModel):
 
 class Components(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     button: ButtonStyles
@@ -757,6 +798,7 @@ class Components(BaseModel):
 
 
 class ConditionalFunctionRollbackRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     version: Annotated[
         str,
         Field(
@@ -775,6 +817,7 @@ class ConditionalFunctionRollbackRequest(BaseModel):
 
 
 class ConnectLinkContext(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     service_name: Annotated[str, Field(title="Service Name")]
     domain: Annotated[str, Field(title="Domain")]
     logo_color: Annotated[str, Field(title="Logo Color")]
@@ -800,7 +843,7 @@ class ConnectLinkContext(BaseModel):
     expires_at: Annotated[datetime, Field(title="Expires At")]
 
 
-class ExternalUserId(RootModel[str]):
+class ExternalUserId(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -812,6 +855,7 @@ class ExternalUserId(RootModel[str]):
 
 
 class ConnectLinkCreateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     template_id: Annotated[
         str,
         Field(
@@ -889,6 +933,7 @@ class ConnectLinkCreateRequest(BaseModel):
 
 
 class ConnectLinkCreateResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     connect_link_id: Annotated[str, Field(title="Connect Link Id")]
     connect_url: Annotated[str, Field(description="Send your end user here.", title="Connect Url")]
     token: Annotated[
@@ -909,6 +954,7 @@ class ConnectLinkCreateResponse(BaseModel):
 
 
 class ConnectLinkMailbox(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     email_address: Annotated[str, Field(title="Email Address")]
     provider: Annotated[str, Field(title="Provider")]
@@ -916,20 +962,24 @@ class ConnectLinkMailbox(BaseModel):
 
 
 class ConnectLinkMailboxConnectRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     provider: Annotated[Literal["gmail", "outlook"], Field(title="Provider")] = "gmail"
 
 
 class ConnectLinkMailboxConnectResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     connect_link_url: Annotated[str, Field(title="Connect Link Url")]
     mailbox_id: Annotated[str, Field(title="Mailbox Id")]
 
 
 class ConnectLinkMailboxSyncRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     mailbox_id: Annotated[str, Field(title="Mailbox Id")]
     provider: Annotated[Literal["gmail", "outlook"], Field(title="Provider")] = "gmail"
 
 
 class ConnectLinkStatusResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["pending", "submitted", "completed", "failed", "expired"],
         Field(title="Status"),
@@ -964,6 +1014,7 @@ class ConnectLinkStatusResponse(BaseModel):
 
 
 class Cookie(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
     value: Annotated[str, Field(title="Value")]
     domain: Annotated[str, Field(title="Domain")]
@@ -980,6 +1031,7 @@ class Cookie(BaseModel):
 
 
 class Credential(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     username: Annotated[str | None, Field(title="Username")]
     email: Annotated[str | None, Field(title="Email")]
     url: Annotated[str, Field(title="Url")]
@@ -987,6 +1039,7 @@ class Credential(BaseModel):
 
 class CredentialsDictInput(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     email: Annotated[str | None, Field(title="Email")] = None
@@ -996,6 +1049,7 @@ class CredentialsDictInput(BaseModel):
 
 
 class CredentialsDictOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     email: Annotated[str | None, Field(title="Email")] = None
     username: Annotated[str | None, Field(title="Username")] = None
     password: Annotated[str, Field(title="Password")]
@@ -1004,6 +1058,7 @@ class CredentialsDictOutput(BaseModel):
 
 class CreditCardDictInput(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     card_holder_name: Annotated[str, Field(title="Card Holder Name")]
@@ -1013,6 +1068,7 @@ class CreditCardDictInput(BaseModel):
 
 
 class CreditCardDictOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     card_holder_name: Annotated[str, Field(title="Card Holder Name")]
     card_number: Annotated[str, Field(title="Card Number")]
     card_cvv: Annotated[str, Field(title="Card Cvv")]
@@ -1020,6 +1076,7 @@ class CreditCardDictOutput(BaseModel):
 
 
 class DeleteCredentialsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["success", "failure"],
         Field(description="Status of the deletion", title="Status"),
@@ -1030,6 +1087,7 @@ class DeleteCredentialsResponse(BaseModel):
 
 
 class DeleteCreditCardResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["success", "failure"],
         Field(description="Status of the deletion", title="Status"),
@@ -1040,6 +1098,7 @@ class DeleteCreditCardResponse(BaseModel):
 
 
 class DeleteFunctionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["success", "failure"],
         Field(description="The status of the deletion", title="Status"),
@@ -1048,6 +1107,7 @@ class DeleteFunctionResponse(BaseModel):
 
 
 class DeleteVaultResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["success", "failure"],
         Field(description="Status of the deletion", title="Status"),
@@ -1059,6 +1119,7 @@ class DeleteVaultResponse(BaseModel):
 
 class DeliveryList(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["monitor"], Field(title="Type")]
@@ -1074,19 +1135,20 @@ class DeliveryList(BaseModel):
     tags: Annotated[list[str] | None, Field(max_length=20, title="Tags")] = None
 
 
-class Degree(RootModel[str]):
+class Degree(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Degree")]
 
 
-class FieldOfStudy(RootModel[str]):
+class FieldOfStudy(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Field Of Study")]
 
 
-class GraduationYear(RootModel[int]):
+class GraduationYear(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=1900, le=2200, title="Graduation Year")]
 
 
 class EmailReadAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["email_read"], Field(title="Type")] = "email_read"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Read recent emails from the mailbox."
@@ -1105,6 +1167,7 @@ class EmailReadAction(BaseModel):
 
 
 class EmailVerificationReadAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["email_verification_read"], Field(title="Type")] = "email_verification_read"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1138,6 +1201,7 @@ class EmailVerificationReadAction(BaseModel):
 
 
 class EvaluateJsAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["evaluate_js"], Field(title="Type")] = "evaluate_js"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1154,18 +1218,21 @@ class EvaluateJsAction(BaseModel):
 
 class ExactDetection(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["exact"], Field(title="Type")]
 
 
 class ExecutionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[bool, Field(description="Whether the operation was successful", title="Success")]
     message: Annotated[str, Field(description="A message describing the operation", title="Message")]
 
 
 class ExternalProxy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["external"], Field(title="Type")] = "external"
@@ -1175,12 +1242,13 @@ class ExternalProxy(BaseModel):
     bypass: Annotated[str | None, Field(title="Bypass")] = None
 
 
-class MaxDepth(RootModel[int]):
+class MaxDepth(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=0, le=10, title="Max Depth")]
 
 
 class ExtractTarget(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -1199,6 +1267,7 @@ class FileSource(StrEnum):
 
 class FontLink(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["google", "custom"], Field(title="Type")]
@@ -1208,6 +1277,7 @@ class FontLink(BaseModel):
 
 
 class FormFillAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["form_fill"], Field(title="Type")] = "form_fill"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1250,11 +1320,12 @@ class FormFillAction(BaseModel):
 
 
 class FrameData(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     frameUrl: Annotated[str, Field(description="URL of the frame", title="Frameurl")]
     frameData: Annotated[str, Field(description="DOM Content of the frame", title="Framedata")]
 
 
-class Slug(RootModel[str]):
+class Slug(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -1265,11 +1336,11 @@ class Slug(RootModel[str]):
     ]
 
 
-class ExpectedError(RootModel[str]):
+class ExpectedError(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, pattern="^[A-Za-z_][A-Za-z0-9_]*$")]
 
 
-class ExpectedErrors(RootModel[list[ExpectedError]]):
+class ExpectedErrors(_DeferredRootModel[list[ExpectedError]]):
     root: Annotated[
         list[ExpectedError],
         Field(
@@ -1281,6 +1352,7 @@ class ExpectedErrors(RootModel[list[ExpectedError]]):
 
 
 class FunctionMetadataUpdateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     default_runtime: Annotated[Literal["standard", "extended"] | None, Field(title="Default Runtime")] = None
     name: Annotated[str | None, Field(title="Name")] = None
     description: Annotated[str | None, Field(title="Description")] = None
@@ -1325,6 +1397,7 @@ class FunctionMetadataUpdateRequest(BaseModel):
 
 
 class FunctionRollbackRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     version: Annotated[
         str,
         Field(
@@ -1334,11 +1407,12 @@ class FunctionRollbackRequest(BaseModel):
     ]
 
 
-class MroItem(RootModel[str]):
+class MroItem(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1)]
 
 
 class FunctionRunError(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     kind: Annotated[
         Literal["expected", "retryable", "unexpected"],
         Field(
@@ -1408,6 +1482,7 @@ class FunctionRunError(BaseModel):
 
 
 class FunctionRunListItemResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     function_id: Annotated[str, Field(description="The ID of the function", title="Function Id")]
     function_run_id: Annotated[str, Field(description="The ID of the function run", title="Function Run Id")]
     created_at: Annotated[datetime, Field(title="Created At")]
@@ -1433,11 +1508,12 @@ class FunctionRunListItemResponse(BaseModel):
     ]
 
 
-class ResultPreview(RootModel[str]):
+class ResultPreview(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=16000, title="Result Preview")]
 
 
 class FunctionSchedule(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     schedule_id: Annotated[str, Field(title="Schedule Id")]
     cron: Annotated[str, Field(title="Cron")]
     variables: Annotated[dict[str, Any] | None, Field(title="Variables")] = None
@@ -1445,6 +1521,7 @@ class FunctionSchedule(BaseModel):
 
 
 class FunctionScheduleCreateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     cron: Annotated[
         str,
         Field(
@@ -1462,6 +1539,7 @@ class FunctionScheduleCreateRequest(BaseModel):
 
 
 class FunctionScheduleListResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     schedules: Annotated[
         list[FunctionSchedule],
         Field(description="The function's schedules, oldest first.", title="Schedules"),
@@ -1508,6 +1586,7 @@ class FunctionVersionOrigin(StrEnum):
 
 
 class FunctionVersionOriginInfo(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     version: Annotated[
         str,
         Field(
@@ -1538,24 +1617,29 @@ class FunctionVersionOriginInfo(BaseModel):
 
 
 class GetCookiesResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     cookies: Annotated[list[Cookie], Field(title="Cookies")]
 
 
 class GetCredentialsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     credentials: Annotated[CredentialsDictOutput, Field(description="Retrieved credentials")]
 
 
 class GetCreditCardResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     credit_card: Annotated[CreditCardDictOutput, Field(description="Retrieved credit card")]
 
 
 class GoBackAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["go_back"], Field(title="Type")] = "go_back"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Go back to the previous page (in current tab)"
 
 
 class GoForwardAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["go_forward"], Field(title="Type")] = "go_forward"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Go forward to the next page (in current tab)"
@@ -1563,6 +1647,7 @@ class GoForwardAction(BaseModel):
 
 class GotoAction(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["goto"], Field(title="Type")] = "goto"
@@ -1576,6 +1661,7 @@ class GotoAction(BaseModel):
 
 
 class GotoNewTabAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["goto_new_tab"], Field(title="Type")] = "goto_new_tab"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Goto to a URL (in new tab)"
@@ -1583,6 +1669,7 @@ class GotoNewTabAction(BaseModel):
 
 
 class HealthResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[str, Field(title="Status")] = "healthy"
     version: Annotated[str, Field(title="Version")] = "1.10.23"
     description: Annotated[str, Field(title="Description")] = (
@@ -1591,6 +1678,7 @@ class HealthResponse(BaseModel):
 
 
 class HelpAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["help"], Field(title="Type")] = "help"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Ask for clarification"
@@ -1599,6 +1687,7 @@ class HelpAction(BaseModel):
 
 class ImageResolution(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     width: Annotated[int, Field(gt=0, title="Width")]
@@ -1608,6 +1697,7 @@ class ImageResolution(BaseModel):
 
 class Interval(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["interval"], Field(title="Type")] = "interval"
@@ -1616,6 +1706,7 @@ class Interval(BaseModel):
 
 
 class LaunchPresetRecommendation(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[
         str,
         Field(description="Opaque, reusable launch preset revision ID.", title="Id"),
@@ -1624,6 +1715,7 @@ class LaunchPresetRecommendation(BaseModel):
 
 class LaunchPresetRecommendationRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     domain: Annotated[
@@ -1637,26 +1729,28 @@ class LaunchPresetRecommendationRequest(BaseModel):
 
 
 class ListCredentialsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     credentials: Annotated[
         list[Credential],
         Field(description="URLs for which we hold credentials", title="Credentials"),
     ]
 
 
-class City(RootModel[str]):
+class City(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="City")]
 
 
-class Region(RootModel[str]):
+class Region(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Region")]
 
 
-class Country(RootModel[str]):
+class Country(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Country")]
 
 
 class LocationClue(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     city: Annotated[City | None, Field(title="City")] = None
@@ -1665,26 +1759,28 @@ class LocationClue(BaseModel):
 
 
 class ManagedAuthCredentials(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     username: Annotated[str | None, Field(title="Username")] = None
     email: Annotated[str | None, Field(title="Email")] = None
     password: Annotated[SecretStr, Field(title="Password")]
     mfa_secret: Annotated[SecretStr | None, Field(title="Mfa Secret")] = None
 
 
-class Rating(RootModel[float]):
+class Rating(_DeferredRootModel[float]):
     root: Annotated[float, Field(ge=0.0, le=5.0, title="Rating")]
 
 
-class Latitude(RootModel[float]):
+class Latitude(_DeferredRootModel[float]):
     root: Annotated[float, Field(ge=-90.0, le=90.0, title="Latitude")]
 
 
-class Longitude(RootModel[float]):
+class Longitude(_DeferredRootModel[float]):
     root: Annotated[float, Field(ge=-180.0, le=180.0, title="Longitude")]
 
 
 class MapsHours(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     day: Annotated[str | None, Field(title="Day")] = None
@@ -1693,6 +1789,7 @@ class MapsHours(BaseModel):
 
 class MapsOrderLink(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     link: Annotated[str, Field(title="Link")]
@@ -1701,18 +1798,20 @@ class MapsOrderLink(BaseModel):
 
 class MapsParseParams(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["prebuilt"], Field(title="Type")]
     parser: Annotated[Literal["google-maps"], Field(title="Parser")]
 
 
-class Search(RootModel[str]):
+class Search(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=2000, min_length=1, title="Search")]
 
 
 class MapsSearchRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str | None, Field(title="Url")] = None
@@ -1721,6 +1820,7 @@ class MapsSearchRequest(BaseModel):
 
 class MarkdownParams(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     includeLinks: Annotated[bool, Field(title="Includelinks")] = True
@@ -1729,6 +1829,7 @@ class MarkdownParams(BaseModel):
 
 
 class MouseClickAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["mouse_click"], Field(title="Type")] = "mouse_click"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1763,6 +1864,7 @@ class MouseClickAction(BaseModel):
 
 
 class MouseDragAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["mouse_drag"], Field(title="Type")] = "mouse_drag"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1821,7 +1923,7 @@ class MouseDragAction(BaseModel):
     ] = 0
 
 
-class FromX(RootModel[float]):
+class FromX(_DeferredRootModel[float]):
     root: Annotated[
         float,
         Field(
@@ -1832,7 +1934,7 @@ class FromX(RootModel[float]):
     ]
 
 
-class FromY(RootModel[float]):
+class FromY(_DeferredRootModel[float]):
     root: Annotated[
         float,
         Field(
@@ -1844,6 +1946,7 @@ class FromY(RootModel[float]):
 
 
 class MouseMoveAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["mouse_move"], Field(title="Type")] = "mouse_move"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -1890,16 +1993,17 @@ class MouseMoveAction(BaseModel):
     ] = 25
 
 
-class First(RootModel[str]):
+class First(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="First")]
 
 
-class Last(RootModel[str]):
+class Last(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Last")]
 
 
 class NameClue(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     first: Annotated[First | None, Field(title="First")] = None
@@ -1908,6 +2012,7 @@ class NameClue(BaseModel):
 
 class NewsDateFilter(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     from_: Annotated[int | None, Field(alias="from", title="From")] = None
@@ -1916,6 +2021,7 @@ class NewsDateFilter(BaseModel):
 
 class NewsEntityDomain(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["domain"], Field(title="Type")]
@@ -1924,6 +2030,7 @@ class NewsEntityDomain(BaseModel):
 
 class NewsEntityIsin(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["isin"], Field(title="Type")]
@@ -1932,6 +2039,7 @@ class NewsEntityIsin(BaseModel):
 
 class NewsEntityName(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["name"], Field(title="Type")]
@@ -1940,6 +2048,7 @@ class NewsEntityName(BaseModel):
 
 class NewsEntityTicker(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["ticker"], Field(title="Type")]
@@ -2027,16 +2136,16 @@ class NewsEntityTicker(BaseModel):
     ] = None
 
 
-class SourceDomainItem(RootModel[str]):
+class SourceDomainItem(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=253, min_length=1)]
 
 
-class SourceDomain(RootModel[list[SourceDomainItem]]):
+class SourceDomain(_DeferredRootModel[list[SourceDomainItem]]):
     root: Annotated[list[SourceDomainItem], Field(max_length=3, min_length=1, title="Sourcedomain")]
 
 
 class SourceCountry(
-    RootModel[
+    _DeferredRootModel[
         list[
             Literal[
                 "ae",
@@ -2107,7 +2216,7 @@ class SourceCountry(
 
 
 class ArticleLanguage(
-    RootModel[list[Literal["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pt", "ru", "zh"]]]
+    _DeferredRootModel[list[Literal["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pt", "ru", "zh"]]]
 ):
     root: Annotated[
         list[Literal["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pt", "ru", "zh"]],
@@ -2115,7 +2224,7 @@ class ArticleLanguage(
     ]
 
 
-class ArticleType(RootModel[list[Literal["editorial", "press_release", "regulatory_filing", "advisory"]]]):
+class ArticleType(_DeferredRootModel[list[Literal["editorial", "press_release", "regulatory_filing", "advisory"]]]):
     root: Annotated[
         list[Literal["editorial", "press_release", "regulatory_filing", "advisory"]],
         Field(max_length=3, min_length=1, title="Articletype"),
@@ -2124,6 +2233,7 @@ class ArticleType(RootModel[list[Literal["editorial", "press_release", "regulato
 
 class NewsFilter(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     sourceDomain: Annotated[SourceDomain | None, Field(title="Sourcedomain")] = None
@@ -2133,12 +2243,13 @@ class NewsFilter(BaseModel):
     date: NewsDateFilter | None = None
 
 
-class Confidence(RootModel[float]):
+class Confidence(_DeferredRootModel[float]):
     root: Annotated[float, Field(ge=0.0, le=1.0, title="Confidence")]
 
 
 class NewsMatch(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     level: Annotated[Literal["primary", "secondary"], Field(title="Level")]
@@ -2147,6 +2258,7 @@ class NewsMatch(BaseModel):
 
 class NewsMeta(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     count: Annotated[int, Field(ge=0, title="Count")]
@@ -2154,6 +2266,7 @@ class NewsMeta(BaseModel):
 
 class NewsSearchBy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["entity"], Field(title="Type")]
@@ -2163,12 +2276,13 @@ class NewsSearchBy(BaseModel):
     ]
 
 
-class Cursor(RootModel[str]):
+class Cursor(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=300, title="Cursor")]
 
 
 class NewsSort(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["newest", "relevance"], Field(title="Type")] = "newest"
@@ -2176,6 +2290,7 @@ class NewsSort(BaseModel):
 
 class NewsSource(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str, Field(title="Name")]
@@ -2184,6 +2299,7 @@ class NewsSource(BaseModel):
 
 
 class NodeSelectors(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     css_selector: Annotated[str, Field(title="Css Selector")]
     xpath_selector: Annotated[str, Field(title="Xpath Selector")]
     in_iframe: Annotated[bool, Field(title="In Iframe")]
@@ -2196,6 +2312,7 @@ class NodeSelectors(BaseModel):
 
 class NotFoundMatch(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["not_found"], Field(title="Status")]
@@ -2203,7 +2320,7 @@ class NotFoundMatch(BaseModel):
     person: Annotated[None, Field(title="Person")]
 
 
-class StickySession(RootModel[str]):
+class StickySession(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -2216,6 +2333,7 @@ class StickySession(RootModel[str]):
 
 class ObserveRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     min_nb_actions: Annotated[
@@ -2249,16 +2367,17 @@ class ObserveRequest(BaseModel):
     ] = None
 
 
-class Name(RootModel[str]):
+class Name(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Name")]
 
 
-class Domain(RootModel[str]):
+class Domain(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=253, min_length=1, title="Domain")]
 
 
 class OrganizationClue(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[Name | None, Field(title="Name")] = None
@@ -2266,6 +2385,7 @@ class OrganizationClue(BaseModel):
 
 
 class PageDocumentResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     url: Annotated[str, Field(title="Url")]
     title: Annotated[str, Field(title="Title")] = ""
     html: Annotated[str, Field(title="Html")] = ""
@@ -2278,19 +2398,20 @@ class PageDocumentResponse(BaseModel):
     timings: Annotated[dict[str, float], Field(title="Timings")] = {}
 
 
-class Instructions(RootModel[str]):
+class Instructions(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=2000, min_length=1, title="Instructions")]
 
 
-class IncludeSelector(RootModel[str]):
+class IncludeSelector(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=2048, min_length=1)]
 
 
-class ExcludeSelector(RootModel[str]):
+class ExcludeSelector(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=2048, min_length=1)]
 
 
 class PaginatedResponseFunctionRunListItemResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[FunctionRunListItemResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -2299,6 +2420,7 @@ class PaginatedResponseFunctionRunListItemResponse(BaseModel):
 
 
 class ParameterInfo(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
     type: Annotated[str | None, Field(title="Type")] = None
     default: Annotated[str | None, Field(title="Default")] = None
@@ -2306,18 +2428,21 @@ class ParameterInfo(BaseModel):
 
 class ParsedOutput(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class PaymentConnectRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     mode: Annotated[Literal["test", "live"], Field(title="Mode")] = "live"
 
 
 class PaymentConnectionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     mode: Annotated[str, Field(title="Mode")]
     status: Annotated[str, Field(title="Status")]
@@ -2328,6 +2453,7 @@ class PaymentConnectionResponse(BaseModel):
 
 
 class PaymentConnectionStatusResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[
         str | None,
         Field(
@@ -2349,19 +2475,22 @@ class PaymentConnectionStatusResponse(BaseModel):
 
 
 class PaymentDisconnectError(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     detail: Annotated[str, Field(title="Detail")]
 
 
 class PaymentDisconnectResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     mode: Annotated[Literal["test", "live"], Field(title="Mode")]
     status: Annotated[Literal["disconnected"], Field(title="Status")] = "disconnected"
 
 
-class ActionUrl(RootModel[str]):
+class ActionUrl(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=4096, title="Action Url")]
 
 
 class PaymentNextAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[
         Literal[
             "ssn_verification",
@@ -2384,7 +2513,7 @@ class PaymentNextAction(BaseModel):
     expires_at: Annotated[datetime | None, Field(title="Expires At")] = None
 
 
-class Amount(RootModel[float]):
+class Amount(_DeferredRootModel[float]):
     root: Annotated[
         float,
         Field(
@@ -2397,6 +2526,7 @@ class Amount(RootModel[float]):
 
 class PaymentRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     amount: Annotated[
@@ -2421,6 +2551,7 @@ class PaymentRequest(BaseModel):
 
 
 class PaymentResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     session_id: Annotated[str, Field(title="Session Id")]
     status: Annotated[str, Field(title="Status")]
@@ -2460,20 +2591,21 @@ class PaymentResponse(BaseModel):
     ] = None
 
 
-class SocialUrls(RootModel[list[AnyUrl]]):
+class SocialUrls(_DeferredRootModel[list[AnyUrl]]):
     root: Annotated[list[AnyUrl], Field(max_length=20, min_length=1, title="Social Urls")]
 
 
-class Email(RootModel[EmailStr]):
+class Email(_DeferredRootModel[EmailStr]):
     root: Annotated[EmailStr, Field(max_length=320, title="Email")]
 
 
-class Tags(RootModel[list[Tag]]):
+class Tags(_DeferredRootModel[list[Tag]]):
     root: Annotated[list[Tag], Field(max_length=20, title="Tags")]
 
 
 class PeopleTimeout(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     milliseconds: Annotated[int, Field(ge=1000, le=300000, title="Milliseconds")]
@@ -2482,13 +2614,14 @@ class PeopleTimeout(BaseModel):
 
 class PerformAction(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     do: Annotated[Literal["perform"], Field(title="Do")]
     action: Annotated[str, Field(max_length=500, min_length=1, title="Action")]
 
 
-class AvatarUrl(RootModel[str]):
+class AvatarUrl(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -2498,16 +2631,17 @@ class AvatarUrl(RootModel[str]):
     ]
 
 
-class Month(RootModel[int]):
+class Month(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=1, le=12, title="Month")]
 
 
-class Day(RootModel[int]):
+class Day(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=1, le=31, title="Day")]
 
 
 class PersonDate(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     year: Annotated[int, Field(title="Year")]
@@ -2517,6 +2651,7 @@ class PersonDate(BaseModel):
 
 class PersonLocation(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     display: Annotated[str | None, Field(title="Display")] = None
@@ -2528,6 +2663,7 @@ class PersonLocation(BaseModel):
 
 class PersonName(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     full: Annotated[str | None, Field(title="Full")] = None
@@ -2537,6 +2673,7 @@ class PersonName(BaseModel):
 
 class PersonOrganization(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str, Field(title="Name")]
@@ -2545,6 +2682,7 @@ class PersonOrganization(BaseModel):
 
 class PersonRole(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     title: Annotated[str, Field(title="Title")]
@@ -2558,6 +2696,7 @@ class PersonRole(BaseModel):
 
 class PlaywrightStorageItem(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str, Field(title="Name")]
@@ -2566,6 +2705,7 @@ class PlaywrightStorageItem(BaseModel):
 
 class PlaywrightStorageOrigin(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     origin: Annotated[str, Field(title="Origin")]
@@ -2580,6 +2720,7 @@ class PlaywrightStorageOrigin(BaseModel):
 
 
 class PressKeyAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["press_key"], Field(title="Type")] = "press_key"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -2590,6 +2731,7 @@ class PressKeyAction(BaseModel):
 
 class ProductParams(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     dedupeImages: Annotated[bool, Field(title="Dedupeimages")] = False
@@ -2597,6 +2739,7 @@ class ProductParams(BaseModel):
 
 class ProductVariant(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     sku: Annotated[str | None, Field(title="Sku")] = None
@@ -2607,6 +2750,7 @@ class ProductVariant(BaseModel):
 
 class ProfileCookiesImportRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     cookies: Annotated[list[Cookie], Field(min_length=1, title="Cookies")]
@@ -2615,6 +2759,7 @@ class ProfileCookiesImportRequest(BaseModel):
 
 
 class ProfileCookiesImportResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[bool, Field(title="Success")]
     message: Annotated[str, Field(title="Message")]
     cookies_count: Annotated[int, Field(title="Cookies Count")]
@@ -2623,17 +2768,20 @@ class ProfileCookiesImportResponse(BaseModel):
 
 class ProfileCreateRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str | None, Field(description="Name of the profile", title="Name")] = None
 
 
 class ProfileDeleteResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[bool, Field(title="Success")] = True
     message: Annotated[str, Field(title="Message")] = "Profile deleted successfully"
 
 
 class ProfileDuplicateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[
         str | None,
         Field(
@@ -2643,12 +2791,13 @@ class ProfileDuplicateRequest(BaseModel):
     ] = None
 
 
-class Domains(RootModel[list[str]]):
+class Domains(_DeferredRootModel[list[str]]):
     root: Annotated[list[str], Field(max_length=2000, min_length=1, title="Domains")]
 
 
 class ProfileStateImportRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     cookies: Annotated[list[Cookie] | None, Field(max_length=10000, title="Cookies")] = None
@@ -2676,6 +2825,7 @@ class ProfileStateImportRequest(BaseModel):
 
 
 class ProfileStateImportResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[bool, Field(title="Success")]
     cookies_count: Annotated[int, Field(title="Cookies Count")]
     local_storage_origins: Annotated[int, Field(title="Local Storage Origins")]
@@ -2895,17 +3045,19 @@ class ProxyGeolocationCountry(StrEnum):
 
 
 class ReloadAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["reload"], Field(title="Type")] = "reload"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Reload the current page"
 
 
-class DelaysSecond(RootModel[int]):
+class DelaysSecond(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=1, le=86400)]
 
 
 class Retry(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     delays_seconds: Annotated[list[DelaysSecond] | None, Field(max_length=10, title="Delays Seconds")] = None
@@ -2913,17 +3065,18 @@ class Retry(BaseModel):
 
 class RetryDelivery(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     force: Annotated[bool, Field(title="Force")] = False
     tags: Annotated[list[str] | None, Field(max_length=20, title="Tags")] = None
 
 
-class RootModelAny(RootModel[Any]):
+class RootModelAny(_DeferredRootModel[Any]):
     root: Annotated[Any, Field(title="RootModel[Any]")]
 
 
-class Version(RootModel[str]):
+class Version(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -2936,6 +3089,7 @@ class Version(RootModel[str]):
 
 class RunFunctionRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     workflow_id: Annotated[
@@ -2974,23 +3128,27 @@ class RunFunctionRequest(BaseModel):
 
 
 class RunPayloadReference(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     size_bytes: Annotated[int, Field(gt=0, le=268435456, title="Size Bytes")]
     sha256: Annotated[str, Field(pattern="^[A-Za-z0-9+/]{43}=$", title="Sha256")]
     upload_id: Annotated[UUID, Field(title="Upload Id")]
 
 
 class RunPayloadUploadRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     size_bytes: Annotated[int, Field(gt=0, le=268435456, title="Size Bytes")]
     sha256: Annotated[str, Field(pattern="^[A-Za-z0-9+/]{43}=$", title="Sha256")]
 
 
 class RunPayloadUploadResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     reference: RunPayloadReference
     url: Annotated[str, Field(title="Url")]
     headers: Annotated[dict[str, str], Field(title="Headers")]
 
 
 class RuntimePackage(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     import_name: Annotated[
         str,
         Field(
@@ -3029,20 +3187,24 @@ class RuntimePackage(BaseModel):
 
 
 class ScheduleDeleteResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[str, Field(title="Status")]
 
 
 class ScheduleResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[str, Field(title="Status")]
 
 
 class SchemaGenerationResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[bool, Field(title="Success")]
     model_schema: Annotated[dict[str, Any] | None, Field(title="Model Schema")] = None
     error: Annotated[str | None, Field(title="Error")] = None
 
 
 class ScrapeAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["scrape"], Field(title="Type")] = "scrape"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3089,6 +3251,7 @@ class ScrapeAction(BaseModel):
 
 class ScrapeFormats(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     html: Annotated[bool, Field(title="Html")] = False
@@ -3099,6 +3262,7 @@ class ScrapeFormats(BaseModel):
 
 class ScrapeFromHtmlRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     selector: Annotated[
@@ -3181,12 +3345,14 @@ class ScrapeFromHtmlRequest(BaseModel):
 
 class ScrapeOutput(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class ScrapeRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     selector: Annotated[
@@ -3262,6 +3428,7 @@ class ScrapeRequest(BaseModel):
 
 class ScrapeResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -3282,6 +3449,7 @@ class ScrapeResponse(BaseModel):
 
 
 class Screenshot(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     raw: Annotated[
         str,
         Field(
@@ -3292,16 +3460,17 @@ class Screenshot(BaseModel):
     bboxes: Annotated[list[BoundingBox] | None, Field(title="Bboxes")] = None
 
 
-class Amount1(RootModel[int]):
+class Amount1(_DeferredRootModel[int]):
     root: Annotated[int, Field(ge=1, le=100000, title="Amount")] = "viewport"
 
 
-class Container(RootModel[str]):
+class Container(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=2000, min_length=1, title="Container")]
 
 
 class ScrollAction(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     do: Annotated[Literal["scroll"], Field(title="Do")]
@@ -3314,7 +3483,7 @@ class ScrollAction(BaseModel):
     maxScrolls: Annotated[int, Field(ge=1, le=50, title="Maxscrolls")] = 1
 
 
-class Selector(RootModel[str]):
+class Selector(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -3326,6 +3495,7 @@ class Selector(RootModel[str]):
 
 
 class ScrollDownAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["scroll_down"], Field(title="Type")] = "scroll_down"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3342,6 +3512,7 @@ class ScrollDownAction(BaseModel):
 
 
 class ScrollUpAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["scroll_up"], Field(title="Type")] = "scroll_up"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3359,6 +3530,7 @@ class ScrollUpAction(BaseModel):
 
 class SearchRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
     q: Annotated[str, Field(description="The search query", title="Q")]
@@ -3381,7 +3553,7 @@ class SecretNamespace(StrEnum):
     TAILSCALE = "tailscale"
 
 
-class Hosts(RootModel[list[str]]):
+class Hosts(_DeferredRootModel[list[str]]):
     root: Annotated[
         list[str],
         Field(
@@ -3394,6 +3566,7 @@ class Hosts(RootModel[list[str]]):
 
 class SecretProxy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["secret"], Field(title="Type")] = "secret"
@@ -3432,6 +3605,7 @@ class SecretProxy(BaseModel):
 
 
 class SecretProxySummary(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     server: Annotated[str, Field(description="URL of the secret proxy.", title="Server")]
     hosts: Annotated[
         list[str],
@@ -3447,16 +3621,19 @@ class SecretProxySummary(BaseModel):
 
 
 class SecretStoreRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     namespace: SecretNamespace
     name: Annotated[str, Field(max_length=128, min_length=1, title="Name")]
     value: Annotated[str, Field(min_length=1, title="Value")]
 
 
 class SecretValueResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     value: Annotated[str, Field(title="Value")]
 
 
 class SelectDropdownOptionActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["select_dropdown_option"], Field(title="Type")] = "select_dropdown_option"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3477,6 +3654,7 @@ class SelectDropdownOptionActionInput(BaseModel):
 
 
 class SelectDropdownOptionActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["select_dropdown_option"], Field(title="Type")] = "select_dropdown_option"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3492,6 +3670,7 @@ class SelectDropdownOptionActionOutput(BaseModel):
 
 
 class SelectOption(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     value: Annotated[str, Field(title="Value")]
     label: Annotated[str, Field(title="Label")]
     selected: Annotated[bool, Field(title="Selected")] = False
@@ -3500,6 +3679,7 @@ class SelectOption(BaseModel):
 
 class SemanticDetection(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["semantic"], Field(title="Type")]
@@ -3507,6 +3687,7 @@ class SemanticDetection(BaseModel):
 
 
 class SerializedError(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     error_type: Annotated[str, Field(title="Error Type")]
     dev_message: Annotated[str, Field(title="Dev Message")]
     user_message: Annotated[str, Field(title="User Message")]
@@ -3516,6 +3697,7 @@ class SerializedError(BaseModel):
 
 
 class SessionFile(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     session_id: Annotated[str, Field(title="Session Id")]
     filename: Annotated[str, Field(title="Filename")]
@@ -3535,6 +3717,7 @@ class SessionFile(BaseModel):
 
 
 class SessionFilesPage(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     files: Annotated[list[SessionFile], Field(title="Files")]
     total: Annotated[int, Field(title="Total")]
     limit: Annotated[int, Field(title="Limit")]
@@ -3542,6 +3725,7 @@ class SessionFilesPage(BaseModel):
 
 
 class SessionOffsetResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     offset: Annotated[
         int,
         Field(description="Current state of the session trajectory", title="Offset"),
@@ -3549,6 +3733,7 @@ class SessionOffsetResponse(BaseModel):
 
 
 class SessionPageDocumentRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     url: Annotated[str, Field(title="Url")]
     timeout_ms: Annotated[int, Field(ge=1, le=300000, title="Timeout Ms")] = 60000
     timeout_behavior: Annotated[Literal["fail", "return-partial"], Field(title="Timeout Behavior")] = "fail"
@@ -3560,6 +3745,7 @@ class SessionPageDocumentRequest(BaseModel):
 
 class SessionProfile(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     id: Annotated[str, Field(description="Profile ID to use for this session", title="Id")]
@@ -3573,11 +3759,12 @@ class SessionProfile(BaseModel):
 
 
 class SessionProfilePreviewResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     profile: SessionProfile | None = None
     cookie_domains: Annotated[list[str] | None, Field(title="Cookie Domains")] = None
 
 
-class ProfileId(RootModel[str]):
+class ProfileId(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -3588,7 +3775,7 @@ class ProfileId(RootModel[str]):
     ]
 
 
-class Name1(RootModel[str]):
+class Name1(_DeferredRootModel[str]):
     root: Annotated[
         str,
         Field(
@@ -3601,6 +3788,7 @@ class Name1(RootModel[str]):
 
 class SessionProfileSaveRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     profile_id: Annotated[
@@ -3620,6 +3808,7 @@ class SessionProfileSaveRequest(BaseModel):
 
 
 class SessionStepsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     steps: Annotated[
         list[dict[str, Any]],
         Field(
@@ -3637,6 +3826,7 @@ class SessionStepsResponse(BaseModel):
 
 
 class SessionWarning(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     code: Annotated[str, Field(description="Stable machine-readable warning code.", title="Code")]
     message: Annotated[
         str,
@@ -3646,6 +3836,7 @@ class SessionWarning(BaseModel):
 
 class Shadows(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     sm: Annotated[str, Field(title="Sm")]
@@ -3655,16 +3846,17 @@ class Shadows(BaseModel):
     inner: Annotated[str, Field(title="Inner")]
 
 
-class IncludeItem(RootModel[str]):
+class IncludeItem(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1)]
 
 
-class ExcludeItem(RootModel[str]):
+class ExcludeItem(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1)]
 
 
 class SitemapTarget(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -3675,6 +3867,7 @@ class SitemapTarget(BaseModel):
 
 
 class SmsReadAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["sms_read"], Field(title="Type")] = "sms_read"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Read sms messages received recently."
@@ -3708,6 +3901,7 @@ class SpaceCategory(StrEnum):
 
 class Spacing(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     xs: Annotated[str, Field(title="Xs")]
@@ -3718,6 +3912,7 @@ class Spacing(BaseModel):
 
 
 class StructuredDataBaseModel(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     success: Annotated[
         bool,
         Field(description="Whether the data was extracted successfully", title="Success"),
@@ -3740,6 +3935,7 @@ class StructuredDataBaseModel(BaseModel):
 
 class StyleguideCacheMetadata(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["hit", "miss"], Field(title="Status")] = "miss"
@@ -3748,6 +3944,7 @@ class StyleguideCacheMetadata(BaseModel):
 
 class StyleguideTimeout(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     milliseconds: Annotated[int, Field(ge=1, le=300000, title="Milliseconds")]
@@ -3755,6 +3952,7 @@ class StyleguideTimeout(BaseModel):
 
 
 class SwitchTabAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["switch_tab"], Field(title="Type")] = "switch_tab"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Switch to a tab (identified by its index)"
@@ -3762,6 +3960,7 @@ class SwitchTabAction(BaseModel):
 
 
 class TabsData(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     tab_id: Annotated[int, Field(title="Tab Id")]
     title: Annotated[str, Field(title="Title")]
     url: Annotated[str, Field(title="Url")]
@@ -3769,6 +3968,7 @@ class TabsData(BaseModel):
 
 class TailnetProxy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["tailnet"], Field(title="Type")] = "tailnet"
@@ -3779,6 +3979,7 @@ class TailnetProxy(BaseModel):
 
 class TypographyStyle(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     fontFamily: Annotated[str, Field(title="Fontfamily")]
@@ -3790,6 +3991,7 @@ class TypographyStyle(BaseModel):
 
 
 class UpdateFunctionRunResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     function_id: Annotated[str, Field(description="The ID of the function", title="Function Id")]
     function_run_id: Annotated[str, Field(description="The ID of the function run", title="Function Run Id")]
     updated_at: Annotated[datetime, Field(title="Updated At")]
@@ -3813,19 +4015,20 @@ class UpdateFunctionRunResponse(BaseModel):
     ]
 
 
-class Name2(RootModel[str]):
+class Name2(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Name")]
 
 
-class Tags1Item(RootModel[str]):
+class Tags1Item(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=50, min_length=1)]
 
 
-class Tags1(RootModel[list[Tags1Item]]):
+class Tags1(_DeferredRootModel[list[Tags1Item]]):
     root: Annotated[list[Tags1Item], Field(max_length=20, title="Tags")]
 
 
 class UploadFileActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["upload_file"], Field(title="Type")] = "upload_file"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3846,6 +4049,7 @@ class UploadFileActionInput(BaseModel):
 
 
 class UploadFileActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["upload_file"], Field(title="Type")] = "upload_file"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -3861,6 +4065,7 @@ class UploadFileActionOutput(BaseModel):
 
 
 class ValidationError(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     loc: Annotated[list[str | int], Field(title="Location")]
     msg: Annotated[str, Field(title="Message")]
     type: Annotated[str, Field(title="Error Type")]
@@ -3869,6 +4074,7 @@ class ValidationError(BaseModel):
 
 
 class Vault(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
     created_at: Annotated[datetime, Field(title="Created At")]
     vault_id: Annotated[str, Field(title="Vault Id")]
@@ -3877,16 +4083,19 @@ class Vault(BaseModel):
 
 class VaultCreateRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str, Field(description="Name of the vault", title="Name")] = "default"
 
 
 class VaultUpdateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
 
 
 class ViewportData(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     scroll_x: Annotated[int, Field(title="Scroll X")]
     scroll_y: Annotated[int, Field(title="Scroll Y")]
     viewport_width: Annotated[int, Field(title="Viewport Width")]
@@ -3896,6 +4105,7 @@ class ViewportData(BaseModel):
 
 
 class WaitActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["wait"], Field(title="Type")] = "wait"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Wait for a given amount of time (in milliseconds)"
@@ -3912,6 +4122,7 @@ class WaitActionOutput(BaseModel):
 
 class WebSocketUrls(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     cdp: Annotated[
@@ -3936,6 +4147,7 @@ class WebSocketUrls(BaseModel):
 
 class Webhook(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -3946,12 +4158,13 @@ class Webhook(BaseModel):
     retry: Retry | None = None
 
 
-class Duration(RootModel[float]):
+class Duration(_DeferredRootModel[float]):
     root: Annotated[float, Field(ge=0.0, title="Duration")]
 
 
 class YouTubeCaption(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     start: Annotated[float, Field(ge=0.0, title="Start")]
@@ -3961,6 +4174,7 @@ class YouTubeCaption(BaseModel):
 
 class YouTubeExtractRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     includeImages: Annotated[bool, Field(title="Includeimages")] = False
@@ -3969,6 +4183,7 @@ class YouTubeExtractRequest(BaseModel):
 
 class YouTubeMetadata(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     kind: Annotated[Literal["video", "channel"], Field(title="Kind")]
@@ -3988,6 +4203,7 @@ class YouTubeMetadata(BaseModel):
 
 class YouTubeVideo(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     id: Annotated[str, Field(title="Id")]
@@ -4000,6 +4216,7 @@ class YouTubeVideo(BaseModel):
 
 class NotteApiDataApisMonitorsModelsWaitAction(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     do: Annotated[Literal["wait"], Field(title="Do")]
@@ -4007,6 +4224,7 @@ class NotteApiDataApisMonitorsModelsWaitAction(BaseModel):
 
 
 class NotteCoreActionsActionsWaitAction(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["wait"], Field(title="Type")] = "wait"
     category: Annotated[str, Field(title="Category")] = "Special Browser Actions"
     description: Annotated[str, Field(title="Description")] = "Wait for a given amount of time (in milliseconds)"
@@ -4022,11 +4240,13 @@ class NotteCoreActionsActionsWaitAction(BaseModel):
 
 
 class AnythingStartRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     task: Annotated[str, Field(title="Task")]
 
 
 class Role(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     old: Literal["owner", "admin", "member"]
@@ -4035,6 +4255,7 @@ class Role(BaseModel):
 
 class Changes(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     role: Role
@@ -4042,6 +4263,7 @@ class Changes(BaseModel):
 
 class Metadata(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     display_name: str | None = None
@@ -4054,6 +4276,7 @@ class Metadata(BaseModel):
 
 class AuditEvent(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     id: Annotated[int, Field(title="Id")]
@@ -4086,6 +4309,7 @@ class AuditEvent(BaseModel):
 
 class AuditEventListResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     items: Annotated[list[AuditEvent], Field(title="Items")]
@@ -4100,6 +4324,7 @@ class AuditEventListResponse(BaseModel):
 
 
 class DeletePersonaResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["success", "failure"],
         Field(description="Status of the deletion", title="Status"),
@@ -4110,6 +4335,7 @@ class DeletePersonaResponse(BaseModel):
 
 
 class EmailAttachment(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     filename: Annotated[str, Field(description="Filename, as the sender named it", title="Filename")]
     content_type: Annotated[
         str,
@@ -4123,6 +4349,7 @@ class EmailAttachment(BaseModel):
 
 
 class EmailResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     subject: Annotated[str, Field(description="Subject of the email", title="Subject")]
     email_id: Annotated[str, Field(description="Email UUID", title="Email Id")]
     created_at: Annotated[datetime, Field(description="Creation date", title="Created At")]
@@ -4162,6 +4389,7 @@ class EmailResponse(BaseModel):
 
 
 class HostPresetEntry(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     host: Annotated[str, Field(title="Host")]
     provider: Annotated[str, Field(title="Provider")]
     evidence: Annotated[Literal["observed", "documented"], Field(title="Evidence")]
@@ -4169,6 +4397,7 @@ class HostPresetEntry(BaseModel):
 
 
 class MailboxConnectRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     provider: Annotated[Literal["gmail", "microsoft_outlook"], Field(title="Provider")] = "gmail"
     success_redirect_uri: Annotated[str, Field(title="Success Redirect Uri")]
     error_redirect_uri: Annotated[str, Field(title="Error Redirect Uri")]
@@ -4177,12 +4406,14 @@ class MailboxConnectRequest(BaseModel):
 
 
 class MailboxConnectResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     connect_link_url: Annotated[str, Field(title="Connect Link Url")]
     expires_at: Annotated[str | None, Field(title="Expires At")] = None
     mailbox_id: Annotated[str, Field(title="Mailbox Id")]
 
 
 class MailboxConnection(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     provider: Annotated[Literal["gmail", "microsoft_outlook"], Field(title="Provider")] = "gmail"
     email_address: Annotated[str, Field(title="Email Address")]
@@ -4195,20 +4426,24 @@ class MailboxConnection(BaseModel):
 
 
 class MailboxListResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[MailboxConnection], Field(title="Items")]
 
 
 class MailboxSyncRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     mailbox_id: Annotated[str | None, Field(title="Mailbox Id")] = None
     provider: Annotated[Literal["gmail", "microsoft_outlook"] | None, Field(title="Provider")] = None
 
 
 class MailboxUpdateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     allow_all_senders: Annotated[bool, Field(title="Allow All Senders")]
     allowed_sender_domains: Annotated[list[str] | None, Field(max_length=100, title="Allowed Sender Domains")] = None
 
 
 class ManagedAuthOperation(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     connection_id: Annotated[str, Field(title="Connection Id")]
     session_id: Annotated[str | None, Field(title="Session Id")] = None
@@ -4229,6 +4464,7 @@ class ManagedAuthOperation(BaseModel):
 
 
 class ManagedAuthReadiness(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     session_id: Annotated[str, Field(title="Session Id")]
     status: Annotated[Literal["authenticating", "active", "failed", "closed"], Field(title="Status")]
     operations: Annotated[list[ManagedAuthOperation] | None, Field(title="Operations")] = None
@@ -4236,12 +4472,14 @@ class ManagedAuthReadiness(BaseModel):
 
 
 class MouseReplayPage(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     mouse_manifest_url: Annotated[str | None, Field(title="Mouse Manifest Url")] = None
     mouse_chunk_urls: Annotated[list[str] | None, Field(title="Mouse Chunk Urls")] = None
     mouse_next_offset: Annotated[int | None, Field(title="Mouse Next Offset")] = None
 
 
 class NetworkBatchFile(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     key: Annotated[str, Field(title="Key")]
     size: Annotated[int, Field(title="Size")]
     download_url: Annotated[str | None, Field(title="Download Url")] = None
@@ -4249,6 +4487,7 @@ class NetworkBatchFile(BaseModel):
 
 
 class NetworkLogsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     session_id: Annotated[str, Field(title="Session Id")]
     format: Annotated[str, Field(title="Format")] = "batched_v1"
     batches: Annotated[list[NetworkBatchFile], Field(title="Batches")]
@@ -4262,6 +4501,7 @@ class PersonaEmailProvider(StrEnum):
 
 
 class PersonaResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     persona_id: Annotated[str, Field(description="ID of the created persona", title="Persona Id")]
     status: Annotated[str, Field(description="Status of the persona (active, closed)", title="Status")]
     first_name: Annotated[str, Field(description="First name of the persona", title="First Name")]
@@ -4291,10 +4531,12 @@ class PersonaResponse(BaseModel):
 
 
 class PersonaUpdateRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
 
 
 class ReplayMissingResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     detail: Annotated[str, Field(title="Detail")]
     session_id: Annotated[str | None, Field(title="Session Id")]
     status: Annotated[int, Field(title="Status")]
@@ -4308,6 +4550,7 @@ class ReplayMissingResponse(BaseModel):
 
 
 class ReplayResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     playlist_content: Annotated[str | None, Field(title="Playlist Content")] = None
     mp4_url: Annotated[str | None, Field(title="Mp4 Url")] = None
     expires_at: Annotated[str, Field(title="Expires At")]
@@ -4319,6 +4562,7 @@ class ReplayResponse(BaseModel):
 
 
 class SMSResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     body: Annotated[str, Field(description="SMS message body", title="Body")]
     sms_id: Annotated[str, Field(description="SMS UUID", title="Sms Id")]
     created_at: Annotated[datetime, Field(description="Creation date", title="Created At")]
@@ -4330,6 +4574,7 @@ class SMSResponse(BaseModel):
 
 
 class SecretProxyHostPresetResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     name: Annotated[str, Field(title="Name")]
     token: Annotated[str, Field(title="Token")]
     version: Annotated[str, Field(title="Version")]
@@ -4339,6 +4584,7 @@ class SecretProxyHostPresetResponse(BaseModel):
 
 
 class SecretProxyHostPresetsResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     presets: Annotated[list[SecretProxyHostPresetResponse], Field(title="Presets")]
 
 
@@ -4354,12 +4600,14 @@ class SubscriptionType(StrEnum):
 
 
 class UsageLog(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     created_at: Annotated[datetime, Field(title="Created At")]
     duration_ms: Annotated[int, Field(title="Duration Ms")]
     endpoint: Annotated[str, Field(title="Endpoint")]
 
 
 class UsageResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     plan_type: Annotated[SubscriptionType | str, Field(title="Plan Type")]
     period: Annotated[str, Field(title="Period")]
     session_count: Annotated[int, Field(title="Session Count")]
@@ -4378,6 +4626,7 @@ class UsageResponse(BaseModel):
 
 
 class AgentFunctionCodeResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     python_script: Annotated[
         str,
         Field(description="Python script to replicate agent steps", title="Python Script"),
@@ -4394,6 +4643,7 @@ class AgentStatus(StrEnum):
 
 
 class AgentStatusResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     agent_id: Annotated[str, Field(description="The ID of the agent", title="Agent Id")]
     created_at: Annotated[
         datetime,
@@ -4435,6 +4685,7 @@ class AgentStatusResponse(BaseModel):
 
 
 class LegacyAgentStatusResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     agent_id: Annotated[str, Field(description="The ID of the agent", title="Agent Id")]
     created_at: Annotated[
         datetime,
@@ -4489,6 +4740,7 @@ class LlmModel(StrEnum):
 
 
 class SessionStepsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     cursor: Annotated[
         str | None,
         Field(description="The `next_cursor` of the previous page", title="Cursor"),
@@ -4500,10 +4752,12 @@ class SessionStepsParametersQuery(BaseModel):
 
 
 class SessionProfilePreviewParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     include_cookies: Annotated[bool, Field(title="Include Cookies")] = False
 
 
 class SessionStopParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     close_reason: Annotated[Literal["manual", "error"], Field(title="Close Reason")] = "manual"
     wait: Annotated[
         bool,
@@ -4522,26 +4776,32 @@ class SessionStopParametersQuery(BaseModel):
 
 
 class SessionCookiesSetParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class SessionCookiesGetParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class SessionOffsetParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageObserveParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageScreenshotParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageExecuteParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     captcha_id: Annotated[str | None, Field(title="Captcha Id")] = None
     captcha_timeout_seconds: Annotated[float, Field(gt=0.0, title="Captcha Timeout Seconds")] = 180
     target_page_id: Annotated[str | None, Field(title="Target Page Id")] = None
@@ -4549,40 +4809,49 @@ class PageExecuteParametersQuery(BaseModel):
 
 
 class PageScrapeParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageActParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageChooseParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageCheckParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class PageDocumentReadParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class ExecuteSessionFileParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class ListSessionFilesParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     source: Annotated[FileSource | None, Field(title="Source")] = None
     limit: Annotated[int, Field(ge=1, le=1000, title="Limit")] = 100
     offset: Annotated[int, Field(ge=0, title="Offset")] = 0
 
 
 class FunctionRuntimeHealthParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     sdk_generation: Annotated[Literal["v19", "v110", "node110"], Field(title="Sdk Generation")] = "v19"
 
 
 class FunctionCreateParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     restricted: Annotated[
         bool,
         Field(
@@ -4593,6 +4862,7 @@ class FunctionCreateParametersQuery(BaseModel):
 
 
 class ListFunctionsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -4619,6 +4889,7 @@ class ListFunctionsParametersQuery(BaseModel):
 
 
 class FunctionUpdateParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     version: Annotated[
         str | None,
         Field(description="The version of the function to upload", title="Version"),
@@ -4633,6 +4904,7 @@ class FunctionUpdateParametersQuery(BaseModel):
 
 
 class FunctionDownloadUrlParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     version: Annotated[str | None, Field(title="Version")] = None
     function_run_id: Annotated[str | None, Field(title="Function Run Id")] = None
     decryption_key: Annotated[
@@ -4642,6 +4914,7 @@ class FunctionDownloadUrlParametersQuery(BaseModel):
 
 
 class FunctionRollbackParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     restricted: Annotated[
         bool,
         Field(
@@ -4652,6 +4925,7 @@ class FunctionRollbackParametersQuery(BaseModel):
 
 
 class FunctionConditionalRollbackParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     restricted: Annotated[
         bool,
         Field(
@@ -4662,10 +4936,12 @@ class FunctionConditionalRollbackParametersQuery(BaseModel):
 
 
 class FunctionRunGetMetadataParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     payload_mode: Annotated[Literal["inline", "references"], Field(title="Payload Mode")] = "inline"
 
 
 class ListFunctionRunsByFunctionIdParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -4702,14 +4978,17 @@ class ListFunctionRunsByFunctionIdParametersQuery(BaseModel):
 
 
 class VaultCredentialsGetParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     url: Annotated[str, Field(description="URL upon which to get credentials", title="Url")]
 
 
 class VaultCredentialsDeleteParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     url: Annotated[str, Field(description="URL upon which to get credentials", title="Url")]
 
 
 class ListVaultsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -4736,10 +5015,12 @@ class ListVaultsParametersQuery(BaseModel):
 
 
 class CreatePaymentParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     update_metadata: Annotated[bool, Field(title="Update Metadata")] = True
 
 
 class ListPaymentRequestsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -4780,10 +5061,12 @@ class ListPaymentRequestsParametersQuery(BaseModel):
 
 
 class GetPaymentWalletConnectionParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     mode: Annotated[Literal["test", "live"], Field(title="Mode")] = "live"
 
 
 class ProfileListParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -4803,14 +5086,14 @@ class ProfileListParametersQuery(BaseModel):
     ] = False
 
 
-class FieldConnectLinkMailboxesResponse(RootModel[list[ConnectLinkMailbox]]):
+class FieldConnectLinkMailboxesResponse(_DeferredRootModel[list[ConnectLinkMailbox]]):
     root: Annotated[
         list[ConnectLinkMailbox],
         Field(title="Response  Connect Link Mailboxes Managed Auth Connect Links Mailboxes Post"),
     ]
 
 
-class FieldConnectLinkMailboxSyncResponse(RootModel[list[ConnectLinkMailbox]]):
+class FieldConnectLinkMailboxSyncResponse(_DeferredRootModel[list[ConnectLinkMailbox]]):
     root: Annotated[
         list[ConnectLinkMailbox],
         Field(title="Response  Connect Link Mailbox Sync Managed Auth Connect Links Mailboxes Sync Post"),
@@ -4818,25 +5101,30 @@ class FieldConnectLinkMailboxSyncResponse(RootModel[list[ConnectLinkMailbox]]):
 
 
 class ListSecretsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     namespace: Annotated[SecretNamespace | None, Field(title="Namespace")] = None
 
 
 class GetSecretParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     namespace: SecretNamespace
 
 
 class SummaryParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     since: Annotated[datetime | None, Field(title="Since")] = None
     until: Annotated[datetime | None, Field(title="Until")] = None
 
 
 class SummaryResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class HistoryParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     since: Annotated[datetime | None, Field(title="Since")] = None
     until: Annotated[datetime | None, Field(title="Until")] = None
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
@@ -4845,31 +5133,36 @@ class HistoryParametersQuery(BaseModel):
 
 class HistoryResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class DetailResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class GetPolicyResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class InvalidateParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     capability: Annotated[str | None, Field(title="Capability")] = None
 
 
-class InvalidateResponse(RootModel[dict[str, bool]]):
+class InvalidateResponse(_DeferredRootModel[dict[str, bool]]):
     root: dict[str, bool]
 
 
 class StyleguideEndpointParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     domain: Annotated[str | None, Field(title="Domain")] = None
     directUrl: Annotated[str | None, Field(title="Directurl")] = None
     maxAgeMs: Annotated[int | None, Field(title="Maxagems")] = 7776000000
@@ -4885,15 +5178,17 @@ class StyleguideEndpointParametersQuery(BaseModel):
 
 class CreateResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
-class Q(RootModel[str]):
+class Q(_DeferredRootModel[str]):
     root: Annotated[str, Field(max_length=200, title="Q")]
 
 
 class ListMonitorsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
     q: Annotated[Q | None, Field(title="Q")] = None
@@ -4908,28 +5203,33 @@ class ListMonitorsParametersQuery(BaseModel):
 
 class ListMonitorsResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class LimitsResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class CreditUsageParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     since: Annotated[datetime | None, Field(title="Since")] = None
     until: Annotated[datetime | None, Field(title="Until")] = None
 
 
 class CreditUsageResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class AccountRunsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
     status: Annotated[str | None, Field(title="Status")] = None
@@ -4937,11 +5237,13 @@ class AccountRunsParametersQuery(BaseModel):
 
 class AccountRunsResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class AccountChangesParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
     monitor_id: Annotated[str | None, Field(title="Monitor Id")] = None
@@ -4954,29 +5256,34 @@ class AccountChangesParametersQuery(BaseModel):
 
 class AccountChangesResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RetrieveResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class UpdateResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RunNowResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RunsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
     status: Annotated[str | None, Field(title="Status")] = None
@@ -4984,11 +5291,13 @@ class RunsParametersQuery(BaseModel):
 
 class RunsResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class ChangesParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
     tag: Annotated[str | None, Field(title="Tag")] = None
@@ -4998,66 +5307,76 @@ class ChangesParametersQuery(BaseModel):
 
 class ChangesResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RetrieveRunResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RetrieveChangeResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RotateSecretResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class DeliveriesResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class RetrieveDeliveryResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
 class AttemptsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(ge=1, le=100, title="Limit")] = 25
     cursor: Annotated[str | None, Field(title="Cursor")] = None
 
 
 class AttemptsResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
-class RetryRequest(RootModel[RetryDelivery | None]):
+class RetryRequest(_DeferredRootModel[RetryDelivery | None]):
     root: Annotated[RetryDelivery | None, Field(title="Body")]
 
 
 class RetryResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
 
 
-class ListDataApisResponse(RootModel[list[CapabilityEndpoint]]):
+class ListDataApisResponse(_DeferredRootModel[list[CapabilityEndpoint]]):
     root: Annotated[list[CapabilityEndpoint], Field(title="Response List Data Apis")]
 
 
 class ListAuditEventsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(description="Events per page", ge=1, le=100, title="Limit")] = 50
     cursor: Annotated[
         str | None,
@@ -5088,11 +5407,12 @@ class ListAuditEventsParametersQuery(BaseModel):
     ] = None
 
 
-class MailboxSyncRequest1(RootModel[MailboxSyncRequest | None]):
+class MailboxSyncRequest1(_DeferredRootModel[MailboxSyncRequest | None]):
     root: Annotated[MailboxSyncRequest | None, Field(title="Body")]
 
 
 class ListPersonasParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -5119,6 +5439,7 @@ class ListPersonasParametersQuery(BaseModel):
 
 
 class PersonaEmailsListParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(description="Maximum number of emails", ge=1, le=100, title="Limit")] = 10
     timedelta: Annotated[
         timedelta_aliased | None,
@@ -5137,7 +5458,7 @@ class PersonaEmailsListParametersQuery(BaseModel):
     ] = True
 
 
-class PersonaEmailsListResponse(RootModel[list[EmailResponse]]):
+class PersonaEmailsListResponse(_DeferredRootModel[list[EmailResponse]]):
     root: Annotated[
         list[EmailResponse],
         Field(title="Response Persona Emails List Personas  Persona Id  Emails Get"),
@@ -5145,6 +5466,7 @@ class PersonaEmailsListResponse(RootModel[list[EmailResponse]]):
 
 
 class PersonaSmsListParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[int, Field(description="Maximum number of emails", ge=1, le=100, title="Limit")] = 10
     timedelta: Annotated[
         timedelta_aliased | None,
@@ -5163,7 +5485,7 @@ class PersonaSmsListParametersQuery(BaseModel):
     ] = True
 
 
-class PersonaSmsListResponse(RootModel[list[SMSResponse]]):
+class PersonaSmsListResponse(_DeferredRootModel[list[SMSResponse]]):
     root: Annotated[
         list[SMSResponse],
         Field(title="Response Persona Sms List Personas  Persona Id  Sms Get"),
@@ -5171,6 +5493,7 @@ class PersonaSmsListResponse(RootModel[list[SMSResponse]]):
 
 
 class ListSessionsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -5205,6 +5528,7 @@ class ListSessionsParametersQuery(BaseModel):
 
 
 class SessionNetworkLogsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     limit: Annotated[
         int,
         Field(
@@ -5224,10 +5548,12 @@ class SessionNetworkLogsParametersQuery(BaseModel):
 
 
 class SessionMouseReplayParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     offset: Annotated[int, Field(ge=0, title="Offset")] = 0
 
 
 class GetUsageParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     period: Annotated[
         str | None,
         Field(
@@ -5238,6 +5564,7 @@ class GetUsageParametersQuery(BaseModel):
 
 
 class GetUsageLogsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     endpoint: Annotated[
         Literal[
             "sessions.start",
@@ -5355,10 +5682,12 @@ class GetUsageLogsParametersQuery(BaseModel):
 
 
 class AgentStopParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     session_id: Annotated[str, Field(min_length=1, title="Session Id")]
 
 
 class GetScriptParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     as_workflow: Annotated[
         bool,
         Field(
@@ -5376,6 +5705,7 @@ class GetScriptParametersQuery(BaseModel):
 
 
 class ListAgentsParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     page: Annotated[int, Field(description="Page number", ge=1, title="Page")] = 1
     page_size: Annotated[
         int,
@@ -5399,6 +5729,7 @@ class ListAgentsParametersQuery(BaseModel):
 
 
 class GetSessionScriptParametersQuery(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     as_workflow: Annotated[
         bool,
         Field(
@@ -5416,7 +5747,7 @@ class GetSessionScriptParametersQuery(BaseModel):
 
 
 class BrowserActions(
-    RootModel[
+    _DeferredRootModel[
         FormFillAction
         | GotoAction
         | GotoNewTabAction
@@ -5472,6 +5803,7 @@ class BrowserActions(
 
 class AddCredentialsRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -5480,17 +5812,20 @@ class AddCredentialsRequest(BaseModel):
 
 class AddCreditCardRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     credit_card: Annotated[CreditCardDictInput, Field(description="Credit card to add")]
 
 
 class BodySessionCookiesSetSessionsSessionIdCookiesPost(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     cookies: Annotated[list[Cookie], Field(title="Cookies")]
 
 
 class BrandByDirectUrl(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -5501,6 +5836,7 @@ class BrandByDirectUrl(BaseModel):
 
 class BrandByDomain(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -5639,6 +5975,7 @@ class BrandByDomain(BaseModel):
 
 class BrandByEmail(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -5777,6 +6114,7 @@ class BrandByEmail(BaseModel):
 
 class BrandByName(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -6160,6 +6498,7 @@ class BrandByName(BaseModel):
 
 class BrandByTicker(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -6378,6 +6717,7 @@ class BrandByTicker(BaseModel):
 
 class BrandByTransaction(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     timeoutOpts: BrandTimeout | None = None
@@ -6764,6 +7104,7 @@ class BrandByTransaction(BaseModel):
 
 class BrandImage(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -6773,6 +7114,7 @@ class BrandImage(BaseModel):
 
 class BrandIndustries(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     eic: Annotated[list[BrandIndustry] | None, Field(title="Eic")] = None
@@ -6780,6 +7122,7 @@ class BrandIndustries(BaseModel):
 
 class BrandLogo(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -6791,6 +7134,7 @@ class BrandLogo(BaseModel):
 
 class BrandProfile(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     domain: Annotated[str | None, Field(title="Domain")] = None
@@ -6939,6 +7283,7 @@ class BrandProfile(BaseModel):
 
 class BrandResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["ok"], Field(title="Status")] = "ok"
@@ -6951,6 +7296,7 @@ class BrandResponse(BaseModel):
 
 
 class CheckActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["check"], Field(title="Type")] = "check"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -6971,6 +7317,7 @@ class CheckActionInput(BaseModel):
 
 
 class CheckActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["check"], Field(title="Type")] = "check"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -6986,6 +7333,7 @@ class CheckActionOutput(BaseModel):
 
 
 class ClickActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["click"], Field(title="Type")] = "click"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = "Click on an element of the current page"
@@ -6999,6 +7347,7 @@ class ClickActionInput(BaseModel):
 
 
 class ClickActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["click"], Field(title="Type")] = "click"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = "Click on an element of the current page"
@@ -7011,6 +7360,7 @@ class ClickActionOutput(BaseModel):
 
 
 class ConnectLinkSubmitRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     credentials: ManagedAuthCredentials
     mailbox_id: Annotated[
         str | None,
@@ -7022,6 +7372,7 @@ class ConnectLinkSubmitRequest(BaseModel):
 
 
 class DataSpace(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     markdown: Annotated[
         str,
         Field(
@@ -7036,6 +7387,7 @@ class DataSpace(BaseModel):
 
 
 class DownloadFileActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["download_file"], Field(title="Type")] = "download_file"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7051,6 +7403,7 @@ class DownloadFileActionInput(BaseModel):
 
 
 class DownloadFileActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["download_file"], Field(title="Type")] = "download_file"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7066,6 +7419,7 @@ class DownloadFileActionOutput(BaseModel):
 
 class EducationClue(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     institution: OrganizationClue | None = None
@@ -7075,6 +7429,7 @@ class EducationClue(BaseModel):
 
 
 class ElementState(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     value: Annotated[str | None, Field(title="Value")] = None
     valueTruncated: Annotated[bool, Field(title="Valuetruncated")] = False
     valueDigest: Annotated[str | None, Field(title="Valuedigest")] = None
@@ -7095,6 +7450,7 @@ class ElementState(BaseModel):
 
 
 class FallbackFillActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["fallback_fill"], Field(title="Type")] = "fallback_fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7116,6 +7472,7 @@ class FallbackFillActionInput(BaseModel):
 
 
 class FallbackFillActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["fallback_fill"], Field(title="Type")] = "fallback_fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7132,6 +7489,7 @@ class FallbackFillActionOutput(BaseModel):
 
 
 class FileExecutionRequest(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     action: Annotated[
         UploadFileActionInput | DownloadFileActionInput,
         Field(discriminator="type", title="Action"),
@@ -7141,6 +7499,7 @@ class FileExecutionRequest(BaseModel):
 
 
 class FillActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["fill"], Field(title="Type")] = "fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = "Fill an input field with a value"
@@ -7160,6 +7519,7 @@ class FillActionInput(BaseModel):
 
 
 class FillActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["fill"], Field(title="Type")] = "fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = "Fill an input field with a value"
@@ -7174,6 +7534,7 @@ class FillActionOutput(BaseModel):
 
 
 class FunctionListItemResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     default_runtime: Annotated[Literal["standard", "extended"], Field(title="Default Runtime")] = "standard"
     sdk_generation: Annotated[Literal["v19", "v110", "node110"], Field(title="Sdk Generation")] = "v19"
     upload_sdk_version: Annotated[str | None, Field(title="Upload Sdk Version")] = None
@@ -7275,6 +7636,7 @@ class FunctionListItemResponse(BaseModel):
 
 
 class FunctionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     default_runtime: Annotated[Literal["standard", "extended"], Field(title="Default Runtime")] = "standard"
     sdk_generation: Annotated[Literal["v19", "v110", "node110"], Field(title="Sdk Generation")] = "v19"
     upload_sdk_version: Annotated[str | None, Field(title="Upload Sdk Version")] = None
@@ -7412,6 +7774,7 @@ class FunctionResponse(BaseModel):
 
 class FunctionRunUpdateRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     session_id: Annotated[str | None, Field(description="The ID of the session", title="Session Id")] = None
@@ -7440,6 +7803,7 @@ class FunctionRunUpdateRequest(BaseModel):
 
 
 class FunctionRuntimeHealthResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     status: Annotated[
         Literal["ok", "degraded", "unreachable"],
         Field(
@@ -7507,6 +7871,7 @@ class FunctionRuntimeHealthResponse(BaseModel):
 
 
 class FunctionWithLinkResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     url: Annotated[str, Field(description="URL to download file from", title="Url")]
     default_runtime: Annotated[Literal["standard", "extended"], Field(title="Default Runtime")] = "standard"
     sdk_generation: Annotated[Literal["v19", "v110", "node110"], Field(title="Sdk Generation")] = "v19"
@@ -7651,6 +8016,7 @@ class FunctionWithLinkResponse(BaseModel):
 
 
 class GetFunctionRunResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     artifact_sdk_generation: FunctionSdkGeneration = "v19"
     sdk_generation: FunctionSdkGeneration = "v19"
     function_id: Annotated[str, Field(description="The ID of the function", title="Function Id")]
@@ -7711,11 +8077,13 @@ class GetFunctionRunResponse(BaseModel):
 
 
 class HTTPValidationError(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     detail: Annotated[list[ValidationError] | None, Field(title="Detail")] = None
 
 
 class HeadingStyles(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     h1: TypographyStyle | None = None
@@ -7726,6 +8094,7 @@ class HeadingStyles(BaseModel):
 
 class MapsBusiness(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     place_id: Annotated[str, Field(title="Place Id")] = ""
@@ -7765,12 +8134,14 @@ class MapsBusiness(BaseModel):
 
 class MapsResult(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     results: Annotated[list[MapsBusiness] | None, Field(title="Results")] = None
 
 
 class MultiFactorFillActionInput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["multi_factor_fill"], Field(title="Type")] = "multi_factor_fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7792,6 +8163,7 @@ class MultiFactorFillActionInput(BaseModel):
 
 
 class MultiFactorFillActionOutput(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     type: Annotated[Literal["multi_factor_fill"], Field(title="Type")] = "multi_factor_fill"
     category: Annotated[str, Field(min_length=1, title="Category")] = "Interaction Actions"
     description: Annotated[str, Field(title="Description")] = (
@@ -7809,6 +8181,7 @@ class MultiFactorFillActionOutput(BaseModel):
 
 class NewsArticle(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     id: Annotated[str, Field(title="Id")]
@@ -7830,6 +8203,7 @@ class NewsArticle(BaseModel):
 
 class NewsSearchRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     searchBy: NewsSearchBy
@@ -7842,6 +8216,7 @@ class NewsSearchRequest(BaseModel):
 
 class NewsSearchResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     data: Annotated[list[NewsArticle], Field(title="Data")]
@@ -7853,6 +8228,7 @@ class NewsSearchResponse(BaseModel):
 
 class NotteProxy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["notte"], Field(title="Type")] = "notte"
@@ -7868,19 +8244,20 @@ class NotteProxy(BaseModel):
     ] = None
 
 
-class Actions11(RootModel[NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction]):
+class Actions11(_DeferredRootModel[NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction]):
     root: Annotated[
         NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction,
         Field(discriminator="do"),
     ]
 
 
-class Actions1(RootModel[list[Actions11]]):
+class Actions1(_DeferredRootModel[list[Actions11]]):
     root: Annotated[list[Actions11], Field(max_length=5, title="Actions")]
 
 
 class PageTarget(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[str, Field(title="Url")]
@@ -7893,6 +8270,7 @@ class PageTarget(BaseModel):
 
 
 class PaginatedResponseFunctionListItemResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[FunctionListItemResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -7901,6 +8279,7 @@ class PaginatedResponseFunctionListItemResponse(BaseModel):
 
 
 class PaginatedResponseVault(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[Vault], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -7909,6 +8288,7 @@ class PaginatedResponseVault(BaseModel):
 
 
 class PaymentListItem(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     session_id: Annotated[str, Field(title="Session Id")]
     status: Annotated[str, Field(title="Status")]
@@ -7951,12 +8331,13 @@ class PaymentListItem(BaseModel):
     updated_at: Annotated[datetime, Field(title="Updated At")]
 
 
-class Education(RootModel[list[EducationClue]]):
+class Education(_DeferredRootModel[list[EducationClue]]):
     root: Annotated[list[EducationClue], Field(max_length=10, min_length=1, title="Education")]
 
 
 class PeopleEnrichRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     social_urls: Annotated[SocialUrls | None, Field(title="Social Urls")] = None
@@ -7972,6 +8353,7 @@ class PeopleEnrichRequest(BaseModel):
 
 class PersonEducation(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     institution: PersonOrganization
@@ -7984,6 +8366,7 @@ class PersonEducation(BaseModel):
 
 class Product(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[str, Field(min_length=1, title="Name")]
@@ -8012,6 +8395,7 @@ class Product(BaseModel):
 
 class ProductExtractRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[AnyUrl, Field(title="Url")]
@@ -8020,6 +8404,7 @@ class ProductExtractRequest(BaseModel):
 
 class ProductResult(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     isProductPage: Annotated[bool, Field(title="Isproductpage")] = False
@@ -8028,6 +8413,7 @@ class ProductResult(BaseModel):
 
 class ProfileNotteProxy(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     type: Annotated[Literal["notte"], Field(title="Type")] = "notte"
@@ -8043,7 +8429,7 @@ class ProfileNotteProxy(BaseModel):
     ] = None
 
 
-class Proxies2(RootModel[list[ProfileNotteProxy]]):
+class Proxies2(_DeferredRootModel[list[ProfileNotteProxy]]):
     root: Annotated[
         list[ProfileNotteProxy],
         Field(
@@ -8056,6 +8442,7 @@ class Proxies2(RootModel[list[ProfileNotteProxy]]):
 
 class ProfileSessionConfig(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     proxies: Annotated[
@@ -8116,6 +8503,7 @@ class ProfileSessionConfig(BaseModel):
 
 
 class ProfileSessionConfigResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     profile_id: Annotated[str, Field(title="Profile Id")]
     session_config: Annotated[
         ProfileSessionConfig | None,
@@ -8124,6 +8512,7 @@ class ProfileSessionConfigResponse(BaseModel):
 
 
 class ScrapeSchemaResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     model_schema: Annotated[
         SchemaGenerationResponse,
         Field(description="Output schema generated by the llm according to the instructions"),
@@ -8135,6 +8524,7 @@ class ScrapeSchemaResponse(BaseModel):
 
 
 class SecretMetadata(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     id: Annotated[str, Field(title="Id")]
     namespace: SecretNamespace
     name: Annotated[str, Field(title="Name")]
@@ -8145,6 +8535,7 @@ class SecretMetadata(BaseModel):
 
 class SessionResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="allow",
     )
     record_session: Annotated[
@@ -8317,7 +8708,7 @@ class SessionResponse(BaseModel):
     timeout_minutes: Annotated[int, Field(deprecated=True, title="Timeout Minutes")]
 
 
-class Actions2(RootModel[NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction]):
+class Actions2(_DeferredRootModel[NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction]):
     root: Annotated[
         NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction,
         Field(discriminator="do"),
@@ -8326,6 +8717,7 @@ class Actions2(RootModel[NotteApiDataApisMonitorsModelsWaitAction | PerformActio
 
 class SharedParams(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     theme: Annotated[Literal["light", "dark"], Field(title="Theme")] = "light"
@@ -8337,6 +8729,7 @@ class SharedParams(BaseModel):
 
 
 class SnapshotMetadata(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     title: Annotated[str, Field(title="Title")]
     url: Annotated[str, Field(title="Url")]
     viewport: ViewportData
@@ -8348,6 +8741,7 @@ class SnapshotMetadata(BaseModel):
 
 
 class TabSessionDebugResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     metadata: TabsData
     debug_url: Annotated[str, Field(title="Debug Url")]
     ws_url: Annotated[str, Field(title="Ws Url")]
@@ -8355,6 +8749,7 @@ class TabSessionDebugResponse(BaseModel):
 
 class Typography(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     headings: HeadingStyles
@@ -8363,6 +8758,7 @@ class Typography(BaseModel):
 
 class UpdateMonitor(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: Annotated[Name2 | None, Field(title="Name")] = None
@@ -8376,6 +8772,7 @@ class UpdateMonitor(BaseModel):
 
 class YouTubeResult(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     markdown: Annotated[str, Field(title="Markdown")]
@@ -8391,6 +8788,7 @@ class YouTubeResult(BaseModel):
 
 
 class PaginatedResponsePersonaResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[PersonaResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -8399,6 +8797,7 @@ class PaginatedResponsePersonaResponse(BaseModel):
 
 
 class PaginatedResponseSessionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[SessionResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -8407,6 +8806,7 @@ class PaginatedResponseSessionResponse(BaseModel):
 
 
 class PaginatedResponseUsageLog(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[UsageLog], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -8416,6 +8816,7 @@ class PaginatedResponseUsageLog(BaseModel):
 
 class PersonaCreateRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     create_vault: Annotated[
@@ -8444,6 +8845,7 @@ class PersonaCreateRequest(BaseModel):
 
 
 class AgentResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     agent_id: Annotated[str, Field(description="The ID of the agent", title="Agent Id")]
     created_at: Annotated[
         datetime,
@@ -8463,6 +8865,7 @@ class AgentResponse(BaseModel):
 
 class ApiAgentStartRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     task: Annotated[str, Field(description="The task that the agent should perform", title="Task")]
@@ -8523,6 +8926,7 @@ class ApiAgentStartRequest(BaseModel):
 
 
 class PaginatedResponseAgentResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[AgentResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -8531,7 +8935,7 @@ class PaginatedResponseAgentResponse(BaseModel):
 
 
 class PageExecuteRequest(
-    RootModel[
+    _DeferredRootModel[
         FormFillAction
         | GotoAction
         | GotoNewTabAction
@@ -8602,7 +9006,9 @@ class PageExecuteRequest(
 
 
 class BrandRetrieveRequest(
-    RootModel[BrandByDomain | BrandByName | BrandByEmail | BrandByTicker | BrandByDirectUrl | BrandByTransaction]
+    _DeferredRootModel[
+        BrandByDomain | BrandByName | BrandByEmail | BrandByTicker | BrandByDirectUrl | BrandByTransaction
+    ]
 ):
     root: Annotated[
         BrandByDomain | BrandByName | BrandByEmail | BrandByTicker | BrandByDirectUrl | BrandByTransaction,
@@ -8611,7 +9017,7 @@ class BrandRetrieveRequest(
 
 
 class InteractionActions(
-    RootModel[
+    _DeferredRootModel[
         ClickActionOutput
         | FillActionOutput
         | MultiFactorFillActionOutput
@@ -8636,7 +9042,7 @@ class InteractionActions(
 
 
 class Actions(
-    RootModel[
+    _DeferredRootModel[
         FormFillAction
         | GotoAction
         | GotoNewTabAction
@@ -8707,6 +9113,7 @@ class Actions(
 
 
 class ActionSpace(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     description: Annotated[
         str,
         Field(
@@ -8731,6 +9138,7 @@ class ActionSpace(BaseModel):
 
 
 class ApiExecutionResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     started_at: Annotated[datetime, Field(title="Started At")]
     ended_at: Annotated[datetime, Field(title="Ended At")]
     action: Annotated[
@@ -8778,7 +9186,7 @@ class ApiExecutionResponse(BaseModel):
     failed_navigation_url: Annotated[str | None, Field(title="Failed Navigation Url")] = None
 
 
-class Proxies(RootModel[NotteProxy | ExternalProxy | TailnetProxy | SecretProxy]):
+class Proxies(_DeferredRootModel[NotteProxy | ExternalProxy | TailnetProxy | SecretProxy]):
     root: Annotated[
         NotteProxy | ExternalProxy | TailnetProxy | SecretProxy,
         Field(discriminator="type"),
@@ -8787,6 +9195,7 @@ class Proxies(RootModel[NotteProxy | ExternalProxy | TailnetProxy | SecretProxy]
 
 class ApiSessionStartRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     solve_captchas: Annotated[
@@ -8977,6 +9386,7 @@ class ApiSessionStartRequest(BaseModel):
 
 class CreateMonitor(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     mode: Annotated[Literal["web"], Field(title="Mode")] = "web"
@@ -8993,6 +9403,7 @@ class CreateMonitor(BaseModel):
 
 class DataScrapeRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     url: Annotated[AnyUrl, Field(title="Url")]
@@ -9014,6 +9425,7 @@ class DataScrapeRequest(BaseModel):
 
 
 class ExecutionResult(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     started_at: Annotated[datetime, Field(title="Started At")]
     ended_at: Annotated[datetime, Field(title="Ended At")]
     action: Annotated[
@@ -9059,6 +9471,7 @@ class ExecutionResult(BaseModel):
 
 class GlobalScrapeRequest(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     solve_captchas: Annotated[
@@ -9295,6 +9708,7 @@ class GlobalScrapeRequest(BaseModel):
 
 
 class Observation(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     started_at: Annotated[datetime, Field(title="Started At")]
     ended_at: Annotated[datetime, Field(title="Ended At")]
     metadata: Annotated[
@@ -9320,6 +9734,7 @@ class Observation(BaseModel):
 
 
 class PaginatedResponsePaymentListItem(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[PaymentListItem], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -9329,6 +9744,7 @@ class PaginatedResponsePaymentListItem(BaseModel):
 
 class Person(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     name: PersonName | None = None
@@ -9349,6 +9765,7 @@ class Person(BaseModel):
 
 class ProductOutput(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     requested: Annotated[bool, Field(title="Requested")] = True
@@ -9357,6 +9774,7 @@ class ProductOutput(BaseModel):
 
 
 class ProfileResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     profile_id: Annotated[
         str,
         Field(
@@ -9377,10 +9795,12 @@ class ProfileResponse(BaseModel):
 
 
 class SecretListResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[SecretMetadata], Field(title="Items")]
 
 
 class SessionDebugResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     debug_url: Annotated[str, Field(title="Debug Url")]
     ws: WebSocketUrls
     tabs: Annotated[list[TabSessionDebugResponse], Field(title="Tabs")]
@@ -9388,6 +9808,7 @@ class SessionDebugResponse(BaseModel):
 
 class Styleguide(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     mode: Annotated[Literal["light", "dark"], Field(title="Mode")]
@@ -9401,6 +9822,7 @@ class Styleguide(BaseModel):
 
 class StyleguideResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["ok"], Field(title="Status")]
@@ -9413,6 +9835,7 @@ class StyleguideResponse(BaseModel):
 
 
 class ActResult(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     instruction: Annotated[str, Field(title="Instruction")]
     status: Annotated[
         Literal["executed", "proposed", "done", "blocked", "stale"],
@@ -9468,6 +9891,7 @@ class ActResult(BaseModel):
 
 class CandidateMatch(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     status: Annotated[Literal["candidate"], Field(title="Status")]
@@ -9476,6 +9900,7 @@ class CandidateMatch(BaseModel):
 
 
 class PaginatedResponseProfileResponse(BaseModel):
+    model_config = ConfigDict(defer_build=True)
     items: Annotated[list[ProfileResponse], Field(title="Items")]
     page: Annotated[int, Field(title="Page")]
     page_size: Annotated[int, Field(title="Page Size")]
@@ -9485,6 +9910,7 @@ class PaginatedResponseProfileResponse(BaseModel):
 
 class PeopleEnrichResponse(BaseModel):
     model_config = ConfigDict(
+        defer_build=True,
         extra="forbid",
     )
     partial: Annotated[bool | None, Field(title="Partial")] = None

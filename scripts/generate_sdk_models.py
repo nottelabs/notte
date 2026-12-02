@@ -3,12 +3,14 @@
 
 Run `make sdk-codegen` to write, or `make sdk-codegen-check` to compare without writing.
 The pinned generator owns schema translation; this driver only configures it, checks
-coverage, formats output, and compares bytes. It never downloads a schema.
+coverage, makes every model defer its build to first use (`defer_model_builds`), formats
+output, and compares bytes. It never downloads a schema.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import difflib
 import hashlib
 import json
@@ -103,7 +105,7 @@ def render(snapshot: Path = SNAPSHOT) -> dict[str, str]:
             f"# datamodel-code-generator {VERSIONS['datamodel-code-generator']}; ruff {VERSIONS['ruff']}\n"
             f"# openapi/openapi.json SHA256: {digest}\n"
         )
-        _ = output.write_text(header + output.read_text())
+        _ = output.write_text(defer_model_builds(header + output.read_text()))
         # Match pre-commit's pinned Ruff without inheriting user/global config.
         for args in (["check", "--select", "E4,E7,E9,F,I", "--fix"], ["format", "--line-length", "120"]):
             _ = subprocess.run(
@@ -115,6 +117,104 @@ def render(snapshot: Path = SNAPSHOT) -> dict[str, str]:
             "models.py": output.read_text(),
             "schema_index.json": json.dumps(index, indent=2, sort_keys=True) + "\n",
         }
+
+
+# Parametrizing pydantic's RootModel (`RootModel[int]`) builds that parametrized class at once,
+# and with it every model its root type names: the generated root models derive from this
+# deferred twin instead, whose parametrizations inherit `defer_build`.
+DEFERRED_ROOT_MODEL = "_DeferredRootModel"
+DEFERRED_ROOT_MODEL_SOURCE = f"""
+
+_RootT = TypeVar("_RootT")
+
+
+class {DEFERRED_ROOT_MODEL}(RootModel[_RootT]):
+    model_config = ConfigDict(defer_build=True)
+"""
+
+
+def _base_name(base: ast.expr) -> ast.Name | None:
+    if isinstance(base, ast.Subscript):
+        base = base.value
+    return base if isinstance(base, ast.Name) else None
+
+
+def defer_model_builds(source: str) -> str:
+    """Make every generated model build its validator and serializer on first use.
+
+    Pydantic builds a model when its class is created unless its config sets `defer_build`,
+    so importing the SDK paid for hundreds of models a program never touches. Models get
+    `defer_build=True` (models that already set `model_config` keep their other settings),
+    and root models derive from `_DeferredRootModel`, which sets it for them.
+    """
+    tree = ast.parse(source)
+    # ast columns count UTF-8 bytes.
+    lines = [line.encode() for line in source.splitlines(keepends=True)]
+    # (line index, column, bytes replaced, text), applied from the end so positions stay valid.
+    edits: list[tuple[int, int, int, str]] = []
+    last_import = 0
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            last_import = cast(int, node.end_lineno)
+        if isinstance(node, ast.ClassDef) and node.name == DEFERRED_ROOT_MODEL:
+            raise ValueError(f"A generated model is named {DEFERRED_ROOT_MODEL}")
+        if not isinstance(node, ast.ClassDef):
+            continue
+        names = [name for name in map(_base_name, node.bases) if name is not None]
+        root = next((name for name in names if name.id == "RootModel"), None)
+        if root is not None:
+            edits.append((root.lineno - 1, root.col_offset, len("RootModel"), DEFERRED_ROOT_MODEL))
+            continue
+        if not any(name.id == "BaseModel" for name in names):
+            continue
+        config = next(
+            (
+                statement.value
+                for statement in node.body
+                if isinstance(statement, ast.Assign)
+                and [getattr(target, "id", None) for target in statement.targets] == ["model_config"]
+            ),
+            None,
+        )
+        if config is not None:
+            if not (
+                isinstance(config, ast.Call) and isinstance(config.func, ast.Name) and config.func.id == "ConfigDict"
+            ):
+                raise ValueError(f"{node.name}.model_config is not a ConfigDict(...) call")
+            if any(keyword.arg == "defer_build" for keyword in config.keywords):
+                raise ValueError(f"{node.name} already sets defer_build")
+            # Right after `ConfigDict(`.
+            edits.append(
+                (
+                    cast(int, config.func.end_lineno) - 1,
+                    cast(int, config.func.end_col_offset) + 1,
+                    0,
+                    "defer_build=True, ",
+                )
+            )
+            continue
+        first = node.body[0]
+        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+            if len(node.body) == 1:
+                raise ValueError(f"{node.name} has only a docstring")
+            first = node.body[1]
+        edits.append((first.lineno - 1, 0, 0, f"{' ' * first.col_offset}model_config = ConfigDict(defer_build=True)\n"))
+    if not edits:
+        return source
+    if not any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "pydantic"
+        and {"ConfigDict", "RootModel"} <= {a.name for a in node.names}
+        for node in tree.body
+    ):
+        raise ValueError("Generated models do not import pydantic's ConfigDict and RootModel")
+    # After the imports, before the first model; Ruff merges the TypeVar import into the others.
+    edits.append((last_import, 0, 0, "from typing import TypeVar\n" + DEFERRED_ROOT_MODEL_SOURCE + "\n"))
+    for line, column, length, text in sorted(edits, reverse=True):
+        if line == len(lines):
+            lines.append(b"")
+        lines[line] = lines[line][:column] + text.encode() + lines[line][column + length :]
+    return b"".join(lines).decode()
 
 
 def check_or_write(files: dict[str, str], destination: Path, *, check: bool) -> bool:
