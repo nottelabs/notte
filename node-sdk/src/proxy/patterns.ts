@@ -89,6 +89,10 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^managed-auth\/connections\/[^\/]+\/refresh$/, // /managed-auth/connections/{connection_id}/refresh
   /^managed-auth\/operations\/[^\/]+$/, // /managed-auth/operations/{operation_id}
 
+  // Managed-checkout endpoints
+  /^managed-checkout\/runs$/, // /managed-checkout/runs
+  /^managed-checkout\/runs\/[^\/]+$/, // /managed-checkout/runs/{run_id}
+
   // Payments endpoints
   /^payments$/, // /payments
   /^payments\/[^\/]+$/, // /payments/{payment_id}

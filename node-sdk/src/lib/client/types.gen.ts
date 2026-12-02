@@ -4406,9 +4406,9 @@ export type GlobalScrapeRequest = {
     /**
      * Os
      *
-     * The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
+     * The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
      */
-    os?: 'windows' | 'macos' | 'android' | null;
+    os?: 'windows' | 'macos' | null;
     /**
      * Screenshot Type
      *
@@ -4737,6 +4737,142 @@ export type ManagedAuthCredentials = {
      * Mfa Secret
      */
     mfa_secret?: null;
+};
+
+/**
+ * ManagedCheckoutBuyer
+ */
+export type ManagedCheckoutBuyer = {
+    /**
+     * First Name
+     */
+    first_name: string;
+    /**
+     * Last Name
+     */
+    last_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Phone
+     *
+     * National ("07700 900123") or international digits.
+     */
+    phone?: string | null;
+    /**
+     * Address Line1
+     *
+     * House number and street: "14 Oakfield Road".
+     */
+    address_line1: string;
+    /**
+     * House Number
+     */
+    house_number?: string | null;
+    /**
+     * Street
+     */
+    street?: string | null;
+    /**
+     * City
+     */
+    city: string;
+    /**
+     * State
+     *
+     * US: the state code, e.g. "CA" (required). Optional elsewhere.
+     */
+    state?: string | null;
+    /**
+     * Postcode
+     */
+    postcode: string;
+    /**
+     * Country
+     *
+     * ISO 3166-1 alpha-2 code of the store's country.
+     */
+    country?: string | null;
+    /**
+     * Id Document
+     *
+     * National identity document number, for the few stores that ask for one.
+     */
+    id_document?: string | null;
+};
+
+/**
+ * ManagedCheckoutRunRequest
+ */
+export type ManagedCheckoutRunRequest = {
+    /**
+     * Store
+     *
+     * The store, as its checkout function names it: "zara-uk", "gymshark-us".
+     */
+    store: string;
+    /**
+     * Product Url
+     *
+     * A product page of the store. Without it the run buys the store's default product.
+     */
+    product_url?: string | null;
+    /**
+     * The buyer typed into the checkout. Without it a synthetic buyer of the store's country.
+     */
+    buyer?: ManagedCheckoutBuyer | null;
+};
+
+/**
+ * ManagedCheckoutRunResponse
+ */
+export type ManagedCheckoutRunResponse = {
+    /**
+     * Run Id
+     *
+     * The run's id: a function run of the store's checkout function.
+     */
+    run_id: string;
+    /**
+     * Store
+     */
+    store: string;
+    /**
+     * Status
+     *
+     * `running`, then `completed` (see `result`) or `failed` (see `error`).
+     */
+    status: 'running' | 'completed' | 'failed';
+    /**
+     * Session Id
+     *
+     * The browser session the run used, once started.
+     */
+    session_id?: string | null;
+    /**
+     * Result
+     *
+     * For a completed run: the checkout outcome (`outcome`, `reached_payment`, `stage`, ...).
+     */
+    result?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error
+     *
+     * For a failed run: why it failed.
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
 };
 
 /**
@@ -15453,6 +15589,81 @@ export type GetPaymentResponses = {
 };
 
 export type GetPaymentResponse = GetPaymentResponses[keyof GetPaymentResponses];
+
+export type ManagedCheckoutRunStartData = {
+    body: ManagedCheckoutRunRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-checkout/runs';
+};
+
+export type ManagedCheckoutRunStartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ManagedCheckoutRunStartError = ManagedCheckoutRunStartErrors[keyof ManagedCheckoutRunStartErrors];
+
+export type ManagedCheckoutRunStartResponses = {
+    /**
+     * Successful Response
+     */
+    202: ManagedCheckoutRunResponse;
+};
+
+export type ManagedCheckoutRunStartResponse = ManagedCheckoutRunStartResponses[keyof ManagedCheckoutRunStartResponses];
+
+export type ManagedCheckoutRunReadData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/managed-checkout/runs/{run_id}';
+};
+
+export type ManagedCheckoutRunReadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ManagedCheckoutRunReadError = ManagedCheckoutRunReadErrors[keyof ManagedCheckoutRunReadErrors];
+
+export type ManagedCheckoutRunReadResponses = {
+    /**
+     * Successful Response
+     */
+    200: ManagedCheckoutRunResponse;
+};
+
+export type ManagedCheckoutRunReadResponse = ManagedCheckoutRunReadResponses[keyof ManagedCheckoutRunReadResponses];
 
 export type ProfileCreateData = {
     body: ProfileCreateRequest;

@@ -6890,6 +6890,169 @@
         "x-codeSamples": []
       }
     },
+    "/managed-checkout/runs": {
+      "post": {
+        "tags": [
+          "Managed checkout"
+        ],
+        "summary": "Managed Checkout Run Start",
+        "description": "Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid\nand no order is placed.\n\nAnswers 202 with the run's id at once; read the run with `GET /managed-checkout/runs/{run_id}`. Notte starts the\nrun's browser session under your key with the store's own session settings, runs the store's checkout function\non it and stops it afterwards. The session and the run are your workspace's: they are billed to it and count\nagainst its limits.\n\nAn unknown `store` is a 404.",
+        "operationId": "managed_checkout_run_start",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedCheckoutRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCheckoutRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
+    "/managed-checkout/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Managed checkout"
+        ],
+        "summary": "Managed Checkout Run Read",
+        "description": "Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.",
+        "operationId": "managed_checkout_run_read",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCheckoutRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
     "/profiles/create": {
       "post": {
         "tags": [
@@ -27769,8 +27932,7 @@
                 "type": "string",
                 "enum": [
                   "windows",
-                  "macos",
-                  "android"
+                  "macos"
                 ]
               },
               {
@@ -27778,7 +27940,7 @@
               }
             ],
             "title": "Os",
-            "description": "The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio."
+            "description": "The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers."
           },
           "screenshot_type": {
             "type": "string",
@@ -28326,6 +28488,239 @@
           "password"
         ],
         "title": "ManagedAuthCredentials"
+      },
+      "ManagedCheckoutBuyer": {
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "title": "First Name"
+          },
+          "last_name": {
+            "type": "string",
+            "title": "Last Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone",
+            "description": "National (\"07700 900123\") or international digits."
+          },
+          "address_line1": {
+            "type": "string",
+            "title": "Address Line1",
+            "description": "House number and street: \"14 Oakfield Road\"."
+          },
+          "house_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "House Number"
+          },
+          "street": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "US: the state code, e.g. \"CA\" (required). Optional elsewhere."
+          },
+          "postcode": {
+            "type": "string",
+            "title": "Postcode"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "description": "ISO 3166-1 alpha-2 code of the store's country."
+          },
+          "id_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Document",
+            "description": "National identity document number, for the few stores that ask for one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "email",
+          "address_line1",
+          "city",
+          "postcode"
+        ],
+        "title": "ManagedCheckoutBuyer"
+      },
+      "ManagedCheckoutRunRequest": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store",
+            "description": "The store, as its checkout function names it: \"zara-uk\", \"gymshark-us\"."
+          },
+          "product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Url",
+            "description": "A product page of the store. Without it the run buys the store's default product."
+          },
+          "buyer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedCheckoutBuyer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The buyer typed into the checkout. Without it a synthetic buyer of the store's country."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store"
+        ],
+        "title": "ManagedCheckoutRunRequest"
+      },
+      "ManagedCheckoutRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "The run's id: a function run of the store's checkout function."
+          },
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`running`, then `completed` (see `result`) or `failed` (see `error`)."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The browser session the run used, once started."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "For a completed run: the checkout outcome (`outcome`, `reached_payment`, `stage`, ...)."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "For a failed run: why it failed."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "store",
+          "status",
+          "created_at"
+        ],
+        "title": "ManagedCheckoutRunResponse"
       },
       "MapsBusiness": {
         "properties": {
