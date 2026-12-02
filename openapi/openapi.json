@@ -27126,6 +27126,18 @@
               }
             ],
             "description": "The typed error of a failed or rejected run"
+          },
+          "execution_claim_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Claim Id"
           }
         },
         "additionalProperties": false,

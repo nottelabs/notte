@@ -3760,6 +3760,10 @@ export type FunctionRunUpdateRequest = {
      * The typed error of a failed or rejected run
      */
     error?: FunctionRunError | null;
+    /**
+     * Execution Claim Id
+     */
+    execution_claim_id?: string | null;
 };
 
 /**

@@ -169,7 +169,10 @@
   "function_run_update_metadata": {
     "method": "runUpdateMetadata",
     "resource": "functions",
-    "telemetry": null
+    "telemetry": null,
+    "pythonHiddenKeywords": [
+      "execution_claim_id"
+    ]
   },
   "function_runtime_health": {
     "method": "runtimeHealth",
