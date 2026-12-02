@@ -4814,23 +4814,71 @@ export type ManagedCheckoutBuyer = {
 };
 
 /**
+ * ManagedCheckoutResult
+ */
+export type ManagedCheckoutResult = {
+    /**
+     * Outcome
+     *
+     * `reached_payment` (the checkout showed its payment choice; nothing was paid), `out_of_stock`, `not_deliverable`, `blocked` (the store's bot protection refused the run), `buyer_rejected` (the store refused the given buyer) or `failed`.
+     */
+    outcome: string;
+    /**
+     * Reached Payment
+     *
+     * Whether the checkout showed its payment choice.
+     */
+    reached_payment: boolean;
+    /**
+     * Stage
+     *
+     * The furthest stage reached: `home`, `product`, `added_to_cart`, `cart`, `checkout` or `checkout_details`.
+     */
+    stage?: string | null;
+    /**
+     * Product Url
+     *
+     * The product bought: yours, else null.
+     */
+    product_url?: string | null;
+    /**
+     * Final Url
+     *
+     * The page the run ended on.
+     */
+    final_url?: string | null;
+    /**
+     * Error
+     *
+     * Why the checkout stopped short of payment, when it did.
+     */
+    error?: string | null;
+    /**
+     * Duration Ms
+     *
+     * How long the checkout took.
+     */
+    duration_ms?: number | null;
+};
+
+/**
  * ManagedCheckoutRunRequest
  */
 export type ManagedCheckoutRunRequest = {
     /**
      * Store
      *
-     * The store, as its checkout function names it: "zara-uk", "gymshark-us".
+     * Required. The store, as its checkout function names it: "zara-uk", "gymshark-us".
      */
     store: string;
     /**
      * Product Url
      *
-     * A product page of the store. Without it the run buys the store's default product.
+     * Optional. An http(s) product page of the store. Without it the run buys the store's default product.
      */
     product_url?: string | null;
     /**
-     * The buyer typed into the checkout. Without it a synthetic buyer of the store's country.
+     * Optional. The buyer typed into the checkout. Without it a synthetic buyer of the store's country.
      */
     buyer?: ManagedCheckoutBuyer | null;
 };
@@ -4862,13 +4910,9 @@ export type ManagedCheckoutRunResponse = {
      */
     session_id?: string | null;
     /**
-     * Result
-     *
-     * For a completed run: the checkout outcome (`outcome`, `reached_payment`, `stage`, ...).
+     * For a completed run: the checkout outcome.
      */
-    result?: {
-        [key: string]: unknown;
-    } | null;
+    result?: ManagedCheckoutResult | null;
     /**
      * Error
      *

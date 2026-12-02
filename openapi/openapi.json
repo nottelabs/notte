@@ -7271,7 +7271,23 @@
             }
           }
         },
-        "x-codeSamples": []
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport httpx\n\nresponse = httpx.post(\n    \"https://api.notte.cc/managed-checkout/runs\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    # `product_url` (a product page of the store) and `buyer` are optional.\n    json={\"store\": \"gymshark-us\"},\n).raise_for_status()\nrun_id = response.json()[\"run_id\"]\nprint(run_id)",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const response = await fetch(\"https://api.notte.cc/managed-checkout/runs\", {\n  method: \"POST\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  // `product_url` (a product page of the store) and `buyer` are optional.\n  body: JSON.stringify({ store: \"gymshark-us\" }),\n});\nconst { run_id } = await response.json();\nconsole.log(run_id);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/managed-checkout/runs\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  --data '{\n    \"store\": \"gymshark-us\"\n  }'",
+            "label": "curl"
+          }
+        ]
       }
     },
     "/managed-checkout/runs/{run_id}": {
@@ -7352,7 +7368,23 @@
             }
           }
         },
-        "x-codeSamples": []
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\nimport time\n\nimport httpx\n\nrun_id = \"<run_id>\"\nwhile True:\n    response = httpx.get(\n        f\"https://api.notte.cc/managed-checkout/runs/{run_id}\",\n        headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    ).raise_for_status()\n    run = response.json()\n    if run[\"status\"] != \"running\":\n        break\n    time.sleep(5)\n# `completed`: the checkout outcome in run[\"result\"]; `failed`: why in run[\"error\"].\nprint(run[\"status\"], run[\"result\"] or run[\"error\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const runId = \"<run_id>\";\nlet run;\ndo {\n  const response = await fetch(`https://api.notte.cc/managed-checkout/runs/${runId}`, {\n    headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  });\n  run = await response.json();\n  if (run.status === \"running\") await new Promise((resolve) => setTimeout(resolve, 5000));\n} while (run.status === \"running\");\n// `completed`: the checkout outcome in run.result; `failed`: why in run.error.\nconsole.log(run.status, run.result ?? run.error);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl \"https://api.notte.cc/managed-checkout/runs/$run_id\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\"",
+            "label": "curl"
+          }
+        ]
       }
     },
     "/profiles/create": {
@@ -28915,12 +28947,29 @@
         ],
         "title": "ManagedCheckoutBuyer"
       },
-      "ManagedCheckoutRunRequest": {
+      "ManagedCheckoutResult": {
         "properties": {
-          "store": {
+          "outcome": {
             "type": "string",
-            "title": "Store",
-            "description": "The store, as its checkout function names it: \"zara-uk\", \"gymshark-us\"."
+            "title": "Outcome",
+            "description": "`reached_payment` (the checkout showed its payment choice; nothing was paid), `out_of_stock`, `not_deliverable`, `blocked` (the store's bot protection refused the run), `buyer_rejected` (the store refused the given buyer) or `failed`."
+          },
+          "reached_payment": {
+            "type": "boolean",
+            "title": "Reached Payment",
+            "description": "Whether the checkout showed its payment choice."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "The furthest stage reached: `home`, `product`, `added_to_cart`, `cart`, `checkout` or `checkout_details`."
           },
           "product_url": {
             "anyOf": [
@@ -28932,7 +28981,73 @@
               }
             ],
             "title": "Product Url",
-            "description": "A product page of the store. Without it the run buys the store's default product."
+            "description": "The product bought: yours, else null."
+          },
+          "final_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Url",
+            "description": "The page the run ended on."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the checkout stopped short of payment, when it did."
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms",
+            "description": "How long the checkout took."
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "reached_payment"
+        ],
+        "title": "ManagedCheckoutResult"
+      },
+      "ManagedCheckoutRunRequest": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store",
+            "description": "Required. The store, as its checkout function names it: \"zara-uk\", \"gymshark-us\"."
+          },
+          "product_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1,
+                "pattern": "^https?://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Url",
+            "description": "Optional. An http(s) product page of the store. Without it the run buys the store's default product."
           },
           "buyer": {
             "anyOf": [
@@ -28943,7 +29058,7 @@
                 "type": "null"
               }
             ],
-            "description": "The buyer typed into the checkout. Without it a synthetic buyer of the store's country."
+            "description": "Optional. The buyer typed into the checkout. Without it a synthetic buyer of the store's country."
           }
         },
         "additionalProperties": false,
@@ -28989,15 +29104,13 @@
           "result": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ManagedCheckoutResult"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Result",
-            "description": "For a completed run: the checkout outcome (`outcome`, `reached_payment`, `stage`, ...)."
+            "description": "For a completed run: the checkout outcome."
           },
           "error": {
             "anyOf": [
