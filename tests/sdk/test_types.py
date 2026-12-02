@@ -1,6 +1,7 @@
 import datetime as dt
+import json
 import re
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from notte_core.actions import BrowserAction, ClickAction
@@ -11,6 +12,7 @@ from notte_core.space import ActionSpace, SpaceCategory
 from notte_sdk.types import (
     ObserveResponse,
     ReplayResponse,
+    SessionOs,
     SessionResponse,
     SessionStartRequest,
 )
@@ -251,6 +253,75 @@ def test_os_is_sent_only_when_set():
     assert SessionStartRequest(os="macos").model_dump()["os"] == "macos"
     with pytest.raises(ValueError):
         _ = SessionStartRequest.model_validate({"os": "linux"})
+
+
+def test_session_os_accepts_android():
+    assert "android" in get_args(SessionOs)
+    assert "android" in str(SessionStartRequest.model_json_schema()["properties"]["os"])
+    assert SessionStartRequest(os="android").model_dump()["os"] == "android"
+
+
+def _sent_start_payload(monkeypatch, data: dict[str, Any]) -> dict[str, Any]:
+    from notte_sdk import NotteClient
+    from notte_sdk.errors import NotteAPIError
+
+    from tests.sdk.test_generated_endpoints import fake
+
+    api = fake(monkeypatch, {"detail": "stop after sending"}, 422)
+    with pytest.raises(NotteAPIError):
+        NotteClient(api_key="test").sessions.start(**data)  # pragma: allowlist secret
+    assert len(api.calls) == 1
+    return json.loads(api.calls[0].data)
+
+
+def test_android_start_does_not_send_default_viewport(monkeypatch):
+    payload = _sent_start_payload(monkeypatch, {"os": "android"})
+    assert payload["os"] == "android"
+    assert "viewport_width" not in payload
+    assert "viewport_height" not in payload
+
+    request = SessionStartRequest(os="android")
+    assert request.viewport_width is None
+    assert request.viewport_height is None
+    assert "viewport_width" not in request.model_dump(exclude_none=True)
+
+
+def test_android_validation_leaves_the_callers_dict_alone():
+    data = {"os": "android"}
+    _ = SessionStartRequest.model_validate(data)
+    assert data == {"os": "android"}
+    # Reused for a desktop session, it still gets the default viewport.
+    data["os"] = "windows"
+    assert SessionStartRequest.model_validate(data).viewport_width == SessionStartRequest().viewport_width
+
+
+@pytest.mark.parametrize("os", ["windows", "macos", None])
+def test_other_os_start_sends_only_the_callers_viewport(monkeypatch, os: str | None):
+    # A remote start sends only the caller's fields: the API applies its own viewport defaults.
+    payload = _sent_start_payload(monkeypatch, {} if os is None else {"os": os})
+    assert "viewport_width" not in payload
+    assert "viewport_height" not in payload
+    assert payload.get("os") == os
+
+    sized = {"viewport_width": 1280, "viewport_height": 720}
+    payload = _sent_start_payload(monkeypatch, sized if os is None else {"os": os, **sized})
+    assert (payload["viewport_width"], payload["viewport_height"]) == (1280, 720)
+
+
+def test_android_start_sends_explicit_viewport(monkeypatch):
+    # The API refuses an explicit viewport for an android session with a clear error.
+    payload = _sent_start_payload(monkeypatch, {"os": "android", "viewport_width": 412, "viewport_height": 915})
+    assert payload["viewport_width"] == 412
+    assert payload["viewport_height"] == 915
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"viewport_width": 412, "viewport_height": 915}, {"aspect_ratio": "16:9"}],
+)
+def test_android_request_rejects_explicit_viewport(extra: dict[str, Any]):
+    with pytest.raises(ValueError, match="os='android' cannot be set together with"):
+        _ = SessionStartRequest.model_validate({"os": "android", **extra})
 
 
 # ABNF `duration` rule from RFC 3339 Appendix A, which is what JSON Schema's

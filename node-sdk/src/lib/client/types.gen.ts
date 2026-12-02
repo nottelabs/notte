@@ -4406,9 +4406,9 @@ export type GlobalScrapeRequest = {
     /**
      * Os
      *
-     * The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
+     * The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
      */
-    os?: 'windows' | 'macos' | null;
+    os?: 'windows' | 'macos' | 'android' | null;
     /**
      * Screenshot Type
      *
