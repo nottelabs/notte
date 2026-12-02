@@ -48,9 +48,7 @@ class Wire:
         body = json.loads(request.content)
         assert body["store"] is False and "previous_response_id" not in body
         assert body["model"] == "tzafon.northstar-cua-fast-1.6"
-        assert body["tools"] == [
-            {"type": "computer_use", "environment": "browser", "display_width": 1024, "display_height": 768}
-        ]
+        assert body["tools"] == [{"type": "computer_use", "environment": "browser"}]
         if self.real_screenshot:
             item = body["input"][-1]
             image = (
@@ -60,7 +58,10 @@ class Wire:
             )
             png = base64.b64decode(image.split(",")[1])
             assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 1000
-            assert int.from_bytes(png[16:20], "big") == 1024 and int.from_bytes(png[20:24], "big") == 768
+            width = int.from_bytes(png[16:20], "big")
+            height = int.from_bytes(png[20:24], "big")
+            # The fixture's CSS viewport is 4:3 at every device scale.
+            assert width > 0 and height > 0 and abs(width * 3 - height * 4) <= 4, (width, height)
         self.requests.append(body)
         if self.mode == "reject":
             return httpx.Response(401, json={"error": {"message": "PRIVATE_FIXTURE_BODY"}})
