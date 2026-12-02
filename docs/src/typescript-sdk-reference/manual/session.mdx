@@ -192,8 +192,8 @@ Who answers JavaScript dialogs (alert, confirm, prompt, beforeunload). `auto` (d
 Enable Notte's highest-fidelity browser environment for sites with sophisticated bot detection. Available to approved workspaces.
 </ParamField>
 
-<ParamField body="os" type={"\"windows\" | \"macos\" | null | undefined"}>
-The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
+<ParamField body="os" type={"\"windows\" | \"macos\" | \"android\" | null | undefined"}>
+The operating system the session's browser presents: windows, macos or android. `android` starts an Android phone session: mobile viewport, touch and Android user agent, with the viewport taken from the device. When unset, each session gets windows or macos at random among those the environment offers.
 </ParamField>
 
 <ParamField body="screenshot_type" type={"\"raw\" | \"full\" | \"last_action\" | undefined"}>
