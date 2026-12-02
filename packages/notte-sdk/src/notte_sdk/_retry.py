@@ -50,7 +50,7 @@ _WRAPPERS = (
     anyio.BrokenResourceError,
 )
 
-DEFAULT_MAX_RETRIES = 3
+DEFAULT_MAX_RETRIES = 6
 """Retries after the first attempt, unless ``NotteClient(max_retries=...)`` says otherwise."""
 RETRY_BASE_DELAY_SECONDS = 1.0
 """Backoff before the first retry. Doubles with every retry, capped at ``RETRY_MAX_DELAY_SECONDS``."""
