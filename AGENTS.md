@@ -53,9 +53,9 @@ This is the standalone Python/Node SDK repository. The machine's monorepo
   preserve the runtime checks rather than changing code to bypass those 403s.
 - A session start sends only the caller's fields, so a profile's saved launch settings
   (`client.profiles.session_config_set`, `PUT /profiles/{id}/session-config`) fill the rest.
-  Local config browser settings count as the caller's, except the ones a profile can save
-  (viewport, user agent, browser type) on a start that names a profile. `tests/test_notte_config.toml`
-  sets a 1920x1080 viewport that every start without a profile sends under pytest. Check other
+  Local config browser settings (viewport, user agent, browser type, Chrome args) configure local
+  browsers only and are never sent with a remote start; a configured `cdp_url` is.
+  `tests/test_notte_config.toml` sets a 1920x1080 viewport that no remote start sends. Check other
   configs in a subprocess (`NOTTE_CONFIG_PATH`), as `tests/sdk/test_session_start_body.py` and
   `tests/integration/sdk/test_profile_session_config.py` do.
 - `make test` is the offline gate. `make test-live` runs tests marked

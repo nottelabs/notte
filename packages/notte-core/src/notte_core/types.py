@@ -1039,9 +1039,6 @@ class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
 
 _SessionBrowserType = TypeVar("_SessionBrowserType", bound=str, default=BrowserType)
 
-# Locally configured browser settings that a profile can also save for its sessions.
-_PROFILE_LAUNCH_SETTINGS = frozenset({"browser_type", "user_agent", "viewport_width", "viewport_height"})
-
 
 class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
     # Proxy entries carry credentials (a `secret` proxy's password, an `external` proxy's
@@ -1344,21 +1341,11 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         data = {key: value for key, value in dict(self).items() if key in self.model_fields_set or key not in fields}
         if self._proxy_shorthand is not None and "proxies" in data:
             data["proxies"] = self._proxy_shorthand
-        if not info.exclude_unset and not info.exclude_defaults:
-            for name in ("browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height", "cdp_url"):
-                # A profile's saved launch settings fill the fields a start leaves out; a value from
-                # the local configuration must not override them.
-                if self.profile is not None and name in _PROFILE_LAUNCH_SETTINGS:
-                    continue
-                value = getattr(self, name)
-                if value != ("chromium" if name == "browser_type" else None):
-                    if (
-                        name.startswith("viewport_")
-                        and (self.cdp_url or self.aspect_ratio)
-                        and name not in self.model_fields_set
-                    ):
-                        continue
-                    _ = data.setdefault(name, value)
+        # A remote start sends only the caller's fields: the API applies the profile's saved
+        # settings, then its own defaults. Of the local configuration, only the external
+        # browser a configured `cdp_url` names is sent.
+        if not info.exclude_unset and not info.exclude_defaults and self.cdp_url is not None:
+            _ = data.setdefault("cdp_url", self.cdp_url)
         if info.exclude_defaults:
             data = {
                 key: value

@@ -20,18 +20,8 @@ client = capture_client
 STAMP = "2026-10-13T00:00:00Z"
 SESSION = dict(session_id="session", idle_timeout_minutes=3, created_at=STAMP, last_accessed_at=STAMP, status="active")
 COOKIE = dict(name="test", value="value", domain="example.test", path="/", httpOnly=False)
-DEFAULT_START = {
-    key: value
-    for key, value in {
-        "browser_type": config.browser_type if config.browser_type != "chromium" else None,
-        "user_agent": config.user_agent,
-        "chrome_args": config.chrome_args,
-        "viewport_width": config.viewport_width,
-        "viewport_height": config.viewport_height,
-        "cdp_url": config.cdp_url,
-    }.items()
-    if value is not None
-}
+# Of the local configuration, a remote start sends only a configured external browser.
+DEFAULT_START = {"cdp_url": config.cdp_url} if config.cdp_url is not None else {}
 
 
 def test_session_wire_contract(client: NotteClient, monkeypatch: pytest.MonkeyPatch) -> None:

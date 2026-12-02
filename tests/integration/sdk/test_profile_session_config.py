@@ -4,10 +4,10 @@ The API fills every field a start request omits from the profile's saved `sessio
 the request sends wins. These tests save cheap, observable settings (viewport and timeouts, no
 proxies) and read the values the API applied from the start response and the session status.
 
-Under pytest, `tests/test_notte_config.toml` configures a 1920x1080 viewport. A start without a
-profile sends it as the caller's own setting; a start with a profile does not, so the saved viewport
-applies. `test_saved_viewport_applies_with_the_packaged_config` checks the packaged configuration,
-as installed, in a subprocess.
+Under pytest, `tests/test_notte_config.toml` configures a 1920x1080 viewport. The local configuration
+is not sent with a remote start, so the saved viewport applies, and a start without a profile gets the
+API's default. `test_saved_viewport_applies_with_the_packaged_config` checks the packaged
+configuration, as installed, in a subprocess.
 """
 
 import json
@@ -68,7 +68,7 @@ SAVED_VIEWPORT = (SAVED["viewport_width"], SAVED["viewport_height"])
 
 
 def test_the_test_config_sets_a_viewport() -> None:
-    # The profile tests below then also show that the saved viewport beats a configured one.
+    # The tests below then also show that a configured viewport is not sent.
     assert (config.viewport_width, config.viewport_height) == (1920, 1080)
 
 
@@ -158,7 +158,7 @@ def test_a_start_without_a_profile_gets_the_sdk_defaults(client: NotteClient) ->
         assert session.response.max_duration_minutes == DEFAULTS.max_duration_minutes
         assert session.response.solve_captchas == DEFAULTS.solve_captchas
         assert session.response.browser_type == DEFAULTS.browser_type
-        assert _viewport(session.response) == (config.viewport_width, config.viewport_height)
+        assert _viewport(session.response) == (None, None)
 
 
 _PACKAGED_CONFIG_SCRIPT = """
