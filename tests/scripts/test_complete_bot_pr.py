@@ -241,7 +241,14 @@ def test_merge_revalidates_current_head_and_uses_atomic_sha_guard(fixture, chang
 def test_workflows_use_trusted_default_branch_and_no_waiting_runner():
     workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
     assert set(workflow[True]) == {"workflow_run", "check_run", "status", "schedule"}
-    assert set(workflow["permissions"].values()) == {"read"}
+    # Read-only, except actions: rerunning a head's CI once when no contract result arrived.
+    assert workflow["permissions"] == {
+        "actions": "write",
+        "checks": "read",
+        "contents": "read",
+        "pull-requests": "read",
+        "statuses": "read",
+    }
     assert "github.event.workflow_run.name != 'complete-bot-pr'" in workflow["jobs"]["complete"]["if"]
     checkout = workflow["jobs"]["complete"]["steps"][0]
     assert checkout["with"] == {"ref": "${{ github.workflow_sha }}", "persist-credentials": False}
@@ -332,6 +339,7 @@ def test_writer_token_never_approves_unpassed_blocked_or_moved_heads(
         patch.object(bot, "api", side_effect=[pr, current]),
         patch.object(bot, "provenance", return_value="attested"),
         patch.object(bot, "checks_passed", return_value=checks),
+        patch.object(bot, "rerun_unanswered_contract", return_value=False),
         patch.object(bot, "review_state", return_value=review),
         patch.object(bot, "gh", return_value=CLEAN) as gh,
     ):
@@ -1588,3 +1596,137 @@ def test_attested_never_compares_a_head_the_producer_did_not_push(fixture):
     ):
         assert not bot.attested(pr)
         assert api.call_count == 3
+
+
+def ci_run(**fields):
+    run = {
+        "id": 7,
+        "path": bot.CI_WORKFLOW,
+        "head_sha": HEAD,
+        "status": "completed",
+        "conclusion": "failure",
+        "run_attempt": 1,
+    }
+    return {**run, **fields}
+
+
+def ci_jobs(*failed):
+    names = ["changes", "python / checks", "schema", "job-results", "tests"]
+    return {
+        "jobs": [{"name": name, "conclusion": "failure" if name in failed else "success"} for name in names]
+        + [{"name": "docs", "conclusion": "skipped"}]
+    }
+
+
+def contract_status(**fields):
+    status = {
+        "context": bot.SCHEMA_CONTEXT,
+        "state": "pending",
+        "description": "request " + "c" * 32,
+        "creator": {"login": bot.ACTIONS_BOT},
+    }
+    return {**status, **fields}
+
+
+def rerun(fixture, runs, jobs=None, statuses=None):
+    responses = [{"workflow_runs": runs}]
+    if jobs is not None:
+        responses.append(jobs)
+    if statuses is not None:
+        responses.append(statuses)
+    with (
+        patch.object(bot, "api", side_effect=responses) as api,
+        patch.object(bot, "gh", return_value=b"") as gh,
+    ):
+        result = bot.rerun_unanswered_contract(fixture[0])
+    return result, api, gh
+
+
+def test_an_unanswered_contract_request_reruns_the_failed_ci_jobs_once(fixture):
+    other = {"context": "other", "state": "success", "description": "", "creator": {"login": "x"}}
+    result, api, gh = rerun(fixture, [ci_run(id=3), ci_run()], ci_jobs("schema", "tests"), [other, contract_status()])
+    assert result
+    assert api.call_args_list[0].args[0] == (
+        f"repos/{bot.REPOSITORY}/actions/runs?head_sha={HEAD}&event=pull_request&per_page=100"
+    )
+    # The newest CI run of the head, with the workflow token.
+    gh.assert_called_once_with("api", "--method", "POST", f"repos/{bot.REPOSITORY}/actions/runs/7/rerun-failed-jobs")
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        # The consumer published a result: a failed contract is never rerun.
+        contract_status(state="failure", description="request " + "c" * 32 + ": failed (schema 0123456789abcdef)"),
+        contract_status(state="success", description="request " + "c" * 32 + ": passed (schema 0123456789abcdef)"),
+        # The consumer's own re-check request is in progress.
+        contract_status(description="request " + "c" * 32 + ": schema changed, re-checking", creator={"login": "x"}),
+        # Only the public CI job's request counts.
+        contract_status(creator={"login": "someone"}),
+        contract_status(creator=None),
+    ],
+)
+def test_an_answered_or_foreign_contract_status_is_not_rerun(fixture, status):
+    result, _, gh = rerun(fixture, [ci_run()], ci_jobs("schema", "tests"), [status])
+    assert not result
+    gh.assert_not_called()
+
+
+def test_a_head_without_a_contract_request_is_not_rerun(fixture):
+    result, _, gh = rerun(fixture, [ci_run()], ci_jobs("schema", "tests"), [])
+    assert not result
+    gh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        ci_run(run_attempt=2),  # Already rerun, by this script or a person.
+        ci_run(status="in_progress", conclusion=None),
+        ci_run(conclusion="success"),
+        ci_run(conclusion="cancelled"),
+    ],
+)
+def test_only_a_first_completed_failed_ci_run_is_rerun(fixture, run):
+    result, api, gh = rerun(fixture, [run])
+    assert not result
+    assert api.call_count == 1
+    gh.assert_not_called()
+
+
+@pytest.mark.parametrize("runs", [[], [ci_run(path=".github/workflows/other.yml")], [ci_run(head_sha=OTHER)]])
+def test_runs_of_other_workflows_or_heads_are_not_rerun(fixture, runs):
+    result, _, gh = rerun(fixture, runs)
+    assert not result
+    gh.assert_not_called()
+
+
+@pytest.mark.parametrize("failed", [("tests",), ("python / checks", "schema", "tests"), ("changes", "schema")])
+def test_a_run_with_other_failures_is_not_rerun(fixture, failed):
+    result, api, gh = rerun(fixture, [ci_run()], ci_jobs(*failed))
+    assert not result
+    assert api.call_count == 2
+    gh.assert_not_called()
+
+
+@pytest.mark.parametrize("kind,expected", [("attested", 1), ("extended", 0)])
+def test_failed_checks_rerun_an_unanswered_contract_only_for_attested_heads(fixture, kind, expected):
+    with (
+        patch.object(bot, "api", return_value=fixture[0]),
+        patch.object(bot, "provenance", return_value=kind),
+        patch.object(bot, "checks_passed", return_value=False),
+        patch.object(bot, "rerun_unanswered_contract", return_value=True) as rerun_contract,
+        patch.object(bot, "gh") as gh,
+    ):
+        assert not bot.complete(42)
+    assert rerun_contract.call_count == expected
+    gh.assert_not_called()
+
+
+def test_the_rerun_targets_the_jobs_and_status_the_schema_waiter_uses():
+    ci = yaml.safe_load((ROOT / bot.CI_WORKFLOW).read_text())
+    assert bot.SCHEMA_JOB in ci["jobs"] and bot.CI_GATE in ci["jobs"]
+    assert "scripts/ci_schema_status.py" in ci["jobs"][bot.SCHEMA_JOB]["steps"][-1]["run"]
+    waiter = (ROOT / "scripts/ci_schema_status.py").read_text()
+    assert f'CONTEXT = "{bot.SCHEMA_CONTEXT}"' in waiter
+    assert 'description = f"request {request_id}"' in waiter and "uuid.uuid4().hex" in waiter

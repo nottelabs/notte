@@ -414,6 +414,11 @@ user ID allowed to publish results; the request nonce and SDK commit must match.
 The consumer owns orchestration and keeps diagnostics private. Candidate builds
 and imports run without network or credentials. Existing generator checks
 validate the outputs, so the round trip does not repeat generation.
+The consumer answers from a scheduled scan that GitHub can delay past the schema job's
+20-minute wait. When an attested bot head's CI fails only that way (`schema` and the `tests`
+gate failed, and the head's newest `SDK schema round trip` status is still the job's own
+request), `complete-bot-pr.yml` reruns the run's failed jobs once (owner decision, 2026-12-02).
+A published failure, another failed job, or a run already rerun is left alone.
 
 `SessionResponse.playwright_url` was added in #1363 before the API rollout.
 Until staging publishes it, retain its optional nullable schema during snapshot
