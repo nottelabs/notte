@@ -340,7 +340,7 @@ class ProfileListRequestDict(TypedDict):
 
 
 class ProfileSessionConfigDict(TypedDict):
-    proxies: NotRequired[models.Proxies2 | bool | None]
+    proxies: NotRequired[models.Proxies3 | bool | None]
     browser_type: NotRequired[Literal["chromium", "chrome"] | None]
     solve_captchas: NotRequired[bool | None]
     block_ads: NotRequired[bool | None]
