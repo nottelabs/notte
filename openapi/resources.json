@@ -58,6 +58,9 @@
       "idempotency-key"
     ]
   },
+  "create_share": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "credit_usage": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },
@@ -307,6 +310,9 @@
     "resource": "sessions",
     "telemetry": "cloud.session.list"
   },
+  "list_shares": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "list_vaults": {
     "method": "list",
     "pythonUnwrapItems": true,
@@ -500,6 +506,9 @@
   "retry": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },
+  "revoke_share": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "rotate_secret": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },
@@ -591,6 +600,9 @@
     "method": "stop",
     "resource": "sessions",
     "telemetry": "cloud.session.stop"
+  },
+  "shared_session": {
+    "exclude": "New in the API; no SDK wrapper yet."
   },
   "store_secret": {
     "exclude": "Specialized transport or non-resource API; retained by the existing handwritten client."
