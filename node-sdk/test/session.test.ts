@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLUSTER_OVERLOAD_RETRY_DELAY_MS, Session, type SessionOptions } from '@/session';
 import { MAX_RETRIES_HEADER, TIMEOUT_HEADER } from '@/client';
+import { DEFAULT_MAX_RETRIES } from '@/retry';
 import type { RemoteFileStorage } from '@/files';
 import { NotteAPIError, NotteTimeoutError, sleep } from '@/errors';
 import {
@@ -281,6 +282,22 @@ describe('Session Unit Tests', () => {
         expect(sessionStart).toHaveBeenCalledTimes(2);
         expect(sleep).toHaveBeenCalledExactlyOnceWith(4000);
         expect(sessionStart).toHaveBeenCalledWith(expect.objectContaining({ headers: expect.objectContaining({ [MAX_RETRIES_HEADER]: '0' }) }));
+      });
+
+      it('sends a start refused for capacity again every 5 s, 6 times by default', async () => {
+        // The API asks for a new start 5 s after a 529 that held it for a browser:
+        // 6 retries wait 30 s in all, as 3 retries at the former 10 s did.
+        expect(DEFAULT_MAX_RETRIES).toBe(6);
+        vi.mocked(mockClient.getConfig).mockReturnValue({
+          baseUrl: 'https://api.notte.cc', timeoutMs: 60_000, maxRetries: DEFAULT_MAX_RETRIES,
+        });
+        const error = overloaded(529, '5');
+        vi.mocked(sessionStart).mockRejectedValue(error);
+
+        await expect(new Session(mockClient).start()).rejects.toBe(error);
+
+        expect(sessionStart).toHaveBeenCalledTimes(7);
+        expect(vi.mocked(sleep).mock.calls.map(call => call[0])).toEqual(Array(6).fill(5000));
       });
 
       it('does not wait past the shared start deadline', async () => {

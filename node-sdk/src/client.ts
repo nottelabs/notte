@@ -99,7 +99,7 @@ export interface NotteClientConfig {
    * have processed them (503, 529, connection refused), so they are never
    * applied twice. A 529 marked `X-Error-Class: WorkerRequestTimeout` (an API
    * worker did not answer in time) is treated like a 504. All attempts share
-   * the request timeout. Defaults to 3;
+   * the request timeout. Defaults to 6;
    * `0` disables retries.
    */
   maxRetries?: number;

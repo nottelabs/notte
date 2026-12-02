@@ -7,7 +7,13 @@ from unittest.mock import Mock
 import httpcore
 import httpx
 import pytest
-from notte_sdk._retry import backoff_delay, is_retryable_exception, parse_retry_after, retry_delay
+from notte_sdk._retry import (
+    DEFAULT_MAX_RETRIES,
+    backoff_delay,
+    is_retryable_exception,
+    parse_retry_after,
+    retry_delay,
+)
 from notte_sdk._transport import send_with_retries, translate_error
 from notte_sdk.endpoints.base import BaseClient, NotteEndpoint
 from notte_sdk.endpoints.sessions import RemoteSession
@@ -102,6 +108,33 @@ def test_retry_budget_and_disabled_retries(transport, status):
     assert send(client) is failed
     client._send.assert_called_once()
     sleep.assert_not_called()
+
+
+def test_session_start_refused_for_capacity_is_sent_again_every_5_seconds_6_times(monkeypatch):
+    # The API asks for a new start 5 s after a 529 that held the start for a
+    # browser; the default client sends it 6 times, waiting 30 s in all as 3
+    # retries at the former 10 s did.
+    assert DEFAULT_MAX_RETRIES == 6
+    client = BaseClient(SimpleNamespace(), None, api_key="test-key")
+    client._send = Mock()
+    sleep = Mock()
+    monkeypatch.setattr("notte_sdk._transport.time.sleep", sleep)
+    refused = httpx.Response(
+        529,
+        json={"detail": "Cluster is under heavy load. Please try again in a few minutes.", "status": 529},
+        headers={"Retry-After": "5", "X-Error-Class": "BrowserPoolExhaustedError"},
+    )
+    client._send.return_value = refused
+    endpoint = NotteEndpoint(path="sessions/start", response=BaseModel, method="POST")
+    result = send_with_retries(
+        endpoint,
+        lambda remaining: client._send(endpoint, timeout=remaining),
+        max_retries=client.max_retries,
+        timeout=60,
+    )
+    assert result is refused
+    assert client._send.call_count == 7
+    assert [call.args[0] for call in sleep.call_args_list] == [5.0] * 6
 
 
 def worker_timeout() -> httpx.Response:

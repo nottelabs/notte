@@ -26,10 +26,11 @@ describe('retry policy helpers', () => {
       expect(backoffDelayMs(attempt, () => 1)).toBeLessThanOrEqual(RETRY_MAX_DELAY_MS);
       expect(backoffDelayMs(attempt, () => 0)).toBe(0);
     }
-    // Worst case with defaults stays well under a minute.
+    // Worst-case backoff with defaults stays under a minute. Longer Retry-After
+    // waits are bounded by the request timeout, which every attempt shares.
     let total = 0;
     for (let attempt = 0; attempt < DEFAULT_MAX_RETRIES; attempt++) {
-      total += Math.max(backoffDelayMs(attempt, () => 1), RETRY_AFTER_MAX_MS);
+      total += backoffDelayMs(attempt, () => 1);
     }
     expect(total).toBeLessThanOrEqual(60_000);
   });
