@@ -130,6 +130,9 @@ describe('Session Integration Tests', () => {
         });
         await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
         expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true);
+        // Chrome keeps scroll positions on the device pixel grid. At a fractional devicePixelRatio
+        // (a 1.5 display scale), scrolling back by the same CSS amount can stop one device pixel short.
+        const devicePixel = 1 / (await page.evaluate(() => window.devicePixelRatio));
 
         for (const selector of [undefined, 'html']) {
           const start = await page.evaluate(() => window.scrollY);
@@ -139,7 +142,8 @@ describe('Session Integration Tests', () => {
 
           const up = await session.execute(actions.scrollUp({ selector }));
           expect(up.success).toBe(true);
-          expect(await page.evaluate(() => window.scrollY)).toBe(start);
+          const back = await page.evaluate(() => window.scrollY);
+          expect(Math.abs(back - start), `selector=${selector}: ${back} vs ${start}`).toBeLessThanOrEqual(devicePixel + 1e-6);
         }
 
         await page.setContent('<!doctype html><p>No scrolling here</p>');
