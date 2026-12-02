@@ -4406,9 +4406,9 @@ export type GlobalScrapeRequest = {
     /**
      * Os
      *
-     * The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
+     * The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
      */
-    os?: 'windows' | 'macos' | 'android' | null;
+    os?: 'windows' | 'macos' | null;
     /**
      * Screenshot Type
      *
@@ -8074,7 +8074,7 @@ export type SessionProfileSaveRequest = {
     /**
      * Profile Id
      *
-     * Existing profile to overwrite with the session's current browser state. Omit it together with name to save into the profile the session was started with.
+     * Existing profile to save the session's current browser state into. Cookies are replaced; web storage is replaced only for the sites the session has open in a tab, and kept for every other site. Omit it together with name to save into the profile the session was started with.
      */
     profile_id?: string | null;
     /**
