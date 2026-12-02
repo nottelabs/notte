@@ -138,11 +138,14 @@ describe('Session Integration Tests', () => {
           const start = await page.evaluate(() => window.scrollY);
           const down = await session.execute(actions.scrollDown({ selector }));
           expect(down.success).toBe(true);
-          expect(await page.evaluate(() => window.scrollY), `selector=${selector}`).toBeGreaterThan(start);
+          const afterDown = await page.evaluate(() => window.scrollY);
+          // More than the one-device-pixel tolerance below, so the round trip is a real one.
+          expect(afterDown - start, `selector=${selector}`).toBeGreaterThan(devicePixel);
 
           const up = await session.execute(actions.scrollUp({ selector }));
           expect(up.success).toBe(true);
           const back = await page.evaluate(() => window.scrollY);
+          expect(back, `selector=${selector}: the up-scroll moved the page`).toBeLessThan(afterDown);
           expect(Math.abs(back - start), `selector=${selector}: ${back} vs ${start}`).toBeLessThanOrEqual(devicePixel + 1e-6);
         }
 
