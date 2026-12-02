@@ -33,5 +33,6 @@
   "e2b": "python-project",
   "daytona": "python-project",
   "boat": "python-project",
-  "boxd": "python-project"
+  "boxd": "python-project",
+  "traceroot": "static-python-typescript"
 }
