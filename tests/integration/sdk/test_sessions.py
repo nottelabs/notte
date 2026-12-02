@@ -97,6 +97,9 @@ def test_scroll_moves_the_hosted_page_and_returns_to_start():
         # Keep the synchronous Playwright event loop running for route callbacks.
         _ = page.goto(fixture_url, wait_until="domcontentloaded")
         assert page.evaluate("document.scrollingElement.scrollHeight > window.innerHeight")
+        # Chrome keeps scroll positions on the device pixel grid. At a fractional devicePixelRatio
+        # (a 1.5 display scale), scrolling back by the same CSS amount can stop one device pixel short.
+        device_pixel = 1 / page.evaluate("window.devicePixelRatio")
 
         for selector in (None, "html"):
             start = page.evaluate("window.scrollY")
@@ -107,7 +110,10 @@ def test_scroll_moves_the_hosted_page_and_returns_to_start():
 
             up = session.execute(type="scroll_up", selector=selector)
             assert up.success
-            assert page.evaluate("window.scrollY") == start
+            back = page.evaluate("window.scrollY")
+            assert abs(back - start) <= device_pixel + 1e-6, (
+                f"Scroll did not return to the start (selector={selector!r}): {back} vs {start}"
+            )
 
         page.set_content("<!doctype html><p>No scrolling here</p>")
         failed = session.execute(type="scroll_down", raise_on_failure=False)

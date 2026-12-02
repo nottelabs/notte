@@ -609,6 +609,8 @@ KEYWORD_ANNOTATIONS = {
         "viewport_height": "int | None",
         "profile": "SessionProfileDict | core.SessionProfile | None",
         "auth_ids": "list[str]",
+        # The keyword offers the systems notte_core supports; a value the API adds first waits for core.
+        "os": "core.SessionOs | None",
     },
     "NotteProxy": {"country": "core.ProxyGeolocationCountry | None"},
     # Accept the `origins` list of Playwright's storage_state() as it is (see PLAYWRIGHT_STORAGE_DICTS).
