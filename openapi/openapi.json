@@ -34778,7 +34778,7 @@
               }
             ],
             "title": "Profile Id",
-            "description": "Existing profile to overwrite with the session's current browser state. Omit it together with name to save into the profile the session was started with."
+            "description": "Existing profile to save the session's current browser state into. Cookies are replaced; web storage is replaced only for the sites the session has open in a tab, and kept for every other site. Omit it together with name to save into the profile the session was started with."
           },
           "name": {
             "anyOf": [

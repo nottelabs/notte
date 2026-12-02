@@ -8074,7 +8074,7 @@ export type SessionProfileSaveRequest = {
     /**
      * Profile Id
      *
-     * Existing profile to overwrite with the session's current browser state. Omit it together with name to save into the profile the session was started with.
+     * Existing profile to save the session's current browser state into. Cookies are replaced; web storage is replaced only for the sites the session has open in a tab, and kept for every other site. Omit it together with name to save into the profile the session was started with.
      */
     profile_id?: string | null;
     /**
