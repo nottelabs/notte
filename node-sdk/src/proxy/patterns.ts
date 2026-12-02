@@ -135,6 +135,9 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^secrets\/[^\/]+$/, // /secrets/{name}
   /^secrets\/[^\/]+$/, // /secrets/{secret_id}
 
+  // Session-shares endpoints
+  /^session-shares\/view$/, // /session-shares/view
+
   // Sessions endpoints
   /^sessions$/, // /sessions
   /^sessions\/[^\/]+$/, // /sessions/{session_id}
@@ -161,6 +164,8 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^sessions\/[^\/]+\/replay$/, // /sessions/{session_id}/replay
   /^sessions\/[^\/]+\/replay\/mouse$/, // /sessions/{session_id}/replay/mouse
   /^sessions\/[^\/]+\/resume$/, // /sessions/{session_id}/resume
+  /^sessions\/[^\/]+\/shares$/, // /sessions/{session_id}/shares
+  /^sessions\/[^\/]+\/shares\/[^\/]+$/, // /sessions/{session_id}/shares/{share_id}
   /^sessions\/[^\/]+\/steps$/, // /sessions/{session_id}/steps
   /^sessions\/[^\/]+\/stop$/, // /sessions/{session_id}/stop
   /^sessions\/[^\/]+\/workflow\/code$/, // /sessions/{session_id}/workflow/code
