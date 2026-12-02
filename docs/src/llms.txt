@@ -350,6 +350,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Profile Duplicate](https://docs.notte.cc/api-reference/profiles/profile-duplicate.md)
 - [GET Profile Get](https://docs.notte.cc/api-reference/profiles/profile-get.md)
 - [GET Profile List](https://docs.notte.cc/api-reference/profiles/profile-list.md)
+- [DELETE Profile Session Config Delete](https://docs.notte.cc/api-reference/profiles/profile-session-config-delete.md): Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
+- [GET Profile Session Config Get](https://docs.notte.cc/api-reference/profiles/profile-session-config-get.md): Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
+- [PUT Profile Session Config Set](https://docs.notte.cc/api-reference/profiles/profile-session-config-set.md): Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
 - [POST Profile State Set](https://docs.notte.cc/api-reference/profiles/profile-state-set.md)
 
 ## Scrape
