@@ -140,7 +140,12 @@ for _recipe in ("agent-browser", "claude-agents", "mongodb", "openai-agents"):
 # The OpenAPI snapshot and the SDK code generated from it. Generator drift checks and the
 # schema round trip validate them, the static example checks type-check the SDK's users, and
 # one staging smoke runs the Python client. Native consumers run after merge and nightly.
-OPENAPI_SNAPSHOT = {"openapi/openapi.json", "openapi/resources.json", "openapi/known_drift.txt"}
+OPENAPI_SNAPSHOT = {
+    "openapi/openapi.json",
+    "openapi/resources.json",
+    "openapi/known_drift.txt",
+    "openapi/main_leads.json",
+}
 PYTHON_GENERATED = "packages/notte-sdk/src/notte_sdk/_generated/"
 NODE_GENERATED = ("node-sdk/src/lib/client/", "node-sdk/src/resources.gen.ts", "node-sdk/src/proxy/patterns.ts")
 GENERATED_STATIC = {"docs_static", "paired_static", "readme_static"}

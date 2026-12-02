@@ -272,6 +272,7 @@ class RoutingTests(unittest.TestCase):
             ("openapi/openapi.json", {"python_live"}),
             ("openapi/resources.json", {"python_live"}),
             ("openapi/known_drift.txt", {"python_live"}),
+            ("openapi/main_leads.json", {"python_live"}),
             ("packages/notte-sdk/src/notte_sdk/_generated/models.py", {"python_live"}),
             ("packages/notte-sdk/src/notte_sdk/_generated/schema_index.json", {"python_live"}),
             ("node-sdk/src/lib/client/types.gen.ts", set()),

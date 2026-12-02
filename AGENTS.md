@@ -453,6 +453,8 @@ keeps main's snapshot instead of reverting the change, and closes its own bot-on
 the API goes back to such a schema later (a reverted notte pin); the run warns about it.
 When the API changed other things meanwhile, `keep_main_leads` keeps main's value at each JSON path
 where the schema still has main's snapshot from before such a commit and takes the API's changes elsewhere.
+It records those paths with the API's values in `openapi/main_leads.json`: the refresh commit ends the history
+it reads, and the next refresh keeps main's values there while the API still serves those.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 once its checks pass and a repository writer or Greptile approves its current head, and only
 when that head is the head the producing run pushed or adds commits on top of it.
