@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
@@ -350,12 +351,14 @@ def contract_unanswered(pr: Pull) -> bool:
     return False
 
 
-def rerun_unanswered_contract(pr: Pull) -> bool:
+def rerun_unanswered_contract(pr: Pull, unchanged: Callable[[], bool]) -> bool:
     """Rerun the head's CI once when its schema job failed only because no contract result arrived.
 
     The consumer answers contract requests from a scheduled scan that GitHub can
     delay past the schema job's wait, and nothing else reruns a bot head. A run
     with any other failed job, a published failure, or a run already rerun is left alone.
+    `unchanged` re-reads the PR right before the rerun: a run of an older head would
+    share the schema job's concurrency group and cancel the new head's wait.
     """
     sha = pr["head"]["sha"]
     runs = api(f"repos/{REPOSITORY}/actions/runs?head_sha={sha}&event=pull_request&per_page=100")["workflow_runs"]
@@ -369,7 +372,7 @@ def rerun_unanswered_contract(pr: Pull) -> bool:
     failed = {job["name"] for job in jobs if job["conclusion"] not in {"success", "skipped"}}
     if SCHEMA_JOB not in failed or not failed <= {SCHEMA_JOB, CI_GATE}:
         return False
-    if not contract_unanswered(pr):
+    if not contract_unanswered(pr) or not unchanged():
         return False
     _ = gh("api", "--method", "POST", f"repos/{REPOSITORY}/actions/runs/{run['id']}/rerun-failed-jobs")
     print(f"PR #{pr['number']}: no contract result arrived for its head; reran its failed CI jobs once.")
@@ -384,14 +387,15 @@ def complete(number: int) -> bool:
     kind = provenance(pr)
     if kind is None:
         return False
-    if not checks_passed(pr):
-        if kind == "attested":
-            _ = rerun_unanswered_contract(pr)
-        return False
 
     def unchanged() -> bool:
         current = cast(Pull, api(path))
         return owned(current) and current["head"]["sha"] == pr["head"]["sha"] and current["body"] == pr["body"]
+
+    if not checks_passed(pr):
+        if kind == "attested":
+            _ = rerun_unanswered_contract(pr, unchanged)
+        return False
 
     review = review_state(pr)
     # Approve only the attested head that passed its checks, never over a change request.

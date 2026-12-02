@@ -1628,7 +1628,7 @@ def contract_status(**fields):
     return {**status, **fields}
 
 
-def rerun(fixture, runs, jobs=None, statuses=None):
+def rerun(fixture, runs, jobs=None, statuses=None, current=True):
     responses = [{"workflow_runs": runs}]
     if jobs is not None:
         responses.append(jobs)
@@ -1638,7 +1638,7 @@ def rerun(fixture, runs, jobs=None, statuses=None):
         patch.object(bot, "api", side_effect=responses) as api,
         patch.object(bot, "gh", return_value=b"") as gh,
     ):
-        result = bot.rerun_unanswered_contract(fixture[0])
+        result = bot.rerun_unanswered_contract(fixture[0], lambda: current)
     return result, api, gh
 
 
@@ -1668,6 +1668,13 @@ def test_an_unanswered_contract_request_reruns_the_failed_ci_jobs_once(fixture):
 )
 def test_an_answered_or_foreign_contract_status_is_not_rerun(fixture, status):
     result, _, gh = rerun(fixture, [ci_run()], ci_jobs("schema", "tests"), [status])
+    assert not result
+    gh.assert_not_called()
+
+
+def test_a_head_that_moved_before_the_rerun_is_not_rerun(fixture):
+    # A rerun of the old head's CI would cancel the new head's schema job in its concurrency group.
+    result, _, gh = rerun(fixture, [ci_run()], ci_jobs("schema", "tests"), [contract_status()], current=False)
     assert not result
     gh.assert_not_called()
 
