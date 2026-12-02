@@ -27769,7 +27769,8 @@
                 "type": "string",
                 "enum": [
                   "windows",
-                  "macos"
+                  "macos",
+                  "android"
                 ]
               },
               {
@@ -27777,7 +27778,7 @@
               }
             ],
             "title": "Os",
-            "description": "The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers."
+            "description": "The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio."
           },
           "screenshot_type": {
             "type": "string",
