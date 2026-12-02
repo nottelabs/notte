@@ -93,10 +93,9 @@ def test_every_component_has_an_importable_generated_type() -> None:
         assert inspect.isclass(getattr(models, index[f"#/components/schemas/{name}"]))
     for cls in vars(models).values():
         if inspect.isclass(cls) and issubclass(cls, BaseModel) and cls.__module__ == models.__name__:
-            # Generated models build on first use (`defer_build`): build each one here.
-            assert cls.model_rebuild(force=True)
-            assert cls.__pydantic_complete__
+            # Generated models build on first use (`defer_build`): asking for the schema builds it.
             assert cls.model_json_schema()  # resolve every forward ref and discriminated union
+            assert cls.__pydantic_complete__  # resolve every forward ref and discriminated union
 
 
 def test_unmigrated_and_page_operation_types_still_reexport_core() -> None:
