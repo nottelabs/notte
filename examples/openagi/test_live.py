@@ -231,9 +231,12 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await page.locator("output").inner_text(), "Accepted")
                 self.assertEqual(len(state["requests"]), 2)
                 self.assertEqual(len(state["uploads"]), 2)
+                dpr = await page.evaluate("window.devicePixelRatio")
                 for image in state["uploads"]:
                     self.assertEqual(image[:8], bytes((137, 80, 78, 71, 13, 10, 26, 10)))
-                    self.assertEqual(struct.unpack(">II", image[16:24]), (1024, 768))
+                    width, height = struct.unpack(">II", image[16:24])
+                    self.assertAlmostEqual(width, 1024 * dpr, delta=1)
+                    self.assertAlmostEqual(height, 768 * dpr, delta=1)
                 for index, request in enumerate(state["requests"]):
                     self.assertEqual(request["model"], "lux-actor-1")
                     self.assertIn(f"/image/{index}", json.dumps(request["messages"]))

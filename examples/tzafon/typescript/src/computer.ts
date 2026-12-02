@@ -100,9 +100,9 @@ export class NotteComputer {
     return { type: 'computer_call_output', call_id: call.call_id, output: { type: 'computer_screenshot', image_url: await this.screenshot() } };
   }
   async run(provider: Lightcone, task: string) {
-    const viewport = this.page.viewportSize()!;
     // Current API docs use computer_use; the pinned SDK still types the legacy tool name.
-    const tools = [{ type: 'computer_use', environment: 'browser', display_width: viewport.width, display_height: viewport.height }] as unknown as ResponseCreateParams['tools'];
+    // Lightcone infers display dimensions from the screenshot.
+    const tools = [{ type: 'computer_use', environment: 'browser' }] as unknown as ResponseCreateParams['tools'];
     const history: Exclude<ResponseCreateParams['input'], string> = [{ role: 'user', content: [{ type: 'input_text', text: task }, { type: 'input_image', image_url: await this.screenshot(), detail: 'auto' }] }];
     for (let turn = 0; turn < 9; turn++) {
       const response = await provider.responses.create({ model: MODEL, tools, input: history, store: false, max_output_tokens: 2048 }, { signal: this.signal });
