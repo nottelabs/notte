@@ -136,7 +136,7 @@ Start a new browser session
 | `--log-session` | Save browser session logs. False permanently disables saved logs, without disabling metering. (API default: true) |
 | `--max-duration-minutes <int>` | Maximum session lifetime in minutes (absolute maximum, not affected by activity). (API default: 15) |
 | `--no-solve-captchas` | Do not attempt to solve captchas automatically |
-| `--os <string>` | The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers. |
+| `--os <android>` | The operating system the session's browser presents: windows, macos or android. android starts an Android phone session: mobile viewport, touch and Android user agent, with the viewport taken from the device. When unset, each session gets windows or macos at random among those the environment offers. |
 | `--preset-id <string>` | Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production. |
 | `--profile-id <string>` | Profile ID to use for this session |
 | `--profile-persist` | Whether to save browser state to profile on session close (API default: false) |
@@ -154,7 +154,7 @@ Start a new browser session
 | `--user-agent <string>` | The user agent to use for the session |
 | `--vault-id <string>` | The vault to use for the session |
 | `--viewport-height <int>` | Viewport height in pixels (minimum 500). Set together with viewport_width. |
-| `--viewport-width <int>` | Viewport width in pixels (minimum 500). Set together with viewport_height. |
+| `--viewport-width <int>` | Viewport width in pixels (minimum 320). Set together with viewport_height. |
 | `--wait-for-authentication` | SDK waiting preference. The API always verifies inline and returns authenticating when background login is needed; SDKs implement waiting through readiness polling. (API default: true) |
 | `--web-bot-auth` | Whether to use web bot authentication. (API default: false) |
 
