@@ -62,6 +62,7 @@ OFFLINE_SCRIPTS = {
     "scripts/build_release.py",
     "scripts/complete_bot_pr.py",
     "scripts/generate_types_all.py",
+    "scripts/openapi_snapshot_guard.py",
 }
 OPENAPI_TOOLS = {
     "scripts/openapi_order.py",
