@@ -126,6 +126,85 @@ export class FunctionRunRejectedError extends FailedToRunCloudFunctionError {
   }
 }
 
+/**
+ * Base for errors a Notte Function throws to tell the runtime how to treat a
+ * failure, like `notte_sdk.errors.FunctionError` in Python. Only meaningful
+ * inside the Notte Functions runtime; locally it is a normal `Error`.
+ *
+ * Extend `ExpectedFunctionError` or `RetryableFunctionError` rather than this
+ * class, and override its properties as class fields to describe your error:
+ *
+ * - `heal`: whether self-healing may rewrite the function after this failure.
+ * - `retry`: whether the caller can safely retry the run. The platform never re-runs it.
+ * - `status_code`: the HTTP status that describes the failure. Informational: the run
+ *   response is still HTTP 200, with the status in its `error` payload.
+ * - `code`: a stable machine-readable code. Defaults to the class name in snake_case
+ *   (`AccountNotUnique` becomes `account_not_unique`).
+ *
+ * The runtime recognizes the preset classes by name anywhere in the error's
+ * prototype chain, and reads these properties with the same names and
+ * defaults as the Python SDK. Unlike the SDK's own errors, these do not extend
+ * `NotteError`: your function throws them, not the SDK.
+ *
+ * @example
+ * import { ExpectedFunctionError } from 'notte-sdk';
+ *
+ * class AccountNotUnique extends ExpectedFunctionError {
+ *   status_code = 409;
+ * }
+ *
+ * throw new AccountNotUnique(`${accounts.length} accounts match ${email}`);
+ */
+export class FunctionError extends Error {
+  /** Whether self-healing may rewrite the function after this failure. Defaults to `true`. */
+  declare heal: boolean;
+  /** Whether the caller can safely retry the run. The platform never re-runs it. Defaults to `false`. */
+  declare retry: boolean;
+  /** The HTTP status that describes the failure. Informational. Defaults to 500. */
+  declare status_code: number;
+  /** A stable machine-readable code. When unset, the runtime uses the class name in snake_case. */
+  declare code: string | undefined;
+
+  /**
+   * @param message - The error message, reported as the run error's `message`.
+   * @param options - `cause`, as for any `Error`.
+   */
+  constructor(message?: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = new.target.name;
+  }
+}
+
+/**
+ * A deliberate refusal: the function worked and the failure is the correct
+ * outcome. The run ends with status `rejected` and is never self-healed.
+ * Defaults: `heal` false, `retry` false, `status_code` 422.
+ */
+export class ExpectedFunctionError extends FunctionError {}
+
+/**
+ * A temporary problem, such as a site being down. The run stays `failed` and
+ * is not self-healed. `retry` tells the caller that running it again may
+ * succeed; the platform does not re-run it.
+ * Defaults: `heal` false, `retry` true, `status_code` 503.
+ */
+export class RetryableFunctionError extends FunctionError {}
+
+// The runtime matches these classes by constructor name. Pin the names so a
+// bundler that renames classes cannot change them, and keep the defaults on the
+// prototypes, like Python's class attributes: a subclass field, or an
+// assignment on an instance, overrides them.
+for (const [cls, name, defaults] of [
+  [FunctionError, 'FunctionError', { heal: true, retry: false, status_code: 500, code: undefined }],
+  [ExpectedFunctionError, 'ExpectedFunctionError', { heal: false, status_code: 422 }],
+  [RetryableFunctionError, 'RetryableFunctionError', { heal: false, retry: true, status_code: 503 }],
+] as const) {
+  Object.defineProperty(cls, 'name', { value: name, configurable: true });
+  for (const [key, value] of Object.entries(defaults)) {
+    Object.defineProperty(cls.prototype, key, { value, writable: true, configurable: true });
+  }
+}
+
 /** Structured scrape extraction failed (`StructuredData.success === false`). */
 export class ScrapeFailedError extends NotteError {
   readonly structuredError: string | undefined;

@@ -22,6 +22,8 @@ Notte recognizes the two base classes by name, anywhere in your exception's clas
 
 Mix them with a built-in exception, as `AccountNotUnique(ValueError, ExpectedFunctionError)` does, so `except ValueError` still catches it when you run the code locally.
 
+In TypeScript, import `ExpectedFunctionError` and `RetryableFunctionError` from `notte-sdk` and extend them. Override the attributes below as class fields, with the same snake_case names (`status_code = 409`).
+
 | Base class | Run status | Self-heal | `retry` | Default `status_code` |
 | --- | --- | --- | --- | --- |
 | `ExpectedFunctionError` | `rejected` | No | `false` | 422 |
@@ -30,7 +32,7 @@ Mix them with a built-in exception, as `AccountNotUnique(ValueError, ExpectedFun
 
 `retry` tells the caller that running the Function again may succeed. Notte never re-runs it for you, because a run can already have had side effects, such as a submitted form.
 
-You can override `heal`, `retry`, `status_code` or `code` as class attributes, as `status_code = 409` does above. `code` defaults to the class name in snake_case (`account_not_unique`). The run itself still answers with HTTP 200, so `status_code` is informational.
+You can override `heal`, `retry`, `status_code` or `code` as class attributes (class fields in TypeScript), as `status_code = 409` does above. `code` defaults to the class name in snake_case (`account_not_unique`). The run itself still answers with HTTP 200, so `status_code` is informational.
 
 ## Mark existing exceptions as expected without changing code
 
