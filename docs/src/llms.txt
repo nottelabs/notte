@@ -259,6 +259,11 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PATCH Update](https://docs.notte.cc/api-reference/data-apis/update.md)
 - [POST Youtube Endpoint](https://docs.notte.cc/api-reference/data-apis/youtube-endpoint.md)
 
+## Managed Checkout
+
+- [GET Managed Checkout Run Read](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-read.md): Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.
+- [POST Managed Checkout Run Start](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-start.md): Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid
+
 ## Anything
 
 - [POST Anything Start](https://docs.notte.cc/api-reference/anything/anything-start.md): Anything proxy: starts an Anything turn and streams anything-api's answer (an AI SDK UI message stream over server-sent events) byte for byte, without translation. The stream is not bounded by the 60 s request timeout; it ends when anything-api ends it, and an upstream failure after the headers ends the body where it stopped.
@@ -375,14 +380,20 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [GET List Secrets](https://docs.notte.cc/api-reference/secrets/list-secrets.md)
 - [POST Store Secret](https://docs.notte.cc/api-reference/secrets/store-secret.md)
 
+## Session Sharing
+
+- [GET Shared Session](https://docs.notte.cc/api-reference/session-sharing/shared-session.md)
+
 ## Sessions
 
+- [POST Create Share](https://docs.notte.cc/api-reference/sessions/create-share.md)
 - [DELETE Delete Session File](https://docs.notte.cc/api-reference/sessions/delete-session-file.md)
 - [GET Download Session File](https://docs.notte.cc/api-reference/sessions/download-session-file.md)
 - [POST Execute Session File](https://docs.notte.cc/api-reference/sessions/execute-session-file.md)
 - [GET Get Session Script](https://docs.notte.cc/api-reference/sessions/get-session-script.md): Generate a Python script from a session's trajectory.
 - [GET List Session Files](https://docs.notte.cc/api-reference/sessions/list-session-files.md)
 - [GET List Sessions](https://docs.notte.cc/api-reference/sessions/list-sessions.md): List all sessions for the authenticated user.
+- [GET List Shares](https://docs.notte.cc/api-reference/sessions/list-shares.md)
 - [POST Page Act](https://docs.notte.cc/api-reference/sessions/page-act.md)
 - [POST Page Check](https://docs.notte.cc/api-reference/sessions/page-check.md)
 - [POST Page Choose](https://docs.notte.cc/api-reference/sessions/page-choose.md)
@@ -391,6 +402,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Page Observe](https://docs.notte.cc/api-reference/sessions/page-observe.md)
 - [POST Page Scrape](https://docs.notte.cc/api-reference/sessions/page-scrape.md)
 - [POST Page Screenshot](https://docs.notte.cc/api-reference/sessions/page-screenshot.md)
+- [DELETE Revoke Share](https://docs.notte.cc/api-reference/sessions/revoke-share.md)
 - [GET Session Auth Readiness](https://docs.notte.cc/api-reference/sessions/session-auth-readiness.md)
 - [GET Session Cookies Get](https://docs.notte.cc/api-reference/sessions/session-cookies-get.md)
 - [POST Session Cookies Set](https://docs.notte.cc/api-reference/sessions/session-cookies-set.md)
