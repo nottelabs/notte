@@ -22,7 +22,7 @@ Notte recognizes the two base classes by name, anywhere in your exception's clas
 
 Mix them with a built-in exception, as `AccountNotUnique(ValueError, ExpectedFunctionError)` does, so `except ValueError` still catches it when you run the code locally.
 
-In TypeScript, import `ExpectedFunctionError` and `RetryableFunctionError` from `notte-sdk` and extend them. Override the attributes below as class fields, with the same snake_case names (`status_code = 409`).
+In TypeScript, import `ExpectedFunctionError` and `RetryableFunctionError` from `notte-sdk` and extend them. Override the attributes below as class fields, with the same snake_case names (`status_code = 409`). The Node SDK does not deploy TypeScript Functions yet (`createFunction()` uploads `.py` files only), so treat the TypeScript example as a local preview of the same classes.
 
 | Base class | Run status | Self-heal | `retry` | Default `status_code` |
 | --- | --- | --- | --- | --- |
