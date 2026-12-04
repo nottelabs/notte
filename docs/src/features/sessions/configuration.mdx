@@ -95,8 +95,13 @@ Customize your session with these options:
   Maximum session lifetime in minutes (max: 1440), regardless of activity.
 </ParamField>
 
+<ParamField path="os" type="string">
+  Operating system the session's browser presents: `"windows"`, `"macos"` or `"android"`. When unset, each session gets one at random among those the environment offers.
+  An `"android"` session is a phone with a mobile viewport and touch input. Its viewport comes from the device, so `os="android"` cannot be combined with `viewport_width`, `viewport_height` or `aspect_ratio`; the SDK raises a validation error.
+</ParamField>
+
 <ParamField path="viewport_width" type="integer">
-  Browser viewport width in pixels (minimum 500). Set together with `viewport_height`. When neither is set, Notte picks a viewport around 1280x1080.
+  Browser viewport width in pixels (minimum 500). Set together with `viewport_height`. When neither is set, Notte picks a viewport around 1280x1080, except for Android sessions.
 </ParamField>
 
 <ParamField path="viewport_height" type="integer">
