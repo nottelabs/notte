@@ -314,6 +314,7 @@
   "#/components/schemas/ProfileDeleteResponse": "ProfileDeleteResponse",
   "#/components/schemas/ProfileDuplicateRequest": "ProfileDuplicateRequest",
   "#/components/schemas/ProfileNotteProxy": "ProfileNotteProxy",
+  "#/components/schemas/ProfileOpfsFile": "ProfileOpfsFile",
   "#/components/schemas/ProfileResponse": "ProfileResponse",
   "#/components/schemas/ProfileSessionConfig": "ProfileSessionConfig",
   "#/components/schemas/ProfileSessionConfig/proxies#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Proxies3",

@@ -33348,6 +33348,33 @@
         "type": "object",
         "title": "ProfileNotteProxy"
       },
+      "ProfileOpfsFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file's path from the origin's OPFS root, such as backups/chat_<id>.db."
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "The file's size in bytes, uncompressed (at most 4 MiB)."
+          },
+          "gzip_base64": {
+            "type": "string",
+            "title": "Gzip Base64",
+            "description": "The file's bytes, gzipped, in standard base64 with padding."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "size",
+          "gzip_base64"
+        ],
+        "title": "ProfileOpfsFile"
+      },
       "ProfileResponse": {
         "properties": {
           "profile_id": {
@@ -33600,6 +33627,18 @@
             "type": "object",
             "maxProperties": 2000,
             "title": "Session Storage"
+          },
+          "opfs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ProfileOpfsFile"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "maxProperties": 2000,
+            "title": "Opfs",
+            "description": "Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it."
           },
           "domains": {
             "anyOf": [
