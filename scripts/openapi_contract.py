@@ -174,11 +174,12 @@ def _lagging_paths(ours: _Node, theirs: _Node, earlier: list[_Node], pointer: st
     if any(_same(theirs, value) for value in earlier):
         yield pointer
         return
-    # If a whole object was added or removed, a mixed update can still lag at a child.
-    if not (isinstance(ours, (dict, _Missing)) and isinstance(theirs, (dict, _Missing))):
+    # The API can still serve older children after main removes or replaces the object.
+    # A missing API object can also omit a child that main added.
+    if not isinstance(theirs, dict) and not (theirs is _MISSING and isinstance(ours, dict)):
         return
-    ours_props = {} if isinstance(ours, _Missing) else ours
-    their_props = {} if isinstance(theirs, _Missing) else theirs
+    ours_props = ours if isinstance(ours, dict) else {}
+    their_props = theirs if isinstance(theirs, dict) else {}
     for key in dict.fromkeys([*their_props, *ours_props]):
         yield from _lagging_paths(
             ours_props.get(key, _MISSING),

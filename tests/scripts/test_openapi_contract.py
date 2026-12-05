@@ -267,6 +267,31 @@ def test_fetch_takes_a_schema_main_never_had(tmp_path: Path, monkeypatch: pytest
     assert json.loads(contract.SNAPSHOT.read_text()) == published
 
 
+@pytest.mark.parametrize("published_type", ["string", "integer"])
+def test_fetch_checks_published_children_when_main_replaced_an_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], published_type: str
+) -> None:
+    (before,) = _snapshot_history(tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)")
+    before["components"]["schemas"]["Zebra"]["additionalProperties"] = {"type": "string"}
+    _commit_snapshot(tmp_path, before, "chore: refresh the OpenAPI snapshot (#2)")
+    after = copy.deepcopy(before)
+    after["components"]["schemas"]["Zebra"]["additionalProperties"] = False
+    _commit_snapshot(tmp_path, after, "Disallow additional properties (#3)")
+    original = contract.SNAPSHOT.read_bytes()
+    published = copy.deepcopy(before)
+    published["components"]["schemas"]["Zebra"]["additionalProperties"] = {
+        "type": published_type,
+        "description": "Changed by the API",
+    }
+
+    assert _fetch(monkeypatch, published) == 0
+    if published_type == "string":
+        assert contract.SNAPSHOT.read_bytes() == original
+        assert "/components/schemas/Zebra/additionalProperties/type" in capsys.readouterr().out
+    else:
+        assert json.loads(contract.SNAPSHOT.read_text()) == published
+
+
 def test_fetch_accepts_a_mixed_api_rollback_after_a_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     versions = _snapshot_history(
         tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "chore: refresh the OpenAPI snapshot (#2)"
