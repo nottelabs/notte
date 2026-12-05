@@ -59,6 +59,10 @@ type ApiFunctionRunUpdateRequest = {
      * The typed error of a failed or rejected run
      */
     error?: FunctionRunError | null;
+    /**
+     * Execution Claim Id
+     */
+    execution_claim_id?: string | null;
 };
 ```
 
@@ -94,6 +98,10 @@ The status of the function run
 
 <ParamField body="error" type={"FunctionRunError | null | undefined"}>
 The typed error of a failed or rejected run
+</ParamField>
+
+<ParamField body="execution_claim_id" type={"string | null | undefined"}>
+
 </ParamField>
 
 ## Related types

@@ -67,8 +67,6 @@ class NotteComputer:
         }
 
     async def run(self, provider: AsyncLightcone, task: str) -> None:
-        viewport = self.page.viewport_size
-        assert viewport
         history = [
             {
                 "role": "user",
@@ -81,14 +79,8 @@ class NotteComputer:
         for turn in range(9):
             response = await provider.responses.create(
                 model=MODEL,
-                tools=[
-                    {
-                        "type": "computer_use",
-                        "environment": "browser",
-                        "display_width": viewport["width"],
-                        "display_height": viewport["height"],
-                    }
-                ],
+                # Lightcone infers display dimensions from the screenshot.
+                tools=[{"type": "computer_use", "environment": "browser"}],
                 input=history,
                 store=False,
                 max_output_tokens=2048,

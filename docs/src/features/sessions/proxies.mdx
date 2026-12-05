@@ -88,11 +88,19 @@ With either option, you can navigate to any hostname reachable on your tailnet o
 
 By default only tailnet addresses go through your tailnet, and public sites are reached from Notte's network. Set `exit_node` to send the session's public traffic out through one of your own devices instead, such as your laptop, so sites see your connection's IP address. It works with both options, for example `TailnetProxy(exit_node="my-laptop")`.
 
-Name the device by hostname, MagicDNS name, or Tailscale IP. It must be [advertised and approved as an exit node](https://tailscale.com/kb/1103/exit-nodes), and your policy must let `tag:notte` reach `autogroup:internet`. If the device is offline or not usable as an exit node, the session fails to start rather than falling back to Notte's network.
+Name the device by hostname, MagicDNS name, Tailscale IP, or stable node ID. If a name matches more than one device, the session fails to start. It must be [advertised and approved as an exit node](https://tailscale.com/kb/1103/exit-nodes), and your policy must let `tag:notte` reach `autogroup:internet`. If the device is offline or not usable as an exit node, the session fails to start rather than falling back to Notte's network.
 
 ### Fixed egress IP
 
 If a site needs to see the same IP address on every session, for example because it allowlists your IP, run an exit node on a machine with a fixed public IP and point `exit_node` at it. All of the session's public traffic then leaves from that address.
+
+### One exit node per user
+
+To have each of your users' sessions leave from that user's own connection, enroll one exit node per user and name it when you start that user's session. Each user runs Tailscale on their computer or phone with "Run as exit node" turned on, and the device carries an exit tag that your policy lets `tag:notte` use. Store each device's stable node ID (for example `nAbCd1EfGh11CNTRL`, the `nodeId` in the Tailscale API) and pass it as `exit_node`. Unlike a hostname, it does not change when the device is renamed and never matches two devices.
+
+Each running session is one ephemeral device in your tailnet, so check that your Tailscale plan's device limit covers your exit devices plus the sessions you run at once. A session whose exit node is offline fails to start, and a session does not switch to another exit node if its exit goes offline while it runs.
+
+[nottelabs/notte-tailscale](https://github.com/nottelabs/notte-tailscale) has a policy template, a Terraform module and a Docker exit node image for this setup and for a fixed-IP server exit.
 
 ## Usage Measurement
 

@@ -70,6 +70,7 @@ with open(os.environ["COMMAND_LOG"], "a") as log:
                             "PIPEDREAM_CLIENT_SECRET",
                             "PIPEDREAM_EXTERNAL_USER_ID",
                             "PIPEDREAM_PROJECT_ID",
+                            "TRACEROOT_API_KEY",
                             "TZAFON_API_KEY",
                             "WATSONX_API_KEY",
                             "WATSONX_MODEL_ID",
@@ -460,6 +461,32 @@ def shipped_project(workspace: Path, monkeypatch: pytest.MonkeyPatch, name: str,
         python.write_text((workspace / "examples/alpha/.venv/bin/python").read_text())
         python.chmod(0o755)
     return workspace / "examples" / name
+
+
+def test_traceroot_checks_both_languages_without_live_credentials(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = shipped_project(workspace, monkeypatch, "traceroot", "static-python-typescript")
+    (project / "typescript").mkdir()
+    (project / "hn_openai.py").touch()
+    monkeypatch.delenv("NOTTE_API_KEY")
+    monkeypatch.setenv("TRACEROOT_API_KEY", "fixture-provider-key")
+
+    runner.main()
+    assert calls(workspace) == []
+
+    monkeypatch.setattr("sys.argv", ["runner", "checks"])
+    runner.main()
+    observed = calls(workspace)
+    assert [call["args"] for call in observed] == [
+        ["uv", "sync", "--locked"],
+        ["uv", "pip", "check", "--python", str(project / ".venv/bin/python")],
+        ["python", "-m", "compileall", "-q", "hn_openai.py"],
+        ["npm", "ci"],
+        ["npm", "run", "typecheck"],
+    ]
+    assert all(not call["credentials"] for call in observed)
+    assert all(call["cwd"] == str(project / "typescript") for call in observed[-2:])
 
 
 @pytest.mark.parametrize("name,count", [("trigger", 2), ("inngest", 1), ("temporal", 1)])

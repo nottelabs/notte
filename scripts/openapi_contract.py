@@ -26,16 +26,14 @@ this workspace's version there instead of the version of the notte commit the AP
 workflow's development version bump: the round trip otherwise reports the old version as drift.
 
 ``--fetch`` keeps the snapshot when the schema is the snapshot from before a commit that changed it
-since the last refresh (``superseded_by``): main changed the contract before the API serves it. When
-the API changed other things meanwhile, it keeps main's value at each path the schema still has from
-before such a commit and takes the rest (``keep_main_leads``). It records those paths with the API's
-values in ``openapi/main_leads.json``, so the next refresh still keeps them after this one lands.
+since the last refresh: main changed the contract before the API served it. When the API changed
+other things meanwhile, a refresh is deferred while any changed path still serves an earlier main
+value. Once the API catches up, the refresh can publish its exact schema.
 """
 
 from __future__ import annotations
 
 import argparse
-import copy
 import enum
 import inspect
 import json
@@ -47,6 +45,7 @@ import tomllib
 import types
 import typing
 import urllib.request
+from collections.abc import Iterator
 from email.message import Message
 from pathlib import Path
 from typing import IO, Any, TypeAlias, cast
@@ -64,8 +63,6 @@ from scripts.openapi_order import JsonValue, comparison_json  # noqa: E402
 SNAPSHOT = REPO_ROOT / "openapi" / "openapi.json"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 BASELINE = REPO_ROOT / "openapi" / "known_drift.txt"
-# Paths the last refresh kept from main because the API did not serve main's change yet.
-MAIN_LEADS = REPO_ROOT / "openapi" / "main_leads.json"
 DEFAULT_URL = "https://us-staging.notte.cc"
 # `--fetch --dry-run` exit status when the snapshot would change (1 stays an error).
 OUTDATED = 3
@@ -138,59 +135,22 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", "-C", str(REPO_ROOT), *args], check=True, capture_output=True, text=True).stdout
 
 
-def superseded_by(spec: JsonObject) -> str | None:
-    """The commit that moved main's snapshot past `spec`, when `spec` is the snapshot from before it.
-
-    A pull request here can change the snapshot together with notte_core before the API serves
-    the change (a new action, a new field). Until the API installs that notte commit, the schema it
-    publishes is the snapshot from before the pull request, and refreshing from it would revert the
-    change and break the SDK code that uses it. Only commits since the last refresh count: a refresh
-    records what the API served, so a schema equal to the snapshot from before a refresh is the API
-    going back, a real change. Returns "<sha> <subject>", or None, also without git history.
-
-    The API catching up records nothing (the refresh finds no change), so a later schema equal to the
-    snapshot from before such a commit is kept too. That is how the API looks when it pins a notte
-    commit without the change again, for example a reverted dependency bump: it lags main as before.
-    The run says so as a warning, and the monorepo's refresh gate warns while the snapshot and the
-    published schema keep differing after a refresh.
-    """
-    target = comparison_json(spec)
+def _snapshot_history() -> Iterator[tuple[str, JsonObject]]:
+    """Yield snapshots before each change since the last refresh, newest first."""
     path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
+    version = api_version()
     try:
         log = _git("log", f"--max-count={HISTORY_LIMIT}", "--format=%H%x1f%s", "HEAD", "--", path)
         for line in log.splitlines():
             sha, subject = line.split("\x1f", 1)
             if subject.startswith(REFRESH_SUBJECT):
-                return None
-            # Fails when the commit added the snapshot or a shallow checkout lacks its parent.
+                return
+            # An initial commit or a shallow checkout may have no readable parent.
             before = cast(JsonObject, json.loads(_git("show", f"{sha}^:{path}")))
-            stamp_api_version(before, api_version())
-            if comparison_json(before) == target:
-                return f"{sha[:12]} {subject}"
+            stamp_api_version(before, version)
+            yield f"{sha[:12]} {subject}", before
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
-        return None
-    return None
-
-
-def _snapshots_since_refresh() -> list[JsonValue]:
-    """Main's snapshot before each commit that changed it since the last refresh, newest first.
-
-    Stamped with this workspace's version, as `superseded_by` compares them. Empty without git history.
-    """
-    path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
-    snapshots: list[JsonValue] = []
-    try:
-        log = _git("log", f"--max-count={HISTORY_LIMIT}", "--format=%H%x1f%s", "HEAD", "--", path)
-        for line in log.splitlines():
-            sha, subject = line.split("\x1f", 1)
-            if subject.startswith(REFRESH_SUBJECT):
-                break
-            before = cast(JsonObject, json.loads(_git("show", f"{sha}^:{path}")))
-            stamp_api_version(before, api_version())
-            snapshots.append(cast(JsonValue, before))
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
-        return []
-    return snapshots
+        return
 
 
 class _Missing(enum.Enum):
@@ -208,97 +168,43 @@ def _same(left: _Node, right: _Node) -> bool:
     return comparison_json(left) == comparison_json(right)
 
 
-def _key_order(ours: dict[str, JsonValue], theirs: dict[str, JsonValue]) -> list[str]:
-    """The API's declared order, with keys only main has after the key main has before them."""
-    ours_keys = list(ours)
-    order = list(theirs)
-    for index, key in enumerate(ours_keys):
-        if key not in order:
-            previous = next((k for k in reversed(ours_keys[:index]) if k in order), None)
-            order.insert(order.index(previous) + 1 if previous is not None else 0, key)
-    return order
-
-
-def _in_api_order(ours: JsonValue, theirs: _Node) -> JsonValue:
-    """Main's value, with its objects' keys in the API's order where the API has them."""
-    if not (isinstance(ours, dict) and isinstance(theirs, dict)):
-        return ours
-    return {key: _in_api_order(ours[key], theirs.get(key, _MISSING)) for key in _key_order(ours, theirs) if key in ours}
-
-
-def _keep_leads(
-    ours: _Node,
-    theirs: _Node,
-    earlier: list[_Node],
-    pending: dict[str, _Node],
-    pointer: str,
-    kept: dict[str, _Node],
-) -> _Node:
-    if pointer in pending:
-        earlier = [*earlier, pending[pointer]]
+def _lagging_paths(ours: _Node, theirs: _Node, earlier: list[_Node], pointer: str = "") -> Iterator[str]:
     if _same(ours, theirs):
-        return theirs
-    # The API still serves what main had here before a commit since the last refresh: main leads.
-    if any(_same(theirs, value) for value in earlier):
-        kept[pointer or "/"] = theirs
-        return _MISSING if isinstance(ours, _Missing) else _in_api_order(ours, theirs)
-    if not (isinstance(ours, dict) and isinstance(theirs, dict)):
-        return theirs
-    merged: dict[str, JsonValue] = {}
-    for key in _key_order(ours, theirs):
-        value = _keep_leads(
-            ours.get(key, _MISSING),
-            theirs.get(key, _MISSING),
-            [v.get(key, _MISSING) if isinstance(v, dict) else _MISSING for v in earlier],
-            pending,
-            f"{pointer}/{key.replace('~', '~0').replace('/', '~1')}",
-            kept,
-        )
-        if not isinstance(value, _Missing):
-            merged[key] = value
-    return merged
-
-
-def _pending_leads() -> dict[str, _Node]:
-    """The paths the last refresh kept from main, with what the API served there (`MAIN_LEADS`)."""
-    if not MAIN_LEADS.exists():
-        return {}
-    leads = cast(dict[str, dict[str, JsonValue]], json.loads(MAIN_LEADS.read_text()))
-    return {pointer: lead["api"] if "api" in lead else _MISSING for pointer, lead in leads.items()}
-
-
-def write_main_leads(kept: dict[str, _Node]) -> None:
-    """Record the paths a refresh kept from main, so the next refresh still sees them as main's lead.
-
-    The refresh commit stops the history `keep_main_leads` reads, and the snapshot it lands has
-    main's values there, not the API's. Without a lead, the file is removed.
-    """
-    if not kept:
-        MAIN_LEADS.unlink(missing_ok=True)
         return
-    leads = {pointer: {} if isinstance(api, _Missing) else {"api": api} for pointer, api in kept.items()}
-    _ = MAIN_LEADS.write_text(json.dumps(leads, indent=2, ensure_ascii=False) + "\n")
+    if any(_same(theirs, value) for value in earlier):
+        yield pointer
+        return
+    # If a whole object was added or removed, a mixed update can still lag at a child.
+    if not (isinstance(ours, (dict, _Missing)) and isinstance(theirs, (dict, _Missing))):
+        return
+    ours_props = {} if isinstance(ours, _Missing) else ours
+    their_props = {} if isinstance(theirs, _Missing) else theirs
+    for key in dict.fromkeys([*their_props, *ours_props]):
+        yield from _lagging_paths(
+            ours_props.get(key, _MISSING),
+            their_props.get(key, _MISSING),
+            [v.get(key, _MISSING) if isinstance(v, dict) else _MISSING for v in earlier],
+            f"{pointer}/{key.replace('~', '~0').replace('/', '~1')}",
+        )
 
 
-def keep_main_leads(snapshot: JsonObject, spec: JsonObject) -> tuple[JsonObject, dict[str, _Node]]:
-    """`spec` with main's snapshot kept wherever the API still serves what main had before a later commit.
+def _snapshot_lag(previous: JsonObject, published: JsonObject) -> str | None:
+    """Explain where the published schema still serves a historical, non-refresh value."""
+    history = list(_snapshot_history())
+    if not history:
+        return None
+    target = comparison_json(published)
+    for commit, before in history:
+        if comparison_json(before) == target:
+            return f"from before {commit}"
 
-    `superseded_by` covers a schema that is wholly an earlier snapshot. The API can also change
-    something else meanwhile (a description, a new operation), and taking its schema as is would
-    revert main's lead there. This keeps main's value at each JSON path (array values whole) where
-    the schema equals main's snapshot from before a commit since the last refresh, or the value the
-    API served where the last refresh kept main's (`MAIN_LEADS`), and the API's value everywhere
-    else. Returns the merged schema and the JSON pointers kept from main, with the API's values there.
-    """
-    earlier: list[_Node] = list(_snapshots_since_refresh())
-    pending = _pending_leads()
-    if not earlier and not pending:
-        return spec, {}
-    ours = copy.deepcopy(snapshot)
-    stamp_api_version(ours, api_version())
-    kept: dict[str, _Node] = {}
-    merged = _keep_leads(ours, spec, earlier, pending, "", kept)
-    return cast(JsonObject, merged), kept
+    stamp_api_version(previous, api_version())
+    paths = list(
+        _lagging_paths(cast(JsonValue, previous), cast(JsonValue, published), [cast(JsonValue, s) for _, s in history])
+    )
+    if paths:
+        return "from before a later change at " + ", ".join(paths)
+    return None
 
 
 def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
@@ -403,27 +309,15 @@ def main() -> int:
         stamp_api_version(spec, api_version())
         previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else None
         unchanged = comparison_json(previous) == comparison_json(spec)
-        superseded = None if unchanged or previous is None else superseded_by(spec)
+        lag = None if unchanged or previous is None else _snapshot_lag(cast(JsonObject, previous), spec)
         # An annotation on the run in GitHub Actions, so a kept snapshot is visible without the log.
         prefix = "::warning::" if os.getenv("GITHUB_ACTIONS") == "true" else ""
-        kept: dict[str, _Node] = {}
-        if not unchanged and not superseded and previous is not None:
-            spec, kept = keep_main_leads(cast(JsonObject, previous), spec)
-            if kept:
-                print(
-                    f"{prefix}{args.url} still serves what main's {SNAPSHOT.relative_to(REPO_ROOT)} had before "
-                    + "a later change at "
-                    + ", ".join(kept)
-                    + "; main is ahead of the API there, so main's values are kept"
-                )
-                if comparison_json(previous) == comparison_json(spec):
-                    superseded = "a commit since the last refresh"
         if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
-        elif superseded:
+        elif lag:
             print(
-                f"{prefix}{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} from before {superseded}; "
-                + "main is ahead of the API, so the snapshot is kept"
+                f"{prefix}{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} {lag}; "
+                + "main is ahead of the API, so the refresh is deferred"
             )
         elif args.dry_run:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is out of date with {args.url}")
@@ -431,10 +325,9 @@ def main() -> int:
             # Keep the API's declared order. Sorting is only for the comparison.
             SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
             _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
-            write_main_leads(kept)
             print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}")
         if args.dry_run:
-            return 0 if unchanged or superseded else OUTDATED
+            return 0 if unchanged or lag else OUTDATED
 
     if args.stamp_version:
         spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))

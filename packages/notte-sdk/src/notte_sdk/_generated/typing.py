@@ -340,7 +340,7 @@ class ProfileListRequestDict(TypedDict):
 
 
 class ProfileSessionConfigDict(TypedDict):
-    proxies: NotRequired[models.Proxies2 | bool | None]
+    proxies: NotRequired[models.Proxies3 | bool | None]
     browser_type: NotRequired[Literal["chromium", "chrome"] | None]
     solve_captchas: NotRequired[bool | None]
     block_ads: NotRequired[bool | None]
@@ -356,6 +356,7 @@ class ProfileStateImportRequestDict(TypedDict):
     cookies: NotRequired[list[core.Cookie] | None]
     local_storage: NotRequired[dict[str, dict[str, str]] | None]
     session_storage: NotRequired[dict[str, dict[str, str]] | None]
+    opfs: NotRequired[dict[str, list[models.ProfileOpfsFile]] | None]
     domains: NotRequired[list[str] | None]
     mode: NotRequired[Literal["replace", "append"]]
     storage_scope: NotRequired[Literal["domains", "origins"]]

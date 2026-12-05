@@ -3,7 +3,7 @@
   "info": {
     "title": "Notte API",
     "description": "Notte API is a REST API that allows you to interact with Notte. It is used to create cloud browser sessions, scrape webpages, and run web ai agents to act on your behalf on the internet.",
-    "version": "1.10.23",
+    "version": "1.10.27",
     "x-logo": {
       "url": "https://www.notte.cc/images/logo/logo-white.png"
     }
@@ -2673,6 +2673,308 @@
           "sessions",
           "files"
         ],
+        "x-codeSamples": []
+      }
+    },
+    "/sessions/{session_id}/shares": {
+      "post": {
+        "tags": [
+          "sessions",
+          "session sharing"
+        ],
+        "summary": "Create Share",
+        "operationId": "create_share",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Create Share Sessions  Session Id  Shares Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      },
+      "get": {
+        "tags": [
+          "sessions",
+          "session sharing"
+        ],
+        "summary": "List Shares",
+        "operationId": "list_shares",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Shares Sessions  Session Id  Shares Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
+    "/sessions/{session_id}/shares/{share_id}": {
+      "delete": {
+        "tags": [
+          "sessions",
+          "session sharing"
+        ],
+        "summary": "Revoke Share",
+        "operationId": "revoke_share",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "share_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Share Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
+    "/session-shares/view": {
+      "get": {
+        "tags": [
+          "session sharing"
+        ],
+        "summary": "Shared Session",
+        "operationId": "shared_session",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Shared Session Session Shares View Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
         "x-codeSamples": []
       }
     },
@@ -6888,6 +7190,201 @@
           }
         },
         "x-codeSamples": []
+      }
+    },
+    "/managed-checkout/runs": {
+      "post": {
+        "tags": [
+          "Managed checkout"
+        ],
+        "summary": "Managed Checkout Run Start",
+        "description": "Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid\nand no order is placed.\n\nAnswers 202 with the run's id at once; read the run with `GET /managed-checkout/runs/{run_id}`. Notte starts the\nrun's browser session under your key with the store's own session settings, runs the store's checkout function\non it and stops it afterwards. The session and the run are your workspace's: they are billed to it and count\nagainst its limits.\n\nAn unknown `store` is a 404.",
+        "operationId": "managed_checkout_run_start",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedCheckoutRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCheckoutRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport httpx\n\nresponse = httpx.post(\n    \"https://api.notte.cc/managed-checkout/runs\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    # `product_url` (a product page of the store) and `buyer` are optional.\n    json={\"store\": \"gymshark-us\"},\n).raise_for_status()\nrun_id = response.json()[\"run_id\"]\nprint(run_id)",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const response = await fetch(\"https://api.notte.cc/managed-checkout/runs\", {\n  method: \"POST\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  // `product_url` (a product page of the store) and `buyer` are optional.\n  body: JSON.stringify({ store: \"gymshark-us\" }),\n});\nconst { run_id } = await response.json();\nconsole.log(run_id);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/managed-checkout/runs\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  --data '{\n    \"store\": \"gymshark-us\"\n  }'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/managed-checkout/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Managed checkout"
+        ],
+        "summary": "Managed Checkout Run Read",
+        "description": "Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.",
+        "operationId": "managed_checkout_run_read",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCheckoutRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\nimport time\n\nimport httpx\n\nrun_id = \"<run_id>\"\nwhile True:\n    response = httpx.get(\n        f\"https://api.notte.cc/managed-checkout/runs/{run_id}\",\n        headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    ).raise_for_status()\n    run = response.json()\n    if run[\"status\"] != \"running\":\n        break\n    time.sleep(5)\n# `completed`: the checkout outcome in run[\"result\"]; `failed`: why in run[\"error\"].\nprint(run[\"status\"], run[\"result\"] or run[\"error\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const runId = \"<run_id>\";\nlet run;\ndo {\n  const response = await fetch(`https://api.notte.cc/managed-checkout/runs/${runId}`, {\n    headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  });\n  run = await response.json();\n  if (run.status === \"running\") await new Promise((resolve) => setTimeout(resolve, 5000));\n} while (run.status === \"running\");\n// `completed`: the checkout outcome in run.result; `failed`: why in run.error.\nconsole.log(run.status, run.result ?? run.error);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl \"https://api.notte.cc/managed-checkout/runs/$run_id\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\"",
+            "label": "curl"
+          }
+        ]
       }
     },
     "/profiles/create": {
@@ -18819,14 +19316,15 @@
                     }
                   }
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 10
               },
               {
                 "type": "boolean"
               }
             ],
             "title": "Proxies",
-            "description": "List of custom proxies to use for the session. If True, the default proxies will be used. At most one `secret` entry routes its hosts through the caller's secret proxy; the other entry, if any, is the session's exit.",
+            "description": "List of custom proxies to use for the session. If True, the default proxies will be used. The exit entries are an order. `true`, and a `notte` entry without an `id`, stand for the workspace's proxy priority list (Settings > Proxies) at that position, with that entry's country, city and sticky session, then Notte's default pool; without a list, for Notte's default pool. The session starts on the first entry that can be used (the response carries a `PROXY_FALLBACK_USED` warning when it is not the first entry). Where proxy failover is enabled for the workspace, the proxy gateway also moves each connection down the later Notte entries that ask for the same country, city and sticky session when the one it uses fails, at the start and mid-session; it never moves to an `external` or tailnet entry. When the session runs on a Notte entry without a sticky session, each later entry it cannot move to (an unknown or disabled proxy, an `external` entry, other targeting) gets a `PROXY_FALLBACK_ENTRY_DROPPED` warning naming the entry and why. A tailnet exit can only be the first entry and has no mid-session failover: when its exit node is offline at the start, the session starts on the entries after it. At most one `secret` entry routes its hosts through the caller's secret proxy; it is not part of the order.",
             "default": true
           },
           "browser_type": {
@@ -23718,6 +24216,19 @@
         ],
         "title": "CreateMonitor"
       },
+      "CreateShareRequest": {
+        "properties": {
+          "expires_in_minutes": {
+            "type": "integer",
+            "maximum": 43200,
+            "minimum": 1,
+            "title": "Expires In Minutes",
+            "default": 1440
+          }
+        },
+        "type": "object",
+        "title": "CreateShareRequest"
+      },
       "Credential": {
         "properties": {
           "username": {
@@ -26616,6 +27127,18 @@
               }
             ],
             "description": "The typed error of a failed or rejected run"
+          },
+          "execution_claim_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Claim Id"
           }
         },
         "additionalProperties": false,
@@ -28087,7 +28610,7 @@
           "version": {
             "type": "string",
             "title": "Version",
-            "default": "1.10.23"
+            "default": "1.10.27"
           },
           "description": {
             "type": "string",
@@ -28326,6 +28849,320 @@
           "password"
         ],
         "title": "ManagedAuthCredentials"
+      },
+      "ManagedCheckoutBuyer": {
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "title": "First Name"
+          },
+          "last_name": {
+            "type": "string",
+            "title": "Last Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone",
+            "description": "National (\"07700 900123\") or international digits."
+          },
+          "address_line1": {
+            "type": "string",
+            "title": "Address Line1",
+            "description": "House number and street: \"14 Oakfield Road\"."
+          },
+          "house_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "House Number"
+          },
+          "street": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "US: the state code, e.g. \"CA\" (required). Optional elsewhere."
+          },
+          "postcode": {
+            "type": "string",
+            "title": "Postcode"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "description": "ISO 3166-1 alpha-2 code of the store's country."
+          },
+          "id_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Document",
+            "description": "National identity document number, for the few stores that ask for one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "email",
+          "address_line1",
+          "city",
+          "postcode"
+        ],
+        "title": "ManagedCheckoutBuyer"
+      },
+      "ManagedCheckoutResult": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "`reached_payment` (the checkout showed its payment choice; nothing was paid), `out_of_stock`, `not_deliverable`, `blocked` (the store's bot protection refused the run), `buyer_rejected` (the store refused the given buyer) or `failed`."
+          },
+          "reached_payment": {
+            "type": "boolean",
+            "title": "Reached Payment",
+            "description": "Whether the checkout showed its payment choice."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "The furthest stage reached: `home`, `product`, `added_to_cart`, `cart`, `checkout` or `checkout_details`."
+          },
+          "product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Url",
+            "description": "The product bought: yours, else null."
+          },
+          "final_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Url",
+            "description": "The page the run ended on."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the checkout stopped short of payment, when it did."
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms",
+            "description": "How long the checkout took."
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "reached_payment"
+        ],
+        "title": "ManagedCheckoutResult"
+      },
+      "ManagedCheckoutRunRequest": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store",
+            "description": "Required. The store, as its checkout function names it: \"zara-uk\", \"gymshark-us\"."
+          },
+          "product_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1,
+                "pattern": "^https?://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Url",
+            "description": "Optional. An http(s) product page of the store. Without it the run buys the store's default product."
+          },
+          "buyer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedCheckoutBuyer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional. The buyer typed into the checkout. Without it a synthetic buyer of the store's country."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store"
+        ],
+        "title": "ManagedCheckoutRunRequest"
+      },
+      "ManagedCheckoutRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "The run's id: a function run of the store's checkout function."
+          },
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`running`, then `completed` (see `result`) or `failed` (see `error`)."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The browser session the run used, once started."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedCheckoutResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a completed run: the checkout outcome."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "For a failed run: why it failed."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "store",
+          "status",
+          "created_at"
+        ],
+        "title": "ManagedCheckoutRunResponse"
       },
       "MapsBusiness": {
         "properties": {
@@ -32511,6 +33348,33 @@
         "type": "object",
         "title": "ProfileNotteProxy"
       },
+      "ProfileOpfsFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file's path from the origin's OPFS root, such as backups/chat_<id>.db."
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "The file's size in bytes, uncompressed (at most 4 MiB)."
+          },
+          "gzip_base64": {
+            "type": "string",
+            "title": "Gzip Base64",
+            "description": "The file's bytes, gzipped, in standard base64 with padding."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "size",
+          "gzip_base64"
+        ],
+        "title": "ProfileOpfsFile"
+      },
       "ProfileResponse": {
         "properties": {
           "profile_id": {
@@ -32763,6 +33627,18 @@
             "type": "object",
             "maxProperties": 2000,
             "title": "Session Storage"
+          },
+          "opfs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ProfileOpfsFile"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "maxProperties": 2000,
+            "title": "Opfs",
+            "description": "Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it."
           },
           "domains": {
             "anyOf": [
@@ -35074,7 +35950,7 @@
             },
             "type": "array",
             "title": "Warnings",
-            "description": "Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one."
+            "description": "Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to."
           },
           "tags": {
             "additionalProperties": {

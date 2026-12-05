@@ -138,7 +138,7 @@ True when the session asked for the default managed proxy, none was available, a
 </ParamField>
 
 <ParamField body="warnings" type={"SessionWarning[] | undefined"}>
-Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
+Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to.
 </ParamField>
 
 <ParamField body="tags" type={"{ [key: string]: string; } | undefined"}>

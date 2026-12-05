@@ -424,7 +424,7 @@ export type ApiSessionStartRequest = {
     /**
      * Proxies
      *
-     * List of custom proxies to use for the session. If True, the default proxies will be used. At most one `secret` entry routes its hosts through the caller's secret proxy; the other entry, if any, is the session's exit.
+     * List of custom proxies to use for the session. If True, the default proxies will be used. The exit entries are an order. `true`, and a `notte` entry without an `id`, stand for the workspace's proxy priority list (Settings > Proxies) at that position, with that entry's country, city and sticky session, then Notte's default pool; without a list, for Notte's default pool. The session starts on the first entry that can be used (the response carries a `PROXY_FALLBACK_USED` warning when it is not the first entry). Where proxy failover is enabled for the workspace, the proxy gateway also moves each connection down the later Notte entries that ask for the same country, city and sticky session when the one it uses fails, at the start and mid-session; it never moves to an `external` or tailnet entry. When the session runs on a Notte entry without a sticky session, each later entry it cannot move to (an unknown or disabled proxy, an `external` entry, other targeting) gets a `PROXY_FALLBACK_ENTRY_DROPPED` warning naming the entry and why. A tailnet exit can only be the first entry and has no mid-session failover: when its exit node is offline at the start, the session starts on the entries after it. At most one `secret` entry routes its hosts through the caller's secret proxy; it is not part of the order.
      */
     proxies?: Array<NotteProxy | ExternalProxy | TailnetProxy | SecretProxy> | boolean;
     /**
@@ -2164,6 +2164,16 @@ export type CreateMonitor = {
 };
 
 /**
+ * CreateShareRequest
+ */
+export type CreateShareRequest = {
+    /**
+     * Expires In Minutes
+     */
+    expires_in_minutes?: number;
+};
+
+/**
  * Credential
  */
 export type Credential = {
@@ -3750,6 +3760,10 @@ export type FunctionRunUpdateRequest = {
      * The typed error of a failed or rejected run
      */
     error?: FunctionRunError | null;
+    /**
+     * Execution Claim Id
+     */
+    execution_claim_id?: string | null;
 };
 
 /**
@@ -4737,6 +4751,186 @@ export type ManagedAuthCredentials = {
      * Mfa Secret
      */
     mfa_secret?: null;
+};
+
+/**
+ * ManagedCheckoutBuyer
+ */
+export type ManagedCheckoutBuyer = {
+    /**
+     * First Name
+     */
+    first_name: string;
+    /**
+     * Last Name
+     */
+    last_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Phone
+     *
+     * National ("07700 900123") or international digits.
+     */
+    phone?: string | null;
+    /**
+     * Address Line1
+     *
+     * House number and street: "14 Oakfield Road".
+     */
+    address_line1: string;
+    /**
+     * House Number
+     */
+    house_number?: string | null;
+    /**
+     * Street
+     */
+    street?: string | null;
+    /**
+     * City
+     */
+    city: string;
+    /**
+     * State
+     *
+     * US: the state code, e.g. "CA" (required). Optional elsewhere.
+     */
+    state?: string | null;
+    /**
+     * Postcode
+     */
+    postcode: string;
+    /**
+     * Country
+     *
+     * ISO 3166-1 alpha-2 code of the store's country.
+     */
+    country?: string | null;
+    /**
+     * Id Document
+     *
+     * National identity document number, for the few stores that ask for one.
+     */
+    id_document?: string | null;
+};
+
+/**
+ * ManagedCheckoutResult
+ */
+export type ManagedCheckoutResult = {
+    /**
+     * Outcome
+     *
+     * `reached_payment` (the checkout showed its payment choice; nothing was paid), `out_of_stock`, `not_deliverable`, `blocked` (the store's bot protection refused the run), `buyer_rejected` (the store refused the given buyer) or `failed`.
+     */
+    outcome: string;
+    /**
+     * Reached Payment
+     *
+     * Whether the checkout showed its payment choice.
+     */
+    reached_payment: boolean;
+    /**
+     * Stage
+     *
+     * The furthest stage reached: `home`, `product`, `added_to_cart`, `cart`, `checkout` or `checkout_details`.
+     */
+    stage?: string | null;
+    /**
+     * Product Url
+     *
+     * The product bought: yours, else null.
+     */
+    product_url?: string | null;
+    /**
+     * Final Url
+     *
+     * The page the run ended on.
+     */
+    final_url?: string | null;
+    /**
+     * Error
+     *
+     * Why the checkout stopped short of payment, when it did.
+     */
+    error?: string | null;
+    /**
+     * Duration Ms
+     *
+     * How long the checkout took.
+     */
+    duration_ms?: number | null;
+};
+
+/**
+ * ManagedCheckoutRunRequest
+ */
+export type ManagedCheckoutRunRequest = {
+    /**
+     * Store
+     *
+     * Required. The store, as its checkout function names it: "zara-uk", "gymshark-us".
+     */
+    store: string;
+    /**
+     * Product Url
+     *
+     * Optional. An http(s) product page of the store. Without it the run buys the store's default product.
+     */
+    product_url?: string | null;
+    /**
+     * Optional. The buyer typed into the checkout. Without it a synthetic buyer of the store's country.
+     */
+    buyer?: ManagedCheckoutBuyer | null;
+};
+
+/**
+ * ManagedCheckoutRunResponse
+ */
+export type ManagedCheckoutRunResponse = {
+    /**
+     * Run Id
+     *
+     * The run's id: a function run of the store's checkout function.
+     */
+    run_id: string;
+    /**
+     * Store
+     */
+    store: string;
+    /**
+     * Status
+     *
+     * `running`, then `completed` (see `result`) or `failed` (see `error`).
+     */
+    status: 'running' | 'completed' | 'failed';
+    /**
+     * Session Id
+     *
+     * The browser session the run used, once started.
+     */
+    session_id?: string | null;
+    /**
+     * For a completed run: the checkout outcome.
+     */
+    result?: ManagedCheckoutResult | null;
+    /**
+     * Error
+     *
+     * For a failed run: why it failed.
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
 };
 
 /**
@@ -6792,6 +6986,30 @@ export type ProfileNotteProxy = {
 };
 
 /**
+ * ProfileOpfsFile
+ */
+export type ProfileOpfsFile = {
+    /**
+     * Path
+     *
+     * The file's path from the origin's OPFS root, such as backups/chat_<id>.db.
+     */
+    path: string;
+    /**
+     * Size
+     *
+     * The file's size in bytes, uncompressed (at most 4 MiB).
+     */
+    size: number;
+    /**
+     * Gzip Base64
+     *
+     * The file's bytes, gzipped, in standard base64 with padding.
+     */
+    gzip_base64: string;
+};
+
+/**
  * ProfileResponse
  */
 export type ProfileResponse = {
@@ -6932,6 +7150,14 @@ export type ProfileStateImportRequest = {
         [key: string]: {
             [key: string]: string;
         };
+    };
+    /**
+     * Opfs
+     *
+     * Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.
+     */
+    opfs?: {
+        [key: string]: Array<ProfileOpfsFile>;
     };
     /**
      * Domains
@@ -8268,7 +8494,7 @@ export type SessionResponse = {
     /**
      * Warnings
      *
-     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
+     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to.
      */
     warnings?: Array<SessionWarning>;
     /**
@@ -12272,7 +12498,7 @@ export type SessionResponseWritable = {
     /**
      * Warnings
      *
-     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
+     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to.
      */
     warnings?: Array<SessionWarning>;
     /**
@@ -13583,6 +13809,173 @@ export type DownloadSessionFileResponses = {
      */
     200: unknown;
 };
+
+export type ListSharesData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type ListSharesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListSharesError = ListSharesErrors[keyof ListSharesErrors];
+
+export type ListSharesResponses = {
+    /**
+     * Response List Shares Sessions  Session Id  Shares Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ListSharesResponse = ListSharesResponses[keyof ListSharesResponses];
+
+export type CreateShareData = {
+    body: CreateShareRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type CreateShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateShareError = CreateShareErrors[keyof CreateShareErrors];
+
+export type CreateShareResponses = {
+    /**
+     * Response Create Share Sessions  Session Id  Shares Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type CreateShareResponse = CreateShareResponses[keyof CreateShareResponses];
+
+export type RevokeShareData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares/{share_id}';
+};
+
+export type RevokeShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevokeShareError = RevokeShareErrors[keyof RevokeShareErrors];
+
+export type RevokeShareResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
+
+export type SharedSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * Authorization
+         */
+        authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/session-shares/view';
+};
+
+export type SharedSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SharedSessionError = SharedSessionErrors[keyof SharedSessionErrors];
+
+export type SharedSessionResponses = {
+    /**
+     * Response Shared Session Session Shares View Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type SharedSessionResponse = SharedSessionResponses[keyof SharedSessionResponses];
 
 export type FunctionRuntimeHealthData = {
     body?: never;
@@ -15453,6 +15846,81 @@ export type GetPaymentResponses = {
 };
 
 export type GetPaymentResponse = GetPaymentResponses[keyof GetPaymentResponses];
+
+export type ManagedCheckoutRunStartData = {
+    body: ManagedCheckoutRunRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-checkout/runs';
+};
+
+export type ManagedCheckoutRunStartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ManagedCheckoutRunStartError = ManagedCheckoutRunStartErrors[keyof ManagedCheckoutRunStartErrors];
+
+export type ManagedCheckoutRunStartResponses = {
+    /**
+     * Successful Response
+     */
+    202: ManagedCheckoutRunResponse;
+};
+
+export type ManagedCheckoutRunStartResponse = ManagedCheckoutRunStartResponses[keyof ManagedCheckoutRunStartResponses];
+
+export type ManagedCheckoutRunReadData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/managed-checkout/runs/{run_id}';
+};
+
+export type ManagedCheckoutRunReadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ManagedCheckoutRunReadError = ManagedCheckoutRunReadErrors[keyof ManagedCheckoutRunReadErrors];
+
+export type ManagedCheckoutRunReadResponses = {
+    /**
+     * Successful Response
+     */
+    200: ManagedCheckoutRunResponse;
+};
+
+export type ManagedCheckoutRunReadResponse = ManagedCheckoutRunReadResponses[keyof ManagedCheckoutRunReadResponses];
 
 export type ProfileCreateData = {
     body: ProfileCreateRequest;

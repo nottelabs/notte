@@ -2,6 +2,7 @@
 FunctionRunUpdateRequest: api-only field payloads
 FunctionRunUpdateRequest: api-only field result_preview
 FunctionRunUpdateRequest: api-only field error
+FunctionRunUpdateRequest: api-only field execution_claim_id
 GetFunctionResponse: api-only field published
 GetFunctionResponse: api-only field required_secrets
 GetFunctionResponse: api-only field source

@@ -20,7 +20,7 @@ pytest_plugins = ["tests.scripts.test_ci_integration_examples"]
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_ONLY = {"boat", "boxd", "daytona", "e2b", "openagi", "prime-intellect"}
 NODE_ONLY = {"agentcard", "e2e", "eve", "fx", "trigger"}
-PUBLISHED_ONLY = {"docker-sandboxes", "inngest", "temporal"}
+PUBLISHED_ONLY = {"docker-sandboxes", "inngest", "temporal", "traceroot"}
 NON_SDK = {"replit", "terraform-profiles", "valtown"}
 CROSS_LANGUAGE = {
     "agent-browser",
@@ -60,7 +60,7 @@ def test_dependency_inventory_covers_registered_projects_and_real_manifests() ->
     for name in PYTHON_ONLY | NODE_ONLY | CROSS_LANGUAGE | PUBLISHED_ONLY:
         project = ROOT / "examples" / name
         dependencies = ci.INTEGRATION_DEPENDENCIES[name]
-        if "python-source" in dependencies and name not in runner.RECIPES:
+        if dependencies & {"python-source", "python-published"} and name not in runner.RECIPES:
             manifest = project / (
                 "requirements.txt" if name in {"box", "gemini-computer-use", "selenium"} else "pyproject.toml"
             )
@@ -144,6 +144,8 @@ def test_node_inputs_select_node_source_consumers_after_merge(
         ("examples/braintrust/python/demo.py", {"braintrust"}),
         ("examples/braintrust/typescript/package-lock.json", {"braintrust"}),
         ("examples/temporal/package-lock.json", {"temporal"}),
+        ("examples/traceroot/hn_openai.py", {"traceroot"}),
+        ("examples/traceroot/typescript/package-lock.json", {"traceroot"}),
         ("examples/replit/test/mcp.live.test.mjs", {"replit"}),
         ("docs/src/integrations/boxd.mdx", {"boxd"}),
     ],

@@ -446,15 +446,14 @@ newly required, or the operation's first query parameter or body), or generation
 contract check fails. Fix it on `chore/bump-openapi`. Later refreshes leave
 that PR alone once it has manual commits; when it merges or closes, `openapi-bump-resume.yml` starts the refresh on main
 if the published schema still differs from main's snapshot (`openapi_contract.py --fetch --dry-run`).
-A pull request that changes the snapshot with notte_core leads the API until the monorepo installs
-that notte commit; meanwhile the published schema is main's snapshot from before it. `--fetch` counts
-that as unchanged (`superseded_by`, which reads history back to the last refresh commit), so the refresh
-keeps main's snapshot instead of reverting the change, and closes its own bot-only PR. The same holds when
-the API goes back to such a schema later (a reverted notte pin); the run warns about it.
-When the API changed other things meanwhile, `keep_main_leads` keeps main's value at each JSON path
-where the schema still has main's snapshot from before such a commit and takes the API's changes elsewhere.
-It records those paths with the API's values in `openapi/main_leads.json`: the refresh commit ends the history
-it reads, and the next refresh keeps main's values there while the API still serves those.
+Only the refresh writes `openapi/openapi.json` (owner decision, 2026-12-02): CI's `snapshot` job
+(`scripts/openapi_snapshot_guard.py`) fails a pull request whose snapshot is neither unchanged, a
+version-only restamp, nor equal to the published schema, versions ignored. A hand edit ahead of the API
+was reverted, with its generated SDK code, by the next refresh whenever the API changed anything else
+meanwhile. Change the API first; build the SDK change on the refresh that brings the field here.
+`--fetch` reads history back to the last refresh commit. If the API still serves values from before a
+later change on main, it warns and defers the refresh, even if the API changed other paths. Once the
+API catches up, the refresh writes the complete published schema.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 once its checks pass and a repository writer or Greptile approves its current head, and only
 when that head is the head the producing run pushed or adds commits on top of it.

@@ -38,6 +38,8 @@ test('acquisition and cleanup failures retain both statuses without private bodi
     if (path === '/sessions/start') {
       response.end(JSON.stringify({ session_id: id, status: 'active' }));
     } else {
+      // Exercise the SDK's 503 retries without waiting for randomized backoff.
+      if (request.method === 'DELETE') response.setHeader('Retry-After', '0');
       response.writeHead(request.method === 'DELETE' ? 503 : 500);
       response.end(JSON.stringify({ detail: `PRIVATE_PROVIDER_BODY ${token}` }));
     }

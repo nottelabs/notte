@@ -62,6 +62,7 @@ OFFLINE_SCRIPTS = {
     "scripts/build_release.py",
     "scripts/complete_bot_pr.py",
     "scripts/generate_types_all.py",
+    "scripts/openapi_snapshot_guard.py",
 }
 OPENAPI_TOOLS = {
     "scripts/openapi_order.py",
@@ -113,6 +114,7 @@ INTEGRATION_DEPENDENCIES: dict[str, set[str]] = {
     "stripe-link": {"python-source", "node-source"},
     "temporal": {"node-published"},
     "terraform-profiles": {"wire-api"},
+    "traceroot": {"python-published", "node-published"},
     "trigger": {"node-source"},
     "tzafon": {"python-source", "node-source"},
     "valtown": {"wire-api"},
@@ -140,12 +142,7 @@ for _recipe in ("agent-browser", "claude-agents", "mongodb", "openai-agents"):
 # The OpenAPI snapshot and the SDK code generated from it. Generator drift checks and the
 # schema round trip validate them, the static example checks type-check the SDK's users, and
 # one staging smoke runs the Python client. Native consumers run after merge and nightly.
-OPENAPI_SNAPSHOT = {
-    "openapi/openapi.json",
-    "openapi/resources.json",
-    "openapi/known_drift.txt",
-    "openapi/main_leads.json",
-}
+OPENAPI_SNAPSHOT = {"openapi/openapi.json", "openapi/resources.json", "openapi/known_drift.txt"}
 PYTHON_GENERATED = "packages/notte-sdk/src/notte_sdk/_generated/"
 NODE_GENERATED = ("node-sdk/src/lib/client/", "node-sdk/src/resources.gen.ts", "node-sdk/src/proxy/patterns.ts")
 GENERATED_STATIC = {"docs_static", "paired_static", "readme_static"}
