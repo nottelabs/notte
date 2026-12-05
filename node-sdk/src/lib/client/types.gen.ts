@@ -6986,6 +6986,30 @@ export type ProfileNotteProxy = {
 };
 
 /**
+ * ProfileOpfsFile
+ */
+export type ProfileOpfsFile = {
+    /**
+     * Path
+     *
+     * The file's path from the origin's OPFS root, such as backups/chat_<id>.db.
+     */
+    path: string;
+    /**
+     * Size
+     *
+     * The file's size in bytes, uncompressed (at most 4 MiB).
+     */
+    size: number;
+    /**
+     * Gzip Base64
+     *
+     * The file's bytes, gzipped, in standard base64 with padding.
+     */
+    gzip_base64: string;
+};
+
+/**
  * ProfileResponse
  */
 export type ProfileResponse = {
@@ -7126,6 +7150,14 @@ export type ProfileStateImportRequest = {
         [key: string]: {
             [key: string]: string;
         };
+    };
+    /**
+     * Opfs
+     *
+     * Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.
+     */
+    opfs?: {
+        [key: string]: Array<ProfileOpfsFile>;
     };
     /**
      * Domains
