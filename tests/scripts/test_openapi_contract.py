@@ -160,12 +160,6 @@ def _snapshot_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *subjects
     return versions
 
 
-def _stamped(document: dict[str, Any], version: str) -> dict[str, Any]:
-    document = copy.deepcopy(document)
-    contract.stamp_api_version(document, version)
-    return document
-
-
 def _head(repo: Path, back: int) -> str:
     return subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--short=12", f"HEAD~{back}"], check=True, capture_output=True, text=True
@@ -193,8 +187,9 @@ def test_fetch_keeps_a_snapshot_main_changed_before_the_api(
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert contract.main() == 0
     assert contract.SNAPSHOT.read_text() == current
-    assert capsys.readouterr().out.splitlines()[-1].startswith("::warning::")
-    assert contract.superseded_by(_stamped(published, "1")) == f"{_head(tmp_path, 1)} Add pointer gesture actions (#2)"
+    output = capsys.readouterr().out.splitlines()[-1]
+    assert output.startswith("::warning::")
+    assert f"{_head(tmp_path, 1)} Add pointer gesture actions (#2)" in output
 
 
 def test_fetch_takes_a_schema_the_api_went_back_to_after_a_refresh(
@@ -210,25 +205,112 @@ def test_fetch_takes_a_schema_the_api_went_back_to_after_a_refresh(
     monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(versions[0]))
     monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", "--dry-run"])
     assert contract.main() == contract.OUTDATED
-    assert contract.superseded_by(versions[0]) is None
+
+
+def _fetch(monkeypatch: pytest.MonkeyPatch, published: dict[str, Any], *flags: str) -> int:
+    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
+    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch", *flags])
+    return contract.main()
+
+
+def test_fetch_defers_a_mixed_schema_until_the_api_catches_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The API has a new description but does not yet serve field_1, which main added.
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
+    )
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    original = contract.SNAPSHOT.read_bytes()
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    for flags in (("--dry-run",), ()):
+        assert _fetch(monkeypatch, published, *flags) == 0
+        assert contract.SNAPSHOT.read_bytes() == original
+        out = capsys.readouterr().out
+        assert "::warning::" in out and "/components/schemas/Zebra/properties" in out
+        assert "refresh is deferred" in out
+
+    # Use the complete API document in API order once the held field is published.
+    props = copy.deepcopy(versions[1]["components"]["schemas"]["Zebra"]["properties"])
+    published["components"]["schemas"]["Zebra"]["properties"] = dict(reversed(list(props.items())))
+    assert _fetch(monkeypatch, published, "--dry-run") == contract.OUTDATED
+    assert contract.SNAPSHOT.read_bytes() == original
+    assert _fetch(monkeypatch, published) == 0
+    assert contract.SNAPSHOT.read_text() == json.dumps(published, indent=2, ensure_ascii=False) + "\n"
+
+
+def test_fetch_defers_a_mixed_schema_when_main_removed_an_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (before,) = _snapshot_history(tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)")
+    after = copy.deepcopy(before)
+    del after["components"]["schemas"]["Zebra"]
+    _commit_snapshot(tmp_path, after, "Remove Zebra (#2)")
+    published = copy.deepcopy(before)
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    original = contract.SNAPSHOT.read_bytes()
+
+    assert _fetch(monkeypatch, published) == 0
+    assert contract.SNAPSHOT.read_bytes() == original
+    assert "/components/schemas/Zebra/properties" in capsys.readouterr().out
 
 
 def test_fetch_takes_a_schema_main_never_had(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     versions = _snapshot_history(
         tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "Add pointer gesture actions (#2)"
     )
-    published = copy.deepcopy(versions[0])
-    published["components"]["schemas"]["Zebra"]["properties"]["slug"] = {"type": "string"}
-    monkeypatch.setattr(contract, "download", lambda _: copy.deepcopy(published))
-    monkeypatch.setattr(contract.sys, "argv", ["openapi_contract.py", "--fetch"])
-    assert contract.main() == 0
+    published = copy.deepcopy(versions[1])
+    published["components"]["schemas"]["Zebra"]["properties"]["field_1"] = {"type": "string"}
+    assert _fetch(monkeypatch, published) == 0
     assert json.loads(contract.SNAPSHOT.read_text()) == published
 
 
-def test_a_schema_is_not_superseded_without_git_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(contract, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(contract, "SNAPSHOT", tmp_path / "openapi" / "openapi.json")
-    assert contract.superseded_by({"info": {"version": "1"}}) is None
+@pytest.mark.parametrize("published_type", ["string", "integer"])
+def test_fetch_checks_published_children_when_main_replaced_an_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], published_type: str
+) -> None:
+    (before,) = _snapshot_history(tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)")
+    before["components"]["schemas"]["Zebra"]["additionalProperties"] = {"type": "string"}
+    _commit_snapshot(tmp_path, before, "chore: refresh the OpenAPI snapshot (#2)")
+    after = copy.deepcopy(before)
+    after["components"]["schemas"]["Zebra"]["additionalProperties"] = False
+    _commit_snapshot(tmp_path, after, "Disallow additional properties (#3)")
+    original = contract.SNAPSHOT.read_bytes()
+    published = copy.deepcopy(before)
+    published["components"]["schemas"]["Zebra"]["additionalProperties"] = {
+        "type": published_type,
+        "description": "Changed by the API",
+    }
+
+    assert _fetch(monkeypatch, published) == 0
+    if published_type == "string":
+        assert contract.SNAPSHOT.read_bytes() == original
+        assert "/components/schemas/Zebra/additionalProperties/type" in capsys.readouterr().out
+    else:
+        assert json.loads(contract.SNAPSHOT.read_text()) == published
+
+
+def test_fetch_accepts_a_mixed_api_rollback_after_a_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = _snapshot_history(
+        tmp_path, monkeypatch, "chore: refresh the OpenAPI snapshot (#1)", "chore: refresh the OpenAPI snapshot (#2)"
+    )
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    assert _fetch(monkeypatch, published) == 0
+    assert json.loads(contract.SNAPSHOT.read_text()) == published
+
+
+def test_fetch_uses_readable_history_even_when_the_first_snapshot_has_no_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    versions = _snapshot_history(tmp_path, monkeypatch, "Initial schema", "Add pointer gesture actions (#2)")
+    original = contract.SNAPSHOT.read_bytes()
+    published = copy.deepcopy(versions[0])
+    published["components"]["schemas"]["Zebra"]["description"] = "Changed by the API"
+    assert _fetch(monkeypatch, published) == 0
+    assert contract.SNAPSHOT.read_bytes() == original
 
 
 def test_dry_run_requires_fetch(monkeypatch: pytest.MonkeyPatch) -> None:

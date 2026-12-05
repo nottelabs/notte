@@ -451,9 +451,9 @@ Only the refresh writes `openapi/openapi.json` (owner decision, 2026-12-02): CI'
 version-only restamp, nor equal to the published schema, versions ignored. A hand edit ahead of the API
 was reverted, with its generated SDK code, by the next refresh whenever the API changed anything else
 meanwhile. Change the API first; build the SDK change on the refresh that brings the field here.
-`--fetch` still keeps main's snapshot when the published schema is main's snapshot from before a later
-commit (`superseded_by`, which reads history back to the last refresh commit), for example when the API
-goes back to an older notte pin; the run warns about it.
+`--fetch` reads history back to the last refresh commit. If the API still serves values from before a
+later change on main, it warns and defers the refresh, even if the API changed other paths. Once the
+API catches up, the refresh writes the complete published schema.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 once its checks pass and a repository writer or Greptile approves its current head, and only
 when that head is the head the producing run pushed or adds commits on top of it.
