@@ -5526,1015 +5526,6 @@
         "x-mcp": true
       }
     },
-    "/vaults/create": {
-      "post": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Create",
-        "operationId": "vault_create",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VaultCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Vault"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\nvault = notte.Vault(name=\"default\")\nprint(vault.vault_id)",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst vault = await notte.vaults.create({ name: \"default\" });\nconsole.log(vault.vault_id);",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/vaults/create\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"name\": \"default\"\n}'",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/vaults/{vault_id}/credentials": {
-      "post": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credentials Add",
-        "operationId": "vault_credentials_add",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddCredentialsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AddCredentialsResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "get": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credentials Get",
-        "operationId": "vault_credentials_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "url",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": "URL upon which to get credentials",
-              "title": "Url"
-            },
-            "description": "URL upon which to get credentials"
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GetCredentialsResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# retrieve an existing vault\nvault = notte.Vault(\"<vault_id>\")\ncreds = vault.get_credentials(\n    url=\"https://www.google.com\"\n)\nif creds is None:\n    raise ValueError()\nprint(creds.get(\"email\"), creds[\"password\"])",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\n// retrieve an existing vault\nconst vault = notte.Vault({ vault_id: \"<vault_id>\" });\nconst creds = await vault.getCredentials(\n  \"https://www.google.com\"\n);\nif (!creds) {\n  throw new Error(\"No credentials found\");\n}\nconsole.log(creds.email, creds.password);",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -G \"https://api.notte.cc/vaults/$vault_id/credentials\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  --data-urlencode \"url=https://www.google.com\"",
-            "label": "curl"
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credentials Delete",
-        "operationId": "vault_credentials_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "url",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": "URL upon which to get credentials",
-              "title": "Url"
-            },
-            "description": "URL upon which to get credentials"
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteCredentialsResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/vaults/{vault_id}": {
-      "get": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credentials List",
-        "operationId": "vault_credentials_list",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListCredentialsResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true,
-        "x-mcp": true
-      },
-      "patch": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Update",
-        "operationId": "vault_update",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VaultUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Vault"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "delete": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Delete",
-        "operationId": "vault_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteVaultResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/vaults/{vault_id}/card": {
-      "post": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credit Card Set",
-        "operationId": "vault_credit_card_set",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddCreditCardRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AddCreditCardResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "get": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credit Card Get",
-        "operationId": "vault_credit_card_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GetCreditCardResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "delete": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "Vault Credit Card Delete",
-        "operationId": "vault_credit_card_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "vault_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Vault Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteCreditCardResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/vaults": {
-      "get": {
-        "tags": [
-          "vaults"
-        ],
-        "summary": "List Vaults",
-        "operationId": "list_vaults",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "Page number",
-              "default": 1,
-              "title": "Page"
-            },
-            "description": "Page number"
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "description": "Number of items per page",
-              "default": 10,
-              "title": "Page Size"
-            },
-            "description": "Number of items per page"
-          },
-          {
-            "name": "only_active",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Whether to only return active sessions",
-              "default": true,
-              "title": "Only Active"
-            },
-            "description": "Whether to only return active sessions"
-          },
-          {
-            "name": "only_current_token",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Whether to only return sessions for the current token (apikey)",
-              "default": false,
-              "title": "Only Current Token"
-            },
-            "description": "Whether to only return sessions for the current token (apikey)"
-          },
-          {
-            "name": "include_system",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Whether to include internal system sessions",
-              "default": true,
-              "title": "Include System"
-            },
-            "description": "Whether to include internal system sessions"
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_Vault_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true,
-        "x-mcp": true
-      }
-    },
     "/payments/connect": {
       "post": {
         "tags": [
@@ -17563,6 +16554,938 @@
         "x-hidden": true
       }
     },
+    "/vaults": {
+      "get": {
+        "description": "List vaults pertaining to the user",
+        "operationId": "list_vaults",
+        "parameters": [
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items per page",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "Number of items per page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Whether to only return active sessions",
+            "in": "query",
+            "name": "only_active",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Whether to only return active sessions",
+              "title": "Only Active",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether to only return sessions for the current token (apikey)",
+            "in": "query",
+            "name": "only_current_token",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether to only return sessions for the current token (apikey)",
+              "title": "Only Current Token",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether to include internal system sessions",
+            "in": "query",
+            "name": "include_system",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Whether to include internal system sessions",
+              "title": "Include System",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_Vault_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Vaults",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true,
+        "x-mcp": true
+      }
+    },
+    "/vaults/create": {
+      "post": {
+        "description": "Create a vault for storing card / credentials\n\nThis vault can only be accessed by the user & api key that created it.\nKeep the vault id secret and store it safely. It will only be displayed once.\n\nReturns:\n- `vault_id`: ID of the created vault",
+        "operationId": "vault_create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vault"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Create",
+        "tags": [
+          "vaults"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\nvault = notte.Vault(name=\"default\")\nprint(vault.vault_id)",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst vault = await notte.vaults.create({ name: \"default\" });\nconsole.log(vault.vault_id);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/vaults/create\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"name\": \"default\"\n}'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/vaults/{vault_id}": {
+      "delete": {
+        "description": "Delete provided vault\n\n> All credentials and credit cards stored in the vault will be deleted.",
+        "operationId": "vault_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteVaultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Delete",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      },
+      "get": {
+        "description": "List all credentials from vault",
+        "operationId": "vault_credentials_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCredentialsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credentials List",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true,
+        "x-mcp": true
+      },
+      "patch": {
+        "description": "Update vault name\n\nUpdates the name of an existing vault. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated vault with new name",
+        "operationId": "vault_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vault"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Update",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/vaults/{vault_id}/card": {
+      "delete": {
+        "description": "Delete credit card from vault",
+        "operationId": "vault_credit_card_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteCreditCardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credit Card Delete",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      },
+      "get": {
+        "description": "Get stored credit card from the vault",
+        "operationId": "vault_credit_card_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCreditCardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credit Card Get",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      },
+      "post": {
+        "description": "Store a credit card within the vault\n\nAll credit card details are encrypted and only you can access them.",
+        "operationId": "vault_credit_card_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCreditCardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCreditCardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credit Card Set",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/vaults/{vault_id}/credentials": {
+      "delete": {
+        "description": "Delete stored credentials at url",
+        "operationId": "vault_credentials_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "URL upon which to get credentials",
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "description": "URL upon which to get credentials",
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteCredentialsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credentials Delete",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      },
+      "get": {
+        "description": "Get stored credentials for provided url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = \"https://www.github.com/login\"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.",
+        "operationId": "vault_credentials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "URL upon which to get credentials",
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "description": "URL upon which to get credentials",
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCredentialsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credentials Get",
+        "tags": [
+          "vaults"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# retrieve an existing vault\nvault = notte.Vault(\"<vault_id>\")\ncreds = vault.get_credentials(\n    url=\"https://www.google.com\"\n)\nif creds is None:\n    raise ValueError()\nprint(creds.get(\"email\"), creds[\"password\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\n// retrieve an existing vault\nconst vault = notte.Vault({ vault_id: \"<vault_id>\" });\nconst creds = await vault.getCredentials(\n  \"https://www.google.com\"\n);\nif (!creds) {\n  throw new Error(\"No credentials found\");\n}\nconsole.log(creds.email, creds.password);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -G \"https://api.notte.cc/vaults/$vault_id/credentials\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  --data-urlencode \"url=https://www.google.com\"",
+            "label": "curl"
+          }
+        ]
+      },
+      "post": {
+        "description": "Add credentials to the vault for a specific url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = \"https://www.github.com/login\"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.\n\nCredentials include:\n    - username: if no email defined\n    - email: if no username defined\n    - password: the password to store\n    - mfa_secret: optional, the mfa secret to store\n\nReturns:\n- `status`: status of the created credentials (one of `success`, `error`)",
+        "operationId": "vault_credentials_add",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vault_id",
+            "required": true,
+            "schema": {
+              "title": "Vault Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCredentialsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCredentialsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vault Credentials Add",
+        "tags": [
+          "vaults"
+        ],
+        "x-hidden": true
+      }
+    },
     "/agents/start": {
       "post": {
         "tags": [
@@ -18931,67 +18854,6 @@
           "markdown"
         ],
         "title": "ActionSpace"
-      },
-      "AddCredentialsRequest": {
-        "properties": {
-          "url": {
-            "type": "string",
-            "title": "Url"
-          },
-          "credentials": {
-            "$ref": "#/components/schemas/CredentialsDict-Input",
-            "description": "Credentials to add"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "url",
-          "credentials"
-        ],
-        "title": "AddCredentialsRequest"
-      },
-      "AddCredentialsResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "Status of the created credentials"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "AddCredentialsResponse"
-      },
-      "AddCreditCardRequest": {
-        "properties": {
-          "credit_card": {
-            "$ref": "#/components/schemas/CreditCardDict-Input",
-            "description": "Credit card to add"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "credit_card"
-        ],
-        "title": "AddCreditCardRequest"
-      },
-      "AddCreditCardResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "Status of the created credit card"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "AddCreditCardResponse"
       },
       "ApiExecutionResponse": {
         "properties": {
@@ -24197,151 +24059,6 @@
         "type": "object",
         "title": "CreateShareRequest"
       },
-      "Credential": {
-        "properties": {
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "username",
-          "email",
-          "url"
-        ],
-        "title": "Credential"
-      },
-      "CredentialsDict-Input": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "title": "Email"
-          },
-          "username": {
-            "type": "string",
-            "title": "Username"
-          },
-          "password": {
-            "type": "string",
-            "title": "Password"
-          },
-          "mfa_secret": {
-            "type": "string",
-            "title": "Mfa Secret"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "password"
-        ],
-        "title": "CredentialsDict"
-      },
-      "CredentialsDict-Output": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "title": "Email"
-          },
-          "username": {
-            "type": "string",
-            "title": "Username"
-          },
-          "password": {
-            "type": "string",
-            "title": "Password"
-          },
-          "mfa_secret": {
-            "type": "string",
-            "title": "Mfa Secret"
-          }
-        },
-        "type": "object",
-        "required": [
-          "password"
-        ],
-        "title": "CredentialsDict"
-      },
-      "CreditCardDict-Input": {
-        "properties": {
-          "card_holder_name": {
-            "type": "string",
-            "title": "Card Holder Name"
-          },
-          "card_number": {
-            "type": "string",
-            "title": "Card Number"
-          },
-          "card_cvv": {
-            "type": "string",
-            "title": "Card Cvv"
-          },
-          "card_full_expiration": {
-            "type": "string",
-            "title": "Card Full Expiration"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "card_holder_name",
-          "card_number",
-          "card_cvv",
-          "card_full_expiration"
-        ],
-        "title": "CreditCardDict"
-      },
-      "CreditCardDict-Output": {
-        "properties": {
-          "card_holder_name": {
-            "type": "string",
-            "title": "Card Holder Name"
-          },
-          "card_number": {
-            "type": "string",
-            "title": "Card Number"
-          },
-          "card_cvv": {
-            "type": "string",
-            "title": "Card Cvv"
-          },
-          "card_full_expiration": {
-            "type": "string",
-            "title": "Card Full Expiration"
-          }
-        },
-        "type": "object",
-        "required": [
-          "card_holder_name",
-          "card_number",
-          "card_cvv",
-          "card_full_expiration"
-        ],
-        "title": "CreditCardDict"
-      },
       "DataScrapeRequest": {
         "properties": {
           "url": {
@@ -24455,54 +24172,6 @@
         ],
         "title": "DataSpace"
       },
-      "DeleteCredentialsResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "success",
-              "failure"
-            ],
-            "title": "Status",
-            "description": "Status of the deletion"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "Message of the deletion",
-            "default": "Credentials deleted successfully"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "DeleteCredentialsResponse"
-      },
-      "DeleteCreditCardResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "success",
-              "failure"
-            ],
-            "title": "Status",
-            "description": "Status of the deletion"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "Message of the deletion",
-            "default": "Credit card deleted successfully"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "DeleteCreditCardResponse"
-      },
       "DeleteFunctionResponse": {
         "properties": {
           "status": {
@@ -24526,30 +24195,6 @@
           "message"
         ],
         "title": "DeleteFunctionResponse"
-      },
-      "DeleteVaultResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "success",
-              "failure"
-            ],
-            "title": "Status",
-            "description": "Status of the deletion"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "Message of the deletion",
-            "default": "Vault deleted successfully"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "DeleteVaultResponse"
       },
       "DeliveryList": {
         "properties": {
@@ -27793,32 +27438,6 @@
         ],
         "title": "GetCookiesResponse"
       },
-      "GetCredentialsResponse": {
-        "properties": {
-          "credentials": {
-            "$ref": "#/components/schemas/CredentialsDict-Output",
-            "description": "Retrieved credentials"
-          }
-        },
-        "type": "object",
-        "required": [
-          "credentials"
-        ],
-        "title": "GetCredentialsResponse"
-      },
-      "GetCreditCardResponse": {
-        "properties": {
-          "credit_card": {
-            "$ref": "#/components/schemas/CreditCardDict-Output",
-            "description": "Retrieved credit card"
-          }
-        },
-        "type": "object",
-        "required": [
-          "credit_card"
-        ],
-        "title": "GetCreditCardResponse"
-      },
       "GetFunctionRunResponse": {
         "properties": {
           "artifact_sdk_generation": {
@@ -28704,23 +28323,6 @@
           "domain"
         ],
         "title": "LaunchPresetRecommendationRequest"
-      },
-      "ListCredentialsResponse": {
-        "properties": {
-          "credentials": {
-            "items": {
-              "$ref": "#/components/schemas/Credential"
-            },
-            "type": "array",
-            "title": "Credentials",
-            "description": "URLs for which we hold credentials"
-          }
-        },
-        "type": "object",
-        "required": [
-          "credentials"
-        ],
-        "title": "ListCredentialsResponse"
       },
       "LocationClue": {
         "properties": {
@@ -31308,43 +30910,6 @@
           "has_previous"
         ],
         "title": "PaginatedResponse[ProfileResponse]"
-      },
-      "PaginatedResponse_Vault_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Vault"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "page_size": {
-            "type": "integer",
-            "title": "Page Size"
-          },
-          "has_next": {
-            "type": "boolean",
-            "title": "Has Next"
-          },
-          "has_previous": {
-            "type": "boolean",
-            "title": "Has Previous",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "has_next",
-          "has_previous"
-        ],
-        "title": "PaginatedResponse[Vault]"
       },
       "ParameterInfo": {
         "properties": {
@@ -36964,61 +36529,6 @@
         ],
         "title": "ValidationError"
       },
-      "Vault": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "vault_id": {
-            "type": "string",
-            "title": "Vault Id"
-          },
-          "for_persona": {
-            "type": "boolean",
-            "title": "For Persona",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "created_at",
-          "vault_id"
-        ],
-        "title": "Vault"
-      },
-      "VaultCreateRequest": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "Name of the vault",
-            "default": "default"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "VaultCreateRequest"
-      },
-      "VaultUpdateRequest": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "VaultUpdateRequest"
-      },
       "ViewportData": {
         "properties": {
           "scroll_x": {
@@ -37520,6 +37030,67 @@
         ],
         "title": "WaitAction"
       },
+      "AddCredentialsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/CredentialsDict-Input",
+            "description": "Credentials to add"
+          }
+        },
+        "required": [
+          "url",
+          "credentials"
+        ],
+        "title": "AddCredentialsRequest",
+        "type": "object"
+      },
+      "AddCredentialsResponse": {
+        "properties": {
+          "status": {
+            "description": "Status of the created credentials",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AddCredentialsResponse",
+        "type": "object"
+      },
+      "AddCreditCardRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "credit_card": {
+            "$ref": "#/components/schemas/CreditCardDict-Input",
+            "description": "Credit card to add"
+          }
+        },
+        "required": [
+          "credit_card"
+        ],
+        "title": "AddCreditCardRequest",
+        "type": "object"
+      },
+      "AddCreditCardResponse": {
+        "properties": {
+          "status": {
+            "description": "Status of the created credit card",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AddCreditCardResponse",
+        "type": "object"
+      },
       "AnythingStartRequest": {
         "properties": {
           "task": {
@@ -37723,6 +37294,195 @@
         "title": "AuditEventListResponse",
         "type": "object"
       },
+      "Credential": {
+        "properties": {
+          "username": {
+            "title": "Username",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "title": "Email",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "email",
+          "url"
+        ],
+        "title": "Credential",
+        "type": "object"
+      },
+      "CredentialsDict-Input": {
+        "additionalProperties": false,
+        "description": "Dictionary type for storing login credentials.\n\nAt least one of email or username must be provided, but not both.\nPassword is required. MFA secret is optional.\n\nArgs:\n    email: The email address used for login. Cannot be used with username.\n    username: The username used for login. Cannot be used with email.\n    password: The password for the account. Required.\n    mfa_secret: Optional MFA/2FA secret key for generating one-time codes.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "mfa_secret": {
+            "title": "Mfa Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "CredentialsDict",
+        "type": "object"
+      },
+      "CredentialsDict-Output": {
+        "description": "Dictionary type for storing login credentials.\n\nAt least one of email or username must be provided, but not both.\nPassword is required. MFA secret is optional.\n\nArgs:\n    email: The email address used for login. Cannot be used with username.\n    username: The username used for login. Cannot be used with email.\n    password: The password for the account. Required.\n    mfa_secret: Optional MFA/2FA secret key for generating one-time codes.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "mfa_secret": {
+            "title": "Mfa Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "CredentialsDict",
+        "type": "object"
+      },
+      "CreditCardDict-Input": {
+        "additionalProperties": false,
+        "description": "Dictionary type for storing credit card information.\n\nArgs:\n    card_holder_name: The name of the credit card holder as it appears on the card\n    card_number: The credit card number\n    card_cvv: The 3 or 4 digit CVV security code on the back of the card\n    card_full_expiration: The card's expiration date in MM/YY or MM/YYYY format",
+        "properties": {
+          "card_holder_name": {
+            "title": "Card Holder Name",
+            "type": "string"
+          },
+          "card_number": {
+            "title": "Card Number",
+            "type": "string"
+          },
+          "card_cvv": {
+            "title": "Card Cvv",
+            "type": "string"
+          },
+          "card_full_expiration": {
+            "title": "Card Full Expiration",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_holder_name",
+          "card_number",
+          "card_cvv",
+          "card_full_expiration"
+        ],
+        "title": "CreditCardDict",
+        "type": "object"
+      },
+      "CreditCardDict-Output": {
+        "description": "Dictionary type for storing credit card information.\n\nArgs:\n    card_holder_name: The name of the credit card holder as it appears on the card\n    card_number: The credit card number\n    card_cvv: The 3 or 4 digit CVV security code on the back of the card\n    card_full_expiration: The card's expiration date in MM/YY or MM/YYYY format",
+        "properties": {
+          "card_holder_name": {
+            "title": "Card Holder Name",
+            "type": "string"
+          },
+          "card_number": {
+            "title": "Card Number",
+            "type": "string"
+          },
+          "card_cvv": {
+            "title": "Card Cvv",
+            "type": "string"
+          },
+          "card_full_expiration": {
+            "title": "Card Full Expiration",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_holder_name",
+          "card_number",
+          "card_cvv",
+          "card_full_expiration"
+        ],
+        "title": "CreditCardDict",
+        "type": "object"
+      },
+      "DeleteCredentialsResponse": {
+        "properties": {
+          "status": {
+            "description": "Status of the deletion",
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "message": {
+            "default": "Credentials deleted successfully",
+            "description": "Message of the deletion",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DeleteCredentialsResponse",
+        "type": "object"
+      },
+      "DeleteCreditCardResponse": {
+        "properties": {
+          "status": {
+            "description": "Status of the deletion",
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "message": {
+            "default": "Credit card deleted successfully",
+            "description": "Message of the deletion",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DeleteCreditCardResponse",
+        "type": "object"
+      },
       "DeletePersonaResponse": {
         "properties": {
           "status": {
@@ -37745,6 +37505,30 @@
           "status"
         ],
         "title": "DeletePersonaResponse",
+        "type": "object"
+      },
+      "DeleteVaultResponse": {
+        "properties": {
+          "status": {
+            "description": "Status of the deletion",
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "message": {
+            "default": "Vault deleted successfully",
+            "description": "Message of the deletion",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DeleteVaultResponse",
         "type": "object"
       },
       "EmailAttachment": {
@@ -37854,6 +37638,32 @@
         "title": "EmailResponse",
         "type": "object"
       },
+      "GetCredentialsResponse": {
+        "properties": {
+          "credentials": {
+            "$ref": "#/components/schemas/CredentialsDict-Output",
+            "description": "Retrieved credentials"
+          }
+        },
+        "required": [
+          "credentials"
+        ],
+        "title": "GetCredentialsResponse",
+        "type": "object"
+      },
+      "GetCreditCardResponse": {
+        "properties": {
+          "credit_card": {
+            "$ref": "#/components/schemas/CreditCardDict-Output",
+            "description": "Retrieved credit card"
+          }
+        },
+        "required": [
+          "credit_card"
+        ],
+        "title": "GetCreditCardResponse",
+        "type": "object"
+      },
       "HostPresetEntry": {
         "properties": {
           "host": {
@@ -37884,6 +37694,23 @@
           "source"
         ],
         "title": "HostPresetEntry",
+        "type": "object"
+      },
+      "ListCredentialsResponse": {
+        "properties": {
+          "credentials": {
+            "description": "URLs for which we hold credentials",
+            "items": {
+              "$ref": "#/components/schemas/Credential"
+            },
+            "title": "Credentials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "credentials"
+        ],
+        "title": "ListCredentialsResponse",
         "type": "object"
       },
       "MailboxConnectRequest": {
@@ -38422,6 +38249,43 @@
           "has_previous"
         ],
         "title": "PaginatedResponse[UsageLog]",
+        "type": "object"
+      },
+      "PaginatedResponse_Vault_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Vault"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "has_previous": {
+            "readOnly": true,
+            "title": "Has Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "has_next",
+          "has_previous"
+        ],
+        "title": "PaginatedResponse[Vault]",
         "type": "object"
       },
       "PersonaCreateRequest": {
@@ -39017,6 +38881,61 @@
           "is_usage_limit_exceeded"
         ],
         "title": "UsageResponse",
+        "type": "object"
+      },
+      "Vault": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "vault_id": {
+            "title": "Vault Id",
+            "type": "string"
+          },
+          "for_persona": {
+            "default": false,
+            "title": "For Persona",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "created_at",
+          "vault_id"
+        ],
+        "title": "Vault",
+        "type": "object"
+      },
+      "VaultCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "default": "default",
+            "description": "Name of the vault",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "VaultCreateRequest",
+        "type": "object"
+      },
+      "VaultUpdateRequest": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "VaultUpdateRequest",
         "type": "object"
       },
       "AgentFunctionCodeResponse": {
