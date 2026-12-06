@@ -1207,13 +1207,13 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.list")
     def list(self, **data: Unpack[VaultListRequestDict]) -> Sequence[models.Vault]:
-        "List Vaults (`GET /vaults`)."
+        "List Vaults (`GET /vaults`).\n\nList vaults pertaining to the user"
         request = wire_request(core.VaultListRequest, data)
         return self.request_list(api.list_vaults(params=request))
 
     @track_usage("cloud.vault.create")
     def create(self, **data: Unpack[VaultCreateRequestDict]) -> models.Vault:
-        "Vault Create (`POST /vaults/create`)."
+        "Vault Create (`POST /vaults/create`).\n\nCreate a vault for storing card / credentials\n\nThis vault can only be accessed by the user & api key that created it.\nKeep the vault id secret and store it safely. It will only be displayed once.\n\nReturns:\n- `vault_id`: ID of the created vault"
         request = wire_request(models.VaultCreateRequest, data)
         return self.request(api.vault_create(request))
 
@@ -1221,7 +1221,7 @@ class VaultsOperations(BaseClient):
     def credentials_add(
         self, vault_id: str, **data: Unpack[AddCredentialsRequestDict]
     ) -> models.AddCredentialsResponse:
-        "Vault Credentials Add (`POST /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Add (`POST /vaults/{vault_id}/credentials`).\n\nAdd credentials to the vault for a specific url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.\n\nCredentials include:\n    - username: if no email defined\n    - email: if no username defined\n    - password: the password to store\n    - mfa_secret: optional, the mfa secret to store\n\nReturns:\n- `status`: status of the created credentials (one of `success`, `error`)'
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in ["url"]}
         values["credentials"] = nested
@@ -1232,13 +1232,13 @@ class VaultsOperations(BaseClient):
     def credentials_delete(
         self, vault_id: str, **data: Unpack[DeleteCredentialsRequestDict]
     ) -> models.DeleteCredentialsResponse:
-        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`)."
+        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`).\n\nDelete stored credentials at url"
         request = wire_request(models.VaultCredentialsDeleteParametersQuery, data)
         return self.request(api.vault_credentials_delete(vault_id, params=request))
 
     @track_usage("cloud.vault.credentials.get")
     def credentials_get(self, vault_id: str, **data: Unpack[GetCredentialsRequestDict]) -> core.GetCredentialsResponse:
-        "Vault Credentials Get (`GET /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Get (`GET /vaults/{vault_id}/credentials`).\n\nGet stored credentials for provided url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.'
         request = wire_request(models.VaultCredentialsGetParametersQuery, data)
         return self.request(api.vault_credentials_get(vault_id, params=request))
 
@@ -1246,7 +1246,7 @@ class VaultsOperations(BaseClient):
     def credentials_list(
         self, vault_id: str, **data: Unpack[ListCredentialsRequestDict]
     ) -> core.ListCredentialsResponse:
-        "Vault Credentials List (`GET /vaults/{vault_id}`)."
+        "Vault Credentials List (`GET /vaults/{vault_id}`).\n\nList all credentials from vault"
         endpoint = api.vault_credentials_list(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1256,7 +1256,7 @@ class VaultsOperations(BaseClient):
     def credit_card_delete(
         self, vault_id: str, **data: Unpack[DeleteCreditCardRequestDict]
     ) -> models.DeleteCreditCardResponse:
-        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`)."
+        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`).\n\nDelete credit card from vault"
         endpoint = api.vault_credit_card_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1264,7 +1264,7 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.credit_card.get")
     def credit_card_get(self, vault_id: str, **data: Unpack[GetCreditCardRequestDict]) -> core.GetCreditCardResponse:
-        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`)."
+        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`).\n\nGet stored credit card from the vault"
         endpoint = api.vault_credit_card_get(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1272,7 +1272,7 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.credit_card.set")
     def credit_card_set(self, vault_id: str, **data: Unpack[AddCreditCardRequestDict]) -> models.AddCreditCardResponse:
-        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`)."
+        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`).\n\nStore a credit card within the vault\n\nAll credit card details are encrypted and only you can access them."
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in []}
         values["credit_card"] = nested
@@ -1281,14 +1281,14 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.delete")
     def delete(self, vault_id: str, **data: Unpack[DeleteVaultRequestDict]) -> models.DeleteVaultResponse:
-        "Vault Delete (`DELETE /vaults/{vault_id}`)."
+        "Vault Delete (`DELETE /vaults/{vault_id}`).\n\nDelete provided vault\n\n> All credentials and credit cards stored in the vault will be deleted."
         endpoint = api.vault_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
         return self.request(endpoint)
 
     def update(self, vault_id: str, **data: Unpack[VaultUpdateRequestDict]) -> models.Vault:
-        "Vault Update (`PATCH /vaults/{vault_id}`)."
+        "Vault Update (`PATCH /vaults/{vault_id}`).\n\nUpdate vault name\n\nUpdates the name of an existing vault. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated vault with new name"
         request = wire_request(models.VaultUpdateRequest, data)
         return self.request(api.vault_update(vault_id, request))
 
@@ -1313,13 +1313,13 @@ class AsyncVaultsOperations(AsyncBaseClient):
 
     @track_usage("cloud.vault.list")
     async def list(self, **data: Unpack[VaultListRequestDict]) -> Sequence[models.Vault]:
-        "List Vaults (`GET /vaults`)."
+        "List Vaults (`GET /vaults`).\n\nList vaults pertaining to the user"
         request = wire_request(core.VaultListRequest, data)
         return await self.request_list(api.list_vaults(params=request))
 
     @track_usage("cloud.vault.create")
     async def create(self, **data: Unpack[VaultCreateRequestDict]) -> models.Vault:
-        "Vault Create (`POST /vaults/create`)."
+        "Vault Create (`POST /vaults/create`).\n\nCreate a vault for storing card / credentials\n\nThis vault can only be accessed by the user & api key that created it.\nKeep the vault id secret and store it safely. It will only be displayed once.\n\nReturns:\n- `vault_id`: ID of the created vault"
         request = wire_request(models.VaultCreateRequest, data)
         return await self.request(api.vault_create(request))
 
@@ -1327,7 +1327,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_add(
         self, vault_id: str, **data: Unpack[AddCredentialsRequestDict]
     ) -> models.AddCredentialsResponse:
-        "Vault Credentials Add (`POST /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Add (`POST /vaults/{vault_id}/credentials`).\n\nAdd credentials to the vault for a specific url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.\n\nCredentials include:\n    - username: if no email defined\n    - email: if no username defined\n    - password: the password to store\n    - mfa_secret: optional, the mfa secret to store\n\nReturns:\n- `status`: status of the created credentials (one of `success`, `error`)'
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in ["url"]}
         values["credentials"] = nested
@@ -1338,7 +1338,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_delete(
         self, vault_id: str, **data: Unpack[DeleteCredentialsRequestDict]
     ) -> models.DeleteCredentialsResponse:
-        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`)."
+        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`).\n\nDelete stored credentials at url"
         request = wire_request(models.VaultCredentialsDeleteParametersQuery, data)
         return await self.request(api.vault_credentials_delete(vault_id, params=request))
 
@@ -1346,7 +1346,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_get(
         self, vault_id: str, **data: Unpack[GetCredentialsRequestDict]
     ) -> core.GetCredentialsResponse:
-        "Vault Credentials Get (`GET /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Get (`GET /vaults/{vault_id}/credentials`).\n\nGet stored credentials for provided url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.'
         request = wire_request(models.VaultCredentialsGetParametersQuery, data)
         return await self.request(api.vault_credentials_get(vault_id, params=request))
 
@@ -1354,7 +1354,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_list(
         self, vault_id: str, **data: Unpack[ListCredentialsRequestDict]
     ) -> core.ListCredentialsResponse:
-        "Vault Credentials List (`GET /vaults/{vault_id}`)."
+        "Vault Credentials List (`GET /vaults/{vault_id}`).\n\nList all credentials from vault"
         endpoint = api.vault_credentials_list(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1364,7 +1364,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_delete(
         self, vault_id: str, **data: Unpack[DeleteCreditCardRequestDict]
     ) -> models.DeleteCreditCardResponse:
-        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`)."
+        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`).\n\nDelete credit card from vault"
         endpoint = api.vault_credit_card_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1374,7 +1374,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_get(
         self, vault_id: str, **data: Unpack[GetCreditCardRequestDict]
     ) -> core.GetCreditCardResponse:
-        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`)."
+        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`).\n\nGet stored credit card from the vault"
         endpoint = api.vault_credit_card_get(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1384,7 +1384,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_set(
         self, vault_id: str, **data: Unpack[AddCreditCardRequestDict]
     ) -> models.AddCreditCardResponse:
-        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`)."
+        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`).\n\nStore a credit card within the vault\n\nAll credit card details are encrypted and only you can access them."
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in []}
         values["credit_card"] = nested
@@ -1393,13 +1393,13 @@ class AsyncVaultsOperations(AsyncBaseClient):
 
     @track_usage("cloud.vault.delete")
     async def delete(self, vault_id: str, **data: Unpack[DeleteVaultRequestDict]) -> models.DeleteVaultResponse:
-        "Vault Delete (`DELETE /vaults/{vault_id}`)."
+        "Vault Delete (`DELETE /vaults/{vault_id}`).\n\nDelete provided vault\n\n> All credentials and credit cards stored in the vault will be deleted."
         endpoint = api.vault_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
         return await self.request(endpoint)
 
     async def update(self, vault_id: str, **data: Unpack[VaultUpdateRequestDict]) -> models.Vault:
-        "Vault Update (`PATCH /vaults/{vault_id}`)."
+        "Vault Update (`PATCH /vaults/{vault_id}`).\n\nUpdate vault name\n\nUpdates the name of an existing vault. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated vault with new name"
         request = wire_request(models.VaultUpdateRequest, data)
         return await self.request(api.vault_update(vault_id, request))

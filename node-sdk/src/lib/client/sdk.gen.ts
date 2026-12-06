@@ -654,121 +654,6 @@ export const listFunctionRunsByFunctionId = <ThrowOnError extends boolean = fals
 });
 
 /**
- * Vault Create
- */
-export const vaultCreate = <ThrowOnError extends boolean = false>(options: Options<VaultCreateData, ThrowOnError>): RequestResult<VaultCreateResponses, VaultCreateErrors, ThrowOnError> => (options.client ?? client).post<VaultCreateResponses, VaultCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/create',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Credentials Delete
- */
-export const vaultCredentialsDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsDeleteData, ThrowOnError>): RequestResult<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options
-});
-
-/**
- * Vault Credentials Get
- */
-export const vaultCredentialsGet = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsGetData, ThrowOnError>): RequestResult<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options
-});
-
-/**
- * Vault Credentials Add
- */
-export const vaultCredentialsAdd = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsAddData, ThrowOnError>): RequestResult<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError> => (options.client ?? client).post<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Delete
- */
-export const vaultDelete = <ThrowOnError extends boolean = false>(options: Options<VaultDeleteData, ThrowOnError>): RequestResult<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options
-});
-
-/**
- * Vault Credentials List
- */
-export const vaultCredentialsList = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsListData, ThrowOnError>): RequestResult<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options
-});
-
-/**
- * Vault Update
- */
-export const vaultUpdate = <ThrowOnError extends boolean = false>(options: Options<VaultUpdateData, ThrowOnError>): RequestResult<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError> => (options.client ?? client).patch<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Credit Card Delete
- */
-export const vaultCreditCardDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardDeleteData, ThrowOnError>): RequestResult<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options
-});
-
-/**
- * Vault Credit Card Get
- */
-export const vaultCreditCardGet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardGetData, ThrowOnError>): RequestResult<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options
-});
-
-/**
- * Vault Credit Card Set
- */
-export const vaultCreditCardSet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardSetData, ThrowOnError>): RequestResult<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError> => (options.client ?? client).post<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List Vaults
- */
-export const listVaults = <ThrowOnError extends boolean = false>(options?: Options<ListVaultsData, ThrowOnError>): RequestResult<ListVaultsResponses, ListVaultsErrors, ThrowOnError> => (options?.client ?? client).get<ListVaultsResponses, ListVaultsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults',
-    ...options
-});
-
-/**
  * Connect Payment Wallet
  */
 export const connectPaymentWallet = <ThrowOnError extends boolean = false>(options: Options<ConnectPaymentWalletData, ThrowOnError>): RequestResult<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError> => (options.client ?? client).post<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError>({
@@ -1819,6 +1704,186 @@ export const getUsageLogs = <ThrowOnError extends boolean = false>(options?: Opt
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/usage/logs',
     ...options
+});
+
+/**
+ * List Vaults
+ *
+ * List vaults pertaining to the user
+ */
+export const listVaults = <ThrowOnError extends boolean = false>(options?: Options<ListVaultsData, ThrowOnError>): RequestResult<ListVaultsResponses, ListVaultsErrors, ThrowOnError> => (options?.client ?? client).get<ListVaultsResponses, ListVaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults',
+    ...options
+});
+
+/**
+ * Vault Create
+ *
+ * Create a vault for storing card / credentials
+ *
+ * This vault can only be accessed by the user & api key that created it.
+ * Keep the vault id secret and store it safely. It will only be displayed once.
+ *
+ * Returns:
+ * - `vault_id`: ID of the created vault
+ */
+export const vaultCreate = <ThrowOnError extends boolean = false>(options: Options<VaultCreateData, ThrowOnError>): RequestResult<VaultCreateResponses, VaultCreateErrors, ThrowOnError> => (options.client ?? client).post<VaultCreateResponses, VaultCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Delete
+ *
+ * Delete provided vault
+ *
+ * > All credentials and credit cards stored in the vault will be deleted.
+ */
+export const vaultDelete = <ThrowOnError extends boolean = false>(options: Options<VaultDeleteData, ThrowOnError>): RequestResult<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options
+});
+
+/**
+ * Vault Credentials List
+ *
+ * List all credentials from vault
+ */
+export const vaultCredentialsList = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsListData, ThrowOnError>): RequestResult<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options
+});
+
+/**
+ * Vault Update
+ *
+ * Update vault name
+ *
+ * Updates the name of an existing vault. The name must be between 3 and 50 characters
+ * and can only contain letters, numbers, spaces, hyphens, and underscores.
+ *
+ * Returns:
+ * - Updated vault with new name
+ */
+export const vaultUpdate = <ThrowOnError extends boolean = false>(options: Options<VaultUpdateData, ThrowOnError>): RequestResult<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError> => (options.client ?? client).patch<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Credit Card Delete
+ *
+ * Delete credit card from vault
+ */
+export const vaultCreditCardDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardDeleteData, ThrowOnError>): RequestResult<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options
+});
+
+/**
+ * Vault Credit Card Get
+ *
+ * Get stored credit card from the vault
+ */
+export const vaultCreditCardGet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardGetData, ThrowOnError>): RequestResult<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options
+});
+
+/**
+ * Vault Credit Card Set
+ *
+ * Store a credit card within the vault
+ *
+ * All credit card details are encrypted and only you can access them.
+ */
+export const vaultCreditCardSet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardSetData, ThrowOnError>): RequestResult<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError> => (options.client ?? client).post<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Credentials Delete
+ *
+ * Delete stored credentials at url
+ */
+export const vaultCredentialsDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsDeleteData, ThrowOnError>): RequestResult<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options
+});
+
+/**
+ * Vault Credentials Get
+ *
+ * Get stored credentials for provided url
+ *
+ * Only the root domain of the url is matching against the credentials. I.e
+ *
+ * ```python
+ * url = "https://www.github.com/login"
+ * ```
+ * will be used to match any request for `*.github.com*` (subdomains are also matching).
+ *
+ * > **Note:** credentials are encrypted and only you can access them.
+ */
+export const vaultCredentialsGet = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsGetData, ThrowOnError>): RequestResult<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options
+});
+
+/**
+ * Vault Credentials Add
+ *
+ * Add credentials to the vault for a specific url
+ *
+ * Only the root domain of the url is matching against the credentials. I.e
+ *
+ * ```python
+ * url = "https://www.github.com/login"
+ * ```
+ * will be used to match any request for `*.github.com*` (subdomains are also matching).
+ *
+ * > **Note:** credentials are encrypted and only you can access them.
+ *
+ * Credentials include:
+ * - username: if no email defined
+ * - email: if no username defined
+ * - password: the password to store
+ * - mfa_secret: optional, the mfa secret to store
+ *
+ * Returns:
+ * - `status`: status of the created credentials (one of `success`, `error`)
+ */
+export const vaultCredentialsAdd = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsAddData, ThrowOnError>): RequestResult<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError> => (options.client ?? client).post<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
