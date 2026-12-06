@@ -5829,194 +5829,6 @@
         "x-codeSamples": []
       }
     },
-    "/payments": {
-      "get": {
-        "tags": [
-          "payments"
-        ],
-        "summary": "List Payment Requests",
-        "operationId": "list_payment_requests",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "Page number",
-              "default": 1,
-              "title": "Page"
-            },
-            "description": "Page number"
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "description": "Number of items per page",
-              "default": 20,
-              "title": "Page Size"
-            },
-            "description": "Number of items per page"
-          },
-          {
-            "name": "session_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only payments of this session",
-              "title": "Session Id"
-            },
-            "description": "Only payments of this session"
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "awaiting_connection",
-                    "creating",
-                    "awaiting_approval",
-                    "requires_action",
-                    "approved",
-                    "provisioning",
-                    "ready",
-                    "declined",
-                    "expired",
-                    "failed",
-                    "closed"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only payments in this state",
-              "title": "Status"
-            },
-            "description": "Only payments in this state"
-          },
-          {
-            "name": "mode",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "test",
-                    "live"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only test or live payments",
-              "title": "Mode"
-            },
-            "description": "Only test or live payments"
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only payments this user requested. Members see only their own payments.",
-              "title": "User Id"
-            },
-            "description": "Only payments this user requested. Members see only their own payments."
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_PaymentListItem_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
     "/payments/connection": {
       "get": {
         "tags": [
@@ -7946,85 +7758,6 @@
             "label": "curl"
           }
         ]
-      }
-    },
-    "/search": {
-      "post": {
-        "tags": [
-          "search"
-        ],
-        "summary": "Search Web",
-        "operationId": "search_web",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SearchRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
       }
     },
     "/data/analytics": {
@@ -14572,6 +14305,183 @@
         "x-codeSamples": []
       }
     },
+    "/payments": {
+      "get": {
+        "description": "List payments, newest first.\n\nWith an organization API key, owners and admins see every payment of the\norganization, members their own. With a personal key, your own payments.\nApproval and verification links are returned only on your own payments.",
+        "operationId": "list_payment_requests",
+        "parameters": [
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items per page",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Number of items per page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only payments of this session",
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "description": "Only payments of this session",
+              "title": "Session Id",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only payments in this state",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "awaiting_connection",
+                    "creating",
+                    "awaiting_approval",
+                    "requires_action",
+                    "approved",
+                    "provisioning",
+                    "ready",
+                    "declined",
+                    "expired",
+                    "failed",
+                    "closed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only payments in this state",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only test or live payments",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "test",
+                    "live"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only test or live payments",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Only payments this user requested. Members see only their own payments.",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only payments this user requested. Members see only their own payments.",
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PaymentListItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Payment Requests",
+        "tags": [
+          "payments"
+        ],
+        "x-codeSamples": []
+      }
+    },
     "/personas": {
       "get": {
         "description": "Retrieves all active personas associated to the user's account.",
@@ -15306,6 +15216,78 @@
             "label": "curl"
           }
         ]
+      }
+    },
+    "/search": {
+      "post": {
+        "description": "Search the web using a query and get back relevant URLs and content.\n\nThis is a passthrough to the Linkup search API. All request parameters are forwarded as-is.\nSee https://docs.linkup.so for the full list of supported parameters.",
+        "operationId": "search_web",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Search Web",
+        "tags": [
+          "search"
+        ],
+        "x-codeSamples": []
       }
     },
     "/secret-proxy/host-presets": {
@@ -30837,43 +30819,6 @@
         ],
         "title": "PaginatedResponse[FunctionRunListItemResponse]"
       },
-      "PaginatedResponse_PaymentListItem_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PaymentListItem"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "page_size": {
-            "type": "integer",
-            "title": "Page Size"
-          },
-          "has_next": {
-            "type": "boolean",
-            "title": "Has Next"
-          },
-          "has_previous": {
-            "type": "boolean",
-            "title": "Has Previous",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "has_next",
-          "has_previous"
-        ],
-        "title": "PaginatedResponse[PaymentListItem]"
-      },
       "PaginatedResponse_ProfileResponse_": {
         "properties": {
           "items": {
@@ -31180,194 +31125,6 @@
           "mode"
         ],
         "title": "PaymentDisconnectResponse"
-      },
-      "PaymentListItem": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "session_id": {
-            "type": "string",
-            "title": "Session Id"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "mode": {
-            "type": "string",
-            "title": "Mode"
-          },
-          "amount": {
-            "type": "string",
-            "title": "Amount",
-            "description": "Amount in currency units, serialized as an exact decimal string."
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "merchant_name": {
-            "type": "string",
-            "title": "Merchant Name"
-          },
-          "merchant_url": {
-            "type": "string",
-            "title": "Merchant Url"
-          },
-          "vault_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vault Id"
-          },
-          "approval_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approval Url"
-          },
-          "connection_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Connection Url"
-          },
-          "connection_phrase": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Connection Phrase"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "error_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Code"
-          },
-          "next_action": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PaymentNextAction"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purchase_status": {
-            "type": "string",
-            "const": "unverified",
-            "title": "Purchase Status",
-            "default": "unverified"
-          },
-          "provider": {
-            "type": "string",
-            "enum": [
-              "link",
-              "agentcard"
-            ],
-            "title": "Provider",
-            "default": "link"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "charged",
-                  "declined",
-                  "unused"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome",
-            "description": "What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link."
-          },
-          "outcome_amount": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome Amount",
-            "description": "The amount charged on the card, as an exact decimal string. Null until known."
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id",
-            "description": "The user who requested the payment."
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "session_id",
-          "status",
-          "mode",
-          "amount",
-          "currency",
-          "merchant_name",
-          "merchant_url",
-          "user_id",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "PaymentListItem"
       },
       "PaymentNextAction": {
         "properties": {
@@ -34380,33 +34137,6 @@
         },
         "type": "object",
         "title": "ScrollUpAction"
-      },
-      "SearchRequest": {
-        "properties": {
-          "q": {
-            "type": "string",
-            "title": "Q",
-            "description": "The search query"
-          },
-          "depth": {
-            "type": "string",
-            "title": "Depth",
-            "description": "Search depth: 'standard', 'fast', or 'deep'",
-            "default": "standard"
-          },
-          "outputType": {
-            "type": "string",
-            "title": "Outputtype",
-            "description": "Output type: 'searchResults', 'sourcedAnswer', or 'structured'",
-            "default": "searchResults"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "q"
-        ],
-        "title": "SearchRequest"
       },
       "SecretProxy": {
         "properties": {
@@ -38140,6 +37870,43 @@
         "title": "NetworkLogsResponse",
         "type": "object"
       },
+      "PaginatedResponse_PaymentListItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "has_previous": {
+            "readOnly": true,
+            "title": "Has Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "has_next",
+          "has_previous"
+        ],
+        "title": "PaginatedResponse[PaymentListItem]",
+        "type": "object"
+      },
       "PaginatedResponse_PersonaResponse_": {
         "properties": {
           "items": {
@@ -38286,6 +38053,169 @@
           "has_previous"
         ],
         "title": "PaginatedResponse[Vault]",
+        "type": "object"
+      },
+      "PaymentListItem": {
+        "description": "A payment in a list. On a teammate's payment the wallet owner's links are null.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "amount": {
+            "description": "Amount in currency units, serialized as an exact decimal string.",
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "merchant_name": {
+            "title": "Merchant Name",
+            "type": "string"
+          },
+          "merchant_url": {
+            "title": "Merchant Url",
+            "type": "string"
+          },
+          "vault_id": {
+            "title": "Vault Id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approval_url": {
+            "title": "Approval Url",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_url": {
+            "title": "Connection Url",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_phrase": {
+            "title": "Connection Phrase",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentNextAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchase_status": {
+            "default": "unverified",
+            "enum": [
+              "unverified"
+            ],
+            "title": "Purchase Status",
+            "type": "string"
+          },
+          "provider": {
+            "default": "link",
+            "enum": [
+              "link",
+              "agentcard"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "charged",
+                  "declined",
+                  "unused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link.",
+            "title": "Outcome"
+          },
+          "outcome_amount": {
+            "description": "The amount charged on the card, as an exact decimal string. Null until known.",
+            "title": "Outcome Amount",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "description": "The user who requested the payment.",
+            "title": "User Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "status",
+          "mode",
+          "amount",
+          "currency",
+          "merchant_name",
+          "merchant_url",
+          "user_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PaymentListItem",
         "type": "object"
       },
       "PersonaCreateRequest": {
@@ -38588,6 +38518,33 @@
           "read"
         ],
         "title": "SMSResponse",
+        "type": "object"
+      },
+      "SearchRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "q": {
+            "description": "The search query",
+            "title": "Q",
+            "type": "string"
+          },
+          "depth": {
+            "default": "standard",
+            "description": "Search depth: 'standard', 'fast', or 'deep'",
+            "title": "Depth",
+            "type": "string"
+          },
+          "outputType": {
+            "default": "searchResults",
+            "description": "Output type: 'searchResults', 'sourcedAnswer', or 'structured'",
+            "title": "Outputtype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "title": "SearchRequest",
         "type": "object"
       },
       "SecretListResponse": {

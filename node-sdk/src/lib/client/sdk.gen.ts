@@ -693,15 +693,6 @@ export const createPayment = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * List Payment Requests
- */
-export const listPaymentRequests = <ThrowOnError extends boolean = false>(options?: Options<ListPaymentRequestsData, ThrowOnError>): RequestResult<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError> => (options?.client ?? client).get<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payments',
-    ...options
-});
-
-/**
  * Get Payment Wallet Connection
  */
 export const getPaymentWalletConnection = <ThrowOnError extends boolean = false>(options?: Options<GetPaymentWalletConnectionData, ThrowOnError>): RequestResult<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError> => (options?.client ?? client).get<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError>({
@@ -958,19 +949,6 @@ export const readyCheck = <ThrowOnError extends boolean = false>(options?: Optio
 export const scrapeWebpage = <ThrowOnError extends boolean = false>(options: Options<ScrapeWebpageData, ThrowOnError>): RequestResult<ScrapeWebpageResponses, ScrapeWebpageErrors, ThrowOnError> => (options.client ?? client).post<ScrapeWebpageResponses, ScrapeWebpageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/scrape',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Search Web
- */
-export const searchWeb = <ThrowOnError extends boolean = false>(options: Options<SearchWebData, ThrowOnError>): RequestResult<SearchWebResponses, SearchWebErrors, ThrowOnError> => (options.client ?? client).post<SearchWebResponses, SearchWebErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/search',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1429,6 +1407,21 @@ export const mailboxUpdate = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * List Payment Requests
+ *
+ * List payments, newest first.
+ *
+ * With an organization API key, owners and admins see every payment of the
+ * organization, members their own. With a personal key, your own payments.
+ * Approval and verification links are returned only on your own payments.
+ */
+export const listPaymentRequests = <ThrowOnError extends boolean = false>(options?: Options<ListPaymentRequestsData, ThrowOnError>): RequestResult<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError> => (options?.client ?? client).get<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/payments',
+    ...options
+});
+
+/**
  * List Personas
  *
  * Retrieves all active personas associated to the user's account.
@@ -1526,6 +1519,24 @@ export const personaSmsList = <ThrowOnError extends boolean = false>(options: Op
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/personas/{persona_id}/sms',
     ...options
+});
+
+/**
+ * Search Web
+ *
+ * Search the web using a query and get back relevant URLs and content.
+ *
+ * This is a passthrough to the Linkup search API. All request parameters are forwarded as-is.
+ * See https://docs.linkup.so for the full list of supported parameters.
+ */
+export const searchWeb = <ThrowOnError extends boolean = false>(options: Options<SearchWebData, ThrowOnError>): RequestResult<SearchWebResponses, SearchWebErrors, ThrowOnError> => (options.client ?? client).post<SearchWebResponses, SearchWebErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/search',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
