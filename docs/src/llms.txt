@@ -334,7 +334,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Disconnect Payment Wallet](https://docs.notte.cc/api-reference/payments/disconnect-payment-wallet.md)
 - [GET Get Payment](https://docs.notte.cc/api-reference/payments/get-payment.md)
 - [GET Get Payment Wallet Connection](https://docs.notte.cc/api-reference/payments/get-payment-wallet-connection.md)
-- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md)
+- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md): List payments, newest first.
 
 ## Personas
 
@@ -367,7 +367,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Search
 
-- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md)
+- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md): Search the web using a query and get back relevant URLs and content.
 
 ## Secret-Proxy
 
@@ -428,17 +428,17 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Vaults
 
-- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md)
-- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md)
-- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md)
-- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md)
-- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md)
-- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md)
-- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md)
-- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md)
-- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md)
-- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md)
-- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md)
+- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md): List vaults pertaining to the user
+- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md): Create a vault for storing card / credentials
+- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md): Add credentials to the vault for a specific url
+- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md): Delete stored credentials at url
+- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md): Get stored credentials for provided url
+- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md): List all credentials from vault
+- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md): Delete credit card from vault
+- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md): Get stored credit card from the vault
+- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md): Store a credit card within the vault
+- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md): Delete provided vault
+- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md): Update vault name
 
 <!-- openapi:end -->
 
