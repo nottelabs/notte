@@ -5735,32 +5735,6 @@ export type PaginatedResponseFunctionRunListItemResponse = {
 };
 
 /**
- * PaginatedResponse[PaymentListItem]
- */
-export type PaginatedResponsePaymentListItem = {
-    /**
-     * Items
-     */
-    items: Array<PaymentListItem>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
  * PaginatedResponse[ProfileResponse]
  */
 export type PaginatedResponseProfileResponse = {
@@ -5918,105 +5892,6 @@ export type PaymentDisconnectResponse = {
      * Status
      */
     status?: 'disconnected';
-};
-
-/**
- * PaymentListItem
- */
-export type PaymentListItem = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Session Id
-     */
-    session_id: string;
-    /**
-     * Status
-     */
-    status: string;
-    /**
-     * Mode
-     */
-    mode: string;
-    /**
-     * Amount
-     *
-     * Amount in currency units, serialized as an exact decimal string.
-     */
-    amount: string;
-    /**
-     * Currency
-     */
-    currency: string;
-    /**
-     * Merchant Name
-     */
-    merchant_name: string;
-    /**
-     * Merchant Url
-     */
-    merchant_url: string;
-    /**
-     * Vault Id
-     */
-    vault_id?: string | null;
-    /**
-     * Approval Url
-     */
-    approval_url?: string | null;
-    /**
-     * Connection Url
-     */
-    connection_url?: string | null;
-    /**
-     * Connection Phrase
-     */
-    connection_phrase?: string | null;
-    /**
-     * Expires At
-     */
-    expires_at?: string | null;
-    /**
-     * Error Code
-     */
-    error_code?: string | null;
-    next_action?: PaymentNextAction | null;
-    /**
-     * Purchase Status
-     */
-    purchase_status?: 'unverified';
-    /**
-     * Provider
-     */
-    provider?: 'link' | 'agentcard';
-    /**
-     * Outcome
-     *
-     * What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link.
-     */
-    outcome?: 'charged' | 'declined' | 'unused' | null;
-    /**
-     * Outcome Amount
-     *
-     * The amount charged on the card, as an exact decimal string. Null until known.
-     */
-    outcome_amount?: string | null;
-    /**
-     * User Id
-     *
-     * The user who requested the payment.
-     */
-    user_id: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
 };
 
 /**
@@ -7545,31 +7420,6 @@ export type ScrollUpAction = {
      * Optional selector for the scroll container, including iframe paths.
      */
     selector?: string | null;
-};
-
-/**
- * SearchRequest
- */
-export type SearchRequest = {
-    /**
-     * Q
-     *
-     * The search query
-     */
-    q: string;
-    /**
-     * Depth
-     *
-     * Search depth: 'standard', 'fast', or 'deep'
-     */
-    depth?: string;
-    /**
-     * Outputtype
-     *
-     * Output type: 'searchResults', 'sourcedAnswer', or 'structured'
-     */
-    outputType?: string;
-    [key: string]: unknown;
 };
 
 /**
@@ -9896,6 +9746,32 @@ export type NetworkLogsResponse = {
 };
 
 /**
+ * PaginatedResponse[PaymentListItem]
+ */
+export type PaginatedResponsePaymentListItem = {
+    /**
+     * Items
+     */
+    items: Array<PaymentListItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
+};
+
+/**
  * PaginatedResponse[PersonaResponse]
  */
 export type PaginatedResponsePersonaResponse = {
@@ -9997,6 +9873,107 @@ export type PaginatedResponseVault = {
      * Has Previous
      */
     readonly has_previous: boolean;
+};
+
+/**
+ * PaymentListItem
+ *
+ * A payment in a list. On a teammate's payment the wallet owner's links are null.
+ */
+export type PaymentListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Session Id
+     */
+    session_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Amount
+     *
+     * Amount in currency units, serialized as an exact decimal string.
+     */
+    amount: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Merchant Name
+     */
+    merchant_name: string;
+    /**
+     * Merchant Url
+     */
+    merchant_url: string;
+    /**
+     * Vault Id
+     */
+    vault_id?: string | null;
+    /**
+     * Approval Url
+     */
+    approval_url?: string | null;
+    /**
+     * Connection Url
+     */
+    connection_url?: string | null;
+    /**
+     * Connection Phrase
+     */
+    connection_phrase?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
+    /**
+     * Error Code
+     */
+    error_code?: string | null;
+    next_action?: PaymentNextAction | null;
+    /**
+     * Purchase Status
+     */
+    purchase_status?: 'unverified';
+    /**
+     * Provider
+     */
+    provider?: 'link' | 'agentcard';
+    /**
+     * Outcome
+     *
+     * What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link.
+     */
+    outcome?: 'charged' | 'declined' | 'unused' | null;
+    /**
+     * Outcome Amount
+     *
+     * The amount charged on the card, as an exact decimal string. Null until known.
+     */
+    outcome_amount?: string | null;
+    /**
+     * User Id
+     *
+     * The user who requested the payment.
+     */
+    user_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -10224,6 +10201,31 @@ export type SmsResponse = {
      * Whether the message was read before this request
      */
     read: boolean;
+};
+
+/**
+ * SearchRequest
+ */
+export type SearchRequest = {
+    /**
+     * Q
+     *
+     * The search query
+     */
+    q: string;
+    /**
+     * Depth
+     *
+     * Search depth: 'standard', 'fast', or 'deep'
+     */
+    depth?: string;
+    /**
+     * Outputtype
+     *
+     * Output type: 'searchResults', 'sourcedAnswer', or 'structured'
+     */
+    outputType?: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -12191,28 +12193,6 @@ export type PaginatedResponseFunctionRunListItemResponseWritable = {
 };
 
 /**
- * PaginatedResponse[PaymentListItem]
- */
-export type PaginatedResponsePaymentListItemWritable = {
-    /**
-     * Items
-     */
-    items: Array<PaymentListItem>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
  * PaginatedResponse[ProfileResponse]
  */
 export type PaginatedResponseProfileResponseWritable = {
@@ -12553,6 +12533,28 @@ export type UpdateFunctionRunResponseWritable = {
      */
     status?: 'updated' | 'stopped';
     error?: FunctionRunError | null;
+};
+
+/**
+ * PaginatedResponse[PaymentListItem]
+ */
+export type PaginatedResponsePaymentListItemWritable = {
+    /**
+     * Items
+     */
+    items: Array<PaymentListItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
 };
 
 /**
@@ -15258,78 +15260,6 @@ export type CreatePaymentResponses = {
 
 export type CreatePaymentResponse = CreatePaymentResponses[keyof CreatePaymentResponses];
 
-export type ListPaymentRequestsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         *
-         * Page number
-         */
-        page?: number;
-        /**
-         * Page Size
-         *
-         * Number of items per page
-         */
-        page_size?: number;
-        /**
-         * Session Id
-         *
-         * Only payments of this session
-         */
-        session_id?: string | null;
-        /**
-         * Status
-         *
-         * Only payments in this state
-         */
-        status?: 'awaiting_connection' | 'creating' | 'awaiting_approval' | 'requires_action' | 'approved' | 'provisioning' | 'ready' | 'declined' | 'expired' | 'failed' | 'closed' | null;
-        /**
-         * Mode
-         *
-         * Only test or live payments
-         */
-        mode?: 'test' | 'live' | null;
-        /**
-         * User Id
-         *
-         * Only payments this user requested. Members see only their own payments.
-         */
-        user_id?: string | null;
-    };
-    url: '/payments';
-};
-
-export type ListPaymentRequestsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListPaymentRequestsError = ListPaymentRequestsErrors[keyof ListPaymentRequestsErrors];
-
-export type ListPaymentRequestsResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaginatedResponsePaymentListItem;
-};
-
-export type ListPaymentRequestsResponse = ListPaymentRequestsResponses[keyof ListPaymentRequestsResponses];
-
 export type GetPaymentWalletConnectionData = {
     body?: never;
     headers?: {
@@ -16249,39 +16179,6 @@ export type ScrapeWebpageResponses = {
 };
 
 export type ScrapeWebpageResponse = ScrapeWebpageResponses[keyof ScrapeWebpageResponses];
-
-export type SearchWebData = {
-    body: SearchRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/search';
-};
-
-export type SearchWebErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SearchWebError = SearchWebErrors[keyof SearchWebErrors];
-
-export type SearchWebResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
 
 export type SummaryData = {
     body?: never;
@@ -18800,6 +18697,78 @@ export type MailboxUpdateResponses = {
 
 export type MailboxUpdateResponse = MailboxUpdateResponses[keyof MailboxUpdateResponses];
 
+export type ListPaymentRequestsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Page
+         *
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page Size
+         *
+         * Number of items per page
+         */
+        page_size?: number;
+        /**
+         * Session Id
+         *
+         * Only payments of this session
+         */
+        session_id?: string | null;
+        /**
+         * Status
+         *
+         * Only payments in this state
+         */
+        status?: 'awaiting_connection' | 'creating' | 'awaiting_approval' | 'requires_action' | 'approved' | 'provisioning' | 'ready' | 'declined' | 'expired' | 'failed' | 'closed' | null;
+        /**
+         * Mode
+         *
+         * Only test or live payments
+         */
+        mode?: 'test' | 'live' | null;
+        /**
+         * User Id
+         *
+         * Only payments this user requested. Members see only their own payments.
+         */
+        user_id?: string | null;
+    };
+    url: '/payments';
+};
+
+export type ListPaymentRequestsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPaymentRequestsError = ListPaymentRequestsErrors[keyof ListPaymentRequestsErrors];
+
+export type ListPaymentRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaginatedResponsePaymentListItem;
+};
+
+export type ListPaymentRequestsResponse = ListPaymentRequestsResponses[keyof ListPaymentRequestsResponses];
+
 export type ListPersonasData = {
     body?: never;
     headers?: {
@@ -19154,6 +19123,39 @@ export type PersonaSmsListResponses = {
 };
 
 export type PersonaSmsListResponse = PersonaSmsListResponses[keyof PersonaSmsListResponses];
+
+export type SearchWebData = {
+    body: SearchRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/search';
+};
+
+export type SearchWebErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SearchWebError = SearchWebErrors[keyof SearchWebErrors];
+
+export type SearchWebResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type ListSecretProxyHostPresetsData = {
     body?: never;
