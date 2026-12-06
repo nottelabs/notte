@@ -8816,333 +8816,6 @@
         "x-codeSamples": []
       }
     },
-    "/secrets": {
-      "post": {
-        "tags": [
-          "secrets"
-        ],
-        "summary": "Store Secret",
-        "operationId": "store_secret",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SecretStoreRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SecretMetadata"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "get": {
-        "tags": [
-          "secrets"
-        ],
-        "summary": "List Secrets",
-        "operationId": "list_secrets",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "namespace",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/SecretNamespace"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Namespace"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SecretListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/secrets/{name}": {
-      "get": {
-        "tags": [
-          "secrets"
-        ],
-        "summary": "Get Secret",
-        "operationId": "get_secret",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Name"
-            }
-          },
-          {
-            "name": "namespace",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/SecretNamespace"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SecretValueResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/secrets/{secret_id}": {
-      "delete": {
-        "tags": [
-          "secrets"
-        ],
-        "summary": "Delete Secret",
-        "operationId": "delete_secret",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "secret_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Secret Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
     "/health": {
       "get": {
         "tags": [
@@ -16712,6 +16385,301 @@
             "label": "curl"
           }
         ]
+      }
+    },
+    "/secrets": {
+      "get": {
+        "operationId": "list_secrets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SecretNamespace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Namespace"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Secrets",
+        "tags": [
+          "secrets"
+        ],
+        "x-codeSamples": []
+      },
+      "post": {
+        "operationId": "store_secret",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretStoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Store Secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/secrets/{name}": {
+      "get": {
+        "operationId": "get_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SecretNamespace"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretValueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/secrets/{secret_id}": {
+      "delete": {
+        "operationId": "delete_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "title": "Secret Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-codeSamples": []
       }
     },
     "/sessions": {
@@ -34875,76 +34843,6 @@
         ],
         "title": "SearchRequest"
       },
-      "SecretListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SecretMetadata"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "SecretListResponse"
-      },
-      "SecretMetadata": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "namespace": {
-            "$ref": "#/components/schemas/SecretNamespace"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "key_hint": {
-            "type": "string",
-            "title": "Key Hint"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "namespace",
-          "name",
-          "key_hint",
-          "created_at"
-        ],
-        "title": "SecretMetadata"
-      },
-      "SecretNamespace": {
-        "type": "string",
-        "enum": [
-          "llm_provider",
-          "function_env",
-          "tailscale"
-        ],
-        "title": "SecretNamespace"
-      },
       "SecretProxy": {
         "properties": {
           "type": {
@@ -35052,44 +34950,6 @@
           "hosts"
         ],
         "title": "SecretProxySummary"
-      },
-      "SecretStoreRequest": {
-        "properties": {
-          "namespace": {
-            "$ref": "#/components/schemas/SecretNamespace"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Value"
-          }
-        },
-        "type": "object",
-        "required": [
-          "namespace",
-          "name",
-          "value"
-        ],
-        "title": "SecretStoreRequest"
-      },
-      "SecretValueResponse": {
-        "properties": {
-          "value": {
-            "type": "string",
-            "title": "Value"
-          }
-        },
-        "type": "object",
-        "required": [
-          "value"
-        ],
-        "title": "SecretValueResponse"
       },
       "SelectDropdownOptionAction-Input": {
         "properties": {
@@ -38866,6 +38726,72 @@
         "title": "SMSResponse",
         "type": "object"
       },
+      "SecretListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecretMetadata"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SecretListResponse",
+        "type": "object"
+      },
+      "SecretMetadata": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "namespace": {
+            "$ref": "#/components/schemas/SecretNamespace"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "key_hint": {
+            "title": "Key Hint",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "title": "Last Used At",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "namespace",
+          "name",
+          "key_hint",
+          "created_at"
+        ],
+        "title": "SecretMetadata",
+        "type": "object"
+      },
+      "SecretNamespace": {
+        "enum": [
+          "llm_provider",
+          "function_env",
+          "tailscale"
+        ],
+        "title": "SecretNamespace",
+        "type": "string"
+      },
       "SecretProxyHostPresetResponse": {
         "description": "A host preset: the token `hosts` can name and the hosts it stands for.",
         "properties": {
@@ -38925,6 +38851,44 @@
           "presets"
         ],
         "title": "SecretProxyHostPresetsResponse",
+        "type": "object"
+      },
+      "SecretStoreRequest": {
+        "properties": {
+          "namespace": {
+            "$ref": "#/components/schemas/SecretNamespace"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "value"
+        ],
+        "title": "SecretStoreRequest",
+        "type": "object"
+      },
+      "SecretValueResponse": {
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "SecretValueResponse",
         "type": "object"
       },
       "SubscriptionType": {

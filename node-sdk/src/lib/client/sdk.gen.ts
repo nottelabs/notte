@@ -1058,46 +1058,6 @@ export const connectLinkSubmit = <ThrowOnError extends boolean = false>(options:
 export const connectLinkStatus = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkStatusData, ThrowOnError>): RequestResult<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError> => (options.client ?? client).get<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError>({ url: '/managed-auth/connect-links/status', ...options });
 
 /**
- * List Secrets
- */
-export const listSecrets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretsData, ThrowOnError>): RequestResult<ListSecretsResponses, ListSecretsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretsResponses, ListSecretsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets',
-    ...options
-});
-
-/**
- * Store Secret
- */
-export const storeSecret = <ThrowOnError extends boolean = false>(options: Options<StoreSecretData, ThrowOnError>): RequestResult<StoreSecretResponses, StoreSecretErrors, ThrowOnError> => (options.client ?? client).post<StoreSecretResponses, StoreSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get Secret
- */
-export const getSecret = <ThrowOnError extends boolean = false>(options: Options<GetSecretData, ThrowOnError>): RequestResult<GetSecretResponses, GetSecretErrors, ThrowOnError> => (options.client ?? client).get<GetSecretResponses, GetSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets/{name}',
-    ...options
-});
-
-/**
- * Delete Secret
- */
-export const deleteSecret = <ThrowOnError extends boolean = false>(options: Options<DeleteSecretData, ThrowOnError>): RequestResult<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets/{secret_id}',
-    ...options
-});
-
-/**
  * Health Check
  */
 export const healthCheck = <ThrowOnError extends boolean = false>(options?: Options<HealthCheckData, ThrowOnError>): RequestResult<HealthCheckResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthCheckResponses, unknown, ThrowOnError>({ url: '/health', ...options });
@@ -1691,6 +1651,46 @@ export const personaSmsList = <ThrowOnError extends boolean = false>(options: Op
 export const listSecretProxyHostPresets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretProxyHostPresetsData, ThrowOnError>): RequestResult<ListSecretProxyHostPresetsResponses, ListSecretProxyHostPresetsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretProxyHostPresetsResponses, ListSecretProxyHostPresetsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/secret-proxy/host-presets',
+    ...options
+});
+
+/**
+ * List Secrets
+ */
+export const listSecrets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretsData, ThrowOnError>): RequestResult<ListSecretsResponses, ListSecretsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretsResponses, ListSecretsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets',
+    ...options
+});
+
+/**
+ * Store Secret
+ */
+export const storeSecret = <ThrowOnError extends boolean = false>(options: Options<StoreSecretData, ThrowOnError>): RequestResult<StoreSecretResponses, StoreSecretErrors, ThrowOnError> => (options.client ?? client).post<StoreSecretResponses, StoreSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Secret
+ */
+export const getSecret = <ThrowOnError extends boolean = false>(options: Options<GetSecretData, ThrowOnError>): RequestResult<GetSecretResponses, GetSecretErrors, ThrowOnError> => (options.client ?? client).get<GetSecretResponses, GetSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets/{name}',
+    ...options
+});
+
+/**
+ * Delete Secret
+ */
+export const deleteSecret = <ThrowOnError extends boolean = false>(options: Options<DeleteSecretData, ThrowOnError>): RequestResult<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets/{secret_id}',
     ...options
 });
 

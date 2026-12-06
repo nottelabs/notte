@@ -7839,48 +7839,6 @@ export type SearchRequest = {
 };
 
 /**
- * SecretListResponse
- */
-export type SecretListResponse = {
-    /**
-     * Items
-     */
-    items: Array<SecretMetadata>;
-};
-
-/**
- * SecretMetadata
- */
-export type SecretMetadata = {
-    /**
-     * Id
-     */
-    id: string;
-    namespace: SecretNamespace;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Key Hint
-     */
-    key_hint: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Last Used At
-     */
-    last_used_at?: string | null;
-};
-
-/**
- * SecretNamespace
- */
-export type SecretNamespace = 'llm_provider' | 'function_env' | 'tailscale'; // pragma: allowlist secret
-
-/**
  * SecretProxy
  */
 export type SecretProxy = {
@@ -7942,31 +7900,6 @@ export type SecretProxySummary = {
      * SHA-256 fingerprints (hex) of the trusted CA certificates.
      */
     ca_sha256?: Array<string>;
-};
-
-/**
- * SecretStoreRequest
- */
-export type SecretStoreRequest = {
-    namespace: SecretNamespace;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Value
-     */
-    value: string;
-};
-
-/**
- * SecretValueResponse
- */
-export type SecretValueResponse = {
-    /**
-     * Value
-     */
-    value: string;
 };
 
 /**
@@ -10300,6 +10233,48 @@ export type SmsResponse = {
 };
 
 /**
+ * SecretListResponse
+ */
+export type SecretListResponse = {
+    /**
+     * Items
+     */
+    items: Array<SecretMetadata>;
+};
+
+/**
+ * SecretMetadata
+ */
+export type SecretMetadata = {
+    /**
+     * Id
+     */
+    id: string;
+    namespace: SecretNamespace;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Key Hint
+     */
+    key_hint: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at?: string | null;
+};
+
+/**
+ * SecretNamespace
+ */
+export type SecretNamespace = 'llm_provider' | 'function_env' | 'tailscale'; // pragma: allowlist secret
+
+/**
  * SecretProxyHostPresetResponse
  *
  * A host preset: the token `hosts` can name and the hosts it stands for.
@@ -10339,6 +10314,31 @@ export type SecretProxyHostPresetsResponse = {
      * Presets
      */
     presets: Array<SecretProxyHostPresetResponse>;
+};
+
+/**
+ * SecretStoreRequest
+ */
+export type SecretStoreRequest = {
+    namespace: SecretNamespace;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * SecretValueResponse
+ */
+export type SecretValueResponse = {
+    /**
+     * Value
+     */
+    value: string;
 };
 
 /**
@@ -16620,163 +16620,6 @@ export type ConnectLinkStatusResponses = {
 
 export type ConnectLinkStatusResponse2 = ConnectLinkStatusResponses[keyof ConnectLinkStatusResponses];
 
-export type ListSecretsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Namespace
-         */
-        namespace?: SecretNamespace | null;
-    };
-    url: '/secrets';
-};
-
-export type ListSecretsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListSecretsError = ListSecretsErrors[keyof ListSecretsErrors];
-
-export type ListSecretsResponses = {
-    /**
-     * Successful Response
-     */
-    200: SecretListResponse;
-};
-
-export type ListSecretsResponse = ListSecretsResponses[keyof ListSecretsResponses];
-
-export type StoreSecretData = {
-    body: SecretStoreRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/secrets';
-};
-
-export type StoreSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type StoreSecretError = StoreSecretErrors[keyof StoreSecretErrors];
-
-export type StoreSecretResponses = {
-    /**
-     * Successful Response
-     */
-    201: SecretMetadata;
-};
-
-export type StoreSecretResponse = StoreSecretResponses[keyof StoreSecretResponses];
-
-export type GetSecretData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Name
-         */
-        name: string;
-    };
-    query: {
-        namespace: SecretNamespace;
-    };
-    url: '/secrets/{name}';
-};
-
-export type GetSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetSecretError = GetSecretErrors[keyof GetSecretErrors];
-
-export type GetSecretResponses = {
-    /**
-     * Successful Response
-     */
-    200: SecretValueResponse;
-};
-
-export type GetSecretResponse = GetSecretResponses[keyof GetSecretResponses];
-
-export type DeleteSecretData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Secret Id
-         */
-        secret_id: string;
-    };
-    query?: never;
-    url: '/secrets/{secret_id}';
-};
-
-export type DeleteSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteSecretError = DeleteSecretErrors[keyof DeleteSecretErrors];
-
-export type DeleteSecretResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteSecretResponse = DeleteSecretResponses[keyof DeleteSecretResponses];
-
 export type HealthCheckData = {
     body?: never;
     path?: never;
@@ -19783,6 +19626,163 @@ export type ListSecretProxyHostPresetsResponses = {
 };
 
 export type ListSecretProxyHostPresetsResponse = ListSecretProxyHostPresetsResponses[keyof ListSecretProxyHostPresetsResponses];
+
+export type ListSecretsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Namespace
+         */
+        namespace?: SecretNamespace | null;
+    };
+    url: '/secrets';
+};
+
+export type ListSecretsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListSecretsError = ListSecretsErrors[keyof ListSecretsErrors];
+
+export type ListSecretsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretListResponse;
+};
+
+export type ListSecretsResponse = ListSecretsResponses[keyof ListSecretsResponses];
+
+export type StoreSecretData = {
+    body: SecretStoreRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/secrets';
+};
+
+export type StoreSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StoreSecretError = StoreSecretErrors[keyof StoreSecretErrors];
+
+export type StoreSecretResponses = {
+    /**
+     * Successful Response
+     */
+    201: SecretMetadata;
+};
+
+export type StoreSecretResponse = StoreSecretResponses[keyof StoreSecretResponses];
+
+export type GetSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query: {
+        namespace: SecretNamespace;
+    };
+    url: '/secrets/{name}';
+};
+
+export type GetSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSecretError = GetSecretErrors[keyof GetSecretErrors];
+
+export type GetSecretResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretValueResponse;
+};
+
+export type GetSecretResponse = GetSecretResponses[keyof GetSecretResponses];
+
+export type DeleteSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Secret Id
+         */
+        secret_id: string;
+    };
+    query?: never;
+    url: '/secrets/{secret_id}';
+};
+
+export type DeleteSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteSecretError = DeleteSecretErrors[keyof DeleteSecretErrors];
+
+export type DeleteSecretResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteSecretResponse = DeleteSecretResponses[keyof DeleteSecretResponses];
 
 export type ListSessionsData = {
     body?: never;
