@@ -320,7 +320,6 @@
   "#/components/schemas/ProfileSessionConfig/proxies#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Proxies3",
   "#/components/schemas/ProfileSessionConfigResponse": "ProfileSessionConfigResponse",
   "#/components/schemas/ProfileStateImportRequest": "ProfileStateImportRequest",
-  "#/components/schemas/ProfileStateImportRequest/domains#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Domains",
   "#/components/schemas/ProfileStateImportResponse": "ProfileStateImportResponse",
   "#/components/schemas/ProxyGeolocationCountry": "ProxyGeolocationCountry",
   "#/components/schemas/ReloadAction": "ReloadAction",

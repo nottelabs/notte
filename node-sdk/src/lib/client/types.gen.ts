@@ -5735,32 +5735,6 @@ export type PaginatedResponseFunctionRunListItemResponse = {
 };
 
 /**
- * PaginatedResponse[ProfileResponse]
- */
-export type PaginatedResponseProfileResponse = {
-    /**
-     * Items
-     */
-    items: Array<ProfileResponse>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
  * ParameterInfo
  */
 export type ParameterInfo = {
@@ -6295,40 +6269,6 @@ export type PersonRole = {
 };
 
 /**
- * PlaywrightStorageItem
- */
-export type PlaywrightStorageItem = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Value
-     */
-    value: string;
-};
-
-/**
- * PlaywrightStorageOrigin
- */
-export type PlaywrightStorageOrigin = {
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Localstorage
-     */
-    localStorage: Array<PlaywrightStorageItem>;
-    /**
-     * Indexeddb
-     *
-     * Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported.
-     */
-    indexedDB?: Array<unknown> | null;
-};
-
-/**
  * PressKeyAction
  */
 export type PressKeyAction = {
@@ -6492,84 +6432,6 @@ export type ProductVariant = {
 };
 
 /**
- * ProfileCookiesImportRequest
- */
-export type ProfileCookiesImportRequest = {
-    /**
-     * Cookies
-     */
-    cookies: Array<Cookie>;
-    /**
-     * Source Format
-     */
-    source_format?: 'playwright' | 'chrome';
-    /**
-     * Mode
-     */
-    mode?: 'replace' | 'append';
-};
-
-/**
- * ProfileCookiesImportResponse
- */
-export type ProfileCookiesImportResponse = {
-    /**
-     * Success
-     */
-    success: boolean;
-    /**
-     * Message
-     */
-    message: string;
-    /**
-     * Cookies Count
-     */
-    cookies_count: number;
-    /**
-     * Mode
-     */
-    mode: 'replace' | 'append';
-};
-
-/**
- * ProfileCreateRequest
- */
-export type ProfileCreateRequest = {
-    /**
-     * Name
-     *
-     * Name of the profile
-     */
-    name?: string | null;
-};
-
-/**
- * ProfileDeleteResponse
- */
-export type ProfileDeleteResponse = {
-    /**
-     * Success
-     */
-    success?: boolean;
-    /**
-     * Message
-     */
-    message?: string;
-};
-
-/**
- * ProfileDuplicateRequest
- */
-export type ProfileDuplicateRequest = {
-    /**
-     * Name
-     *
-     * Optional name for the duplicate; defaults to the source profile name
-     */
-    name?: string | null;
-};
-
-/**
  * ProfileNotteProxy
  */
 export type ProfileNotteProxy = {
@@ -6592,30 +6454,6 @@ export type ProfileNotteProxy = {
      * Keep the session's exit on one residential IP, shared with a proxy gateway credential minted with the same `sticky_session`. The IP holds while its residential device stays online and can change without notice; new connections with the same `sticky_session` then share a new IP. 1-64 letters, digits or hyphens.
      */
     sticky_session?: string | null;
-};
-
-/**
- * ProfileOpfsFile
- */
-export type ProfileOpfsFile = {
-    /**
-     * Path
-     *
-     * The file's path from the origin's OPFS root, such as backups/chat_<id>.db.
-     */
-    path: string;
-    /**
-     * Size
-     *
-     * The file's size in bytes, uncompressed (at most 4 MiB).
-     */
-    size: number;
-    /**
-     * Gzip Base64
-     *
-     * The file's bytes, gzipped, in standard base64 with padding.
-     */
-    gzip_base64: string;
 };
 
 /**
@@ -6720,102 +6558,6 @@ export type ProfileSessionConfig = {
      * An http(s) URL the session opens in its first tab before the start returns.
      */
     start_url?: string | null;
-};
-
-/**
- * ProfileSessionConfigResponse
- */
-export type ProfileSessionConfigResponse = {
-    /**
-     * Profile Id
-     */
-    profile_id: string;
-    /**
-     * The session config saved on the profile, or null when none is saved
-     */
-    session_config?: ProfileSessionConfig | null;
-};
-
-/**
- * ProfileStateImportRequest
- */
-export type ProfileStateImportRequest = {
-    /**
-     * Cookies
-     */
-    cookies?: Array<Cookie>;
-    /**
-     * Local Storage
-     */
-    local_storage?: {
-        [key: string]: {
-            [key: string]: string;
-        };
-    };
-    /**
-     * Session Storage
-     */
-    session_storage?: {
-        [key: string]: {
-            [key: string]: string;
-        };
-    };
-    /**
-     * Opfs
-     *
-     * Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.
-     */
-    opfs?: {
-        [key: string]: Array<ProfileOpfsFile>;
-    };
-    /**
-     * Domains
-     */
-    domains?: Array<string> | null;
-    /**
-     * Mode
-     */
-    mode?: 'replace' | 'append';
-    /**
-     * Storage Scope
-     *
-     * Use origins for partial live-tab snapshots: replace only origins present in each storage map.
-     */
-    storage_scope?: 'domains' | 'origins';
-    /**
-     * Origins
-     *
-     * localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage.
-     */
-    origins?: Array<PlaywrightStorageOrigin>;
-};
-
-/**
- * ProfileStateImportResponse
- */
-export type ProfileStateImportResponse = {
-    /**
-     * Success
-     */
-    success: boolean;
-    /**
-     * Cookies Count
-     */
-    cookies_count: number;
-    /**
-     * Local Storage Origins
-     */
-    local_storage_origins: number;
-    /**
-     * Session Storage Origins
-     */
-    session_storage_origins: number;
-    /**
-     * Indexed Db Origins Not Imported
-     *
-     * Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only.
-     */
-    indexed_db_origins_not_imported?: Array<string>;
 };
 
 /**
@@ -9798,6 +9540,32 @@ export type PaginatedResponsePersonaResponse = {
 };
 
 /**
+ * PaginatedResponse[ProfileResponse]
+ */
+export type PaginatedResponseProfileResponse = {
+    /**
+     * Items
+     */
+    items: Array<ProfileResponse>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
+};
+
+/**
  * PaginatedResponse[SessionResponse]
  */
 export type PaginatedResponseSessionResponse = {
@@ -10091,6 +9859,250 @@ export type PersonaUpdateRequest = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PlaywrightStorageItem
+ */
+export type PlaywrightStorageItem = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * PlaywrightStorageOrigin
+ *
+ * One entry of `origins` in Playwright's `context.storage_state()` export.
+ */
+export type PlaywrightStorageOrigin = {
+    /**
+     * Origin
+     */
+    origin: string;
+    /**
+     * Localstorage
+     */
+    localStorage: Array<PlaywrightStorageItem>;
+    /**
+     * Indexeddb
+     *
+     * Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported.
+     */
+    indexedDB?: Array<unknown> | null;
+};
+
+/**
+ * ProfileCookiesImportRequest
+ *
+ * Cookies to persist into a profile.
+ *
+ * The canonical schema is Playwright's cookie JSON shape. Chrome extension
+ * exports are accepted when ``source_format="chrome"`` and normalized before
+ * storage.
+ */
+export type ProfileCookiesImportRequest = {
+    /**
+     * Cookies
+     */
+    cookies: Array<Cookie>;
+    /**
+     * Source Format
+     */
+    source_format?: 'playwright' | 'chrome';
+    /**
+     * Mode
+     */
+    mode?: 'replace' | 'append';
+};
+
+/**
+ * ProfileCookiesImportResponse
+ */
+export type ProfileCookiesImportResponse = {
+    /**
+     * Success
+     */
+    success: boolean;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Cookies Count
+     */
+    cookies_count: number;
+    /**
+     * Mode
+     */
+    mode: 'replace' | 'append';
+};
+
+/**
+ * ProfileCreateRequest
+ */
+export type ProfileCreateRequest = {
+    /**
+     * Name
+     *
+     * Name of the profile
+     */
+    name?: string | null;
+};
+
+/**
+ * ProfileDeleteResponse
+ */
+export type ProfileDeleteResponse = {
+    /**
+     * Success
+     */
+    success?: boolean;
+    /**
+     * Message
+     */
+    message?: string;
+};
+
+/**
+ * ProfileDuplicateRequest
+ */
+export type ProfileDuplicateRequest = {
+    /**
+     * Name
+     *
+     * Optional name for the duplicate; defaults to the source profile name
+     */
+    name?: string | null;
+};
+
+/**
+ * ProfileOpfsFile
+ *
+ * One file of an origin private file system (OPFS), as profiles store it.
+ */
+export type ProfileOpfsFile = {
+    /**
+     * Path
+     *
+     * The file's path from the origin's OPFS root, such as backups/chat_<id>.db.
+     */
+    path: string;
+    /**
+     * Size
+     *
+     * The file's size in bytes, uncompressed (at most 4 MiB).
+     */
+    size: number;
+    /**
+     * Gzip Base64
+     *
+     * The file's bytes, gzipped, in standard base64 with padding.
+     */
+    gzip_base64: string;
+};
+
+/**
+ * ProfileSessionConfigResponse
+ */
+export type ProfileSessionConfigResponse = {
+    /**
+     * Profile Id
+     */
+    profile_id: string;
+    /**
+     * The session config saved on the profile, or null when none is saved
+     */
+    session_config?: ProfileSessionConfig | null;
+};
+
+/**
+ * ProfileStateImportRequest
+ *
+ * Import a bounded snapshot. Scoped replacement preserves unrelated sites.
+ */
+export type ProfileStateImportRequest = {
+    /**
+     * Cookies
+     */
+    cookies?: Array<Cookie>;
+    /**
+     * Local Storage
+     */
+    local_storage?: {
+        [key: string]: {
+            [key: string]: string;
+        };
+    };
+    /**
+     * Session Storage
+     */
+    session_storage?: {
+        [key: string]: {
+            [key: string]: string;
+        };
+    };
+    /**
+     * Opfs
+     *
+     * Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.
+     */
+    opfs?: {
+        [key: string]: Array<ProfileOpfsFile>;
+    };
+    /**
+     * Domains
+     */
+    domains?: Array<string> | null;
+    /**
+     * Mode
+     */
+    mode?: 'replace' | 'append';
+    /**
+     * Storage Scope
+     *
+     * Use origins for partial live-tab snapshots: replace only origins present in each storage map.
+     */
+    storage_scope?: 'domains' | 'origins';
+    /**
+     * Origins
+     *
+     * localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage.
+     */
+    origins?: Array<PlaywrightStorageOrigin>;
+};
+
+/**
+ * ProfileStateImportResponse
+ */
+export type ProfileStateImportResponse = {
+    /**
+     * Success
+     */
+    success: boolean;
+    /**
+     * Cookies Count
+     */
+    cookies_count: number;
+    /**
+     * Local Storage Origins
+     */
+    local_storage_origins: number;
+    /**
+     * Session Storage Origins
+     */
+    session_storage_origins: number;
+    /**
+     * Indexed Db Origins Not Imported
+     *
+     * Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only.
+     */
+    indexed_db_origins_not_imported?: Array<string>;
 };
 
 /**
@@ -12193,28 +12205,6 @@ export type PaginatedResponseFunctionRunListItemResponseWritable = {
 };
 
 /**
- * PaginatedResponse[ProfileResponse]
- */
-export type PaginatedResponseProfileResponseWritable = {
-    /**
-     * Items
-     */
-    items: Array<ProfileResponse>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
  * SelectDropdownOptionAction
  */
 export type SelectDropdownOptionActionInputWritable = {
@@ -12565,6 +12555,28 @@ export type PaginatedResponsePersonaResponseWritable = {
      * Items
      */
     items: Array<PersonaResponse>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+};
+
+/**
+ * PaginatedResponse[ProfileResponse]
+ */
+export type PaginatedResponseProfileResponseWritable = {
+    /**
+     * Items
+     */
+    items: Array<ProfileResponse>;
     /**
      * Page
      */
@@ -15414,467 +15426,6 @@ export type ManagedCheckoutRunReadResponses = {
 };
 
 export type ManagedCheckoutRunReadResponse = ManagedCheckoutRunReadResponses[keyof ManagedCheckoutRunReadResponses];
-
-export type ProfileCreateData = {
-    body: ProfileCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/profiles/create';
-};
-
-export type ProfileCreateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileCreateError = ProfileCreateErrors[keyof ProfileCreateErrors];
-
-export type ProfileCreateResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileResponse;
-};
-
-export type ProfileCreateResponse = ProfileCreateResponses[keyof ProfileCreateResponses];
-
-export type ProfileDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}';
-};
-
-export type ProfileDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileDeleteError = ProfileDeleteErrors[keyof ProfileDeleteErrors];
-
-export type ProfileDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileDeleteResponse;
-};
-
-export type ProfileDeleteResponse2 = ProfileDeleteResponses[keyof ProfileDeleteResponses];
-
-export type ProfileGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}';
-};
-
-export type ProfileGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileGetError = ProfileGetErrors[keyof ProfileGetErrors];
-
-export type ProfileGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileResponse;
-};
-
-export type ProfileGetResponse = ProfileGetResponses[keyof ProfileGetResponses];
-
-export type ProfileDuplicateData = {
-    body: ProfileDuplicateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/duplicate';
-};
-
-export type ProfileDuplicateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileDuplicateError = ProfileDuplicateErrors[keyof ProfileDuplicateErrors];
-
-export type ProfileDuplicateResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileResponse;
-};
-
-export type ProfileDuplicateResponse = ProfileDuplicateResponses[keyof ProfileDuplicateResponses];
-
-export type ProfileCookiesGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/cookies';
-};
-
-export type ProfileCookiesGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileCookiesGetError = ProfileCookiesGetErrors[keyof ProfileCookiesGetErrors];
-
-export type ProfileCookiesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: GetCookiesResponse;
-};
-
-export type ProfileCookiesGetResponse = ProfileCookiesGetResponses[keyof ProfileCookiesGetResponses];
-
-export type ProfileCookiesSetData = {
-    body: ProfileCookiesImportRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/cookies';
-};
-
-export type ProfileCookiesSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileCookiesSetError = ProfileCookiesSetErrors[keyof ProfileCookiesSetErrors];
-
-export type ProfileCookiesSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileCookiesImportResponse;
-};
-
-export type ProfileCookiesSetResponse = ProfileCookiesSetResponses[keyof ProfileCookiesSetResponses];
-
-export type ProfileStateSetData = {
-    body: ProfileStateImportRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/state';
-};
-
-export type ProfileStateSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileStateSetError = ProfileStateSetErrors[keyof ProfileStateSetErrors];
-
-export type ProfileStateSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileStateImportResponse;
-};
-
-export type ProfileStateSetResponse = ProfileStateSetResponses[keyof ProfileStateSetResponses];
-
-export type ProfileSessionConfigDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigDeleteError = ProfileSessionConfigDeleteErrors[keyof ProfileSessionConfigDeleteErrors];
-
-export type ProfileSessionConfigDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigDeleteResponse = ProfileSessionConfigDeleteResponses[keyof ProfileSessionConfigDeleteResponses];
-
-export type ProfileSessionConfigGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigGetError = ProfileSessionConfigGetErrors[keyof ProfileSessionConfigGetErrors];
-
-export type ProfileSessionConfigGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigGetResponse = ProfileSessionConfigGetResponses[keyof ProfileSessionConfigGetResponses];
-
-export type ProfileSessionConfigSetData = {
-    body: ProfileSessionConfig;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigSetError = ProfileSessionConfigSetErrors[keyof ProfileSessionConfigSetErrors];
-
-export type ProfileSessionConfigSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigSetResponse = ProfileSessionConfigSetResponses[keyof ProfileSessionConfigSetResponses];
-
-export type ProfileListData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         *
-         * Page number
-         */
-        page?: number;
-        /**
-         * Page Size
-         *
-         * Number of items per page
-         */
-        page_size?: number;
-        /**
-         * Name
-         *
-         * Filter profiles by name
-         */
-        name?: string | null;
-        /**
-         * Only Active
-         *
-         * Whether to only return active profiles
-         */
-        only_active?: boolean;
-        /**
-         * Only Current Token
-         *
-         * Whether to only return profiles for the current token (apikey)
-         */
-        only_current_token?: boolean;
-    };
-    url: '/profiles';
-};
-
-export type ProfileListErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileListError = ProfileListErrors[keyof ProfileListErrors];
-
-export type ProfileListResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaginatedResponseProfileResponse;
-};
-
-export type ProfileListResponse = ProfileListResponses[keyof ProfileListResponses];
 
 export type ManagedAuthConnectLinkCreateData = {
     body: ConnectLinkCreateRequest;
@@ -19123,6 +18674,467 @@ export type PersonaSmsListResponses = {
 };
 
 export type PersonaSmsListResponse = PersonaSmsListResponses[keyof PersonaSmsListResponses];
+
+export type ProfileListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Page
+         *
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page Size
+         *
+         * Number of items per page
+         */
+        page_size?: number;
+        /**
+         * Name
+         *
+         * Filter profiles by name
+         */
+        name?: string | null;
+        /**
+         * Only Active
+         *
+         * Whether to only return active profiles
+         */
+        only_active?: boolean;
+        /**
+         * Only Current Token
+         *
+         * Whether to only return profiles for the current token (apikey)
+         */
+        only_current_token?: boolean;
+    };
+    url: '/profiles';
+};
+
+export type ProfileListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileListError = ProfileListErrors[keyof ProfileListErrors];
+
+export type ProfileListResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaginatedResponseProfileResponse;
+};
+
+export type ProfileListResponse = ProfileListResponses[keyof ProfileListResponses];
+
+export type ProfileCreateData = {
+    body: ProfileCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/profiles/create';
+};
+
+export type ProfileCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCreateError = ProfileCreateErrors[keyof ProfileCreateErrors];
+
+export type ProfileCreateResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileCreateResponse = ProfileCreateResponses[keyof ProfileCreateResponses];
+
+export type ProfileDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}';
+};
+
+export type ProfileDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileDeleteError = ProfileDeleteErrors[keyof ProfileDeleteErrors];
+
+export type ProfileDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileDeleteResponse;
+};
+
+export type ProfileDeleteResponse2 = ProfileDeleteResponses[keyof ProfileDeleteResponses];
+
+export type ProfileGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}';
+};
+
+export type ProfileGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileGetError = ProfileGetErrors[keyof ProfileGetErrors];
+
+export type ProfileGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileGetResponse = ProfileGetResponses[keyof ProfileGetResponses];
+
+export type ProfileCookiesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/cookies';
+};
+
+export type ProfileCookiesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCookiesGetError = ProfileCookiesGetErrors[keyof ProfileCookiesGetErrors];
+
+export type ProfileCookiesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GetCookiesResponse;
+};
+
+export type ProfileCookiesGetResponse = ProfileCookiesGetResponses[keyof ProfileCookiesGetResponses];
+
+export type ProfileCookiesSetData = {
+    body: ProfileCookiesImportRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/cookies';
+};
+
+export type ProfileCookiesSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCookiesSetError = ProfileCookiesSetErrors[keyof ProfileCookiesSetErrors];
+
+export type ProfileCookiesSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileCookiesImportResponse;
+};
+
+export type ProfileCookiesSetResponse = ProfileCookiesSetResponses[keyof ProfileCookiesSetResponses];
+
+export type ProfileDuplicateData = {
+    body: ProfileDuplicateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/duplicate';
+};
+
+export type ProfileDuplicateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileDuplicateError = ProfileDuplicateErrors[keyof ProfileDuplicateErrors];
+
+export type ProfileDuplicateResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileDuplicateResponse = ProfileDuplicateResponses[keyof ProfileDuplicateResponses];
+
+export type ProfileSessionConfigDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigDeleteError = ProfileSessionConfigDeleteErrors[keyof ProfileSessionConfigDeleteErrors];
+
+export type ProfileSessionConfigDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigDeleteResponse = ProfileSessionConfigDeleteResponses[keyof ProfileSessionConfigDeleteResponses];
+
+export type ProfileSessionConfigGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigGetError = ProfileSessionConfigGetErrors[keyof ProfileSessionConfigGetErrors];
+
+export type ProfileSessionConfigGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigGetResponse = ProfileSessionConfigGetResponses[keyof ProfileSessionConfigGetResponses];
+
+export type ProfileSessionConfigSetData = {
+    body: ProfileSessionConfig;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigSetError = ProfileSessionConfigSetErrors[keyof ProfileSessionConfigSetErrors];
+
+export type ProfileSessionConfigSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigSetResponse = ProfileSessionConfigSetResponses[keyof ProfileSessionConfigSetResponses];
+
+export type ProfileStateSetData = {
+    body: ProfileStateImportRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/state';
+};
+
+export type ProfileStateSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileStateSetError = ProfileStateSetErrors[keyof ProfileStateSetErrors];
+
+export type ProfileStateSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileStateImportResponse;
+};
+
+export type ProfileStateSetResponse = ProfileStateSetResponses[keyof ProfileStateSetResponses];
 
 export type SearchWebData = {
     body: SearchRequest;

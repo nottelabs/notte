@@ -6190,1028 +6190,6 @@
         ]
       }
     },
-    "/profiles/create": {
-      "post": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Create",
-        "operationId": "profile_create",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a new browser profile with a name\nprofile = notte.profiles.create(name=\"my-profile\")\nprint(f\"Created profile: {profile.profile_id}\")\n# Cleanup\n_ = notte.profiles.delete(profile.profile_id)",
-            "label": "python"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/profiles/create\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"name\": \"my-profile\"\n}'",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/profiles/{profile_id}": {
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Get",
-        "operationId": "profile_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-mcp": true,
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a profile first\nprofile = notte.profiles.create(name=\"test-profile\")\n# Get the profile by ID\nretrieved = notte.profiles.get(profile.profile_id)\nprint(f\"Profile: {retrieved.profile_id}, name: {retrieved.name}\")\n# Cleanup\n_ = notte.profiles.delete(profile.profile_id)",
-            "label": "python"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X GET \"https://api.notte.cc/profiles/$profile_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
-            "label": "curl"
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Delete",
-        "operationId": "profile_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileDeleteResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a profile first\nprofile = notte.profiles.create(name=\"profile-to-delete\")\n# Delete the profile\ndeleted = notte.profiles.delete(profile.profile_id)\nprint(f\"Profile deleted: {deleted}\")",
-            "label": "python"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X DELETE \"https://api.notte.cc/profiles/$profile_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/profiles/{profile_id}/duplicate": {
-      "post": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Duplicate",
-        "operationId": "profile_duplicate",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileDuplicateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/profiles/{profile_id}/cookies": {
-      "post": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Cookies Set",
-        "operationId": "profile_cookies_set",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileCookiesImportRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileCookiesImportResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Cookies Get",
-        "operationId": "profile_cookies_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GetCookiesResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/profiles/{profile_id}/state": {
-      "post": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile State Set",
-        "operationId": "profile_state_set",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileStateImportRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileStateImportResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/profiles/{profile_id}/session-config": {
-      "put": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Session Config Set",
-        "description": "Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.",
-        "operationId": "profile_session_config_set",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileSessionConfig"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Session Config Get",
-        "description": "Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.",
-        "operationId": "profile_session_config_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "delete": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile Session Config Delete",
-        "description": "Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.",
-        "operationId": "profile_session_config_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/profiles": {
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "summary": "Profile List",
-        "operationId": "profile_list",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "Page number",
-              "default": 1,
-              "title": "Page"
-            },
-            "description": "Page number"
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "description": "Number of items per page",
-              "default": 10,
-              "title": "Page Size"
-            },
-            "description": "Number of items per page"
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter profiles by name",
-              "title": "Name"
-            },
-            "description": "Filter profiles by name"
-          },
-          {
-            "name": "only_active",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Whether to only return active profiles",
-              "default": true,
-              "title": "Only Active"
-            },
-            "description": "Whether to only return active profiles"
-          },
-          {
-            "name": "only_current_token",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Whether to only return profiles for the current token (apikey)",
-              "default": false,
-              "title": "Only Current Token"
-            },
-            "description": "Whether to only return profiles for the current token (apikey)"
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_ProfileResponse_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-mcp": true,
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# List all profiles with pagination\nprofiles = notte.profiles.list(page=1, page_size=10)\nfor profile in profiles:\n    print(f\"Profile: {profile.profile_id}, name: {profile.name}\")",
-            "label": "python"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X GET \"https://api.notte.cc/profiles?page=1&page_size=10\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
     "/managed-auth/connect-links": {
       "post": {
         "tags": [
@@ -15216,6 +14194,944 @@
             "label": "curl"
           }
         ]
+      }
+    },
+    "/profiles": {
+      "get": {
+        "description": "List all profiles for the authenticated user.\n\nSupports pagination and filtering by name.\n\nArgs:\n    request: List request with pagination and optional name filter\n    auth: Authentication metadata\n\nReturns:\n    PaginatedResponse[ProfileResponse]: Paginated list of profiles\n\nExample:\n    ```python\n    profiles = client.profiles.list(page=1, page_size=10)\n    for profile in profiles:\n        print(profile.name)\n    ```",
+        "operationId": "profile_list",
+        "parameters": [
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items per page",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "Number of items per page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filter profiles by name",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "description": "Filter profiles by name",
+              "title": "Name",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Whether to only return active profiles",
+            "in": "query",
+            "name": "only_active",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Whether to only return active profiles",
+              "title": "Only Active",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether to only return profiles for the current token (apikey)",
+            "in": "query",
+            "name": "only_current_token",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether to only return profiles for the current token (apikey)",
+              "title": "Only Current Token",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ProfileResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile List",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# List all profiles with pagination\nprofiles = notte.profiles.list(page=1, page_size=10)\nfor profile in profiles:\n    print(f\"Profile: {profile.profile_id}, name: {profile.name}\")",
+            "label": "python"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X GET \"https://api.notte.cc/profiles?page=1&page_size=10\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
+            "label": "curl"
+          }
+        ],
+        "x-mcp": true
+      }
+    },
+    "/profiles/create": {
+      "post": {
+        "description": "Create a new browser profile.\n\nBrowser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)\nacross multiple sessions.\n\nArgs:\n    request: Profile creation request with optional name\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Created profile with ID and metadata\n\nExample:\n    ```python\n    profile = client.profiles.create(name=\"my-profile\")\n    print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8\n    ```",
+        "operationId": "profile_create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Create",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a new browser profile with a name\nprofile = notte.profiles.create(name=\"my-profile\")\nprint(f\"Created profile: {profile.profile_id}\")\n# Cleanup\n_ = notte.profiles.delete(profile.profile_id)",
+            "label": "python"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/profiles/create\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"name\": \"my-profile\"\n}'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/profiles/{profile_id}": {
+      "delete": {
+        "description": "Delete a profile.\n\nPermanently deletes a profile and all associated browser state from S3.\nUsers can only delete their own profiles.\n\nArgs:\n    profile_id: Profile ID to delete\n    auth: Authentication metadata\n\nReturns:\n    dict: Success indicator\n\nRaises:\n    404: Profile not found or user doesn't have access",
+        "operationId": "profile_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Delete",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a profile first\nprofile = notte.profiles.create(name=\"profile-to-delete\")\n# Delete the profile\ndeleted = notte.profiles.delete(profile.profile_id)\nprint(f\"Profile deleted: {deleted}\")",
+            "label": "python"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X DELETE \"https://api.notte.cc/profiles/$profile_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
+            "label": "curl"
+          }
+        ]
+      },
+      "get": {
+        "description": "Get a profile by ID.\n\nRetrieve profile metadata including creation and update timestamps.\nUsers can only access their own profiles.\n\nArgs:\n    profile_id: Profile ID to retrieve\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Profile metadata\n\nRaises:\n    404: Profile not found or user doesn't have access",
+        "operationId": "profile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Get",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# Create a profile first\nprofile = notte.profiles.create(name=\"test-profile\")\n# Get the profile by ID\nretrieved = notte.profiles.get(profile.profile_id)\nprint(f\"Profile: {retrieved.profile_id}, name: {retrieved.name}\")\n# Cleanup\n_ = notte.profiles.delete(profile.profile_id)",
+            "label": "python"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X GET \"https://api.notte.cc/profiles/$profile_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
+            "label": "curl"
+          }
+        ],
+        "x-mcp": true
+      }
+    },
+    "/profiles/{profile_id}/cookies": {
+      "get": {
+        "description": "Get cookies currently persisted in a browser profile.",
+        "operationId": "profile_cookies_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCookiesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Cookies Get",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      },
+      "post": {
+        "description": "Persist cookies into a browser profile.\n\nThis writes profile state directly, so cookies are available the next time a\nsession starts with this profile. Existing localStorage/sessionStorage is\npreserved. ``mode=\"replace\"`` replaces the profile cookie set; ``mode=\"append\"``\nupserts cookies by ``(domain, path, name)``.",
+        "operationId": "profile_cookies_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCookiesImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileCookiesImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Cookies Set",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/profiles/{profile_id}/duplicate": {
+      "post": {
+        "description": "Duplicate a browser profile and its last persisted state snapshot.\n\nWhen ``name`` is omitted, the source profile name is reused. A source\nwithout persisted state produces a valid empty profile.",
+        "operationId": "profile_duplicate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDuplicateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Duplicate",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/profiles/{profile_id}/session-config": {
+      "delete": {
+        "description": "Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.",
+        "operationId": "profile_session_config_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Session Config Delete",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      },
+      "get": {
+        "description": "Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.",
+        "operationId": "profile_session_config_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Session Config Get",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      },
+      "put": {
+        "description": "Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.",
+        "operationId": "profile_session_config_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSessionConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSessionConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile Session Config Set",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/profiles/{profile_id}/state": {
+      "post": {
+        "description": "Import cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.\n\nUses the same state format as saving a running cloud browser. No live session\nis needed. Values are never returned. With domains and mode=replace, only\nmatching sites are replaced; unrelated cloud logins remain untouched.\nFor partial live-tab snapshots, storage_scope=origins replaces only origins\npresent in each supplied storage map, preserving state from closed tabs.\nA Playwright context.storage_state() export can be sent as is: its origins\nbecome local_storage, and IndexedDB is reported as not imported.",
+        "operationId": "profile_state_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileStateImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStateImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Profile State Set",
+        "tags": [
+          "profiles"
+        ],
+        "x-codeSamples": []
       }
     },
     "/search": {
@@ -30819,43 +30735,6 @@
         ],
         "title": "PaginatedResponse[FunctionRunListItemResponse]"
       },
-      "PaginatedResponse_ProfileResponse_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ProfileResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "page_size": {
-            "type": "integer",
-            "title": "Page Size"
-          },
-          "has_next": {
-            "type": "boolean",
-            "title": "Has Next"
-          },
-          "has_previous": {
-            "type": "boolean",
-            "title": "Has Previous",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "has_next",
-          "has_previous"
-        ],
-        "title": "PaginatedResponse[ProfileResponse]"
-      },
       "ParameterInfo": {
         "properties": {
           "name": {
@@ -32091,60 +31970,6 @@
         ],
         "title": "PersonRole"
       },
-      "PlaywrightStorageItem": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "value"
-        ],
-        "title": "PlaywrightStorageItem"
-      },
-      "PlaywrightStorageOrigin": {
-        "properties": {
-          "origin": {
-            "type": "string",
-            "title": "Origin"
-          },
-          "localStorage": {
-            "items": {
-              "$ref": "#/components/schemas/PlaywrightStorageItem"
-            },
-            "type": "array",
-            "title": "Localstorage"
-          },
-          "indexedDB": {
-            "anyOf": [
-              {
-                "items": {},
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Indexeddb",
-            "description": "Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "origin",
-          "localStorage"
-        ],
-        "title": "PlaywrightStorageOrigin"
-      },
       "PressKeyAction": {
         "properties": {
           "type": {
@@ -32459,127 +32284,6 @@
         "type": "object",
         "title": "ProductVariant"
       },
-      "ProfileCookiesImportRequest": {
-        "properties": {
-          "cookies": {
-            "items": {
-              "$ref": "#/components/schemas/Cookie"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Cookies"
-          },
-          "source_format": {
-            "type": "string",
-            "enum": [
-              "playwright",
-              "chrome"
-            ],
-            "title": "Source Format",
-            "default": "playwright"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "replace",
-              "append"
-            ],
-            "title": "Mode",
-            "default": "replace"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "cookies"
-        ],
-        "title": "ProfileCookiesImportRequest"
-      },
-      "ProfileCookiesImportResponse": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "cookies_count": {
-            "type": "integer",
-            "title": "Cookies Count"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "replace",
-              "append"
-            ],
-            "title": "Mode"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message",
-          "cookies_count",
-          "mode"
-        ],
-        "title": "ProfileCookiesImportResponse"
-      },
-      "ProfileCreateRequest": {
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "Name of the profile"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "ProfileCreateRequest"
-      },
-      "ProfileDeleteResponse": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success",
-            "default": true
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "default": "Profile deleted successfully"
-          }
-        },
-        "type": "object",
-        "title": "ProfileDeleteResponse"
-      },
-      "ProfileDuplicateRequest": {
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "Optional name for the duplicate; defaults to the source profile name"
-          }
-        },
-        "type": "object",
-        "title": "ProfileDuplicateRequest"
-      },
       "ProfileNotteProxy": {
         "properties": {
           "type": {
@@ -32637,33 +32341,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileNotteProxy"
-      },
-      "ProfileOpfsFile": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "The file's path from the origin's OPFS root, such as backups/chat_<id>.db."
-          },
-          "size": {
-            "type": "integer",
-            "title": "Size",
-            "description": "The file's size in bytes, uncompressed (at most 4 MiB)."
-          },
-          "gzip_base64": {
-            "type": "string",
-            "title": "Gzip Base64",
-            "description": "The file's bytes, gzipped, in standard base64 with padding."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path",
-          "size",
-          "gzip_base64"
-        ],
-        "title": "ProfileOpfsFile"
       },
       "ProfileResponse": {
         "properties": {
@@ -32861,158 +32538,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileSessionConfig"
-      },
-      "ProfileSessionConfigResponse": {
-        "properties": {
-          "profile_id": {
-            "type": "string",
-            "title": "Profile Id"
-          },
-          "session_config": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProfileSessionConfig"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The session config saved on the profile, or null when none is saved"
-          }
-        },
-        "type": "object",
-        "required": [
-          "profile_id"
-        ],
-        "title": "ProfileSessionConfigResponse"
-      },
-      "ProfileStateImportRequest": {
-        "properties": {
-          "cookies": {
-            "items": {
-              "$ref": "#/components/schemas/Cookie"
-            },
-            "type": "array",
-            "maxItems": 10000,
-            "title": "Cookies"
-          },
-          "local_storage": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "type": "object",
-            "maxProperties": 2000,
-            "title": "Local Storage"
-          },
-          "session_storage": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "type": "object",
-            "maxProperties": 2000,
-            "title": "Session Storage"
-          },
-          "opfs": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ProfileOpfsFile"
-              },
-              "type": "array"
-            },
-            "type": "object",
-            "maxProperties": 2000,
-            "title": "Opfs",
-            "description": "Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it."
-          },
-          "domains": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "maxItems": 2000,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Domains"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "replace",
-              "append"
-            ],
-            "title": "Mode",
-            "default": "replace"
-          },
-          "storage_scope": {
-            "type": "string",
-            "enum": [
-              "domains",
-              "origins"
-            ],
-            "title": "Storage Scope",
-            "description": "Use origins for partial live-tab snapshots: replace only origins present in each storage map.",
-            "default": "domains"
-          },
-          "origins": {
-            "items": {
-              "$ref": "#/components/schemas/PlaywrightStorageOrigin"
-            },
-            "type": "array",
-            "title": "Origins",
-            "description": "localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "ProfileStateImportRequest"
-      },
-      "ProfileStateImportResponse": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "cookies_count": {
-            "type": "integer",
-            "title": "Cookies Count"
-          },
-          "local_storage_origins": {
-            "type": "integer",
-            "title": "Local Storage Origins"
-          },
-          "session_storage_origins": {
-            "type": "integer",
-            "title": "Session Storage Origins"
-          },
-          "indexed_db_origins_not_imported": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Indexed Db Origins Not Imported",
-            "description": "Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only."
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "cookies_count",
-          "local_storage_origins",
-          "session_storage_origins"
-        ],
-        "title": "ProfileStateImportResponse"
       },
       "ProxyGeolocationCountry": {
         "type": "string",
@@ -37944,6 +37469,43 @@
         "title": "PaginatedResponse[PersonaResponse]",
         "type": "object"
       },
+      "PaginatedResponse_ProfileResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "has_previous": {
+            "readOnly": true,
+            "title": "Has Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "has_next",
+          "has_previous"
+        ],
+        "title": "PaginatedResponse[ProfileResponse]",
+        "type": "object"
+      },
       "PaginatedResponse_SessionResponse_": {
         "properties": {
           "items": {
@@ -38356,6 +37918,348 @@
           "name"
         ],
         "title": "PersonaUpdateRequest",
+        "type": "object"
+      },
+      "PlaywrightStorageItem": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "PlaywrightStorageItem",
+        "type": "object"
+      },
+      "PlaywrightStorageOrigin": {
+        "additionalProperties": false,
+        "description": "One entry of `origins` in Playwright's `context.storage_state()` export.",
+        "properties": {
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "localStorage": {
+            "items": {
+              "$ref": "#/components/schemas/PlaywrightStorageItem"
+            },
+            "title": "Localstorage",
+            "type": "array"
+          },
+          "indexedDB": {
+            "description": "Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported.",
+            "items": {},
+            "title": "Indexeddb",
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "origin",
+          "localStorage"
+        ],
+        "title": "PlaywrightStorageOrigin",
+        "type": "object"
+      },
+      "ProfileCookiesImportRequest": {
+        "additionalProperties": false,
+        "description": "Cookies to persist into a profile.\n\nThe canonical schema is Playwright's cookie JSON shape. Chrome extension\nexports are accepted when ``source_format=\"chrome\"`` and normalized before\nstorage.",
+        "properties": {
+          "cookies": {
+            "items": {
+              "$ref": "#/components/schemas/Cookie"
+            },
+            "minItems": 1,
+            "title": "Cookies",
+            "type": "array"
+          },
+          "source_format": {
+            "default": "playwright",
+            "enum": [
+              "playwright",
+              "chrome"
+            ],
+            "title": "Source Format",
+            "type": "string"
+          },
+          "mode": {
+            "default": "replace",
+            "enum": [
+              "replace",
+              "append"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cookies"
+        ],
+        "title": "ProfileCookiesImportRequest",
+        "type": "object"
+      },
+      "ProfileCookiesImportResponse": {
+        "properties": {
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "cookies_count": {
+            "title": "Cookies Count",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "replace",
+              "append"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "cookies_count",
+          "mode"
+        ],
+        "title": "ProfileCookiesImportResponse",
+        "type": "object"
+      },
+      "ProfileCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Name of the profile",
+            "title": "Name",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "ProfileCreateRequest",
+        "type": "object"
+      },
+      "ProfileDeleteResponse": {
+        "properties": {
+          "success": {
+            "default": true,
+            "title": "Success",
+            "type": "boolean"
+          },
+          "message": {
+            "default": "Profile deleted successfully",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "title": "ProfileDeleteResponse",
+        "type": "object"
+      },
+      "ProfileDuplicateRequest": {
+        "properties": {
+          "name": {
+            "description": "Optional name for the duplicate; defaults to the source profile name",
+            "title": "Name",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "ProfileDuplicateRequest",
+        "type": "object"
+      },
+      "ProfileOpfsFile": {
+        "additionalProperties": false,
+        "description": "One file of an origin private file system (OPFS), as profiles store it.",
+        "properties": {
+          "path": {
+            "description": "The file's path from the origin's OPFS root, such as backups/chat_<id>.db.",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "description": "The file's size in bytes, uncompressed (at most 4 MiB).",
+            "title": "Size",
+            "type": "integer"
+          },
+          "gzip_base64": {
+            "description": "The file's bytes, gzipped, in standard base64 with padding.",
+            "title": "Gzip Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "gzip_base64"
+        ],
+        "title": "ProfileOpfsFile",
+        "type": "object"
+      },
+      "ProfileSessionConfigResponse": {
+        "properties": {
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "session_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSessionConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The session config saved on the profile, or null when none is saved"
+          }
+        },
+        "required": [
+          "profile_id"
+        ],
+        "title": "ProfileSessionConfigResponse",
+        "type": "object"
+      },
+      "ProfileStateImportRequest": {
+        "additionalProperties": false,
+        "description": "Import a bounded snapshot. Scoped replacement preserves unrelated sites.",
+        "properties": {
+          "cookies": {
+            "items": {
+              "$ref": "#/components/schemas/Cookie"
+            },
+            "maxItems": 10000,
+            "title": "Cookies",
+            "type": "array"
+          },
+          "local_storage": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "maxProperties": 2000,
+            "title": "Local Storage",
+            "type": "object"
+          },
+          "session_storage": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "maxProperties": 2000,
+            "title": "Session Storage",
+            "type": "object"
+          },
+          "opfs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ProfileOpfsFile"
+              },
+              "type": "array"
+            },
+            "description": "Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.",
+            "maxProperties": 2000,
+            "title": "Opfs",
+            "type": "object"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Domains",
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "default": "replace",
+            "enum": [
+              "replace",
+              "append"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "storage_scope": {
+            "default": "domains",
+            "description": "Use origins for partial live-tab snapshots: replace only origins present in each storage map.",
+            "enum": [
+              "domains",
+              "origins"
+            ],
+            "title": "Storage Scope",
+            "type": "string"
+          },
+          "origins": {
+            "description": "localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage.",
+            "items": {
+              "$ref": "#/components/schemas/PlaywrightStorageOrigin"
+            },
+            "title": "Origins",
+            "type": "array"
+          }
+        },
+        "title": "ProfileStateImportRequest",
+        "type": "object"
+      },
+      "ProfileStateImportResponse": {
+        "properties": {
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "cookies_count": {
+            "title": "Cookies Count",
+            "type": "integer"
+          },
+          "local_storage_origins": {
+            "title": "Local Storage Origins",
+            "type": "integer"
+          },
+          "session_storage_origins": {
+            "title": "Session Storage Origins",
+            "type": "integer"
+          },
+          "indexed_db_origins_not_imported": {
+            "description": "Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Indexed Db Origins Not Imported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "success",
+          "cookies_count",
+          "local_storage_origins",
+          "session_storage_origins"
+        ],
+        "title": "ProfileStateImportResponse",
         "type": "object"
       },
       "ReplayMissingResponse": {

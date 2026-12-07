@@ -745,131 +745,6 @@ export const managedCheckoutRunRead = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Profile Create
- */
-export const profileCreate = <ThrowOnError extends boolean = false>(options: Options<ProfileCreateData, ThrowOnError>): RequestResult<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError> => (options.client ?? client).post<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/create',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Delete
- */
-export const profileDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileDeleteData, ThrowOnError>): RequestResult<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}',
-    ...options
-});
-
-/**
- * Profile Get
- */
-export const profileGet = <ThrowOnError extends boolean = false>(options: Options<ProfileGetData, ThrowOnError>): RequestResult<ProfileGetResponses, ProfileGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileGetResponses, ProfileGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}',
-    ...options
-});
-
-/**
- * Profile Duplicate
- */
-export const profileDuplicate = <ThrowOnError extends boolean = false>(options: Options<ProfileDuplicateData, ThrowOnError>): RequestResult<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError> => (options.client ?? client).post<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Cookies Get
- */
-export const profileCookiesGet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesGetData, ThrowOnError>): RequestResult<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/cookies',
-    ...options
-});
-
-/**
- * Profile Cookies Set
- */
-export const profileCookiesSet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesSetData, ThrowOnError>): RequestResult<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/cookies',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile State Set
- */
-export const profileStateSet = <ThrowOnError extends boolean = false>(options: Options<ProfileStateSetData, ThrowOnError>): RequestResult<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/state',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Session Config Delete
- *
- * Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
- */
-export const profileSessionConfigDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigDeleteData, ThrowOnError>): RequestResult<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
-    ...options
-});
-
-/**
- * Profile Session Config Get
- *
- * Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
- */
-export const profileSessionConfigGet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigGetData, ThrowOnError>): RequestResult<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
-    ...options
-});
-
-/**
- * Profile Session Config Set
- *
- * Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
- */
-export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigSetData, ThrowOnError>): RequestResult<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError> => (options.client ?? client).put<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile List
- */
-export const profileList = <ThrowOnError extends boolean = false>(options?: Options<ProfileListData, ThrowOnError>): RequestResult<ProfileListResponses, ProfileListErrors, ThrowOnError> => (options?.client ?? client).get<ProfileListResponses, ProfileListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles',
-    ...options
-});
-
-/**
  * Managed Auth Connect Link Create
  */
 export const managedAuthConnectLinkCreate = <ThrowOnError extends boolean = false>(options: Options<ManagedAuthConnectLinkCreateData, ThrowOnError>): RequestResult<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError> => (options.client ?? client).post<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError>({
@@ -1519,6 +1394,221 @@ export const personaSmsList = <ThrowOnError extends boolean = false>(options: Op
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/personas/{persona_id}/sms',
     ...options
+});
+
+/**
+ * Profile List
+ *
+ * List all profiles for the authenticated user.
+ *
+ * Supports pagination and filtering by name.
+ *
+ * Args:
+ * request: List request with pagination and optional name filter
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * PaginatedResponse[ProfileResponse]: Paginated list of profiles
+ *
+ * Example:
+ * ```python
+ * profiles = client.profiles.list(page=1, page_size=10)
+ * for profile in profiles:
+ * print(profile.name)
+ * ```
+ */
+export const profileList = <ThrowOnError extends boolean = false>(options?: Options<ProfileListData, ThrowOnError>): RequestResult<ProfileListResponses, ProfileListErrors, ThrowOnError> => (options?.client ?? client).get<ProfileListResponses, ProfileListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles',
+    ...options
+});
+
+/**
+ * Profile Create
+ *
+ * Create a new browser profile.
+ *
+ * Browser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)
+ * across multiple sessions.
+ *
+ * Args:
+ * request: Profile creation request with optional name
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * ProfileResponse: Created profile with ID and metadata
+ *
+ * Example:
+ * ```python
+ * profile = client.profiles.create(name="my-profile")
+ * print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8
+ * ```
+ */
+export const profileCreate = <ThrowOnError extends boolean = false>(options: Options<ProfileCreateData, ThrowOnError>): RequestResult<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError> => (options.client ?? client).post<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Delete
+ *
+ * Delete a profile.
+ *
+ * Permanently deletes a profile and all associated browser state from S3.
+ * Users can only delete their own profiles.
+ *
+ * Args:
+ * profile_id: Profile ID to delete
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * dict: Success indicator
+ *
+ * Raises:
+ * 404: Profile not found or user doesn't have access
+ */
+export const profileDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileDeleteData, ThrowOnError>): RequestResult<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}',
+    ...options
+});
+
+/**
+ * Profile Get
+ *
+ * Get a profile by ID.
+ *
+ * Retrieve profile metadata including creation and update timestamps.
+ * Users can only access their own profiles.
+ *
+ * Args:
+ * profile_id: Profile ID to retrieve
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * ProfileResponse: Profile metadata
+ *
+ * Raises:
+ * 404: Profile not found or user doesn't have access
+ */
+export const profileGet = <ThrowOnError extends boolean = false>(options: Options<ProfileGetData, ThrowOnError>): RequestResult<ProfileGetResponses, ProfileGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileGetResponses, ProfileGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}',
+    ...options
+});
+
+/**
+ * Profile Cookies Get
+ *
+ * Get cookies currently persisted in a browser profile.
+ */
+export const profileCookiesGet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesGetData, ThrowOnError>): RequestResult<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/cookies',
+    ...options
+});
+
+/**
+ * Profile Cookies Set
+ *
+ * Persist cookies into a browser profile.
+ *
+ * This writes profile state directly, so cookies are available the next time a
+ * session starts with this profile. Existing localStorage/sessionStorage is
+ * preserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``
+ * upserts cookies by ``(domain, path, name)``.
+ */
+export const profileCookiesSet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesSetData, ThrowOnError>): RequestResult<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/cookies',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Duplicate
+ *
+ * Duplicate a browser profile and its last persisted state snapshot.
+ *
+ * When ``name`` is omitted, the source profile name is reused. A source
+ * without persisted state produces a valid empty profile.
+ */
+export const profileDuplicate = <ThrowOnError extends boolean = false>(options: Options<ProfileDuplicateData, ThrowOnError>): RequestResult<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError> => (options.client ?? client).post<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/duplicate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Session Config Delete
+ *
+ * Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
+ */
+export const profileSessionConfigDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigDeleteData, ThrowOnError>): RequestResult<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options
+});
+
+/**
+ * Profile Session Config Get
+ *
+ * Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
+ */
+export const profileSessionConfigGet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigGetData, ThrowOnError>): RequestResult<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options
+});
+
+/**
+ * Profile Session Config Set
+ *
+ * Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
+ */
+export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigSetData, ThrowOnError>): RequestResult<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError> => (options.client ?? client).put<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile State Set
+ *
+ * Import cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.
+ *
+ * Uses the same state format as saving a running cloud browser. No live session
+ * is needed. Values are never returned. With domains and mode=replace, only
+ * matching sites are replaced; unrelated cloud logins remain untouched.
+ * For partial live-tab snapshots, storage_scope=origins replaces only origins
+ * present in each supplied storage map, preserving state from closed tabs.
+ * A Playwright context.storage_state() export can be sent as is: its origins
+ * become local_storage, and IndexedDB is reported as not imported.
+ */
+export const profileStateSet = <ThrowOnError extends boolean = false>(options: Options<ProfileStateSetData, ThrowOnError>): RequestResult<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/state',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
