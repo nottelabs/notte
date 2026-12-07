@@ -1044,42 +1044,42 @@ class ProfilesOperations(BaseClient):
         )
 
     def cookies_get(self, profile_id: str) -> core.GetCookiesResponse:
-        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`)."
+        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`).\n\nGet cookies currently persisted in a browser profile."
         return self.request(api.profile_cookies_get(profile_id))
 
     def cookies_set(
         self, profile_id: str, **data: Unpack[ProfileCookiesImportRequestDict]
     ) -> models.ProfileCookiesImportResponse:
-        "Profile Cookies Set (`POST /profiles/{profile_id}/cookies`)."
+        'Profile Cookies Set (`POST /profiles/{profile_id}/cookies`).\n\nPersist cookies into a browser profile.\n\nThis writes profile state directly, so cookies are available the next time a\nsession starts with this profile. Existing localStorage/sessionStorage is\npreserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``\nupserts cookies by ``(domain, path, name)``.'
         request = wire_request(models.ProfileCookiesImportRequest, data)
         return self.request(api.profile_cookies_set(profile_id, request))
 
     @track_usage("cloud.profile.create")
     def create(self, **data: Unpack[ProfileCreateRequestDict]) -> profiles_compat.ProfileResponse:
-        "Profile Create (`POST /profiles/create`)."
+        'Profile Create (`POST /profiles/create`).\n\nCreate a new browser profile.\n\nBrowser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)\nacross multiple sessions.\n\nArgs:\n    request: Profile creation request with optional name\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Created profile with ID and metadata\n\nExample:\n    ```python\n    profile = client.profiles.create(name="my-profile")\n    print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8\n    ```'
         request = wire_request(models.ProfileCreateRequest, data)
         return self.request(api.profile_create(request))
 
     @track_usage("cloud.profile.delete")
     def delete(self, profile_id: str) -> bool:
-        "Profile Delete (`DELETE /profiles/{profile_id}`)."
+        "Profile Delete (`DELETE /profiles/{profile_id}`).\n\nDelete a profile.\n\nPermanently deletes a profile and all associated browser state from S3.\nUsers can only delete their own profiles.\n\nArgs:\n    profile_id: Profile ID to delete\n    auth: Authentication metadata\n\nReturns:\n    dict: Success indicator\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return self.request(api.profile_delete(profile_id)).success
 
     def duplicate(
         self, profile_id: str, **data: Unpack[ProfileDuplicateRequestDict]
     ) -> profiles_compat.ProfileResponse:
-        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`)."
+        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`).\n\nDuplicate a browser profile and its last persisted state snapshot.\n\nWhen ``name`` is omitted, the source profile name is reused. A source\nwithout persisted state produces a valid empty profile."
         request = wire_request(models.ProfileDuplicateRequest, data)
         return self.request(api.profile_duplicate(profile_id, request))
 
     @track_usage("cloud.profile.get")
     def get(self, profile_id: str) -> profiles_compat.ProfileResponse:
-        "Profile Get (`GET /profiles/{profile_id}`)."
+        "Profile Get (`GET /profiles/{profile_id}`).\n\nGet a profile by ID.\n\nRetrieve profile metadata including creation and update timestamps.\nUsers can only access their own profiles.\n\nArgs:\n    profile_id: Profile ID to retrieve\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Profile metadata\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return self.request(api.profile_get(profile_id))
 
     @track_usage("cloud.profile.list")
     def list(self, **data: Unpack[ProfileListRequestDict]) -> Sequence[profiles_compat.ProfileResponse]:
-        "Profile List (`GET /profiles`)."
+        "Profile List (`GET /profiles`).\n\nList all profiles for the authenticated user.\n\nSupports pagination and filtering by name.\n\nArgs:\n    request: List request with pagination and optional name filter\n    auth: Authentication metadata\n\nReturns:\n    PaginatedResponse[ProfileResponse]: Paginated list of profiles\n\nExample:\n    ```python\n    profiles = client.profiles.list(page=1, page_size=10)\n    for profile in profiles:\n        print(profile.name)\n    ```"
         _ = data.setdefault("page_size", 20)  # SDK default differs from API 10.
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return self.request_list(api.profile_list(params=request))
@@ -1102,7 +1102,7 @@ class ProfilesOperations(BaseClient):
     def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]
     ) -> models.ProfileStateImportResponse:
-        "Profile State Set (`POST /profiles/{profile_id}/state`)."
+        "Profile State Set (`POST /profiles/{profile_id}/state`).\n\nImport cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.\n\nUses the same state format as saving a running cloud browser. No live session\nis needed. Values are never returned. With domains and mode=replace, only\nmatching sites are replaced; unrelated cloud logins remain untouched.\nFor partial live-tab snapshots, storage_scope=origins replaces only origins\npresent in each supplied storage map, preserving state from closed tabs.\nA Playwright context.storage_state() export can be sent as is: its origins\nbecome local_storage, and IndexedDB is reported as not imported."
         request = wire_request(models.ProfileStateImportRequest, data)
         return self.request(api.profile_state_set(profile_id, request))
 
@@ -1126,42 +1126,42 @@ class AsyncProfilesOperations(AsyncBaseClient):
         )
 
     async def cookies_get(self, profile_id: str) -> core.GetCookiesResponse:
-        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`)."
+        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`).\n\nGet cookies currently persisted in a browser profile."
         return await self.request(api.profile_cookies_get(profile_id))
 
     async def cookies_set(
         self, profile_id: str, **data: Unpack[ProfileCookiesImportRequestDict]
     ) -> models.ProfileCookiesImportResponse:
-        "Profile Cookies Set (`POST /profiles/{profile_id}/cookies`)."
+        'Profile Cookies Set (`POST /profiles/{profile_id}/cookies`).\n\nPersist cookies into a browser profile.\n\nThis writes profile state directly, so cookies are available the next time a\nsession starts with this profile. Existing localStorage/sessionStorage is\npreserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``\nupserts cookies by ``(domain, path, name)``.'
         request = wire_request(models.ProfileCookiesImportRequest, data)
         return await self.request(api.profile_cookies_set(profile_id, request))
 
     @track_usage("cloud.profile.create")
     async def create(self, **data: Unpack[ProfileCreateRequestDict]) -> profiles_compat.ProfileResponse:
-        "Profile Create (`POST /profiles/create`)."
+        'Profile Create (`POST /profiles/create`).\n\nCreate a new browser profile.\n\nBrowser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)\nacross multiple sessions.\n\nArgs:\n    request: Profile creation request with optional name\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Created profile with ID and metadata\n\nExample:\n    ```python\n    profile = client.profiles.create(name="my-profile")\n    print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8\n    ```'
         request = wire_request(models.ProfileCreateRequest, data)
         return await self.request(api.profile_create(request))
 
     @track_usage("cloud.profile.delete")
     async def delete(self, profile_id: str) -> bool:
-        "Profile Delete (`DELETE /profiles/{profile_id}`)."
+        "Profile Delete (`DELETE /profiles/{profile_id}`).\n\nDelete a profile.\n\nPermanently deletes a profile and all associated browser state from S3.\nUsers can only delete their own profiles.\n\nArgs:\n    profile_id: Profile ID to delete\n    auth: Authentication metadata\n\nReturns:\n    dict: Success indicator\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return (await self.request(api.profile_delete(profile_id))).success
 
     async def duplicate(
         self, profile_id: str, **data: Unpack[ProfileDuplicateRequestDict]
     ) -> profiles_compat.ProfileResponse:
-        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`)."
+        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`).\n\nDuplicate a browser profile and its last persisted state snapshot.\n\nWhen ``name`` is omitted, the source profile name is reused. A source\nwithout persisted state produces a valid empty profile."
         request = wire_request(models.ProfileDuplicateRequest, data)
         return await self.request(api.profile_duplicate(profile_id, request))
 
     @track_usage("cloud.profile.get")
     async def get(self, profile_id: str) -> profiles_compat.ProfileResponse:
-        "Profile Get (`GET /profiles/{profile_id}`)."
+        "Profile Get (`GET /profiles/{profile_id}`).\n\nGet a profile by ID.\n\nRetrieve profile metadata including creation and update timestamps.\nUsers can only access their own profiles.\n\nArgs:\n    profile_id: Profile ID to retrieve\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Profile metadata\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return await self.request(api.profile_get(profile_id))
 
     @track_usage("cloud.profile.list")
     async def list(self, **data: Unpack[ProfileListRequestDict]) -> Sequence[profiles_compat.ProfileResponse]:
-        "Profile List (`GET /profiles`)."
+        "Profile List (`GET /profiles`).\n\nList all profiles for the authenticated user.\n\nSupports pagination and filtering by name.\n\nArgs:\n    request: List request with pagination and optional name filter\n    auth: Authentication metadata\n\nReturns:\n    PaginatedResponse[ProfileResponse]: Paginated list of profiles\n\nExample:\n    ```python\n    profiles = client.profiles.list(page=1, page_size=10)\n    for profile in profiles:\n        print(profile.name)\n    ```"
         _ = data.setdefault("page_size", 20)  # SDK default differs from API 10.
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return await self.request_list(api.profile_list(params=request))
@@ -1184,7 +1184,7 @@ class AsyncProfilesOperations(AsyncBaseClient):
     async def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]
     ) -> models.ProfileStateImportResponse:
-        "Profile State Set (`POST /profiles/{profile_id}/state`)."
+        "Profile State Set (`POST /profiles/{profile_id}/state`).\n\nImport cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.\n\nUses the same state format as saving a running cloud browser. No live session\nis needed. Values are never returned. With domains and mode=replace, only\nmatching sites are replaced; unrelated cloud logins remain untouched.\nFor partial live-tab snapshots, storage_scope=origins replaces only origins\npresent in each supplied storage map, preserving state from closed tabs.\nA Playwright context.storage_state() export can be sent as is: its origins\nbecome local_storage, and IndexedDB is reported as not imported."
         request = wire_request(models.ProfileStateImportRequest, data)
         return await self.request(api.profile_state_set(profile_id, request))
 
