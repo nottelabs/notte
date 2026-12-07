@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: typed function errors
+
+`FunctionError`, `ExpectedFunctionError` and `RetryableFunctionError` are
+exported from `notte-sdk`, like `notte_sdk.errors` in Python. A Function throws
+an `ExpectedFunctionError` subclass for a deliberate refusal (the run ends as
+`rejected` and is not self-healed) or a `RetryableFunctionError` subclass for a
+temporary problem (the run fails, is not self-healed, and `retry` tells the
+caller it may try again). Subclasses override `heal`, `retry`, `status_code` and
+`code` as class fields, with the Python names and defaults: 422 for expected
+errors, 503 for retryable ones. The classes keep their names when a bundler
+minifies them. They extend `Error`, not `NotteError`, and are separate from
+`FunctionRunRejectedError`, which the SDK throws when it reads a rejected run.
+
 ## Unreleased: a worker-timeout 529 no longer repeats a POST
 
 The API gateway answers 529 with `X-Error-Class: WorkerRequestTimeout` when an

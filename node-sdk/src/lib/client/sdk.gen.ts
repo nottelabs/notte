@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type ServerSentEventsResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountChangesData, AccountChangesErrors, AccountChangesResponses, AccountRunsData, AccountRunsErrors, AccountRunsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentStatusData, AgentStatusErrors, AgentStatusResponses, AgentStopData, AgentStopErrors, AgentStopResponses, AnythingStartData, AnythingStartErrors, AnythingStartResponse, AnythingStartResponses, AttemptsData, AttemptsErrors, AttemptsResponses, BrandRetrieveData, BrandRetrieveErrors, BrandRetrieveResponses, ChangesData, ChangesErrors, ChangesResponses, ConnectLinkContextData, ConnectLinkContextErrors, ConnectLinkContextResponses, ConnectLinkMailboxConnectData, ConnectLinkMailboxConnectErrors, ConnectLinkMailboxConnectResponses, ConnectLinkMailboxesData, ConnectLinkMailboxesErrors, ConnectLinkMailboxesResponses, ConnectLinkMailboxSyncData, ConnectLinkMailboxSyncErrors, ConnectLinkMailboxSyncResponses, ConnectLinkStatusData, ConnectLinkStatusErrors, ConnectLinkStatusResponses, ConnectLinkSubmitData, ConnectLinkSubmitErrors, ConnectLinkSubmitResponses, ConnectPaymentWalletData, ConnectPaymentWalletErrors, ConnectPaymentWalletResponses, CreateData, CreateErrors, CreatePaymentData, CreatePaymentErrors, CreatePaymentResponses, CreateResponses, CreditUsageData, CreditUsageErrors, CreditUsageResponses, DeleteData, DeleteErrors, DeleteResponses, DeleteSecretData, DeleteSecretErrors, DeleteSecretResponses, DeleteSessionFileData, DeleteSessionFileErrors, DeleteSessionFileResponses, DeliveriesData, DeliveriesErrors, DeliveriesResponses, DetailData, DetailErrors, DetailResponses, DisconnectPaymentWalletData, DisconnectPaymentWalletErrors, DisconnectPaymentWalletResponses, DownloadRunPayloadData, DownloadRunPayloadErrors, DownloadRunPayloadResponses, DownloadSessionFileData, DownloadSessionFileErrors, DownloadSessionFileResponses, ExecuteSessionFileData, ExecuteSessionFileErrors, ExecuteSessionFileResponses, ExtractProductEndpointData, ExtractProductEndpointErrors, ExtractProductEndpointResponses, FetchSpecializedDataData, FetchSpecializedDataErrors, FetchSpecializedDataResponses, FunctionConditionalRollbackData, FunctionConditionalRollbackErrors, FunctionConditionalRollbackResponses, FunctionCreateData, FunctionCreateErrors, FunctionCreateResponses, FunctionDeleteData, FunctionDeleteErrors, FunctionDeleteResponses, FunctionDownloadUrlData, FunctionDownloadUrlErrors, FunctionDownloadUrlResponses, FunctionForkData, FunctionForkErrors, FunctionForkResponses, FunctionMetadataUpdateData, FunctionMetadataUpdateErrors, FunctionMetadataUpdateResponses, FunctionRollbackData, FunctionRollbackErrors, FunctionRollbackResponses, FunctionRunGetMetadataData, FunctionRunGetMetadataErrors, FunctionRunGetMetadataResponses, FunctionRunStartData, FunctionRunStartErrors, FunctionRunStartResponses, FunctionRunStopData, FunctionRunStopErrors, FunctionRunStopResponses, FunctionRuntimeHealthData, FunctionRuntimeHealthErrors, FunctionRuntimeHealthResponses, FunctionRunUpdateMetadataData, FunctionRunUpdateMetadataErrors, FunctionRunUpdateMetadataResponses, FunctionScheduleDeleteData, FunctionScheduleDeleteErrors, FunctionScheduleDeleteResponses, FunctionSchedulesAddData, FunctionSchedulesAddErrors, FunctionSchedulesAddResponses, FunctionScheduleSetData, FunctionScheduleSetErrors, FunctionScheduleSetResponses, FunctionSchedulesListData, FunctionSchedulesListErrors, FunctionSchedulesListResponses, FunctionSchedulesRemoveData, FunctionSchedulesRemoveErrors, FunctionSchedulesRemoveResponses, FunctionSchedulesResumeData, FunctionSchedulesResumeErrors, FunctionSchedulesResumeResponses, FunctionSchedulesUpdateData, FunctionSchedulesUpdateErrors, FunctionSchedulesUpdateResponses, FunctionUpdateData, FunctionUpdateErrors, FunctionUpdateResponses, GetPaymentData, GetPaymentErrors, GetPaymentResponses, GetPaymentWalletConnectionData, GetPaymentWalletConnectionErrors, GetPaymentWalletConnectionResponses, GetPolicyData, GetPolicyErrors, GetPolicyResponses, GetScriptData, GetScriptErrors, GetScriptResponses, GetSecretData, GetSecretErrors, GetSecretResponses, GetSessionScriptData, GetSessionScriptErrors, GetSessionScriptResponses, GetUsageData, GetUsageErrors, GetUsageLogsData, GetUsageLogsErrors, GetUsageLogsResponses, GetUsageResponses, HealthCheckData, HealthCheckResponses, HistoryData, HistoryErrors, HistoryResponses, InvalidateData, InvalidateErrors, InvalidateResponses, LimitsData, LimitsErrors, LimitsResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListDataApisData, ListDataApisErrors, ListDataApisResponses, ListFunctionRunsByFunctionIdData, ListFunctionRunsByFunctionIdErrors, ListFunctionRunsByFunctionIdResponses, ListFunctionsData, ListFunctionsErrors, ListFunctionsResponses, ListMonitorsData, ListMonitorsErrors, ListMonitorsResponses, ListPaymentRequestsData, ListPaymentRequestsErrors, ListPaymentRequestsResponses, ListPersonasData, ListPersonasErrors, ListPersonasResponses, ListSecretProxyHostPresetsData, ListSecretProxyHostPresetsErrors, ListSecretProxyHostPresetsResponses, ListSecretsData, ListSecretsErrors, ListSecretsResponses, ListSessionFilesData, ListSessionFilesErrors, ListSessionFilesResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListVaultsData, ListVaultsErrors, ListVaultsResponses, MailboxConnectTokenData, MailboxConnectTokenErrors, MailboxConnectTokenResponses, MailboxDeleteData, MailboxDeleteErrors, MailboxDeleteResponses, MailboxGetData, MailboxGetErrors, MailboxGetResponses, MailboxListData, MailboxListErrors, MailboxListResponses, MailboxSyncData, MailboxSyncErrors, MailboxSyncResponses, MailboxUpdateData, MailboxUpdateErrors, MailboxUpdateResponses, ManagedAuthConnectLinkCreateData, ManagedAuthConnectLinkCreateErrors, ManagedAuthConnectLinkCreateResponses, MapsSearchData, MapsSearchErrors, MapsSearchResponses, NewsSearchData, NewsSearchErrors, NewsSearchResponses, PageActData, PageActErrors, PageActResponses, PageCheckData, PageCheckErrors, PageCheckResponses, PageChooseData, PageChooseErrors, PageChooseResponses, PageDocumentReadData, PageDocumentReadErrors, PageDocumentReadResponses, PageExecuteData, PageExecuteErrors, PageExecuteResponses, PageObserveData, PageObserveErrors, PageObserveResponses, PageScrapeData, PageScrapeErrors, PageScrapeResponses, PageScreenshotData, PageScreenshotErrors, PageScreenshotResponses, PeopleEnrichData, PeopleEnrichErrors, PeopleEnrichResponses, PersonaCreateData, PersonaCreateErrors, PersonaCreateResponses, PersonaDeleteData, PersonaDeleteErrors, PersonaDeleteResponses, PersonaEmailsListData, PersonaEmailsListErrors, PersonaEmailsListResponses, PersonaGetData, PersonaGetErrors, PersonaGetResponses, PersonaSmsListData, PersonaSmsListErrors, PersonaSmsListResponses, PersonaUpdateData, PersonaUpdateErrors, PersonaUpdateResponses, PrepareRunPayloadUploadData, PrepareRunPayloadUploadErrors, PrepareRunPayloadUploadResponses, ProfileCookiesGetData, ProfileCookiesGetErrors, ProfileCookiesGetResponses, ProfileCookiesSetData, ProfileCookiesSetErrors, ProfileCookiesSetResponses, ProfileCreateData, ProfileCreateErrors, ProfileCreateResponses, ProfileDeleteData, ProfileDeleteErrors, ProfileDeleteResponses, ProfileDuplicateData, ProfileDuplicateErrors, ProfileDuplicateResponses, ProfileGetData, ProfileGetErrors, ProfileGetResponses, ProfileListData, ProfileListErrors, ProfileListResponses, ProfileSessionConfigDeleteData, ProfileSessionConfigDeleteErrors, ProfileSessionConfigDeleteResponses, ProfileSessionConfigGetData, ProfileSessionConfigGetErrors, ProfileSessionConfigGetResponses, ProfileSessionConfigSetData, ProfileSessionConfigSetErrors, ProfileSessionConfigSetResponses, ProfileStateSetData, ProfileStateSetErrors, ProfileStateSetResponses, ReadyCheckData, ReadyCheckResponses, RecommendLaunchPresetData, RecommendLaunchPresetErrors, RecommendLaunchPresetResponses, RetrieveChangeData, RetrieveChangeErrors, RetrieveChangeResponses, RetrieveData, RetrieveDeliveryData, RetrieveDeliveryErrors, RetrieveDeliveryResponses, RetrieveErrors, RetrieveResponses, RetrieveRunData, RetrieveRunErrors, RetrieveRunResponses, RetryData, RetryErrors, RetryResponses, RotateSecretData, RotateSecretErrors, RotateSecretResponses, RunNowData, RunNowErrors, RunNowResponses, RunsData, RunsErrors, RunsResponses, ScrapeFromHtmlData, ScrapeFromHtmlErrors, ScrapeFromHtmlResponses, ScrapeWebpageData, ScrapeWebpageErrors, ScrapeWebpageResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SessionAuthReadinessData, SessionAuthReadinessErrors, SessionAuthReadinessResponses, SessionCookiesGetData, SessionCookiesGetErrors, SessionCookiesGetResponses, SessionCookiesSetData, SessionCookiesSetErrors, SessionCookiesSetResponses, SessionDebugInfoData, SessionDebugInfoErrors, SessionDebugInfoResponses, SessionMouseReplayData, SessionMouseReplayErrors, SessionMouseReplayResponses, SessionNetworkLogsData, SessionNetworkLogsErrors, SessionNetworkLogsResponses, SessionOffsetData, SessionOffsetErrors, SessionOffsetResponses, SessionPauseData, SessionPauseErrors, SessionPauseResponses, SessionProfilePreviewData, SessionProfilePreviewErrors, SessionProfilePreviewResponses, SessionProfileSaveData, SessionProfileSaveErrors, SessionProfileSaveResponses, SessionReplayData, SessionReplayErrors, SessionReplayResponses, SessionResumeData, SessionResumeErrors, SessionResumeResponses, SessionStartData, SessionStartErrors, SessionStartResponses, SessionStatusData, SessionStatusErrors, SessionStatusResponses, SessionStepsData, SessionStepsErrors, SessionStepsResponses, SessionStopData, SessionStopErrors, SessionStopResponses, StoreSecretData, StoreSecretErrors, StoreSecretResponses, StyleguideEndpointData, StyleguideEndpointErrors, StyleguideEndpointResponses, SummaryData, SummaryErrors, SummaryResponses, UpdateData, UpdateErrors, UpdateResponses, UploadSessionFileData, UploadSessionFileErrors, UploadSessionFileResponses, VaultCreateData, VaultCreateErrors, VaultCreateResponses, VaultCredentialsAddData, VaultCredentialsAddErrors, VaultCredentialsAddResponses, VaultCredentialsDeleteData, VaultCredentialsDeleteErrors, VaultCredentialsDeleteResponses, VaultCredentialsGetData, VaultCredentialsGetErrors, VaultCredentialsGetResponses, VaultCredentialsListData, VaultCredentialsListErrors, VaultCredentialsListResponses, VaultCreditCardDeleteData, VaultCreditCardDeleteErrors, VaultCreditCardDeleteResponses, VaultCreditCardGetData, VaultCreditCardGetErrors, VaultCreditCardGetResponses, VaultCreditCardSetData, VaultCreditCardSetErrors, VaultCreditCardSetResponses, VaultDeleteData, VaultDeleteErrors, VaultDeleteResponses, VaultUpdateData, VaultUpdateErrors, VaultUpdateResponses, YoutubeEndpointData, YoutubeEndpointErrors, YoutubeEndpointResponses } from './types.gen';
+import type { AccountChangesData, AccountChangesErrors, AccountChangesResponses, AccountRunsData, AccountRunsErrors, AccountRunsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentStatusData, AgentStatusErrors, AgentStatusResponses, AgentStopData, AgentStopErrors, AgentStopResponses, AnythingStartData, AnythingStartErrors, AnythingStartResponse, AnythingStartResponses, AttemptsData, AttemptsErrors, AttemptsResponses, BrandRetrieveData, BrandRetrieveErrors, BrandRetrieveResponses, ChangesData, ChangesErrors, ChangesResponses, ConnectLinkContextData, ConnectLinkContextErrors, ConnectLinkContextResponses, ConnectLinkMailboxConnectData, ConnectLinkMailboxConnectErrors, ConnectLinkMailboxConnectResponses, ConnectLinkMailboxesData, ConnectLinkMailboxesErrors, ConnectLinkMailboxesResponses, ConnectLinkMailboxSyncData, ConnectLinkMailboxSyncErrors, ConnectLinkMailboxSyncResponses, ConnectLinkStatusData, ConnectLinkStatusErrors, ConnectLinkStatusResponses, ConnectLinkSubmitData, ConnectLinkSubmitErrors, ConnectLinkSubmitResponses, ConnectPaymentWalletData, ConnectPaymentWalletErrors, ConnectPaymentWalletResponses, CreateData, CreateErrors, CreatePaymentData, CreatePaymentErrors, CreatePaymentResponses, CreateResponses, CreateShareData, CreateShareErrors, CreateShareResponses, CreditUsageData, CreditUsageErrors, CreditUsageResponses, DeleteData, DeleteErrors, DeleteResponses, DeleteSecretData, DeleteSecretErrors, DeleteSecretResponses, DeleteSessionFileData, DeleteSessionFileErrors, DeleteSessionFileResponses, DeliveriesData, DeliveriesErrors, DeliveriesResponses, DetailData, DetailErrors, DetailResponses, DisconnectPaymentWalletData, DisconnectPaymentWalletErrors, DisconnectPaymentWalletResponses, DownloadRunPayloadData, DownloadRunPayloadErrors, DownloadRunPayloadResponses, DownloadSessionFileData, DownloadSessionFileErrors, DownloadSessionFileResponses, ExecuteSessionFileData, ExecuteSessionFileErrors, ExecuteSessionFileResponses, ExtractProductEndpointData, ExtractProductEndpointErrors, ExtractProductEndpointResponses, FetchSpecializedDataData, FetchSpecializedDataErrors, FetchSpecializedDataResponses, FunctionConditionalRollbackData, FunctionConditionalRollbackErrors, FunctionConditionalRollbackResponses, FunctionCreateData, FunctionCreateErrors, FunctionCreateResponses, FunctionDeleteData, FunctionDeleteErrors, FunctionDeleteResponses, FunctionDownloadUrlData, FunctionDownloadUrlErrors, FunctionDownloadUrlResponses, FunctionForkData, FunctionForkErrors, FunctionForkResponses, FunctionMetadataUpdateData, FunctionMetadataUpdateErrors, FunctionMetadataUpdateResponses, FunctionRollbackData, FunctionRollbackErrors, FunctionRollbackResponses, FunctionRunGetMetadataData, FunctionRunGetMetadataErrors, FunctionRunGetMetadataResponses, FunctionRunStartData, FunctionRunStartErrors, FunctionRunStartResponses, FunctionRunStopData, FunctionRunStopErrors, FunctionRunStopResponses, FunctionRuntimeHealthData, FunctionRuntimeHealthErrors, FunctionRuntimeHealthResponses, FunctionRunUpdateMetadataData, FunctionRunUpdateMetadataErrors, FunctionRunUpdateMetadataResponses, FunctionScheduleDeleteData, FunctionScheduleDeleteErrors, FunctionScheduleDeleteResponses, FunctionSchedulesAddData, FunctionSchedulesAddErrors, FunctionSchedulesAddResponses, FunctionScheduleSetData, FunctionScheduleSetErrors, FunctionScheduleSetResponses, FunctionSchedulesListData, FunctionSchedulesListErrors, FunctionSchedulesListResponses, FunctionSchedulesRemoveData, FunctionSchedulesRemoveErrors, FunctionSchedulesRemoveResponses, FunctionSchedulesResumeData, FunctionSchedulesResumeErrors, FunctionSchedulesResumeResponses, FunctionSchedulesUpdateData, FunctionSchedulesUpdateErrors, FunctionSchedulesUpdateResponses, FunctionUpdateData, FunctionUpdateErrors, FunctionUpdateResponses, GetPaymentData, GetPaymentErrors, GetPaymentResponses, GetPaymentWalletConnectionData, GetPaymentWalletConnectionErrors, GetPaymentWalletConnectionResponses, GetPolicyData, GetPolicyErrors, GetPolicyResponses, GetScriptData, GetScriptErrors, GetScriptResponses, GetSecretData, GetSecretErrors, GetSecretResponses, GetSessionScriptData, GetSessionScriptErrors, GetSessionScriptResponses, GetUsageData, GetUsageErrors, GetUsageLogsData, GetUsageLogsErrors, GetUsageLogsResponses, GetUsageResponses, HealthCheckData, HealthCheckResponses, HistoryData, HistoryErrors, HistoryResponses, InvalidateData, InvalidateErrors, InvalidateResponses, LimitsData, LimitsErrors, LimitsResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListDataApisData, ListDataApisErrors, ListDataApisResponses, ListFunctionRunsByFunctionIdData, ListFunctionRunsByFunctionIdErrors, ListFunctionRunsByFunctionIdResponses, ListFunctionsData, ListFunctionsErrors, ListFunctionsResponses, ListMonitorsData, ListMonitorsErrors, ListMonitorsResponses, ListPaymentRequestsData, ListPaymentRequestsErrors, ListPaymentRequestsResponses, ListPersonasData, ListPersonasErrors, ListPersonasResponses, ListSecretProxyHostPresetsData, ListSecretProxyHostPresetsErrors, ListSecretProxyHostPresetsResponses, ListSecretsData, ListSecretsErrors, ListSecretsResponses, ListSessionFilesData, ListSessionFilesErrors, ListSessionFilesResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListSharesData, ListSharesErrors, ListSharesResponses, ListVaultsData, ListVaultsErrors, ListVaultsResponses, MailboxConnectTokenData, MailboxConnectTokenErrors, MailboxConnectTokenResponses, MailboxDeleteData, MailboxDeleteErrors, MailboxDeleteResponses, MailboxGetData, MailboxGetErrors, MailboxGetResponses, MailboxListData, MailboxListErrors, MailboxListResponses, MailboxSyncData, MailboxSyncErrors, MailboxSyncResponses, MailboxUpdateData, MailboxUpdateErrors, MailboxUpdateResponses, ManagedAuthConnectLinkCreateData, ManagedAuthConnectLinkCreateErrors, ManagedAuthConnectLinkCreateResponses, ManagedCheckoutRunReadData, ManagedCheckoutRunReadErrors, ManagedCheckoutRunReadResponses, ManagedCheckoutRunStartData, ManagedCheckoutRunStartErrors, ManagedCheckoutRunStartResponses, MapsSearchData, MapsSearchErrors, MapsSearchResponses, NewsSearchData, NewsSearchErrors, NewsSearchResponses, PageActData, PageActErrors, PageActResponses, PageCheckData, PageCheckErrors, PageCheckResponses, PageChooseData, PageChooseErrors, PageChooseResponses, PageDocumentReadData, PageDocumentReadErrors, PageDocumentReadResponses, PageExecuteData, PageExecuteErrors, PageExecuteResponses, PageObserveData, PageObserveErrors, PageObserveResponses, PageScrapeData, PageScrapeErrors, PageScrapeResponses, PageScreenshotData, PageScreenshotErrors, PageScreenshotResponses, PeopleEnrichData, PeopleEnrichErrors, PeopleEnrichResponses, PersonaCreateData, PersonaCreateErrors, PersonaCreateResponses, PersonaDeleteData, PersonaDeleteErrors, PersonaDeleteResponses, PersonaEmailsListData, PersonaEmailsListErrors, PersonaEmailsListResponses, PersonaGetData, PersonaGetErrors, PersonaGetResponses, PersonaSmsListData, PersonaSmsListErrors, PersonaSmsListResponses, PersonaUpdateData, PersonaUpdateErrors, PersonaUpdateResponses, PrepareRunPayloadUploadData, PrepareRunPayloadUploadErrors, PrepareRunPayloadUploadResponses, ProfileCookiesGetData, ProfileCookiesGetErrors, ProfileCookiesGetResponses, ProfileCookiesSetData, ProfileCookiesSetErrors, ProfileCookiesSetResponses, ProfileCreateData, ProfileCreateErrors, ProfileCreateResponses, ProfileDeleteData, ProfileDeleteErrors, ProfileDeleteResponses, ProfileDuplicateData, ProfileDuplicateErrors, ProfileDuplicateResponses, ProfileGetData, ProfileGetErrors, ProfileGetResponses, ProfileListData, ProfileListErrors, ProfileListResponses, ProfileSessionConfigDeleteData, ProfileSessionConfigDeleteErrors, ProfileSessionConfigDeleteResponses, ProfileSessionConfigGetData, ProfileSessionConfigGetErrors, ProfileSessionConfigGetResponses, ProfileSessionConfigSetData, ProfileSessionConfigSetErrors, ProfileSessionConfigSetResponses, ProfileStateSetData, ProfileStateSetErrors, ProfileStateSetResponses, ReadyCheckData, ReadyCheckResponses, RecommendLaunchPresetData, RecommendLaunchPresetErrors, RecommendLaunchPresetResponses, RetrieveChangeData, RetrieveChangeErrors, RetrieveChangeResponses, RetrieveData, RetrieveDeliveryData, RetrieveDeliveryErrors, RetrieveDeliveryResponses, RetrieveErrors, RetrieveResponses, RetrieveRunData, RetrieveRunErrors, RetrieveRunResponses, RetryData, RetryErrors, RetryResponses, RevokeShareData, RevokeShareErrors, RevokeShareResponses, RotateSecretData, RotateSecretErrors, RotateSecretResponses, RunNowData, RunNowErrors, RunNowResponses, RunsData, RunsErrors, RunsResponses, ScrapeFromHtmlData, ScrapeFromHtmlErrors, ScrapeFromHtmlResponses, ScrapeWebpageData, ScrapeWebpageErrors, ScrapeWebpageResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SessionAuthReadinessData, SessionAuthReadinessErrors, SessionAuthReadinessResponses, SessionCookiesGetData, SessionCookiesGetErrors, SessionCookiesGetResponses, SessionCookiesSetData, SessionCookiesSetErrors, SessionCookiesSetResponses, SessionDebugInfoData, SessionDebugInfoErrors, SessionDebugInfoResponses, SessionMouseReplayData, SessionMouseReplayErrors, SessionMouseReplayResponses, SessionNetworkLogsData, SessionNetworkLogsErrors, SessionNetworkLogsResponses, SessionOffsetData, SessionOffsetErrors, SessionOffsetResponses, SessionPauseData, SessionPauseErrors, SessionPauseResponses, SessionProfilePreviewData, SessionProfilePreviewErrors, SessionProfilePreviewResponses, SessionProfileSaveData, SessionProfileSaveErrors, SessionProfileSaveResponses, SessionReplayData, SessionReplayErrors, SessionReplayResponses, SessionResumeData, SessionResumeErrors, SessionResumeResponses, SessionStartData, SessionStartErrors, SessionStartResponses, SessionStatusData, SessionStatusErrors, SessionStatusResponses, SessionStepsData, SessionStepsErrors, SessionStepsResponses, SessionStopData, SessionStopErrors, SessionStopResponses, SharedSessionData, SharedSessionErrors, SharedSessionResponses, StoreSecretData, StoreSecretErrors, StoreSecretResponses, StyleguideEndpointData, StyleguideEndpointErrors, StyleguideEndpointResponses, SummaryData, SummaryErrors, SummaryResponses, UpdateData, UpdateErrors, UpdateResponses, UploadSessionFileData, UploadSessionFileErrors, UploadSessionFileResponses, VaultCreateData, VaultCreateErrors, VaultCreateResponses, VaultCredentialsAddData, VaultCredentialsAddErrors, VaultCredentialsAddResponses, VaultCredentialsDeleteData, VaultCredentialsDeleteErrors, VaultCredentialsDeleteResponses, VaultCredentialsGetData, VaultCredentialsGetErrors, VaultCredentialsGetResponses, VaultCredentialsListData, VaultCredentialsListErrors, VaultCredentialsListResponses, VaultCreditCardDeleteData, VaultCreditCardDeleteErrors, VaultCreditCardDeleteResponses, VaultCreditCardGetData, VaultCreditCardGetErrors, VaultCreditCardGetResponses, VaultCreditCardSetData, VaultCreditCardSetErrors, VaultCreditCardSetResponses, VaultDeleteData, VaultDeleteErrors, VaultDeleteResponses, VaultUpdateData, VaultUpdateErrors, VaultUpdateResponses, YoutubeEndpointData, YoutubeEndpointErrors, YoutubeEndpointResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -326,6 +326,42 @@ export const downloadSessionFile = <ThrowOnError extends boolean = false>(option
 });
 
 /**
+ * List Shares
+ */
+export const listShares = <ThrowOnError extends boolean = false>(options: Options<ListSharesData, ThrowOnError>): RequestResult<ListSharesResponses, ListSharesErrors, ThrowOnError> => (options.client ?? client).get<ListSharesResponses, ListSharesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares',
+    ...options
+});
+
+/**
+ * Create Share
+ */
+export const createShare = <ThrowOnError extends boolean = false>(options: Options<CreateShareData, ThrowOnError>): RequestResult<CreateShareResponses, CreateShareErrors, ThrowOnError> => (options.client ?? client).post<CreateShareResponses, CreateShareErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Revoke Share
+ */
+export const revokeShare = <ThrowOnError extends boolean = false>(options: Options<RevokeShareData, ThrowOnError>): RequestResult<RevokeShareResponses, RevokeShareErrors, ThrowOnError> => (options.client ?? client).delete<RevokeShareResponses, RevokeShareErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares/{share_id}',
+    ...options
+});
+
+/**
+ * Shared Session
+ */
+export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
+
+/**
  * Function Runtime Health
  */
 export const functionRuntimeHealth = <ThrowOnError extends boolean = false>(options?: Options<FunctionRuntimeHealthData, ThrowOnError>): RequestResult<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError> => (options?.client ?? client).get<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError>({
@@ -618,121 +654,6 @@ export const listFunctionRunsByFunctionId = <ThrowOnError extends boolean = fals
 });
 
 /**
- * Vault Create
- */
-export const vaultCreate = <ThrowOnError extends boolean = false>(options: Options<VaultCreateData, ThrowOnError>): RequestResult<VaultCreateResponses, VaultCreateErrors, ThrowOnError> => (options.client ?? client).post<VaultCreateResponses, VaultCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/create',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Credentials Delete
- */
-export const vaultCredentialsDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsDeleteData, ThrowOnError>): RequestResult<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options
-});
-
-/**
- * Vault Credentials Get
- */
-export const vaultCredentialsGet = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsGetData, ThrowOnError>): RequestResult<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options
-});
-
-/**
- * Vault Credentials Add
- */
-export const vaultCredentialsAdd = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsAddData, ThrowOnError>): RequestResult<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError> => (options.client ?? client).post<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/credentials',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Delete
- */
-export const vaultDelete = <ThrowOnError extends boolean = false>(options: Options<VaultDeleteData, ThrowOnError>): RequestResult<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options
-});
-
-/**
- * Vault Credentials List
- */
-export const vaultCredentialsList = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsListData, ThrowOnError>): RequestResult<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options
-});
-
-/**
- * Vault Update
- */
-export const vaultUpdate = <ThrowOnError extends boolean = false>(options: Options<VaultUpdateData, ThrowOnError>): RequestResult<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError> => (options.client ?? client).patch<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Vault Credit Card Delete
- */
-export const vaultCreditCardDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardDeleteData, ThrowOnError>): RequestResult<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options
-});
-
-/**
- * Vault Credit Card Get
- */
-export const vaultCreditCardGet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardGetData, ThrowOnError>): RequestResult<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options
-});
-
-/**
- * Vault Credit Card Set
- */
-export const vaultCreditCardSet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardSetData, ThrowOnError>): RequestResult<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError> => (options.client ?? client).post<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults/{vault_id}/card',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List Vaults
- */
-export const listVaults = <ThrowOnError extends boolean = false>(options?: Options<ListVaultsData, ThrowOnError>): RequestResult<ListVaultsResponses, ListVaultsErrors, ThrowOnError> => (options?.client ?? client).get<ListVaultsResponses, ListVaultsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vaults',
-    ...options
-});
-
-/**
  * Connect Payment Wallet
  */
 export const connectPaymentWallet = <ThrowOnError extends boolean = false>(options: Options<ConnectPaymentWalletData, ThrowOnError>): RequestResult<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError> => (options.client ?? client).post<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError>({
@@ -772,15 +693,6 @@ export const createPayment = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * List Payment Requests
- */
-export const listPaymentRequests = <ThrowOnError extends boolean = false>(options?: Options<ListPaymentRequestsData, ThrowOnError>): RequestResult<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError> => (options?.client ?? client).get<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payments',
-    ...options
-});
-
-/**
  * Get Payment Wallet Connection
  */
 export const getPaymentWalletConnection = <ThrowOnError extends boolean = false>(options?: Options<GetPaymentWalletConnectionData, ThrowOnError>): RequestResult<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError> => (options?.client ?? client).get<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError>({
@@ -799,114 +711,21 @@ export const getPayment = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Profile Create
- */
-export const profileCreate = <ThrowOnError extends boolean = false>(options: Options<ProfileCreateData, ThrowOnError>): RequestResult<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError> => (options.client ?? client).post<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/create',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Delete
- */
-export const profileDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileDeleteData, ThrowOnError>): RequestResult<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}',
-    ...options
-});
-
-/**
- * Profile Get
- */
-export const profileGet = <ThrowOnError extends boolean = false>(options: Options<ProfileGetData, ThrowOnError>): RequestResult<ProfileGetResponses, ProfileGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileGetResponses, ProfileGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}',
-    ...options
-});
-
-/**
- * Profile Duplicate
- */
-export const profileDuplicate = <ThrowOnError extends boolean = false>(options: Options<ProfileDuplicateData, ThrowOnError>): RequestResult<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError> => (options.client ?? client).post<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Cookies Get
- */
-export const profileCookiesGet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesGetData, ThrowOnError>): RequestResult<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/cookies',
-    ...options
-});
-
-/**
- * Profile Cookies Set
- */
-export const profileCookiesSet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesSetData, ThrowOnError>): RequestResult<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/cookies',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile State Set
- */
-export const profileStateSet = <ThrowOnError extends boolean = false>(options: Options<ProfileStateSetData, ThrowOnError>): RequestResult<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/state',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Profile Session Config Delete
+ * Managed Checkout Run Start
  *
- * Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
- */
-export const profileSessionConfigDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigDeleteData, ThrowOnError>): RequestResult<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
-    ...options
-});
-
-/**
- * Profile Session Config Get
+ * Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid
+ * and no order is placed.
  *
- * Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
- */
-export const profileSessionConfigGet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigGetData, ThrowOnError>): RequestResult<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
-    ...options
-});
-
-/**
- * Profile Session Config Set
+ * Answers 202 with the run's id at once; read the run with `GET /managed-checkout/runs/{run_id}`. Notte starts the
+ * run's browser session under your key with the store's own session settings, runs the store's checkout function
+ * on it and stops it afterwards. The session and the run are your workspace's: they are billed to it and count
+ * against its limits.
  *
- * Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
+ * An unknown `store` is a 404.
  */
-export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigSetData, ThrowOnError>): RequestResult<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError> => (options.client ?? client).put<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError>({
+export const managedCheckoutRunStart = <ThrowOnError extends boolean = false>(options: Options<ManagedCheckoutRunStartData, ThrowOnError>): RequestResult<ManagedCheckoutRunStartResponses, ManagedCheckoutRunStartErrors, ThrowOnError> => (options.client ?? client).post<ManagedCheckoutRunStartResponses, ManagedCheckoutRunStartErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles/{profile_id}/session-config',
+    url: '/managed-checkout/runs',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -915,11 +734,13 @@ export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(op
 });
 
 /**
- * Profile List
+ * Managed Checkout Run Read
+ *
+ * Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.
  */
-export const profileList = <ThrowOnError extends boolean = false>(options?: Options<ProfileListData, ThrowOnError>): RequestResult<ProfileListResponses, ProfileListErrors, ThrowOnError> => (options?.client ?? client).get<ProfileListResponses, ProfileListErrors, ThrowOnError>({
+export const managedCheckoutRunRead = <ThrowOnError extends boolean = false>(options: Options<ManagedCheckoutRunReadData, ThrowOnError>): RequestResult<ManagedCheckoutRunReadResponses, ManagedCheckoutRunReadErrors, ThrowOnError> => (options.client ?? client).get<ManagedCheckoutRunReadResponses, ManagedCheckoutRunReadErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/profiles',
+    url: '/managed-checkout/runs/{run_id}',
     ...options
 });
 
@@ -988,46 +809,6 @@ export const connectLinkSubmit = <ThrowOnError extends boolean = false>(options:
 export const connectLinkStatus = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkStatusData, ThrowOnError>): RequestResult<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError> => (options.client ?? client).get<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError>({ url: '/managed-auth/connect-links/status', ...options });
 
 /**
- * List Secrets
- */
-export const listSecrets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretsData, ThrowOnError>): RequestResult<ListSecretsResponses, ListSecretsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretsResponses, ListSecretsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets',
-    ...options
-});
-
-/**
- * Store Secret
- */
-export const storeSecret = <ThrowOnError extends boolean = false>(options: Options<StoreSecretData, ThrowOnError>): RequestResult<StoreSecretResponses, StoreSecretErrors, ThrowOnError> => (options.client ?? client).post<StoreSecretResponses, StoreSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get Secret
- */
-export const getSecret = <ThrowOnError extends boolean = false>(options: Options<GetSecretData, ThrowOnError>): RequestResult<GetSecretResponses, GetSecretErrors, ThrowOnError> => (options.client ?? client).get<GetSecretResponses, GetSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets/{name}',
-    ...options
-});
-
-/**
- * Delete Secret
- */
-export const deleteSecret = <ThrowOnError extends boolean = false>(options: Options<DeleteSecretData, ThrowOnError>): RequestResult<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/secrets/{secret_id}',
-    ...options
-});
-
-/**
  * Health Check
  */
 export const healthCheck = <ThrowOnError extends boolean = false>(options?: Options<HealthCheckData, ThrowOnError>): RequestResult<HealthCheckResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthCheckResponses, unknown, ThrowOnError>({ url: '/health', ...options });
@@ -1043,19 +824,6 @@ export const readyCheck = <ThrowOnError extends boolean = false>(options?: Optio
 export const scrapeWebpage = <ThrowOnError extends boolean = false>(options: Options<ScrapeWebpageData, ThrowOnError>): RequestResult<ScrapeWebpageResponses, ScrapeWebpageErrors, ThrowOnError> => (options.client ?? client).post<ScrapeWebpageResponses, ScrapeWebpageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/scrape',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Search Web
- */
-export const searchWeb = <ThrowOnError extends boolean = false>(options: Options<SearchWebData, ThrowOnError>): RequestResult<SearchWebResponses, SearchWebErrors, ThrowOnError> => (options.client ?? client).post<SearchWebResponses, SearchWebErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/search',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1514,6 +1282,21 @@ export const mailboxUpdate = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * List Payment Requests
+ *
+ * List payments, newest first.
+ *
+ * With an organization API key, owners and admins see every payment of the
+ * organization, members their own. With a personal key, your own payments.
+ * Approval and verification links are returned only on your own payments.
+ */
+export const listPaymentRequests = <ThrowOnError extends boolean = false>(options?: Options<ListPaymentRequestsData, ThrowOnError>): RequestResult<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError> => (options?.client ?? client).get<ListPaymentRequestsResponses, ListPaymentRequestsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/payments',
+    ...options
+});
+
+/**
  * List Personas
  *
  * Retrieves all active personas associated to the user's account.
@@ -1614,6 +1397,239 @@ export const personaSmsList = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Profile List
+ *
+ * List all profiles for the authenticated user.
+ *
+ * Supports pagination and filtering by name.
+ *
+ * Args:
+ * request: List request with pagination and optional name filter
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * PaginatedResponse[ProfileResponse]: Paginated list of profiles
+ *
+ * Example:
+ * ```python
+ * profiles = client.profiles.list(page=1, page_size=10)
+ * for profile in profiles:
+ * print(profile.name)
+ * ```
+ */
+export const profileList = <ThrowOnError extends boolean = false>(options?: Options<ProfileListData, ThrowOnError>): RequestResult<ProfileListResponses, ProfileListErrors, ThrowOnError> => (options?.client ?? client).get<ProfileListResponses, ProfileListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles',
+    ...options
+});
+
+/**
+ * Profile Create
+ *
+ * Create a new browser profile.
+ *
+ * Browser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)
+ * across multiple sessions.
+ *
+ * Args:
+ * request: Profile creation request with optional name
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * ProfileResponse: Created profile with ID and metadata
+ *
+ * Example:
+ * ```python
+ * profile = client.profiles.create(name="my-profile")
+ * print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8
+ * ```
+ */
+export const profileCreate = <ThrowOnError extends boolean = false>(options: Options<ProfileCreateData, ThrowOnError>): RequestResult<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError> => (options.client ?? client).post<ProfileCreateResponses, ProfileCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Delete
+ *
+ * Delete a profile.
+ *
+ * Permanently deletes a profile and all associated browser state from S3.
+ * Users can only delete their own profiles.
+ *
+ * Args:
+ * profile_id: Profile ID to delete
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * dict: Success indicator
+ *
+ * Raises:
+ * 404: Profile not found or user doesn't have access
+ */
+export const profileDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileDeleteData, ThrowOnError>): RequestResult<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileDeleteResponses, ProfileDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}',
+    ...options
+});
+
+/**
+ * Profile Get
+ *
+ * Get a profile by ID.
+ *
+ * Retrieve profile metadata including creation and update timestamps.
+ * Users can only access their own profiles.
+ *
+ * Args:
+ * profile_id: Profile ID to retrieve
+ * auth: Authentication metadata
+ *
+ * Returns:
+ * ProfileResponse: Profile metadata
+ *
+ * Raises:
+ * 404: Profile not found or user doesn't have access
+ */
+export const profileGet = <ThrowOnError extends boolean = false>(options: Options<ProfileGetData, ThrowOnError>): RequestResult<ProfileGetResponses, ProfileGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileGetResponses, ProfileGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}',
+    ...options
+});
+
+/**
+ * Profile Cookies Get
+ *
+ * Get cookies currently persisted in a browser profile.
+ */
+export const profileCookiesGet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesGetData, ThrowOnError>): RequestResult<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileCookiesGetResponses, ProfileCookiesGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/cookies',
+    ...options
+});
+
+/**
+ * Profile Cookies Set
+ *
+ * Persist cookies into a browser profile.
+ *
+ * This writes profile state directly, so cookies are available the next time a
+ * session starts with this profile. Existing localStorage/sessionStorage is
+ * preserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``
+ * upserts cookies by ``(domain, path, name)``.
+ */
+export const profileCookiesSet = <ThrowOnError extends boolean = false>(options: Options<ProfileCookiesSetData, ThrowOnError>): RequestResult<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileCookiesSetResponses, ProfileCookiesSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/cookies',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Duplicate
+ *
+ * Duplicate a browser profile and its last persisted state snapshot.
+ *
+ * When ``name`` is omitted, the source profile name is reused. A source
+ * without persisted state produces a valid empty profile.
+ */
+export const profileDuplicate = <ThrowOnError extends boolean = false>(options: Options<ProfileDuplicateData, ThrowOnError>): RequestResult<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError> => (options.client ?? client).post<ProfileDuplicateResponses, ProfileDuplicateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/duplicate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile Session Config Delete
+ *
+ * Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
+ */
+export const profileSessionConfigDelete = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigDeleteData, ThrowOnError>): RequestResult<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProfileSessionConfigDeleteResponses, ProfileSessionConfigDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options
+});
+
+/**
+ * Profile Session Config Get
+ *
+ * Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
+ */
+export const profileSessionConfigGet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigGetData, ThrowOnError>): RequestResult<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError> => (options.client ?? client).get<ProfileSessionConfigGetResponses, ProfileSessionConfigGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options
+});
+
+/**
+ * Profile Session Config Set
+ *
+ * Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
+ */
+export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(options: Options<ProfileSessionConfigSetData, ThrowOnError>): RequestResult<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError> => (options.client ?? client).put<ProfileSessionConfigSetResponses, ProfileSessionConfigSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/session-config',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Profile State Set
+ *
+ * Import cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.
+ *
+ * Uses the same state format as saving a running cloud browser. No live session
+ * is needed. Values are never returned. With domains and mode=replace, only
+ * matching sites are replaced; unrelated cloud logins remain untouched.
+ * For partial live-tab snapshots, storage_scope=origins replaces only origins
+ * present in each supplied storage map, preserving state from closed tabs.
+ * A Playwright context.storage_state() export can be sent as is: its origins
+ * become local_storage, and IndexedDB is reported as not imported.
+ */
+export const profileStateSet = <ThrowOnError extends boolean = false>(options: Options<ProfileStateSetData, ThrowOnError>): RequestResult<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/profiles/{profile_id}/state',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Search Web
+ *
+ * Search the web using a query and get back relevant URLs and content.
+ *
+ * This is a passthrough to the Linkup search API. All request parameters are forwarded as-is.
+ * See https://docs.linkup.so for the full list of supported parameters.
+ */
+export const searchWeb = <ThrowOnError extends boolean = false>(options: Options<SearchWebData, ThrowOnError>): RequestResult<SearchWebResponses, SearchWebErrors, ThrowOnError> => (options.client ?? client).post<SearchWebResponses, SearchWebErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/search',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List Secret Proxy Host Presets
  *
  * The host presets with their current hosts, so the secret proxy can decrypt exactly the same hosts.
@@ -1621,6 +1637,46 @@ export const personaSmsList = <ThrowOnError extends boolean = false>(options: Op
 export const listSecretProxyHostPresets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretProxyHostPresetsData, ThrowOnError>): RequestResult<ListSecretProxyHostPresetsResponses, ListSecretProxyHostPresetsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretProxyHostPresetsResponses, ListSecretProxyHostPresetsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/secret-proxy/host-presets',
+    ...options
+});
+
+/**
+ * List Secrets
+ */
+export const listSecrets = <ThrowOnError extends boolean = false>(options?: Options<ListSecretsData, ThrowOnError>): RequestResult<ListSecretsResponses, ListSecretsErrors, ThrowOnError> => (options?.client ?? client).get<ListSecretsResponses, ListSecretsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets',
+    ...options
+});
+
+/**
+ * Store Secret
+ */
+export const storeSecret = <ThrowOnError extends boolean = false>(options: Options<StoreSecretData, ThrowOnError>): RequestResult<StoreSecretResponses, StoreSecretErrors, ThrowOnError> => (options.client ?? client).post<StoreSecretResponses, StoreSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Secret
+ */
+export const getSecret = <ThrowOnError extends boolean = false>(options: Options<GetSecretData, ThrowOnError>): RequestResult<GetSecretResponses, GetSecretErrors, ThrowOnError> => (options.client ?? client).get<GetSecretResponses, GetSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets/{name}',
+    ...options
+});
+
+/**
+ * Delete Secret
+ */
+export const deleteSecret = <ThrowOnError extends boolean = false>(options: Options<DeleteSecretData, ThrowOnError>): RequestResult<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSecretResponses, DeleteSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/secrets/{secret_id}',
     ...options
 });
 
@@ -1749,6 +1805,186 @@ export const getUsageLogs = <ThrowOnError extends boolean = false>(options?: Opt
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/usage/logs',
     ...options
+});
+
+/**
+ * List Vaults
+ *
+ * List vaults pertaining to the user
+ */
+export const listVaults = <ThrowOnError extends boolean = false>(options?: Options<ListVaultsData, ThrowOnError>): RequestResult<ListVaultsResponses, ListVaultsErrors, ThrowOnError> => (options?.client ?? client).get<ListVaultsResponses, ListVaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults',
+    ...options
+});
+
+/**
+ * Vault Create
+ *
+ * Create a vault for storing card / credentials
+ *
+ * This vault can only be accessed by the user & api key that created it.
+ * Keep the vault id secret and store it safely. It will only be displayed once.
+ *
+ * Returns:
+ * - `vault_id`: ID of the created vault
+ */
+export const vaultCreate = <ThrowOnError extends boolean = false>(options: Options<VaultCreateData, ThrowOnError>): RequestResult<VaultCreateResponses, VaultCreateErrors, ThrowOnError> => (options.client ?? client).post<VaultCreateResponses, VaultCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Delete
+ *
+ * Delete provided vault
+ *
+ * > All credentials and credit cards stored in the vault will be deleted.
+ */
+export const vaultDelete = <ThrowOnError extends boolean = false>(options: Options<VaultDeleteData, ThrowOnError>): RequestResult<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultDeleteResponses, VaultDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options
+});
+
+/**
+ * Vault Credentials List
+ *
+ * List all credentials from vault
+ */
+export const vaultCredentialsList = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsListData, ThrowOnError>): RequestResult<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsListResponses, VaultCredentialsListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options
+});
+
+/**
+ * Vault Update
+ *
+ * Update vault name
+ *
+ * Updates the name of an existing vault. The name must be between 3 and 50 characters
+ * and can only contain letters, numbers, spaces, hyphens, and underscores.
+ *
+ * Returns:
+ * - Updated vault with new name
+ */
+export const vaultUpdate = <ThrowOnError extends boolean = false>(options: Options<VaultUpdateData, ThrowOnError>): RequestResult<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError> => (options.client ?? client).patch<VaultUpdateResponses, VaultUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Credit Card Delete
+ *
+ * Delete credit card from vault
+ */
+export const vaultCreditCardDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardDeleteData, ThrowOnError>): RequestResult<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCreditCardDeleteResponses, VaultCreditCardDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options
+});
+
+/**
+ * Vault Credit Card Get
+ *
+ * Get stored credit card from the vault
+ */
+export const vaultCreditCardGet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardGetData, ThrowOnError>): RequestResult<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCreditCardGetResponses, VaultCreditCardGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options
+});
+
+/**
+ * Vault Credit Card Set
+ *
+ * Store a credit card within the vault
+ *
+ * All credit card details are encrypted and only you can access them.
+ */
+export const vaultCreditCardSet = <ThrowOnError extends boolean = false>(options: Options<VaultCreditCardSetData, ThrowOnError>): RequestResult<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError> => (options.client ?? client).post<VaultCreditCardSetResponses, VaultCreditCardSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/card',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Vault Credentials Delete
+ *
+ * Delete stored credentials at url
+ */
+export const vaultCredentialsDelete = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsDeleteData, ThrowOnError>): RequestResult<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<VaultCredentialsDeleteResponses, VaultCredentialsDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options
+});
+
+/**
+ * Vault Credentials Get
+ *
+ * Get stored credentials for provided url
+ *
+ * Only the root domain of the url is matching against the credentials. I.e
+ *
+ * ```python
+ * url = "https://www.github.com/login"
+ * ```
+ * will be used to match any request for `*.github.com*` (subdomains are also matching).
+ *
+ * > **Note:** credentials are encrypted and only you can access them.
+ */
+export const vaultCredentialsGet = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsGetData, ThrowOnError>): RequestResult<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError> => (options.client ?? client).get<VaultCredentialsGetResponses, VaultCredentialsGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options
+});
+
+/**
+ * Vault Credentials Add
+ *
+ * Add credentials to the vault for a specific url
+ *
+ * Only the root domain of the url is matching against the credentials. I.e
+ *
+ * ```python
+ * url = "https://www.github.com/login"
+ * ```
+ * will be used to match any request for `*.github.com*` (subdomains are also matching).
+ *
+ * > **Note:** credentials are encrypted and only you can access them.
+ *
+ * Credentials include:
+ * - username: if no email defined
+ * - email: if no username defined
+ * - password: the password to store
+ * - mfa_secret: optional, the mfa secret to store
+ *
+ * Returns:
+ * - `status`: status of the created credentials (one of `success`, `error`)
+ */
+export const vaultCredentialsAdd = <ThrowOnError extends boolean = false>(options: Options<VaultCredentialsAddData, ThrowOnError>): RequestResult<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError> => (options.client ?? client).post<VaultCredentialsAddResponses, VaultCredentialsAddErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/vaults/{vault_id}/credentials',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

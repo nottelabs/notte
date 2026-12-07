@@ -71,7 +71,7 @@ DEFAULT_VIEWPORT_HEIGHT = config.viewport_height
 
 AspectRatio = Literal["5:4", "16:9"]
 DialogPolicy = Literal["auto", "client"]
-SessionOs = Literal["windows", "macos"]
+SessionOs = Literal["windows", "macos", "android"]
 
 DEFAULT_BROWSER_TYPE = config.browser_type
 DEFAULT_USER_AGENT = config.user_agent
@@ -1026,8 +1026,10 @@ class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     accepts beforeunload. "client": your CDP client accepts or dismisses them; Notte dismisses one nobody
     answers within 10 seconds."""
     os: SessionOs | None
-    """The operating system the session's browser presents: windows or macos. When unset, each session gets
-    one at random among those the environment offers."""
+    """The operating system the session's browser presents: windows, macos or android. When unset, each session
+    gets one at random among those the environment offers. An android session is a phone with a mobile viewport
+    and touch input; its viewport comes from the device, so it cannot be combined with viewport_width,
+    viewport_height or aspect_ratio."""
 
 
 class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
@@ -1325,7 +1327,7 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
                 for item in cast(list[Any], proxies)
             ]
         supplied = set(data)
-        if data.get("cdp_url", config.cdp_url) or data.get("aspect_ratio"):
+        if data.get("cdp_url", config.cdp_url) or data.get("aspect_ratio") or data.get("os") == "android":
             _ = data.setdefault("viewport_width", None)
             _ = data.setdefault("viewport_height", None)
         if data.get("cdp_url", config.cdp_url):
@@ -1341,17 +1343,11 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         data = {key: value for key, value in dict(self).items() if key in self.model_fields_set or key not in fields}
         if self._proxy_shorthand is not None and "proxies" in data:
             data["proxies"] = self._proxy_shorthand
-        if not info.exclude_unset and not info.exclude_defaults:
-            for name in ("browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height", "cdp_url"):
-                value = getattr(self, name)
-                if value != ("chromium" if name == "browser_type" else None):
-                    if (
-                        name.startswith("viewport_")
-                        and (self.cdp_url or self.aspect_ratio)
-                        and name not in self.model_fields_set
-                    ):
-                        continue
-                    _ = data.setdefault(name, value)
+        # A remote start sends only the caller's fields: the API applies the profile's saved
+        # settings, then its own defaults. Of the local configuration, only the external
+        # browser a configured `cdp_url` names is sent.
+        if not info.exclude_unset and not info.exclude_defaults and self.cdp_url is not None:
+            _ = data.setdefault("cdp_url", self.cdp_url)
         if info.exclude_defaults:
             data = {
                 key: value
@@ -1421,8 +1417,10 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         SessionOs | None,
         Field(
             description=(
-                "The operating system the session's browser presents: windows or macos. When unset, each "
-                "session gets one at random among those the environment offers."
+                "The operating system the session's browser presents: windows, macos or android. When unset, "
+                "each session gets one at random among those the environment offers. An android session is a "
+                "phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot "
+                "be combined with viewport_width, viewport_height or aspect_ratio."
             )
         ),
     ] = None
@@ -1468,6 +1466,26 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
                 + "`headless=True` sessions still include session replays and access to the live viewer."
             )
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_android_viewport(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        data = cast(dict[str, Any], values)
+        if data.get("os") != "android":
+            return data
+        # An Android session's viewport comes from its device, so the configured
+        # viewport defaults do not apply to it.
+        explicit = [
+            name for name in ("viewport_width", "viewport_height", "aspect_ratio") if data.get(name) is not None
+        ]
+        if explicit:
+            raise ValueError(
+                f"os='android' cannot be set together with {', '.join(explicit)}: the viewport comes from the device"
+            )
+        # A copy: the caller's dictionary keeps its own keys.
+        return {**data, "viewport_width": None, "viewport_height": None}
 
     @model_validator(mode="after")
     def validate_advanced_stealth_cdp_url(self) -> "SessionStartRequest":

@@ -63,6 +63,8 @@ WaitUntil = Literal["commit", "domcontentloaded", "load", "networkidle"]
 _RECORDED_REQUESTS = TRACKED_REQUESTS | {"stylesheet", "image", "font"}
 # how many requests a stalled load's log line names, oldest first
 _STALLED_REQUESTS_SHOWN = 5
+# how long stopping a navigation that never committed may take (`BrowserWindow.stop_pending_navigation`)
+_STOP_NAVIGATION_S = 2.0
 
 
 def document_answer(status: int, status_text: str, title: str | None) -> str | None:
@@ -783,6 +785,25 @@ class BrowserWindow:
         except PlaywrightError:
             return await self.snapshot(screenshot=screenshot, retries=retries - 1, selector=selector, skip_dom=skip_dom)
 
+    async def stop_pending_navigation(self) -> None:
+        """Stops a navigation whose main document never committed. The browser keeps it going after the goto gave up,
+        and until it ends every evaluation and screenshot of the page waits for it, past the goto's budget. Stopped, the
+        page stays on the document it had. Best effort, and nothing to do without CDP (Firefox)."""
+        if not self.is_chromium_based:
+            return
+        try:
+            async with asyncio.timeout(_STOP_NAVIGATION_S):
+                session = await self.get_cdp_session()
+                _: dict[str, Any] = await session.send("Page.stopLoading")  # pyright: ignore [reportUnknownMemberType]
+            return
+        except PlaywrightError:
+            reason = "error"
+        except TimeoutError:
+            reason = "timeout"
+        # a detached session is not reused; the page is usable again once the navigation ends
+        self._invalidate_cdp_session()
+        logger.warning(f"Could not stop the navigation that did not commit ({reason})")
+
     async def _document_loaded(self, timeout_ms: float) -> bool:
         """Whether the current document has already fired its load event."""
         return await self.document_ready_state(timeout_ms) == "complete"
@@ -840,6 +861,7 @@ class BrowserWindow:
                     f"Goto for {url=} timed out before the main document committed "
                     + f"({self.describe_requests_in_flight()})"
                 )
+                await self.stop_pending_navigation()
                 raise PageLoadingError(url=url or self.page.url) from e
             except InvalidProxyError:
                 raise

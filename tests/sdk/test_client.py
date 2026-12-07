@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 import os
-from typing import Any
+from typing import Any, Unpack
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -150,7 +150,9 @@ def test_remote_cdp_session_omits_viewport_on_wire(
     assert "viewport_height" not in request_data
 
 
-def _start_session(api: FakeSession, client: NotteClient, session_id: str) -> SessionResponse:
+def _start_session(
+    api: FakeSession, client: NotteClient, session_id: str, **data: Unpack[SessionStartRequestDict]
+) -> SessionResponse:
     """
     Mocks the HTTP response for starting a session and triggers session initiation.
 
@@ -159,7 +161,7 @@ def _start_session(api: FakeSession, client: NotteClient, session_id: str) -> Se
     """
     api.payload = session_response_dict(session_id)
     api.status_code = 200
-    return client.sessions.start()
+    return client.sessions.start(**data)
 
 
 def _stop_session(api: FakeSession, client: NotteClient, session_id: str) -> SessionResponse:
@@ -179,7 +181,7 @@ def test_start_session(
 ) -> None:
     api = fake(monkeypatch, None)
     session_data: SessionStartRequestDict = {"viewport_width": 1920, "viewport_height": 1080}
-    response = _start_session(api, client=client, session_id=session_id)
+    response = _start_session(api, client=client, session_id=session_id, **session_data)
     assert response.session_id == session_id
     assert response.error is None
 

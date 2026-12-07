@@ -259,6 +259,11 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PATCH Update](https://docs.notte.cc/api-reference/data-apis/update.md)
 - [POST Youtube Endpoint](https://docs.notte.cc/api-reference/data-apis/youtube-endpoint.md)
 
+## Managed Checkout
+
+- [GET Managed Checkout Run Read](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-read.md): Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.
+- [POST Managed Checkout Run Start](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-start.md): Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid
+
 ## Anything
 
 - [POST Anything Start](https://docs.notte.cc/api-reference/anything/anything-start.md): Anything proxy: starts an Anything turn and streams anything-api's answer (an AI SDK UI message stream over server-sent events) byte for byte, without translation. The stream is not bounded by the 60 s request timeout; it ends when anything-api ends it, and an upstream failure after the headers ends the body where it stopped.
@@ -329,7 +334,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Disconnect Payment Wallet](https://docs.notte.cc/api-reference/payments/disconnect-payment-wallet.md)
 - [GET Get Payment](https://docs.notte.cc/api-reference/payments/get-payment.md)
 - [GET Get Payment Wallet Connection](https://docs.notte.cc/api-reference/payments/get-payment-wallet-connection.md)
-- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md)
+- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md): List payments, newest first.
 
 ## Personas
 
@@ -350,6 +355,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Profile Duplicate](https://docs.notte.cc/api-reference/profiles/profile-duplicate.md)
 - [GET Profile Get](https://docs.notte.cc/api-reference/profiles/profile-get.md)
 - [GET Profile List](https://docs.notte.cc/api-reference/profiles/profile-list.md)
+- [DELETE Profile Session Config Delete](https://docs.notte.cc/api-reference/profiles/profile-session-config-delete.md): Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
+- [GET Profile Session Config Get](https://docs.notte.cc/api-reference/profiles/profile-session-config-get.md): Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
+- [PUT Profile Session Config Set](https://docs.notte.cc/api-reference/profiles/profile-session-config-set.md): Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
 - [POST Profile State Set](https://docs.notte.cc/api-reference/profiles/profile-state-set.md)
 
 ## Scrape
@@ -359,7 +367,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Search
 
-- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md)
+- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md): Search the web using a query and get back relevant URLs and content.
 
 ## Secret-Proxy
 
@@ -372,14 +380,20 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [GET List Secrets](https://docs.notte.cc/api-reference/secrets/list-secrets.md)
 - [POST Store Secret](https://docs.notte.cc/api-reference/secrets/store-secret.md)
 
+## Session Sharing
+
+- [GET Shared Session](https://docs.notte.cc/api-reference/session-sharing/shared-session.md)
+
 ## Sessions
 
+- [POST Create Share](https://docs.notte.cc/api-reference/sessions/create-share.md)
 - [DELETE Delete Session File](https://docs.notte.cc/api-reference/sessions/delete-session-file.md)
 - [GET Download Session File](https://docs.notte.cc/api-reference/sessions/download-session-file.md)
 - [POST Execute Session File](https://docs.notte.cc/api-reference/sessions/execute-session-file.md)
 - [GET Get Session Script](https://docs.notte.cc/api-reference/sessions/get-session-script.md): Generate a Python script from a session's trajectory.
 - [GET List Session Files](https://docs.notte.cc/api-reference/sessions/list-session-files.md)
 - [GET List Sessions](https://docs.notte.cc/api-reference/sessions/list-sessions.md): List all sessions for the authenticated user.
+- [GET List Shares](https://docs.notte.cc/api-reference/sessions/list-shares.md)
 - [POST Page Act](https://docs.notte.cc/api-reference/sessions/page-act.md)
 - [POST Page Check](https://docs.notte.cc/api-reference/sessions/page-check.md)
 - [POST Page Choose](https://docs.notte.cc/api-reference/sessions/page-choose.md)
@@ -388,6 +402,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Page Observe](https://docs.notte.cc/api-reference/sessions/page-observe.md)
 - [POST Page Scrape](https://docs.notte.cc/api-reference/sessions/page-scrape.md)
 - [POST Page Screenshot](https://docs.notte.cc/api-reference/sessions/page-screenshot.md)
+- [DELETE Revoke Share](https://docs.notte.cc/api-reference/sessions/revoke-share.md)
 - [GET Session Auth Readiness](https://docs.notte.cc/api-reference/sessions/session-auth-readiness.md)
 - [GET Session Cookies Get](https://docs.notte.cc/api-reference/sessions/session-cookies-get.md)
 - [POST Session Cookies Set](https://docs.notte.cc/api-reference/sessions/session-cookies-set.md)
@@ -413,17 +428,17 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Vaults
 
-- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md)
-- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md)
-- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md)
-- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md)
-- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md)
-- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md)
-- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md)
-- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md)
-- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md)
-- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md)
-- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md)
+- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md): List vaults pertaining to the user
+- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md): Create a vault for storing card / credentials
+- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md): Add credentials to the vault for a specific url
+- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md): Delete stored credentials at url
+- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md): Get stored credentials for provided url
+- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md): List all credentials from vault
+- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md): Delete credit card from vault
+- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md): Get stored credit card from the vault
+- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md): Store a credit card within the vault
+- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md): Delete provided vault
+- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md): Update vault name
 
 <!-- openapi:end -->
 

@@ -5,10 +5,10 @@ leaves out; a field the request sends wins. So the Python SDK must not fill in i
 each start path below has to send exactly the caller's fields, and leaving a field out has to mean
 what sending the SDK default meant (checked against the API's published schema).
 
-Browser settings in the local notte configuration (`viewport_width`, `user_agent`, ...) are the
-caller's own defaults and are sent too. The test configuration (`tests/test_notte_config.toml`) sets a
-1920x1080 viewport, so the expected bodies add it; `test_packaged_config_sends_only_the_caller_fields`
-checks the bodies under the packaged configuration, which sets none.
+Browser settings in the local notte configuration (`viewport_width`, `user_agent`, `browser_type`,
+`chrome_args`) configure local browsers only and are never sent; only a configured `cdp_url`, the
+external browser to connect to, is. The test configuration (`tests/test_notte_config.toml`) sets a
+1920x1080 viewport that no expected body contains.
 """
 
 import asyncio
@@ -33,9 +33,10 @@ from notte_sdk import AsyncNotteClient, NotteClient
 from tests.sdk.test_async_resources import Exchange, exchange_async, exchange_sync
 from tests.sdk.test_async_sessions import CLOSED, SESSION, STOP, router
 from tests.sdk.test_generated_endpoints import SERVER
-from tests.sdk.test_sessions_codegen import DEFAULT_START
 
 REPO = Path(__file__).parents[2]
+# Start fields the local configuration sets defaults for.
+CONFIGURED_FIELDS = {"browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height", "cdp_url"}
 
 START = ("POST", "/sessions/start")
 ROUTES: dict[tuple[str, str], list[tuple[int, Any]]] = {START: [(200, SESSION)], STOP: [(200, CLOSED)]}
@@ -193,20 +194,8 @@ CASES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
 CASE_IDS = [case[0] for case in CASES]
 
 
-def _with_config(kwargs: dict[str, Any], expected: dict[str, Any]) -> dict[str, Any]:
-    """`expected` plus the configured browser settings the caller left out.
-
-    A configured viewport is not sent with an external browser or an aspect ratio, nor when the
-    caller sets the viewport itself.
-    """
-    configured = {key: value for key, value in DEFAULT_START.items() if key not in kwargs}
-    if {"cdp_url", "aspect_ratio", "viewport_width", "viewport_height"} & kwargs.keys():
-        configured = {key: value for key, value in configured.items() if not key.startswith("viewport_")}
-    return {**configured, **expected}
-
-
-def test_the_test_config_adds_only_a_viewport() -> None:
-    assert DEFAULT_START == {"viewport_width": 1920, "viewport_height": 1080}
+def test_the_test_config_sets_a_viewport() -> None:
+    # Every expected body below leaves it out: the configured viewport is not sent.
     assert (config.viewport_width, config.viewport_height) == (1920, 1080)
 
 
@@ -276,33 +265,20 @@ def _sent(monkeypatch: pytest.MonkeyPatch, path: str, kwargs: dict[str, Any], ro
 def test_start_sends_exactly_the_caller_fields(
     monkeypatch: pytest.MonkeyPatch, path: str, kwargs: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    assert _start_bodies(_sent(monkeypatch, path, kwargs)) == [_with_config(kwargs, expected)]
+    assert _start_bodies(_sent(monkeypatch, path, kwargs)) == [expected]
 
 
 @pytest.mark.parametrize("path", [*SYNC_PATHS, *ASYNC_PATHS])
 def test_bare_start_sends_no_launch_setting(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
-    # The fields a saved profile configuration can set: none of them may go out unless the caller set it.
-    profile_settings = {
-        "proxies",
-        "browser_type",
-        "solve_captchas",
-        "block_ads",
-        "user_agent",
-        "viewport_width",
-        "viewport_height",
-        "idle_timeout_minutes",
-        "max_duration_minutes",
-        "start_url",
-    }
     (body,) = _start_bodies(_sent(monkeypatch, path, {"profile": {"id": PROFILE_ID}}))
-    # Only what the local configuration sets (here the test config's viewport).
-    assert body.keys() & profile_settings == DEFAULT_START.keys() & profile_settings
+    # No setting a profile can save, not even the test config's viewport.
+    assert body == {"profile": {"id": PROFILE_ID}}
 
 
 @pytest.mark.parametrize("path", ["Session.start", "with Session", "async Session.start", "async with Session"])
 def test_session_options_are_not_start_fields(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     kwargs = {"open_viewer": False, "perception_type": "fast", "raise_on_failure": False, "proxies": False}
-    assert _start_bodies(_sent(monkeypatch, path, kwargs)) == [{**DEFAULT_START, "proxies": False}]
+    assert _start_bodies(_sent(monkeypatch, path, kwargs)) == [{"proxies": False}]
 
 
 @pytest.mark.parametrize("path", ["Session.start", "async Session.start"])
@@ -316,8 +292,7 @@ def test_a_retried_start_sends_the_same_body(
 ) -> None:
     # The session's own retry loop (`_start_flow`) after a server error the transport did not retry.
     routes = {**ROUTES, START: [(503, {"detail": "unavailable", "status": 503}), (200, SESSION)]}
-    body = _with_config(kwargs, expected)
-    assert _start_bodies(_sent(monkeypatch, path, kwargs, routes)) == [body, body]
+    assert _start_bodies(_sent(monkeypatch, path, kwargs, routes)) == [expected, expected]
 
 
 @pytest.mark.parametrize(
@@ -341,7 +316,7 @@ def test_scrape_starts_its_session_with_the_caller_fields(
     asynchronous = asyncio.run(
         exchange_async(monkeypatch, router(routes), lambda client: client.scrape("https://example.com", **kwargs))
     )
-    assert _start_bodies(sync) == _start_bodies(asynchronous) == [_with_config(kwargs, expected)]
+    assert _start_bodies(sync) == _start_bodies(asynchronous) == [expected]
 
 
 # ---------------------------------------------------------------------------
@@ -349,9 +324,13 @@ def test_scrape_starts_its_session_with_the_caller_fields(
 
 
 def _resolved(body: dict[str, Any]) -> dict[str, Any]:
-    """Every field of the start request the API builds from `body`, with its defaults applied."""
+    """Every field of the start request the API builds from `body`, with its defaults applied.
+
+    Fields the local configuration sets defaults for are left out: their configured values are
+    deliberately no longer sent, and their packaged defaults match the API's (see below).
+    """
     request = SessionStartRequest.model_validate(body)
-    return {name: getattr(request, name) for name in SessionStartRequest.model_fields}
+    return {name: getattr(request, name) for name in SessionStartRequest.model_fields if name not in CONFIGURED_FIELDS}
 
 
 def _everything(kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -367,15 +346,15 @@ def _everything(kwargs: dict[str, Any]) -> dict[str, Any]:
 def test_omitted_fields_resolve_as_the_old_full_body(kwargs: dict[str, Any], expected: dict[str, Any]) -> None:
     # Without a profile nothing else can fill an omitted field: the start must resolve to the same
     # request as before, when every field was sent.
-    assert _resolved(_with_config(kwargs, expected)) == _resolved(_everything(kwargs))
+    assert _resolved(expected) == _resolved(_everything(kwargs))
 
 
 def test_sdk_defaults_match_the_api_schema_defaults() -> None:
     # The API applies its own defaults to omitted fields. Each one must be the SDK's default, or
     # omitting a field would change the start. Fields whose schema has no default are nullable and
     # mean "not set" (None), or are lists that default to empty.
-    # Browser settings come from the local configuration: a configured value is always sent (see
-    # `_with_config`), so only the packaged value, which is not sent, relies on the API's default.
+    # Browser settings take their SDK defaults from the local configuration, which is not sent:
+    # omitting them must mean what the packaged (unconfigured) defaults mean.
     packaged = {"browser_type": "chromium", **dict.fromkeys(("user_agent", "chrome_args", "cdp_url"), None)}
     packaged |= {"viewport_width": None, "viewport_height": None}
     spec = json.loads((REPO / "openapi" / "openapi.json").read_text())
@@ -431,7 +410,9 @@ for kwargs in json.loads(sys.stdin.read()):
         pass
     asyncio.run(run_async(kwargs))
     results.append(list(bodies))
-print(json.dumps(results))
+from notte_core.config import config
+settings = ("viewport_width", "viewport_height", "user_agent", "browser_type", "chrome_args", "cdp_url")
+print(json.dumps({"config": {name: getattr(config, name) for name in settings}, "bodies": results}))
 """
 
 PACKAGED_CASES = [
@@ -459,12 +440,21 @@ PACKAGED_CASES = [
 ]
 
 
-def test_packaged_config_sends_only_the_caller_fields(tmp_path: Path) -> None:
-    # Without the test config, as installed: no configured setting is added to any start.
+def _bodies_with_config(tmp_path: Path, cases: list[dict[str, Any]], config_toml: str | None) -> Any:
+    """The start bodies of every path for each case, in a process with `config_toml` as its config.
+
+    Returns the browser settings the process's configuration holds, and the bodies.
+
+    Without `config_toml`, the process uses the packaged configuration, as installed.
+    """
     env = {key: value for key, value in os.environ.items() if key != "NOTTE_CONFIG_PATH"}
+    if config_toml is not None:
+        path = tmp_path / "notte_config.toml"
+        _ = path.write_text(config_toml)
+        env["NOTTE_CONFIG_PATH"] = str(path)
     result = subprocess.run(
         [sys.executable, "-I", "-c", _PACKAGED_CONFIG_SCRIPT],
-        input=json.dumps([case[1] for case in PACKAGED_CASES]),
+        input=json.dumps(cases),
         capture_output=True,
         text=True,
         cwd=tmp_path,
@@ -473,8 +463,99 @@ def test_packaged_config_sends_only_the_caller_fields(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    bodies = json.loads(result.stdout.strip().splitlines()[-1])
+    output = json.loads(result.stdout.strip().splitlines()[-1])
+    return output["config"], output["bodies"]
+
+
+def test_packaged_config_sends_only_the_caller_fields(tmp_path: Path) -> None:
+    # Without the test config, as installed: no configured setting is added to any start.
+    configured, bodies = _bodies_with_config(tmp_path, [case[1] for case in PACKAGED_CASES], None)
+    assert configured == {
+        "viewport_width": None,
+        "viewport_height": None,
+        "user_agent": None,
+        "browser_type": "chromium",
+        "chrome_args": None,
+        "cdp_url": None,
+    }
     assert len(PACKAGED_CASES) == 16
     for (name, _, expected), sent in zip(PACKAGED_CASES, bodies, strict=True):
         # sync resource, sync context manager, async resource, async context manager
         assert sent == [expected] * 4, name
+
+
+CONFIGURED_TOML = """
+viewport_width = 1600
+viewport_height = 900
+user_agent = "configured-agent/1.0"
+browser_type = "chrome"
+chrome_args = ["--lang=fr"]
+"""
+CONFIGURED_CDP_TOML = 'cdp_url = "ws://localhost:9222"\n'
+
+
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [
+        ({}, {}),
+        ({"proxies": False}, {"proxies": False}),
+        ({"user_agent": "explicit/2.0"}, {"user_agent": "explicit/2.0"}),
+        ({"profile": {"id": PROFILE_ID}}, {"profile": {"id": PROFILE_ID}}),
+        (
+            {"profile": {"id": PROFILE_ID, "persist": True}, "proxies": False},
+            {"profile": {"id": PROFILE_ID, "persist": True}, "proxies": False},
+        ),
+        # What the caller sets is still sent, and wins over the profile.
+        (
+            {"profile": {"id": PROFILE_ID}, "viewport_width": 1280, "viewport_height": 720},
+            {"profile": {"id": PROFILE_ID}, "viewport_width": 1280, "viewport_height": 720},
+        ),
+        (
+            {"profile": {"id": PROFILE_ID}, "browser_type": "chromium", "chrome_args": ["--lang=de"]},
+            {"profile": {"id": PROFILE_ID}, "browser_type": "chromium", "chrome_args": ["--lang=de"]},
+        ),
+        ({"profile": None}, {}),
+    ],
+    ids=[
+        "bare",
+        "proxies-off",
+        "explicit-user-agent",
+        "profile",
+        "profile-persist",
+        "profile-explicit-viewport",
+        "profile-explicit-browser",
+        "profile-none",
+    ],
+)
+def test_configured_browser_settings_are_not_sent(
+    tmp_path: Path, kwargs: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    configured, (sent,) = _bodies_with_config(tmp_path, [kwargs], CONFIGURED_TOML)
+    # The process did load the custom configuration.
+    assert configured == {
+        "viewport_width": 1600,
+        "viewport_height": 900,
+        "user_agent": "configured-agent/1.0",
+        "browser_type": "chrome",
+        "chrome_args": ["--lang=fr"],
+        "cdp_url": None,
+    }
+    # sync resource, sync context manager, async resource, async context manager
+    assert sent == [expected] * 4
+
+
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [
+        ({}, {"cdp_url": "ws://localhost:9222"}),
+        ({"profile": {"id": PROFILE_ID}}, {"profile": {"id": PROFILE_ID}, "cdp_url": "ws://localhost:9222"}),
+        ({"cdp_url": "ws://localhost:9333"}, {"cdp_url": "ws://localhost:9333"}),
+    ],
+    ids=["bare", "profile", "explicit"],
+)
+def test_a_configured_external_browser_is_still_sent(
+    tmp_path: Path, kwargs: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    configured, (sent,) = _bodies_with_config(tmp_path, [kwargs], CONFIGURED_CDP_TOML)
+    assert configured["cdp_url"] == "ws://localhost:9222"
+    assert sent == [expected] * 4

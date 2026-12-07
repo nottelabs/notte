@@ -27,6 +27,7 @@ IMAGE_PAGE = """<html><body><h1>Parsed</h1><img src="/hang?token=secret-value"><
 # Loads at once, then keeps a fetch open: the goto's settle runs out of time on a page that has loaded.
 POLLING_PAGE = """<html><body><h1>Loaded</h1>
 <script>addEventListener("load", () => fetch("/hang?token=secret-value"))</script></body></html>"""
+PLAIN_PAGE = """<html><body><h1>Plain</h1></body></html>"""
 
 GOTO_TIMEOUT_MS = 1_500
 
@@ -44,6 +45,9 @@ async def site() -> AsyncIterator[str]:
     async def polling(_request: web.Request) -> web.Response:
         return web.Response(text=POLLING_PAGE, content_type="text/html")
 
+    async def plain(_request: web.Request) -> web.Response:
+        return web.Response(text=PLAIN_PAGE, content_type="text/html")
+
     async def hang(_request: web.Request) -> web.Response:
         await release.wait()
         return web.Response(text="", content_type="text/css")
@@ -51,6 +55,7 @@ async def site() -> AsyncIterator[str]:
     app = web.Application()
     app.router.add_get("/blocked", blocked)
     app.router.add_get("/polling", polling)
+    app.router.add_get("/plain", plain)
     app.router.add_get("/image", image_page)
     app.router.add_get("/blocking.css", hang)
     app.router.add_get("/hang", hang)
@@ -170,3 +175,23 @@ async def test_a_goto_whose_document_never_commits_logs_the_document_request(ses
     assert "timed out before the main document committed" in line
     assert "1 request in flight: document 127.0.0.1 " in line
     assert "secret-value" not in line.split("(", 1)[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_a_goto_whose_document_never_commits_fails_and_leaves_the_page_usable(
+    session: NotteSession, site: str
+) -> None:
+    """The browser keeps a navigation going after its goto gave up, and every evaluation of the page waits for it: the
+    goto's own cleanup (its settle tracker) included. The site here never answers, so without stopping it the action
+    would never end."""
+    with short_goto_timeout():
+        assert (await session.aexecute(type="goto", url=f"{site}/plain")).success
+        with pytest.raises(PageLoadingError):
+            _ = await session.aexecute(type="goto", url=f"{site}/never")
+    page = session.window.page
+    # the page stays on the document it had, and answers at once
+    assert page.url == f"{site}/plain"
+    assert await page.evaluate("document.readyState") == "complete"
+    assert await page.inner_text("h1") == "Plain"
+    _ = await page.screenshot()

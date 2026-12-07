@@ -120,6 +120,32 @@ jobs:
           SDK_SCHEMA_STATUS_ACTOR_ID: ${{ vars.SDK_SCHEMA_STATUS_ACTOR_ID }}
         run: python3 scripts/ci_schema_status.py
 
+  # Only the refresh (openapi-bump.yml) writes openapi/openapi.json: a pull request may
+  # leave it, restamp its version or make it equal to the published API schema.
+  snapshot:
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the OpenAPI snapshot against the published API schema
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin refs/heads/openapi-schema
+          git show FETCH_HEAD:openapi.json > "$RUNNER_TEMP/published-openapi.json"
+          python3 scripts/openapi_snapshot_guard.py --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --published "$RUNNER_TEMP/published-openapi.json"
+
   docs:
     permissions:
       contents: read
@@ -161,7 +187,7 @@ jobs:
 
   # Only this job reads Actions data; it never checks out or runs PR code.
   job-results:
-    needs: [changes, python, node, schema, docs, paired, readme]
+    needs: [changes, python, node, schema, snapshot, docs, paired, readme]
     if: always()
     runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
     timeout-minutes: 5
@@ -182,7 +208,7 @@ jobs:
 
   # Preserve the required check name and wait for all selected suite families.
   tests:
-    needs: [changes, python, node, schema, docs, paired, readme, job-results]
+    needs: [changes, python, node, schema, snapshot, docs, paired, readme, job-results]
     if: always()
     runs-on: ${{ fromJSON('{"github":"ubuntu-24.04","blacksmith":"blacksmith-2vcpu-ubuntu-2404"}')[vars.CI_RUNNER_PROVIDER || 'blacksmith'] }}
     timeout-minutes: 5

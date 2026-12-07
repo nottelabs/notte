@@ -52,10 +52,11 @@ This is the standalone Python/Node SDK repository. The machine's monorepo
   mismatch. Lucas must supply the workspace-matched `NOTTE_API_KEY_CI_PY`;
   preserve the runtime checks rather than changing code to bypass those 403s.
 - A session start sends only the caller's fields, so a profile's saved launch settings
-  (`PUT /profiles/{id}/session-config`, served but absent from the OpenAPI snapshot) fill the rest.
-  Local config browser settings count as the caller's: `tests/test_notte_config.toml` sets a
-  1920x1080 viewport that every start sends under pytest. Check the packaged config in a subprocess
-  without `NOTTE_CONFIG_PATH`, as `tests/sdk/test_session_start_body.py` and
+  (`client.profiles.session_config_set`, `PUT /profiles/{id}/session-config`) fill the rest.
+  Local config browser settings (viewport, user agent, browser type, Chrome args) configure local
+  browsers only and are never sent with a remote start; a configured `cdp_url` is.
+  `tests/test_notte_config.toml` sets a 1920x1080 viewport that no remote start sends. Check other
+  configs in a subprocess (`NOTTE_CONFIG_PATH`), as `tests/sdk/test_session_start_body.py` and
   `tests/integration/sdk/test_profile_session_config.py` do.
 - `make test` is the offline gate. `make test-live` runs tests marked
   `staging` or `live` and needs `NOTTE_API_KEY`; set `NOTTE_API_URL` to point
@@ -413,6 +414,11 @@ user ID allowed to publish results; the request nonce and SDK commit must match.
 The consumer owns orchestration and keeps diagnostics private. Candidate builds
 and imports run without network or credentials. Existing generator checks
 validate the outputs, so the round trip does not repeat generation.
+The consumer answers from a scheduled scan that GitHub can delay past the schema job's
+20-minute wait. When an attested bot head's CI fails only that way (`schema` and the `tests`
+gate failed, and the head's newest `SDK schema round trip` status is still the job's own
+request), `complete-bot-pr.yml` reruns the run's failed jobs once (owner decision, 2026-12-02).
+A published failure, another failed job, or a run already rerun is left alone.
 
 `SessionResponse.playwright_url` was added in #1363 before the API rollout.
 Until staging publishes it, retain its optional nullable schema during snapshot
@@ -440,11 +446,14 @@ newly required, or the operation's first query parameter or body), or generation
 contract check fails. Fix it on `chore/bump-openapi`. Later refreshes leave
 that PR alone once it has manual commits; when it merges or closes, `openapi-bump-resume.yml` starts the refresh on main
 if the published schema still differs from main's snapshot (`openapi_contract.py --fetch --dry-run`).
-A pull request that changes the snapshot with notte_core leads the API until the monorepo installs
-that notte commit; meanwhile the published schema is main's snapshot from before it. `--fetch` counts
-that as unchanged (`superseded_by`, which reads history back to the last refresh commit), so the refresh
-keeps main's snapshot instead of reverting the change, and closes its own bot-only PR. The same holds when
-the API goes back to such a schema later (a reverted notte pin); the run warns about it.
+Only the refresh writes `openapi/openapi.json` (owner decision, 2026-12-02): CI's `snapshot` job
+(`scripts/openapi_snapshot_guard.py`) fails a pull request whose snapshot is neither unchanged, a
+version-only restamp, nor equal to the published schema, versions ignored. A hand edit ahead of the API
+was reverted, with its generated SDK code, by the next refresh whenever the API changed anything else
+meanwhile. Change the API first; build the SDK change on the refresh that brings the field here.
+`--fetch` reads history back to the last refresh commit. If the API still serves values from before a
+later change on main, it warns and defers the refresh, even if the API changed other paths. Once the
+API catches up, the refresh writes the complete published schema.
 `complete-bot-pr.yml` merges a ready refresh PR, and the version PR a release opens,
 once its checks pass and a repository writer or Greptile approves its current head, and only
 when that head is the head the producing run pushed or adds commits on top of it.

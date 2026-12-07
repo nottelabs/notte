@@ -31,6 +31,13 @@
       ]
     }
   },
+  "functions/creating/typed_errors.ts": {
+    "expected": {
+      "results": [
+        true
+      ]
+    }
+  },
   "functions/management/deletion_protection.ts": {
     "expected": {
       "results": [

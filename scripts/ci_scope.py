@@ -62,6 +62,7 @@ OFFLINE_SCRIPTS = {
     "scripts/build_release.py",
     "scripts/complete_bot_pr.py",
     "scripts/generate_types_all.py",
+    "scripts/openapi_snapshot_guard.py",
 }
 OPENAPI_TOOLS = {
     "scripts/openapi_order.py",
@@ -113,6 +114,7 @@ INTEGRATION_DEPENDENCIES: dict[str, set[str]] = {
     "stripe-link": {"python-source", "node-source"},
     "temporal": {"node-published"},
     "terraform-profiles": {"wire-api"},
+    "traceroot": {"python-published", "node-published"},
     "trigger": {"node-source"},
     "tzafon": {"python-source", "node-source"},
     "valtown": {"wire-api"},

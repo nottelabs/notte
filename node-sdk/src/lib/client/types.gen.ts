@@ -245,54 +245,6 @@ export type ActionSpace = {
 };
 
 /**
- * AddCredentialsRequest
- */
-export type AddCredentialsRequest = {
-    /**
-     * Url
-     */
-    url: string;
-    /**
-     * Credentials to add
-     */
-    credentials: CredentialsDictInput;
-};
-
-/**
- * AddCredentialsResponse
- */
-export type AddCredentialsResponse = {
-    /**
-     * Status
-     *
-     * Status of the created credentials
-     */
-    status: string;
-};
-
-/**
- * AddCreditCardRequest
- */
-export type AddCreditCardRequest = {
-    /**
-     * Credit card to add
-     */
-    credit_card: CreditCardDictInput;
-};
-
-/**
- * AddCreditCardResponse
- */
-export type AddCreditCardResponse = {
-    /**
-     * Status
-     *
-     * Status of the created credit card
-     */
-    status: string;
-};
-
-/**
  * ApiExecutionResponse
  */
 export type ApiExecutionResponse = {
@@ -424,7 +376,7 @@ export type ApiSessionStartRequest = {
     /**
      * Proxies
      *
-     * List of custom proxies to use for the session. If True, the default proxies will be used. At most one `secret` entry routes its hosts through the caller's secret proxy; the other entry, if any, is the session's exit.
+     * List of custom proxies to use for the session. If True, the default proxies will be used. The exit entries are an order. `true`, and a `notte` entry without an `id`, stand for the workspace's proxy priority list (Settings > Proxies) at that position, with that entry's country, city and sticky session, then Notte's default pool; without a list, for Notte's default pool. The session starts on the first entry that can be used (the response carries a `PROXY_FALLBACK_USED` warning when it is not the first entry). Where proxy failover is enabled for the workspace, the proxy gateway also moves each connection down the later Notte entries that ask for the same country, city and sticky session when the one it uses fails, at the start and mid-session; it never moves to an `external` or tailnet entry. When the session runs on a Notte entry without a sticky session, each later entry it cannot move to (an unknown or disabled proxy, an `external` entry, other targeting) gets a `PROXY_FALLBACK_ENTRY_DROPPED` warning naming the entry and why. A tailnet exit can only be the first entry and has no mid-session failover: when its exit node is offline at the start, the session starts on the entries after it. At most one `secret` entry routes its hosts through the caller's secret proxy; it is not part of the order.
      */
     proxies?: Array<NotteProxy | ExternalProxy | TailnetProxy | SecretProxy> | boolean;
     /**
@@ -2164,109 +2116,13 @@ export type CreateMonitor = {
 };
 
 /**
- * Credential
+ * CreateShareRequest
  */
-export type Credential = {
+export type CreateShareRequest = {
     /**
-     * Username
+     * Expires In Minutes
      */
-    username: string | null;
-    /**
-     * Email
-     */
-    email: string | null;
-    /**
-     * Url
-     */
-    url: string;
-};
-
-/**
- * CredentialsDict
- */
-export type CredentialsDictInput = {
-    /**
-     * Email
-     */
-    email?: string;
-    /**
-     * Username
-     */
-    username?: string;
-    /**
-     * Password
-     */
-    password: string;
-    /**
-     * Mfa Secret
-     */
-    mfa_secret?: string;
-};
-
-/**
- * CredentialsDict
- */
-export type CredentialsDictOutput = {
-    /**
-     * Email
-     */
-    email?: string;
-    /**
-     * Username
-     */
-    username?: string;
-    /**
-     * Password
-     */
-    password: string;
-    /**
-     * Mfa Secret
-     */
-    mfa_secret?: string;
-};
-
-/**
- * CreditCardDict
- */
-export type CreditCardDictInput = {
-    /**
-     * Card Holder Name
-     */
-    card_holder_name: string;
-    /**
-     * Card Number
-     */
-    card_number: string;
-    /**
-     * Card Cvv
-     */
-    card_cvv: string;
-    /**
-     * Card Full Expiration
-     */
-    card_full_expiration: string;
-};
-
-/**
- * CreditCardDict
- */
-export type CreditCardDictOutput = {
-    /**
-     * Card Holder Name
-     */
-    card_holder_name: string;
-    /**
-     * Card Number
-     */
-    card_number: string;
-    /**
-     * Card Cvv
-     */
-    card_cvv: string;
-    /**
-     * Card Full Expiration
-     */
-    card_full_expiration: string;
+    expires_in_minutes?: number;
 };
 
 /**
@@ -2316,42 +2172,6 @@ export type DataSpace = {
 };
 
 /**
- * DeleteCredentialsResponse
- */
-export type DeleteCredentialsResponse = {
-    /**
-     * Status
-     *
-     * Status of the deletion
-     */
-    status: 'success' | 'failure';
-    /**
-     * Message
-     *
-     * Message of the deletion
-     */
-    message?: string;
-};
-
-/**
- * DeleteCreditCardResponse
- */
-export type DeleteCreditCardResponse = {
-    /**
-     * Status
-     *
-     * Status of the deletion
-     */
-    status: 'success' | 'failure';
-    /**
-     * Message
-     *
-     * Message of the deletion
-     */
-    message?: string;
-};
-
-/**
  * DeleteFunctionResponse
  */
 export type DeleteFunctionResponse = {
@@ -2367,24 +2187,6 @@ export type DeleteFunctionResponse = {
      * The message of the deletion
      */
     message: string;
-};
-
-/**
- * DeleteVaultResponse
- */
-export type DeleteVaultResponse = {
-    /**
-     * Status
-     *
-     * Status of the deletion
-     */
-    status: 'success' | 'failure';
-    /**
-     * Message
-     *
-     * Message of the deletion
-     */
-    message?: string;
 };
 
 /**
@@ -3750,6 +3552,10 @@ export type FunctionRunUpdateRequest = {
      * The typed error of a failed or rejected run
      */
     error?: FunctionRunError | null;
+    /**
+     * Execution Claim Id
+     */
+    execution_claim_id?: string | null;
 };
 
 /**
@@ -4140,26 +3946,6 @@ export type GetCookiesResponse = {
 };
 
 /**
- * GetCredentialsResponse
- */
-export type GetCredentialsResponse = {
-    /**
-     * Retrieved credentials
-     */
-    credentials: CredentialsDictOutput;
-};
-
-/**
- * GetCreditCardResponse
- */
-export type GetCreditCardResponse = {
-    /**
-     * Retrieved credit card
-     */
-    credit_card: CreditCardDictOutput;
-};
-
-/**
  * GetFunctionRunResponse
  */
 export type GetFunctionRunResponse = {
@@ -4406,9 +4192,9 @@ export type GlobalScrapeRequest = {
     /**
      * Os
      *
-     * The operating system the session's browser presents: windows or macos. When unset, each session gets one at random among those the environment offers.
+     * The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
      */
-    os?: 'windows' | 'macos' | null;
+    os?: 'windows' | 'macos' | 'android' | null;
     /**
      * Screenshot Type
      *
@@ -4692,18 +4478,6 @@ export type LaunchPresetRecommendationRequest = {
 };
 
 /**
- * ListCredentialsResponse
- */
-export type ListCredentialsResponse = {
-    /**
-     * Credentials
-     *
-     * URLs for which we hold credentials
-     */
-    credentials: Array<Credential>;
-};
-
-/**
  * LocationClue
  */
 export type LocationClue = {
@@ -4737,6 +4511,186 @@ export type ManagedAuthCredentials = {
      * Mfa Secret
      */
     mfa_secret?: null;
+};
+
+/**
+ * ManagedCheckoutBuyer
+ */
+export type ManagedCheckoutBuyer = {
+    /**
+     * First Name
+     */
+    first_name: string;
+    /**
+     * Last Name
+     */
+    last_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Phone
+     *
+     * National ("07700 900123") or international digits.
+     */
+    phone?: string | null;
+    /**
+     * Address Line1
+     *
+     * House number and street: "14 Oakfield Road".
+     */
+    address_line1: string;
+    /**
+     * House Number
+     */
+    house_number?: string | null;
+    /**
+     * Street
+     */
+    street?: string | null;
+    /**
+     * City
+     */
+    city: string;
+    /**
+     * State
+     *
+     * US: the state code, e.g. "CA" (required). Optional elsewhere.
+     */
+    state?: string | null;
+    /**
+     * Postcode
+     */
+    postcode: string;
+    /**
+     * Country
+     *
+     * ISO 3166-1 alpha-2 code of the store's country.
+     */
+    country?: string | null;
+    /**
+     * Id Document
+     *
+     * National identity document number, for the few stores that ask for one.
+     */
+    id_document?: string | null;
+};
+
+/**
+ * ManagedCheckoutResult
+ */
+export type ManagedCheckoutResult = {
+    /**
+     * Outcome
+     *
+     * `reached_payment` (the checkout showed its payment choice; nothing was paid), `out_of_stock`, `not_deliverable`, `blocked` (the store's bot protection refused the run), `buyer_rejected` (the store refused the given buyer) or `failed`.
+     */
+    outcome: string;
+    /**
+     * Reached Payment
+     *
+     * Whether the checkout showed its payment choice.
+     */
+    reached_payment: boolean;
+    /**
+     * Stage
+     *
+     * The furthest stage reached: `home`, `product`, `added_to_cart`, `cart`, `checkout` or `checkout_details`.
+     */
+    stage?: string | null;
+    /**
+     * Product Url
+     *
+     * The product bought: yours, else null.
+     */
+    product_url?: string | null;
+    /**
+     * Final Url
+     *
+     * The page the run ended on.
+     */
+    final_url?: string | null;
+    /**
+     * Error
+     *
+     * Why the checkout stopped short of payment, when it did.
+     */
+    error?: string | null;
+    /**
+     * Duration Ms
+     *
+     * How long the checkout took.
+     */
+    duration_ms?: number | null;
+};
+
+/**
+ * ManagedCheckoutRunRequest
+ */
+export type ManagedCheckoutRunRequest = {
+    /**
+     * Store
+     *
+     * Required. The store, as its checkout function names it: "zara-uk", "gymshark-us".
+     */
+    store: string;
+    /**
+     * Product Url
+     *
+     * Optional. An http(s) product page of the store. Without it the run buys the store's default product.
+     */
+    product_url?: string | null;
+    /**
+     * Optional. The buyer typed into the checkout. Without it a synthetic buyer of the store's country.
+     */
+    buyer?: ManagedCheckoutBuyer | null;
+};
+
+/**
+ * ManagedCheckoutRunResponse
+ */
+export type ManagedCheckoutRunResponse = {
+    /**
+     * Run Id
+     *
+     * The run's id: a function run of the store's checkout function.
+     */
+    run_id: string;
+    /**
+     * Store
+     */
+    store: string;
+    /**
+     * Status
+     *
+     * `running`, then `completed` (see `result`) or `failed` (see `error`).
+     */
+    status: 'running' | 'completed' | 'failed';
+    /**
+     * Session Id
+     *
+     * The browser session the run used, once started.
+     */
+    session_id?: string | null;
+    /**
+     * For a completed run: the checkout outcome.
+     */
+    result?: ManagedCheckoutResult | null;
+    /**
+     * Error
+     *
+     * For a failed run: why it failed.
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
 };
 
 /**
@@ -5781,84 +5735,6 @@ export type PaginatedResponseFunctionRunListItemResponse = {
 };
 
 /**
- * PaginatedResponse[PaymentListItem]
- */
-export type PaginatedResponsePaymentListItem = {
-    /**
-     * Items
-     */
-    items: Array<PaymentListItem>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
- * PaginatedResponse[ProfileResponse]
- */
-export type PaginatedResponseProfileResponse = {
-    /**
-     * Items
-     */
-    items: Array<ProfileResponse>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
- * PaginatedResponse[Vault]
- */
-export type PaginatedResponseVault = {
-    /**
-     * Items
-     */
-    items: Array<Vault>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
  * ParameterInfo
  */
 export type ParameterInfo = {
@@ -5990,105 +5866,6 @@ export type PaymentDisconnectResponse = {
      * Status
      */
     status?: 'disconnected';
-};
-
-/**
- * PaymentListItem
- */
-export type PaymentListItem = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Session Id
-     */
-    session_id: string;
-    /**
-     * Status
-     */
-    status: string;
-    /**
-     * Mode
-     */
-    mode: string;
-    /**
-     * Amount
-     *
-     * Amount in currency units, serialized as an exact decimal string.
-     */
-    amount: string;
-    /**
-     * Currency
-     */
-    currency: string;
-    /**
-     * Merchant Name
-     */
-    merchant_name: string;
-    /**
-     * Merchant Url
-     */
-    merchant_url: string;
-    /**
-     * Vault Id
-     */
-    vault_id?: string | null;
-    /**
-     * Approval Url
-     */
-    approval_url?: string | null;
-    /**
-     * Connection Url
-     */
-    connection_url?: string | null;
-    /**
-     * Connection Phrase
-     */
-    connection_phrase?: string | null;
-    /**
-     * Expires At
-     */
-    expires_at?: string | null;
-    /**
-     * Error Code
-     */
-    error_code?: string | null;
-    next_action?: PaymentNextAction | null;
-    /**
-     * Purchase Status
-     */
-    purchase_status?: 'unverified';
-    /**
-     * Provider
-     */
-    provider?: 'link' | 'agentcard';
-    /**
-     * Outcome
-     *
-     * What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link.
-     */
-    outcome?: 'charged' | 'declined' | 'unused' | null;
-    /**
-     * Outcome Amount
-     *
-     * The amount charged on the card, as an exact decimal string. Null until known.
-     */
-    outcome_amount?: string | null;
-    /**
-     * User Id
-     *
-     * The user who requested the payment.
-     */
-    user_id: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
 };
 
 /**
@@ -6492,40 +6269,6 @@ export type PersonRole = {
 };
 
 /**
- * PlaywrightStorageItem
- */
-export type PlaywrightStorageItem = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Value
-     */
-    value: string;
-};
-
-/**
- * PlaywrightStorageOrigin
- */
-export type PlaywrightStorageOrigin = {
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Localstorage
-     */
-    localStorage: Array<PlaywrightStorageItem>;
-    /**
-     * Indexeddb
-     *
-     * Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported.
-     */
-    indexedDB?: Array<unknown> | null;
-};
-
-/**
  * PressKeyAction
  */
 export type PressKeyAction = {
@@ -6689,84 +6432,6 @@ export type ProductVariant = {
 };
 
 /**
- * ProfileCookiesImportRequest
- */
-export type ProfileCookiesImportRequest = {
-    /**
-     * Cookies
-     */
-    cookies: Array<Cookie>;
-    /**
-     * Source Format
-     */
-    source_format?: 'playwright' | 'chrome';
-    /**
-     * Mode
-     */
-    mode?: 'replace' | 'append';
-};
-
-/**
- * ProfileCookiesImportResponse
- */
-export type ProfileCookiesImportResponse = {
-    /**
-     * Success
-     */
-    success: boolean;
-    /**
-     * Message
-     */
-    message: string;
-    /**
-     * Cookies Count
-     */
-    cookies_count: number;
-    /**
-     * Mode
-     */
-    mode: 'replace' | 'append';
-};
-
-/**
- * ProfileCreateRequest
- */
-export type ProfileCreateRequest = {
-    /**
-     * Name
-     *
-     * Name of the profile
-     */
-    name?: string | null;
-};
-
-/**
- * ProfileDeleteResponse
- */
-export type ProfileDeleteResponse = {
-    /**
-     * Success
-     */
-    success?: boolean;
-    /**
-     * Message
-     */
-    message?: string;
-};
-
-/**
- * ProfileDuplicateRequest
- */
-export type ProfileDuplicateRequest = {
-    /**
-     * Name
-     *
-     * Optional name for the duplicate; defaults to the source profile name
-     */
-    name?: string | null;
-};
-
-/**
  * ProfileNotteProxy
  */
 export type ProfileNotteProxy = {
@@ -6893,94 +6558,6 @@ export type ProfileSessionConfig = {
      * An http(s) URL the session opens in its first tab before the start returns.
      */
     start_url?: string | null;
-};
-
-/**
- * ProfileSessionConfigResponse
- */
-export type ProfileSessionConfigResponse = {
-    /**
-     * Profile Id
-     */
-    profile_id: string;
-    /**
-     * The session config saved on the profile, or null when none is saved
-     */
-    session_config?: ProfileSessionConfig | null;
-};
-
-/**
- * ProfileStateImportRequest
- */
-export type ProfileStateImportRequest = {
-    /**
-     * Cookies
-     */
-    cookies?: Array<Cookie>;
-    /**
-     * Local Storage
-     */
-    local_storage?: {
-        [key: string]: {
-            [key: string]: string;
-        };
-    };
-    /**
-     * Session Storage
-     */
-    session_storage?: {
-        [key: string]: {
-            [key: string]: string;
-        };
-    };
-    /**
-     * Domains
-     */
-    domains?: Array<string> | null;
-    /**
-     * Mode
-     */
-    mode?: 'replace' | 'append';
-    /**
-     * Storage Scope
-     *
-     * Use origins for partial live-tab snapshots: replace only origins present in each storage map.
-     */
-    storage_scope?: 'domains' | 'origins';
-    /**
-     * Origins
-     *
-     * localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage.
-     */
-    origins?: Array<PlaywrightStorageOrigin>;
-};
-
-/**
- * ProfileStateImportResponse
- */
-export type ProfileStateImportResponse = {
-    /**
-     * Success
-     */
-    success: boolean;
-    /**
-     * Cookies Count
-     */
-    cookies_count: number;
-    /**
-     * Local Storage Origins
-     */
-    local_storage_origins: number;
-    /**
-     * Session Storage Origins
-     */
-    session_storage_origins: number;
-    /**
-     * Indexed Db Origins Not Imported
-     *
-     * Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only.
-     */
-    indexed_db_origins_not_imported?: Array<string>;
 };
 
 /**
@@ -7588,73 +7165,6 @@ export type ScrollUpAction = {
 };
 
 /**
- * SearchRequest
- */
-export type SearchRequest = {
-    /**
-     * Q
-     *
-     * The search query
-     */
-    q: string;
-    /**
-     * Depth
-     *
-     * Search depth: 'standard', 'fast', or 'deep'
-     */
-    depth?: string;
-    /**
-     * Outputtype
-     *
-     * Output type: 'searchResults', 'sourcedAnswer', or 'structured'
-     */
-    outputType?: string;
-    [key: string]: unknown;
-};
-
-/**
- * SecretListResponse
- */
-export type SecretListResponse = {
-    /**
-     * Items
-     */
-    items: Array<SecretMetadata>;
-};
-
-/**
- * SecretMetadata
- */
-export type SecretMetadata = {
-    /**
-     * Id
-     */
-    id: string;
-    namespace: SecretNamespace;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Key Hint
-     */
-    key_hint: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Last Used At
-     */
-    last_used_at?: string | null;
-};
-
-/**
- * SecretNamespace
- */
-export type SecretNamespace = 'llm_provider' | 'function_env' | 'tailscale'; // pragma: allowlist secret
-
-/**
  * SecretProxy
  */
 export type SecretProxy = {
@@ -7716,31 +7226,6 @@ export type SecretProxySummary = {
      * SHA-256 fingerprints (hex) of the trusted CA certificates.
      */
     ca_sha256?: Array<string>;
-};
-
-/**
- * SecretStoreRequest
- */
-export type SecretStoreRequest = {
-    namespace: SecretNamespace;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Value
-     */
-    value: string;
-};
-
-/**
- * SecretValueResponse
- */
-export type SecretValueResponse = {
-    /**
-     * Value
-     */
-    value: string;
 };
 
 /**
@@ -8074,7 +7559,7 @@ export type SessionProfileSaveRequest = {
     /**
      * Profile Id
      *
-     * Existing profile to overwrite with the session's current browser state. Omit it together with name to save into the profile the session was started with.
+     * Existing profile to save the session's current browser state into. Cookies are replaced; web storage is replaced only for the sites the session has open in a tab, and kept for every other site. Omit it together with name to save into the profile the session was started with.
      */
     profile_id?: string | null;
     /**
@@ -8268,7 +7753,7 @@ export type SessionResponse = {
     /**
      * Warnings
      *
-     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
+     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to.
      */
     warnings?: Array<SessionWarning>;
     /**
@@ -8923,50 +8408,6 @@ export type ValidationError = {
 };
 
 /**
- * Vault
- */
-export type Vault = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Vault Id
-     */
-    vault_id: string;
-    /**
-     * For Persona
-     */
-    for_persona?: boolean;
-};
-
-/**
- * VaultCreateRequest
- */
-export type VaultCreateRequest = {
-    /**
-     * Name
-     *
-     * Name of the vault
-     */
-    name?: string;
-};
-
-/**
- * VaultUpdateRequest
- */
-export type VaultUpdateRequest = {
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
  * ViewportData
  */
 export type ViewportData = {
@@ -9249,6 +8690,54 @@ export type NotteCoreActionsActionsWaitAction = {
 };
 
 /**
+ * AddCredentialsRequest
+ */
+export type AddCredentialsRequest = {
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Credentials to add
+     */
+    credentials: CredentialsDictInput;
+};
+
+/**
+ * AddCredentialsResponse
+ */
+export type AddCredentialsResponse = {
+    /**
+     * Status
+     *
+     * Status of the created credentials
+     */
+    status: string;
+};
+
+/**
+ * AddCreditCardRequest
+ */
+export type AddCreditCardRequest = {
+    /**
+     * Credit card to add
+     */
+    credit_card: CreditCardDictInput;
+};
+
+/**
+ * AddCreditCardResponse
+ */
+export type AddCreditCardResponse = {
+    /**
+     * Status
+     *
+     * Status of the created credit card
+     */
+    status: string;
+};
+
+/**
  * AnythingStartRequest
  */
 export type AnythingStartRequest = {
@@ -9357,9 +8846,207 @@ export type AuditEventListResponse = {
 };
 
 /**
+ * Credential
+ */
+export type Credential = {
+    /**
+     * Username
+     */
+    username: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
+ * CredentialsDict
+ *
+ * Dictionary type for storing login credentials.
+ *
+ * At least one of email or username must be provided, but not both.
+ * Password is required. MFA secret is optional.
+ *
+ * Args:
+ * email: The email address used for login. Cannot be used with username.
+ * username: The username used for login. Cannot be used with email.
+ * password: The password for the account. Required.
+ * mfa_secret: Optional MFA/2FA secret key for generating one-time codes.
+ */
+export type CredentialsDictInput = {
+    /**
+     * Email
+     */
+    email?: string;
+    /**
+     * Username
+     */
+    username?: string;
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Mfa Secret
+     */
+    mfa_secret?: string;
+};
+
+/**
+ * CredentialsDict
+ *
+ * Dictionary type for storing login credentials.
+ *
+ * At least one of email or username must be provided, but not both.
+ * Password is required. MFA secret is optional.
+ *
+ * Args:
+ * email: The email address used for login. Cannot be used with username.
+ * username: The username used for login. Cannot be used with email.
+ * password: The password for the account. Required.
+ * mfa_secret: Optional MFA/2FA secret key for generating one-time codes.
+ */
+export type CredentialsDictOutput = {
+    /**
+     * Email
+     */
+    email?: string;
+    /**
+     * Username
+     */
+    username?: string;
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Mfa Secret
+     */
+    mfa_secret?: string;
+};
+
+/**
+ * CreditCardDict
+ *
+ * Dictionary type for storing credit card information.
+ *
+ * Args:
+ * card_holder_name: The name of the credit card holder as it appears on the card
+ * card_number: The credit card number
+ * card_cvv: The 3 or 4 digit CVV security code on the back of the card
+ * card_full_expiration: The card's expiration date in MM/YY or MM/YYYY format
+ */
+export type CreditCardDictInput = {
+    /**
+     * Card Holder Name
+     */
+    card_holder_name: string;
+    /**
+     * Card Number
+     */
+    card_number: string;
+    /**
+     * Card Cvv
+     */
+    card_cvv: string;
+    /**
+     * Card Full Expiration
+     */
+    card_full_expiration: string;
+};
+
+/**
+ * CreditCardDict
+ *
+ * Dictionary type for storing credit card information.
+ *
+ * Args:
+ * card_holder_name: The name of the credit card holder as it appears on the card
+ * card_number: The credit card number
+ * card_cvv: The 3 or 4 digit CVV security code on the back of the card
+ * card_full_expiration: The card's expiration date in MM/YY or MM/YYYY format
+ */
+export type CreditCardDictOutput = {
+    /**
+     * Card Holder Name
+     */
+    card_holder_name: string;
+    /**
+     * Card Number
+     */
+    card_number: string;
+    /**
+     * Card Cvv
+     */
+    card_cvv: string;
+    /**
+     * Card Full Expiration
+     */
+    card_full_expiration: string;
+};
+
+/**
+ * DeleteCredentialsResponse
+ */
+export type DeleteCredentialsResponse = {
+    /**
+     * Status
+     *
+     * Status of the deletion
+     */
+    status: 'success' | 'failure';
+    /**
+     * Message
+     *
+     * Message of the deletion
+     */
+    message?: string;
+};
+
+/**
+ * DeleteCreditCardResponse
+ */
+export type DeleteCreditCardResponse = {
+    /**
+     * Status
+     *
+     * Status of the deletion
+     */
+    status: 'success' | 'failure';
+    /**
+     * Message
+     *
+     * Message of the deletion
+     */
+    message?: string;
+};
+
+/**
  * DeletePersonaResponse
  */
 export type DeletePersonaResponse = {
+    /**
+     * Status
+     *
+     * Status of the deletion
+     */
+    status: 'success' | 'failure';
+    /**
+     * Message
+     *
+     * Message of the deletion
+     */
+    message?: string;
+};
+
+/**
+ * DeleteVaultResponse
+ */
+export type DeleteVaultResponse = {
     /**
      * Status
      *
@@ -9465,6 +9152,26 @@ export type EmailResponse = {
 };
 
 /**
+ * GetCredentialsResponse
+ */
+export type GetCredentialsResponse = {
+    /**
+     * Retrieved credentials
+     */
+    credentials: CredentialsDictOutput;
+};
+
+/**
+ * GetCreditCardResponse
+ */
+export type GetCreditCardResponse = {
+    /**
+     * Retrieved credit card
+     */
+    credit_card: CreditCardDictOutput;
+};
+
+/**
  * HostPresetEntry
  */
 export type HostPresetEntry = {
@@ -9484,6 +9191,18 @@ export type HostPresetEntry = {
      * Source
      */
     source: string;
+};
+
+/**
+ * ListCredentialsResponse
+ */
+export type ListCredentialsResponse = {
+    /**
+     * Credentials
+     *
+     * URLs for which we hold credentials
+     */
+    credentials: Array<Credential>;
 };
 
 /**
@@ -9769,6 +9488,32 @@ export type NetworkLogsResponse = {
 };
 
 /**
+ * PaginatedResponse[PaymentListItem]
+ */
+export type PaginatedResponsePaymentListItem = {
+    /**
+     * Items
+     */
+    items: Array<PaymentListItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
+};
+
+/**
  * PaginatedResponse[PersonaResponse]
  */
 export type PaginatedResponsePersonaResponse = {
@@ -9776,6 +9521,32 @@ export type PaginatedResponsePersonaResponse = {
      * Items
      */
     items: Array<PersonaResponse>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
+};
+
+/**
+ * PaginatedResponse[ProfileResponse]
+ */
+export type PaginatedResponseProfileResponse = {
+    /**
+     * Items
+     */
+    items: Array<ProfileResponse>;
     /**
      * Page
      */
@@ -9844,6 +9615,133 @@ export type PaginatedResponseUsageLog = {
      * Has Previous
      */
     readonly has_previous: boolean;
+};
+
+/**
+ * PaginatedResponse[Vault]
+ */
+export type PaginatedResponseVault = {
+    /**
+     * Items
+     */
+    items: Array<Vault>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
+};
+
+/**
+ * PaymentListItem
+ *
+ * A payment in a list. On a teammate's payment the wallet owner's links are null.
+ */
+export type PaymentListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Session Id
+     */
+    session_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Amount
+     *
+     * Amount in currency units, serialized as an exact decimal string.
+     */
+    amount: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Merchant Name
+     */
+    merchant_name: string;
+    /**
+     * Merchant Url
+     */
+    merchant_url: string;
+    /**
+     * Vault Id
+     */
+    vault_id?: string | null;
+    /**
+     * Approval Url
+     */
+    approval_url?: string | null;
+    /**
+     * Connection Url
+     */
+    connection_url?: string | null;
+    /**
+     * Connection Phrase
+     */
+    connection_phrase?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
+    /**
+     * Error Code
+     */
+    error_code?: string | null;
+    next_action?: PaymentNextAction | null;
+    /**
+     * Purchase Status
+     */
+    purchase_status?: 'unverified';
+    /**
+     * Provider
+     */
+    provider?: 'link' | 'agentcard';
+    /**
+     * Outcome
+     *
+     * What happened to an Agentcard card once the payment ended: `charged`, `declined` (only declined charges) or `unused` (closed without a charge). Null until known, and for Link.
+     */
+    outcome?: 'charged' | 'declined' | 'unused' | null;
+    /**
+     * Outcome Amount
+     *
+     * The amount charged on the card, as an exact decimal string. Null until known.
+     */
+    outcome_amount?: string | null;
+    /**
+     * User Id
+     *
+     * The user who requested the payment.
+     */
+    user_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -9964,6 +9862,250 @@ export type PersonaUpdateRequest = {
 };
 
 /**
+ * PlaywrightStorageItem
+ */
+export type PlaywrightStorageItem = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * PlaywrightStorageOrigin
+ *
+ * One entry of `origins` in Playwright's `context.storage_state()` export.
+ */
+export type PlaywrightStorageOrigin = {
+    /**
+     * Origin
+     */
+    origin: string;
+    /**
+     * Localstorage
+     */
+    localStorage: Array<PlaywrightStorageItem>;
+    /**
+     * Indexeddb
+     *
+     * Accepted but not imported: this endpoint does not import IndexedDB. Origins that carried any are listed in the response's indexed_db_origins_not_imported.
+     */
+    indexedDB?: Array<unknown> | null;
+};
+
+/**
+ * ProfileCookiesImportRequest
+ *
+ * Cookies to persist into a profile.
+ *
+ * The canonical schema is Playwright's cookie JSON shape. Chrome extension
+ * exports are accepted when ``source_format="chrome"`` and normalized before
+ * storage.
+ */
+export type ProfileCookiesImportRequest = {
+    /**
+     * Cookies
+     */
+    cookies: Array<Cookie>;
+    /**
+     * Source Format
+     */
+    source_format?: 'playwright' | 'chrome';
+    /**
+     * Mode
+     */
+    mode?: 'replace' | 'append';
+};
+
+/**
+ * ProfileCookiesImportResponse
+ */
+export type ProfileCookiesImportResponse = {
+    /**
+     * Success
+     */
+    success: boolean;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Cookies Count
+     */
+    cookies_count: number;
+    /**
+     * Mode
+     */
+    mode: 'replace' | 'append';
+};
+
+/**
+ * ProfileCreateRequest
+ */
+export type ProfileCreateRequest = {
+    /**
+     * Name
+     *
+     * Name of the profile
+     */
+    name?: string | null;
+};
+
+/**
+ * ProfileDeleteResponse
+ */
+export type ProfileDeleteResponse = {
+    /**
+     * Success
+     */
+    success?: boolean;
+    /**
+     * Message
+     */
+    message?: string;
+};
+
+/**
+ * ProfileDuplicateRequest
+ */
+export type ProfileDuplicateRequest = {
+    /**
+     * Name
+     *
+     * Optional name for the duplicate; defaults to the source profile name
+     */
+    name?: string | null;
+};
+
+/**
+ * ProfileOpfsFile
+ *
+ * One file of an origin private file system (OPFS), as profiles store it.
+ */
+export type ProfileOpfsFile = {
+    /**
+     * Path
+     *
+     * The file's path from the origin's OPFS root, such as backups/chat_<id>.db.
+     */
+    path: string;
+    /**
+     * Size
+     *
+     * The file's size in bytes, uncompressed (at most 4 MiB).
+     */
+    size: number;
+    /**
+     * Gzip Base64
+     *
+     * The file's bytes, gzipped, in standard base64 with padding.
+     */
+    gzip_base64: string;
+};
+
+/**
+ * ProfileSessionConfigResponse
+ */
+export type ProfileSessionConfigResponse = {
+    /**
+     * Profile Id
+     */
+    profile_id: string;
+    /**
+     * The session config saved on the profile, or null when none is saved
+     */
+    session_config?: ProfileSessionConfig | null;
+};
+
+/**
+ * ProfileStateImportRequest
+ *
+ * Import a bounded snapshot. Scoped replacement preserves unrelated sites.
+ */
+export type ProfileStateImportRequest = {
+    /**
+     * Cookies
+     */
+    cookies?: Array<Cookie>;
+    /**
+     * Local Storage
+     */
+    local_storage?: {
+        [key: string]: {
+            [key: string]: string;
+        };
+    };
+    /**
+     * Session Storage
+     */
+    session_storage?: {
+        [key: string]: {
+            [key: string]: string;
+        };
+    };
+    /**
+     * Opfs
+     *
+     * Origin private file system (OPFS) files by origin, in the format profiles save them. Only the files profiles keep are accepted: X Chat's key file on https://x.com (backups/chat_<id>.db). Each origin sent replaces the files stored for it.
+     */
+    opfs?: {
+        [key: string]: Array<ProfileOpfsFile>;
+    };
+    /**
+     * Domains
+     */
+    domains?: Array<string> | null;
+    /**
+     * Mode
+     */
+    mode?: 'replace' | 'append';
+    /**
+     * Storage Scope
+     *
+     * Use origins for partial live-tab snapshots: replace only origins present in each storage map.
+     */
+    storage_scope?: 'domains' | 'origins';
+    /**
+     * Origins
+     *
+     * localStorage in the format of Playwright's context.storage_state(), so its export can be sent as is with its cookies. Imported as local_storage; cannot be combined with local_storage.
+     */
+    origins?: Array<PlaywrightStorageOrigin>;
+};
+
+/**
+ * ProfileStateImportResponse
+ */
+export type ProfileStateImportResponse = {
+    /**
+     * Success
+     */
+    success: boolean;
+    /**
+     * Cookies Count
+     */
+    cookies_count: number;
+    /**
+     * Local Storage Origins
+     */
+    local_storage_origins: number;
+    /**
+     * Session Storage Origins
+     */
+    session_storage_origins: number;
+    /**
+     * Indexed Db Origins Not Imported
+     *
+     * Origins whose IndexedDB data in a Playwright export was not imported: this endpoint imports cookies, localStorage and sessionStorage only.
+     */
+    indexed_db_origins_not_imported?: Array<string>;
+};
+
+/**
  * ReplayMissingResponse
  */
 export type ReplayMissingResponse = {
@@ -10074,6 +10216,73 @@ export type SmsResponse = {
 };
 
 /**
+ * SearchRequest
+ */
+export type SearchRequest = {
+    /**
+     * Q
+     *
+     * The search query
+     */
+    q: string;
+    /**
+     * Depth
+     *
+     * Search depth: 'standard', 'fast', or 'deep'
+     */
+    depth?: string;
+    /**
+     * Outputtype
+     *
+     * Output type: 'searchResults', 'sourcedAnswer', or 'structured'
+     */
+    outputType?: string;
+    [key: string]: unknown;
+};
+
+/**
+ * SecretListResponse
+ */
+export type SecretListResponse = {
+    /**
+     * Items
+     */
+    items: Array<SecretMetadata>;
+};
+
+/**
+ * SecretMetadata
+ */
+export type SecretMetadata = {
+    /**
+     * Id
+     */
+    id: string;
+    namespace: SecretNamespace;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Key Hint
+     */
+    key_hint: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at?: string | null;
+};
+
+/**
+ * SecretNamespace
+ */
+export type SecretNamespace = 'llm_provider' | 'function_env' | 'tailscale'; // pragma: allowlist secret
+
+/**
  * SecretProxyHostPresetResponse
  *
  * A host preset: the token `hosts` can name and the hosts it stands for.
@@ -10113,6 +10322,31 @@ export type SecretProxyHostPresetsResponse = {
      * Presets
      */
     presets: Array<SecretProxyHostPresetResponse>;
+};
+
+/**
+ * SecretStoreRequest
+ */
+export type SecretStoreRequest = {
+    namespace: SecretNamespace;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * SecretValueResponse
+ */
+export type SecretValueResponse = {
+    /**
+     * Value
+     */
+    value: string;
 };
 
 /**
@@ -10202,6 +10436,50 @@ export type UsageResponse = {
      * Is Usage Limit Exceeded
      */
     is_usage_limit_exceeded: boolean;
+};
+
+/**
+ * Vault
+ */
+export type Vault = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Vault Id
+     */
+    vault_id: string;
+    /**
+     * For Persona
+     */
+    for_persona?: boolean;
+};
+
+/**
+ * VaultCreateRequest
+ */
+export type VaultCreateRequest = {
+    /**
+     * Name
+     *
+     * Name of the vault
+     */
+    name?: string;
+};
+
+/**
+ * VaultUpdateRequest
+ */
+export type VaultUpdateRequest = {
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -11927,72 +12205,6 @@ export type PaginatedResponseFunctionRunListItemResponseWritable = {
 };
 
 /**
- * PaginatedResponse[PaymentListItem]
- */
-export type PaginatedResponsePaymentListItemWritable = {
-    /**
-     * Items
-     */
-    items: Array<PaymentListItem>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
- * PaginatedResponse[ProfileResponse]
- */
-export type PaginatedResponseProfileResponseWritable = {
-    /**
-     * Items
-     */
-    items: Array<ProfileResponse>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
- * PaginatedResponse[Vault]
- */
-export type PaginatedResponseVaultWritable = {
-    /**
-     * Items
-     */
-    items: Array<Vault>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
  * SelectDropdownOptionAction
  */
 export type SelectDropdownOptionActionInputWritable = {
@@ -12272,7 +12484,7 @@ export type SessionResponseWritable = {
     /**
      * Warnings
      *
-     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one.
+     * Conditions the session started with that the caller should know about, such as `PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session runs without one, `PROXY_FALLBACK_USED` when it runs on an entry of `proxies` after the first, and `PROXY_FALLBACK_ENTRY_DROPPED` for each later entry of `proxies` its connections never move to.
      */
     warnings?: Array<SessionWarning>;
     /**
@@ -12314,6 +12526,28 @@ export type UpdateFunctionRunResponseWritable = {
 };
 
 /**
+ * PaginatedResponse[PaymentListItem]
+ */
+export type PaginatedResponsePaymentListItemWritable = {
+    /**
+     * Items
+     */
+    items: Array<PaymentListItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+};
+
+/**
  * PaginatedResponse[PersonaResponse]
  */
 export type PaginatedResponsePersonaResponseWritable = {
@@ -12321,6 +12555,28 @@ export type PaginatedResponsePersonaResponseWritable = {
      * Items
      */
     items: Array<PersonaResponse>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+};
+
+/**
+ * PaginatedResponse[ProfileResponse]
+ */
+export type PaginatedResponseProfileResponseWritable = {
+    /**
+     * Items
+     */
+    items: Array<ProfileResponse>;
     /**
      * Page
      */
@@ -12365,6 +12621,28 @@ export type PaginatedResponseUsageLogWritable = {
      * Items
      */
     items: Array<UsageLog>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+};
+
+/**
+ * PaginatedResponse[Vault]
+ */
+export type PaginatedResponseVaultWritable = {
+    /**
+     * Items
+     */
+    items: Array<Vault>;
     /**
      * Page
      */
@@ -13584,6 +13862,173 @@ export type DownloadSessionFileResponses = {
     200: unknown;
 };
 
+export type ListSharesData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type ListSharesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListSharesError = ListSharesErrors[keyof ListSharesErrors];
+
+export type ListSharesResponses = {
+    /**
+     * Response List Shares Sessions  Session Id  Shares Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ListSharesResponse = ListSharesResponses[keyof ListSharesResponses];
+
+export type CreateShareData = {
+    body: CreateShareRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type CreateShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateShareError = CreateShareErrors[keyof CreateShareErrors];
+
+export type CreateShareResponses = {
+    /**
+     * Response Create Share Sessions  Session Id  Shares Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type CreateShareResponse = CreateShareResponses[keyof CreateShareResponses];
+
+export type RevokeShareData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares/{share_id}';
+};
+
+export type RevokeShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevokeShareError = RevokeShareErrors[keyof RevokeShareErrors];
+
+export type RevokeShareResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
+
+export type SharedSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * Authorization
+         */
+        authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/session-shares/view';
+};
+
+export type SharedSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SharedSessionError = SharedSessionErrors[keyof SharedSessionErrors];
+
+export type SharedSessionResponses = {
+    /**
+     * Response Shared Session Session Shares View Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type SharedSessionResponse = SharedSessionResponses[keyof SharedSessionResponses];
+
 export type FunctionRuntimeHealthData = {
     body?: never;
     headers?: {
@@ -14696,481 +15141,6 @@ export type ListFunctionRunsByFunctionIdResponses = {
 
 export type ListFunctionRunsByFunctionIdResponse = ListFunctionRunsByFunctionIdResponses[keyof ListFunctionRunsByFunctionIdResponses];
 
-export type VaultCreateData = {
-    body: VaultCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/vaults/create';
-};
-
-export type VaultCreateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCreateError = VaultCreateErrors[keyof VaultCreateErrors];
-
-export type VaultCreateResponses = {
-    /**
-     * Successful Response
-     */
-    200: Vault;
-};
-
-export type VaultCreateResponse = VaultCreateResponses[keyof VaultCreateResponses];
-
-export type VaultCredentialsDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query: {
-        /**
-         * Url
-         *
-         * URL upon which to get credentials
-         */
-        url: string;
-    };
-    url: '/vaults/{vault_id}/credentials';
-};
-
-export type VaultCredentialsDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCredentialsDeleteError = VaultCredentialsDeleteErrors[keyof VaultCredentialsDeleteErrors];
-
-export type VaultCredentialsDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: DeleteCredentialsResponse;
-};
-
-export type VaultCredentialsDeleteResponse = VaultCredentialsDeleteResponses[keyof VaultCredentialsDeleteResponses];
-
-export type VaultCredentialsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query: {
-        /**
-         * Url
-         *
-         * URL upon which to get credentials
-         */
-        url: string;
-    };
-    url: '/vaults/{vault_id}/credentials';
-};
-
-export type VaultCredentialsGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCredentialsGetError = VaultCredentialsGetErrors[keyof VaultCredentialsGetErrors];
-
-export type VaultCredentialsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: GetCredentialsResponse;
-};
-
-export type VaultCredentialsGetResponse = VaultCredentialsGetResponses[keyof VaultCredentialsGetResponses];
-
-export type VaultCredentialsAddData = {
-    body: AddCredentialsRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}/credentials';
-};
-
-export type VaultCredentialsAddErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCredentialsAddError = VaultCredentialsAddErrors[keyof VaultCredentialsAddErrors];
-
-export type VaultCredentialsAddResponses = {
-    /**
-     * Successful Response
-     */
-    200: AddCredentialsResponse;
-};
-
-export type VaultCredentialsAddResponse = VaultCredentialsAddResponses[keyof VaultCredentialsAddResponses];
-
-export type VaultDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}';
-};
-
-export type VaultDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultDeleteError = VaultDeleteErrors[keyof VaultDeleteErrors];
-
-export type VaultDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: DeleteVaultResponse;
-};
-
-export type VaultDeleteResponse = VaultDeleteResponses[keyof VaultDeleteResponses];
-
-export type VaultCredentialsListData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}';
-};
-
-export type VaultCredentialsListErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCredentialsListError = VaultCredentialsListErrors[keyof VaultCredentialsListErrors];
-
-export type VaultCredentialsListResponses = {
-    /**
-     * Successful Response
-     */
-    200: ListCredentialsResponse;
-};
-
-export type VaultCredentialsListResponse = VaultCredentialsListResponses[keyof VaultCredentialsListResponses];
-
-export type VaultUpdateData = {
-    body: VaultUpdateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}';
-};
-
-export type VaultUpdateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultUpdateError = VaultUpdateErrors[keyof VaultUpdateErrors];
-
-export type VaultUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: Vault;
-};
-
-export type VaultUpdateResponse = VaultUpdateResponses[keyof VaultUpdateResponses];
-
-export type VaultCreditCardDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}/card';
-};
-
-export type VaultCreditCardDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCreditCardDeleteError = VaultCreditCardDeleteErrors[keyof VaultCreditCardDeleteErrors];
-
-export type VaultCreditCardDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: DeleteCreditCardResponse;
-};
-
-export type VaultCreditCardDeleteResponse = VaultCreditCardDeleteResponses[keyof VaultCreditCardDeleteResponses];
-
-export type VaultCreditCardGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}/card';
-};
-
-export type VaultCreditCardGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCreditCardGetError = VaultCreditCardGetErrors[keyof VaultCreditCardGetErrors];
-
-export type VaultCreditCardGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: GetCreditCardResponse;
-};
-
-export type VaultCreditCardGetResponse = VaultCreditCardGetResponses[keyof VaultCreditCardGetResponses];
-
-export type VaultCreditCardSetData = {
-    body: AddCreditCardRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Vault Id
-         */
-        vault_id: string;
-    };
-    query?: never;
-    url: '/vaults/{vault_id}/card';
-};
-
-export type VaultCreditCardSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VaultCreditCardSetError = VaultCreditCardSetErrors[keyof VaultCreditCardSetErrors];
-
-export type VaultCreditCardSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: AddCreditCardResponse;
-};
-
-export type VaultCreditCardSetResponse = VaultCreditCardSetResponses[keyof VaultCreditCardSetResponses];
-
-export type ListVaultsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         *
-         * Page number
-         */
-        page?: number;
-        /**
-         * Page Size
-         *
-         * Number of items per page
-         */
-        page_size?: number;
-        /**
-         * Only Active
-         *
-         * Whether to only return active sessions
-         */
-        only_active?: boolean;
-        /**
-         * Only Current Token
-         *
-         * Whether to only return sessions for the current token (apikey)
-         */
-        only_current_token?: boolean;
-        /**
-         * Include System
-         *
-         * Whether to include internal system sessions
-         */
-        include_system?: boolean;
-    };
-    url: '/vaults';
-};
-
-export type ListVaultsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListVaultsError = ListVaultsErrors[keyof ListVaultsErrors];
-
-export type ListVaultsResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaginatedResponseVault;
-};
-
-export type ListVaultsResponse = ListVaultsResponses[keyof ListVaultsResponses];
-
 export type ConnectPaymentWalletData = {
     body: PaymentConnectRequest;
     headers?: {
@@ -15302,78 +15272,6 @@ export type CreatePaymentResponses = {
 
 export type CreatePaymentResponse = CreatePaymentResponses[keyof CreatePaymentResponses];
 
-export type ListPaymentRequestsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         *
-         * Page number
-         */
-        page?: number;
-        /**
-         * Page Size
-         *
-         * Number of items per page
-         */
-        page_size?: number;
-        /**
-         * Session Id
-         *
-         * Only payments of this session
-         */
-        session_id?: string | null;
-        /**
-         * Status
-         *
-         * Only payments in this state
-         */
-        status?: 'awaiting_connection' | 'creating' | 'awaiting_approval' | 'requires_action' | 'approved' | 'provisioning' | 'ready' | 'declined' | 'expired' | 'failed' | 'closed' | null;
-        /**
-         * Mode
-         *
-         * Only test or live payments
-         */
-        mode?: 'test' | 'live' | null;
-        /**
-         * User Id
-         *
-         * Only payments this user requested. Members see only their own payments.
-         */
-        user_id?: string | null;
-    };
-    url: '/payments';
-};
-
-export type ListPaymentRequestsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListPaymentRequestsError = ListPaymentRequestsErrors[keyof ListPaymentRequestsErrors];
-
-export type ListPaymentRequestsResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaginatedResponsePaymentListItem;
-};
-
-export type ListPaymentRequestsResponse = ListPaymentRequestsResponses[keyof ListPaymentRequestsResponses];
-
 export type GetPaymentWalletConnectionData = {
     body?: never;
     headers?: {
@@ -15454,8 +15352,8 @@ export type GetPaymentResponses = {
 
 export type GetPaymentResponse = GetPaymentResponses[keyof GetPaymentResponses];
 
-export type ProfileCreateData = {
-    body: ProfileCreateRequest;
+export type ManagedCheckoutRunStartData = {
+    body: ManagedCheckoutRunRequest;
     headers?: {
         /**
          * X-Notte-Request-Origin
@@ -15468,28 +15366,28 @@ export type ProfileCreateData = {
     };
     path?: never;
     query?: never;
-    url: '/profiles/create';
+    url: '/managed-checkout/runs';
 };
 
-export type ProfileCreateErrors = {
+export type ManagedCheckoutRunStartErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type ProfileCreateError = ProfileCreateErrors[keyof ProfileCreateErrors];
+export type ManagedCheckoutRunStartError = ManagedCheckoutRunStartErrors[keyof ManagedCheckoutRunStartErrors];
 
-export type ProfileCreateResponses = {
+export type ManagedCheckoutRunStartResponses = {
     /**
      * Successful Response
      */
-    200: ProfileResponse;
+    202: ManagedCheckoutRunResponse;
 };
 
-export type ProfileCreateResponse = ProfileCreateResponses[keyof ProfileCreateResponses];
+export type ManagedCheckoutRunStartResponse = ManagedCheckoutRunStartResponses[keyof ManagedCheckoutRunStartResponses];
 
-export type ProfileDeleteData = {
+export type ManagedCheckoutRunReadData = {
     body?: never;
     headers?: {
         /**
@@ -15503,417 +15401,31 @@ export type ProfileDeleteData = {
     };
     path: {
         /**
-         * Profile Id
+         * Run Id
          */
-        profile_id: string;
+        run_id: string;
     };
     query?: never;
-    url: '/profiles/{profile_id}';
+    url: '/managed-checkout/runs/{run_id}';
 };
 
-export type ProfileDeleteErrors = {
+export type ManagedCheckoutRunReadErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type ProfileDeleteError = ProfileDeleteErrors[keyof ProfileDeleteErrors];
+export type ManagedCheckoutRunReadError = ManagedCheckoutRunReadErrors[keyof ManagedCheckoutRunReadErrors];
 
-export type ProfileDeleteResponses = {
+export type ManagedCheckoutRunReadResponses = {
     /**
      * Successful Response
      */
-    200: ProfileDeleteResponse;
+    200: ManagedCheckoutRunResponse;
 };
 
-export type ProfileDeleteResponse2 = ProfileDeleteResponses[keyof ProfileDeleteResponses];
-
-export type ProfileGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}';
-};
-
-export type ProfileGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileGetError = ProfileGetErrors[keyof ProfileGetErrors];
-
-export type ProfileGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileResponse;
-};
-
-export type ProfileGetResponse = ProfileGetResponses[keyof ProfileGetResponses];
-
-export type ProfileDuplicateData = {
-    body: ProfileDuplicateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/duplicate';
-};
-
-export type ProfileDuplicateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileDuplicateError = ProfileDuplicateErrors[keyof ProfileDuplicateErrors];
-
-export type ProfileDuplicateResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileResponse;
-};
-
-export type ProfileDuplicateResponse = ProfileDuplicateResponses[keyof ProfileDuplicateResponses];
-
-export type ProfileCookiesGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/cookies';
-};
-
-export type ProfileCookiesGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileCookiesGetError = ProfileCookiesGetErrors[keyof ProfileCookiesGetErrors];
-
-export type ProfileCookiesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: GetCookiesResponse;
-};
-
-export type ProfileCookiesGetResponse = ProfileCookiesGetResponses[keyof ProfileCookiesGetResponses];
-
-export type ProfileCookiesSetData = {
-    body: ProfileCookiesImportRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/cookies';
-};
-
-export type ProfileCookiesSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileCookiesSetError = ProfileCookiesSetErrors[keyof ProfileCookiesSetErrors];
-
-export type ProfileCookiesSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileCookiesImportResponse;
-};
-
-export type ProfileCookiesSetResponse = ProfileCookiesSetResponses[keyof ProfileCookiesSetResponses];
-
-export type ProfileStateSetData = {
-    body: ProfileStateImportRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/state';
-};
-
-export type ProfileStateSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileStateSetError = ProfileStateSetErrors[keyof ProfileStateSetErrors];
-
-export type ProfileStateSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileStateImportResponse;
-};
-
-export type ProfileStateSetResponse = ProfileStateSetResponses[keyof ProfileStateSetResponses];
-
-export type ProfileSessionConfigDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigDeleteError = ProfileSessionConfigDeleteErrors[keyof ProfileSessionConfigDeleteErrors];
-
-export type ProfileSessionConfigDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigDeleteResponse = ProfileSessionConfigDeleteResponses[keyof ProfileSessionConfigDeleteResponses];
-
-export type ProfileSessionConfigGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigGetError = ProfileSessionConfigGetErrors[keyof ProfileSessionConfigGetErrors];
-
-export type ProfileSessionConfigGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigGetResponse = ProfileSessionConfigGetResponses[keyof ProfileSessionConfigGetResponses];
-
-export type ProfileSessionConfigSetData = {
-    body: ProfileSessionConfig;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Profile Id
-         */
-        profile_id: string;
-    };
-    query?: never;
-    url: '/profiles/{profile_id}/session-config';
-};
-
-export type ProfileSessionConfigSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileSessionConfigSetError = ProfileSessionConfigSetErrors[keyof ProfileSessionConfigSetErrors];
-
-export type ProfileSessionConfigSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProfileSessionConfigResponse;
-};
-
-export type ProfileSessionConfigSetResponse = ProfileSessionConfigSetResponses[keyof ProfileSessionConfigSetResponses];
-
-export type ProfileListData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         *
-         * Page number
-         */
-        page?: number;
-        /**
-         * Page Size
-         *
-         * Number of items per page
-         */
-        page_size?: number;
-        /**
-         * Name
-         *
-         * Filter profiles by name
-         */
-        name?: string | null;
-        /**
-         * Only Active
-         *
-         * Whether to only return active profiles
-         */
-        only_active?: boolean;
-        /**
-         * Only Current Token
-         *
-         * Whether to only return profiles for the current token (apikey)
-         */
-        only_current_token?: boolean;
-    };
-    url: '/profiles';
-};
-
-export type ProfileListErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProfileListError = ProfileListErrors[keyof ProfileListErrors];
-
-export type ProfileListResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaginatedResponseProfileResponse;
-};
-
-export type ProfileListResponse = ProfileListResponses[keyof ProfileListResponses];
+export type ManagedCheckoutRunReadResponse = ManagedCheckoutRunReadResponses[keyof ManagedCheckoutRunReadResponses];
 
 export type ManagedAuthConnectLinkCreateData = {
     body: ConnectLinkCreateRequest;
@@ -16152,163 +15664,6 @@ export type ConnectLinkStatusResponses = {
 
 export type ConnectLinkStatusResponse2 = ConnectLinkStatusResponses[keyof ConnectLinkStatusResponses];
 
-export type ListSecretsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Namespace
-         */
-        namespace?: SecretNamespace | null;
-    };
-    url: '/secrets';
-};
-
-export type ListSecretsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListSecretsError = ListSecretsErrors[keyof ListSecretsErrors];
-
-export type ListSecretsResponses = {
-    /**
-     * Successful Response
-     */
-    200: SecretListResponse;
-};
-
-export type ListSecretsResponse = ListSecretsResponses[keyof ListSecretsResponses];
-
-export type StoreSecretData = {
-    body: SecretStoreRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/secrets';
-};
-
-export type StoreSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type StoreSecretError = StoreSecretErrors[keyof StoreSecretErrors];
-
-export type StoreSecretResponses = {
-    /**
-     * Successful Response
-     */
-    201: SecretMetadata;
-};
-
-export type StoreSecretResponse = StoreSecretResponses[keyof StoreSecretResponses];
-
-export type GetSecretData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Name
-         */
-        name: string;
-    };
-    query: {
-        namespace: SecretNamespace;
-    };
-    url: '/secrets/{name}';
-};
-
-export type GetSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetSecretError = GetSecretErrors[keyof GetSecretErrors];
-
-export type GetSecretResponses = {
-    /**
-     * Successful Response
-     */
-    200: SecretValueResponse;
-};
-
-export type GetSecretResponse = GetSecretResponses[keyof GetSecretResponses];
-
-export type DeleteSecretData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Secret Id
-         */
-        secret_id: string;
-    };
-    query?: never;
-    url: '/secrets/{secret_id}';
-};
-
-export type DeleteSecretErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteSecretError = DeleteSecretErrors[keyof DeleteSecretErrors];
-
-export type DeleteSecretResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteSecretResponse = DeleteSecretResponses[keyof DeleteSecretResponses];
-
 export type HealthCheckData = {
     body?: never;
     path?: never;
@@ -16375,39 +15730,6 @@ export type ScrapeWebpageResponses = {
 };
 
 export type ScrapeWebpageResponse = ScrapeWebpageResponses[keyof ScrapeWebpageResponses];
-
-export type SearchWebData = {
-    body: SearchRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/search';
-};
-
-export type SearchWebErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SearchWebError = SearchWebErrors[keyof SearchWebErrors];
-
-export type SearchWebResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
 
 export type SummaryData = {
     body?: never;
@@ -18926,6 +18248,78 @@ export type MailboxUpdateResponses = {
 
 export type MailboxUpdateResponse = MailboxUpdateResponses[keyof MailboxUpdateResponses];
 
+export type ListPaymentRequestsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Page
+         *
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page Size
+         *
+         * Number of items per page
+         */
+        page_size?: number;
+        /**
+         * Session Id
+         *
+         * Only payments of this session
+         */
+        session_id?: string | null;
+        /**
+         * Status
+         *
+         * Only payments in this state
+         */
+        status?: 'awaiting_connection' | 'creating' | 'awaiting_approval' | 'requires_action' | 'approved' | 'provisioning' | 'ready' | 'declined' | 'expired' | 'failed' | 'closed' | null;
+        /**
+         * Mode
+         *
+         * Only test or live payments
+         */
+        mode?: 'test' | 'live' | null;
+        /**
+         * User Id
+         *
+         * Only payments this user requested. Members see only their own payments.
+         */
+        user_id?: string | null;
+    };
+    url: '/payments';
+};
+
+export type ListPaymentRequestsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPaymentRequestsError = ListPaymentRequestsErrors[keyof ListPaymentRequestsErrors];
+
+export type ListPaymentRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaginatedResponsePaymentListItem;
+};
+
+export type ListPaymentRequestsResponse = ListPaymentRequestsResponses[keyof ListPaymentRequestsResponses];
+
 export type ListPersonasData = {
     body?: never;
     headers?: {
@@ -19281,6 +18675,500 @@ export type PersonaSmsListResponses = {
 
 export type PersonaSmsListResponse = PersonaSmsListResponses[keyof PersonaSmsListResponses];
 
+export type ProfileListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Page
+         *
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page Size
+         *
+         * Number of items per page
+         */
+        page_size?: number;
+        /**
+         * Name
+         *
+         * Filter profiles by name
+         */
+        name?: string | null;
+        /**
+         * Only Active
+         *
+         * Whether to only return active profiles
+         */
+        only_active?: boolean;
+        /**
+         * Only Current Token
+         *
+         * Whether to only return profiles for the current token (apikey)
+         */
+        only_current_token?: boolean;
+    };
+    url: '/profiles';
+};
+
+export type ProfileListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileListError = ProfileListErrors[keyof ProfileListErrors];
+
+export type ProfileListResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaginatedResponseProfileResponse;
+};
+
+export type ProfileListResponse = ProfileListResponses[keyof ProfileListResponses];
+
+export type ProfileCreateData = {
+    body: ProfileCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/profiles/create';
+};
+
+export type ProfileCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCreateError = ProfileCreateErrors[keyof ProfileCreateErrors];
+
+export type ProfileCreateResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileCreateResponse = ProfileCreateResponses[keyof ProfileCreateResponses];
+
+export type ProfileDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}';
+};
+
+export type ProfileDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileDeleteError = ProfileDeleteErrors[keyof ProfileDeleteErrors];
+
+export type ProfileDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileDeleteResponse;
+};
+
+export type ProfileDeleteResponse2 = ProfileDeleteResponses[keyof ProfileDeleteResponses];
+
+export type ProfileGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}';
+};
+
+export type ProfileGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileGetError = ProfileGetErrors[keyof ProfileGetErrors];
+
+export type ProfileGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileGetResponse = ProfileGetResponses[keyof ProfileGetResponses];
+
+export type ProfileCookiesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/cookies';
+};
+
+export type ProfileCookiesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCookiesGetError = ProfileCookiesGetErrors[keyof ProfileCookiesGetErrors];
+
+export type ProfileCookiesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GetCookiesResponse;
+};
+
+export type ProfileCookiesGetResponse = ProfileCookiesGetResponses[keyof ProfileCookiesGetResponses];
+
+export type ProfileCookiesSetData = {
+    body: ProfileCookiesImportRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/cookies';
+};
+
+export type ProfileCookiesSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileCookiesSetError = ProfileCookiesSetErrors[keyof ProfileCookiesSetErrors];
+
+export type ProfileCookiesSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileCookiesImportResponse;
+};
+
+export type ProfileCookiesSetResponse = ProfileCookiesSetResponses[keyof ProfileCookiesSetResponses];
+
+export type ProfileDuplicateData = {
+    body: ProfileDuplicateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/duplicate';
+};
+
+export type ProfileDuplicateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileDuplicateError = ProfileDuplicateErrors[keyof ProfileDuplicateErrors];
+
+export type ProfileDuplicateResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type ProfileDuplicateResponse = ProfileDuplicateResponses[keyof ProfileDuplicateResponses];
+
+export type ProfileSessionConfigDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigDeleteError = ProfileSessionConfigDeleteErrors[keyof ProfileSessionConfigDeleteErrors];
+
+export type ProfileSessionConfigDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigDeleteResponse = ProfileSessionConfigDeleteResponses[keyof ProfileSessionConfigDeleteResponses];
+
+export type ProfileSessionConfigGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigGetError = ProfileSessionConfigGetErrors[keyof ProfileSessionConfigGetErrors];
+
+export type ProfileSessionConfigGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigGetResponse = ProfileSessionConfigGetResponses[keyof ProfileSessionConfigGetResponses];
+
+export type ProfileSessionConfigSetData = {
+    body: ProfileSessionConfig;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/session-config';
+};
+
+export type ProfileSessionConfigSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileSessionConfigSetError = ProfileSessionConfigSetErrors[keyof ProfileSessionConfigSetErrors];
+
+export type ProfileSessionConfigSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileSessionConfigResponse;
+};
+
+export type ProfileSessionConfigSetResponse = ProfileSessionConfigSetResponses[keyof ProfileSessionConfigSetResponses];
+
+export type ProfileStateSetData = {
+    body: ProfileStateImportRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Profile Id
+         */
+        profile_id: string;
+    };
+    query?: never;
+    url: '/profiles/{profile_id}/state';
+};
+
+export type ProfileStateSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProfileStateSetError = ProfileStateSetErrors[keyof ProfileStateSetErrors];
+
+export type ProfileStateSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileStateImportResponse;
+};
+
+export type ProfileStateSetResponse = ProfileStateSetResponses[keyof ProfileStateSetResponses];
+
+export type SearchWebData = {
+    body: SearchRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/search';
+};
+
+export type SearchWebErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SearchWebError = SearchWebErrors[keyof SearchWebErrors];
+
+export type SearchWebResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type ListSecretProxyHostPresetsData = {
     body?: never;
     headers?: {
@@ -19315,6 +19203,163 @@ export type ListSecretProxyHostPresetsResponses = {
 };
 
 export type ListSecretProxyHostPresetsResponse = ListSecretProxyHostPresetsResponses[keyof ListSecretProxyHostPresetsResponses];
+
+export type ListSecretsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Namespace
+         */
+        namespace?: SecretNamespace | null;
+    };
+    url: '/secrets';
+};
+
+export type ListSecretsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListSecretsError = ListSecretsErrors[keyof ListSecretsErrors];
+
+export type ListSecretsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretListResponse;
+};
+
+export type ListSecretsResponse = ListSecretsResponses[keyof ListSecretsResponses];
+
+export type StoreSecretData = {
+    body: SecretStoreRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/secrets';
+};
+
+export type StoreSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StoreSecretError = StoreSecretErrors[keyof StoreSecretErrors];
+
+export type StoreSecretResponses = {
+    /**
+     * Successful Response
+     */
+    201: SecretMetadata;
+};
+
+export type StoreSecretResponse = StoreSecretResponses[keyof StoreSecretResponses];
+
+export type GetSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query: {
+        namespace: SecretNamespace;
+    };
+    url: '/secrets/{name}';
+};
+
+export type GetSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSecretError = GetSecretErrors[keyof GetSecretErrors];
+
+export type GetSecretResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretValueResponse;
+};
+
+export type GetSecretResponse = GetSecretResponses[keyof GetSecretResponses];
+
+export type DeleteSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Secret Id
+         */
+        secret_id: string;
+    };
+    query?: never;
+    url: '/secrets/{secret_id}';
+};
+
+export type DeleteSecretErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteSecretError = DeleteSecretErrors[keyof DeleteSecretErrors];
+
+export type DeleteSecretResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteSecretResponse = DeleteSecretResponses[keyof DeleteSecretResponses];
 
 export type ListSessionsData = {
     body?: never;
@@ -19729,6 +19774,481 @@ export type GetUsageLogsResponses = {
 };
 
 export type GetUsageLogsResponse = GetUsageLogsResponses[keyof GetUsageLogsResponses];
+
+export type ListVaultsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Page
+         *
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page Size
+         *
+         * Number of items per page
+         */
+        page_size?: number;
+        /**
+         * Only Active
+         *
+         * Whether to only return active sessions
+         */
+        only_active?: boolean;
+        /**
+         * Only Current Token
+         *
+         * Whether to only return sessions for the current token (apikey)
+         */
+        only_current_token?: boolean;
+        /**
+         * Include System
+         *
+         * Whether to include internal system sessions
+         */
+        include_system?: boolean;
+    };
+    url: '/vaults';
+};
+
+export type ListVaultsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListVaultsError = ListVaultsErrors[keyof ListVaultsErrors];
+
+export type ListVaultsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaginatedResponseVault;
+};
+
+export type ListVaultsResponse = ListVaultsResponses[keyof ListVaultsResponses];
+
+export type VaultCreateData = {
+    body: VaultCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/vaults/create';
+};
+
+export type VaultCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCreateError = VaultCreateErrors[keyof VaultCreateErrors];
+
+export type VaultCreateResponses = {
+    /**
+     * Successful Response
+     */
+    200: Vault;
+};
+
+export type VaultCreateResponse = VaultCreateResponses[keyof VaultCreateResponses];
+
+export type VaultDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}';
+};
+
+export type VaultDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultDeleteError = VaultDeleteErrors[keyof VaultDeleteErrors];
+
+export type VaultDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteVaultResponse;
+};
+
+export type VaultDeleteResponse = VaultDeleteResponses[keyof VaultDeleteResponses];
+
+export type VaultCredentialsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}';
+};
+
+export type VaultCredentialsListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCredentialsListError = VaultCredentialsListErrors[keyof VaultCredentialsListErrors];
+
+export type VaultCredentialsListResponses = {
+    /**
+     * Successful Response
+     */
+    200: ListCredentialsResponse;
+};
+
+export type VaultCredentialsListResponse = VaultCredentialsListResponses[keyof VaultCredentialsListResponses];
+
+export type VaultUpdateData = {
+    body: VaultUpdateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}';
+};
+
+export type VaultUpdateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultUpdateError = VaultUpdateErrors[keyof VaultUpdateErrors];
+
+export type VaultUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: Vault;
+};
+
+export type VaultUpdateResponse = VaultUpdateResponses[keyof VaultUpdateResponses];
+
+export type VaultCreditCardDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}/card';
+};
+
+export type VaultCreditCardDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCreditCardDeleteError = VaultCreditCardDeleteErrors[keyof VaultCreditCardDeleteErrors];
+
+export type VaultCreditCardDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteCreditCardResponse;
+};
+
+export type VaultCreditCardDeleteResponse = VaultCreditCardDeleteResponses[keyof VaultCreditCardDeleteResponses];
+
+export type VaultCreditCardGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}/card';
+};
+
+export type VaultCreditCardGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCreditCardGetError = VaultCreditCardGetErrors[keyof VaultCreditCardGetErrors];
+
+export type VaultCreditCardGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GetCreditCardResponse;
+};
+
+export type VaultCreditCardGetResponse = VaultCreditCardGetResponses[keyof VaultCreditCardGetResponses];
+
+export type VaultCreditCardSetData = {
+    body: AddCreditCardRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}/card';
+};
+
+export type VaultCreditCardSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCreditCardSetError = VaultCreditCardSetErrors[keyof VaultCreditCardSetErrors];
+
+export type VaultCreditCardSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AddCreditCardResponse;
+};
+
+export type VaultCreditCardSetResponse = VaultCreditCardSetResponses[keyof VaultCreditCardSetResponses];
+
+export type VaultCredentialsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query: {
+        /**
+         * Url
+         *
+         * URL upon which to get credentials
+         */
+        url: string;
+    };
+    url: '/vaults/{vault_id}/credentials';
+};
+
+export type VaultCredentialsDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCredentialsDeleteError = VaultCredentialsDeleteErrors[keyof VaultCredentialsDeleteErrors];
+
+export type VaultCredentialsDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteCredentialsResponse;
+};
+
+export type VaultCredentialsDeleteResponse = VaultCredentialsDeleteResponses[keyof VaultCredentialsDeleteResponses];
+
+export type VaultCredentialsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query: {
+        /**
+         * Url
+         *
+         * URL upon which to get credentials
+         */
+        url: string;
+    };
+    url: '/vaults/{vault_id}/credentials';
+};
+
+export type VaultCredentialsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCredentialsGetError = VaultCredentialsGetErrors[keyof VaultCredentialsGetErrors];
+
+export type VaultCredentialsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GetCredentialsResponse;
+};
+
+export type VaultCredentialsGetResponse = VaultCredentialsGetResponses[keyof VaultCredentialsGetResponses];
+
+export type VaultCredentialsAddData = {
+    body: AddCredentialsRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Vault Id
+         */
+        vault_id: string;
+    };
+    query?: never;
+    url: '/vaults/{vault_id}/credentials';
+};
+
+export type VaultCredentialsAddErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type VaultCredentialsAddError = VaultCredentialsAddErrors[keyof VaultCredentialsAddErrors];
+
+export type VaultCredentialsAddResponses = {
+    /**
+     * Successful Response
+     */
+    200: AddCredentialsResponse;
+};
+
+export type VaultCredentialsAddResponse = VaultCredentialsAddResponses[keyof VaultCredentialsAddResponses];
 
 export type AgentStartData = {
     body: ApiAgentStartRequest;
