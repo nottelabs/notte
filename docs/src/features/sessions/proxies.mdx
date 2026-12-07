@@ -35,6 +35,8 @@ Use Notte's built-in proxies to route traffic through managed, residential proxi
 
 Built-in proxies are on by default (`proxies=True`) and exit in the US unless you pick a country. Set `proxies=False` to disable them.
 
+Notte already pins a session's built-in residential proxy to one exit for the session (while that exit stays online). Leave `sticky_session` unset unless you need to share an exit across multiple sessions or with [proxy gateway](/features/sessions/proxy-gateway#share-an-exit-ip-with-a-session) requests.
+
 <DefaultProxy/>
 
 <Warning>
