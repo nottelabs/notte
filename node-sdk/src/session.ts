@@ -227,7 +227,8 @@ export interface SessionStartOptions extends AuthWaitOptions {
   wait_for_authentication?: boolean;
 }
 
-export interface SessionOptions extends ApiSessionStartRequest {
+// A remote session runs on a Notte browser: connect to its own `cdpUrl()`, not one of yours.
+export interface SessionOptions extends Omit<ApiSessionStartRequest, 'cdp_url'> {
   /** Wait in the SDK for managed authentication on start(). Defaults to true; use() always waits. */
   wait_for_authentication?: boolean;
   /** Additional server-side login attempts, from 0 to 2. Only sent with auth_ids. */
@@ -888,9 +889,8 @@ export class Session {
   /**
    * Get the Chrome DevTools Protocol WebSocket URL for the session.
    *
-   * A `cdp_url` given at construction (another browser provider) is returned
-   * untouched. Notte-served URLs, from the start response or the debug info,
-   * carry the database preview branch when one is configured.
+   * The URL, from the start response or the debug info, carries the database
+   * preview branch when one is configured.
    *
    * @returns The CDP WebSocket URL for connecting a browser automation client.
    * @throws Error if no session ID or CDP URL is available.
@@ -901,12 +901,7 @@ export class Session {
     if (!this.response) {
       throw new Error('Session not started');
     }
-    if (this.options.cdp_url) {
-      // cdp url from another session provider. It is handed to us by the
-      // caller and served by someone else, so it gets no preview selector.
-      return this.options.cdp_url;
-    }
-    // The remaining urls are websocket endpoints on our own API, which reads
+    // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.
     if (this.response.cdp_url) {
@@ -947,14 +942,11 @@ export class Session {
       if (!this.playwrightBrowser) {
         const cdpUrl = await this.cdpUrl();
         // Identify the SDK to Notte's CDP endpoint, as every API call does: on the API's own
-        // origin its User-Agent replaces Playwright's own on the WebSocket upgrade. A caller's
-        // own browser (`cdp_url` option) gets nothing extra.
+        // origin its User-Agent replaces Playwright's own on the WebSocket upgrade.
         this.playwrightBrowser = await connectOverCdpWithRetry(() =>
-          this.options.cdp_url
-            ? playwright.chromium.connectOverCDP(cdpUrl)
-            : playwright.chromium.connectOverCDP(cdpUrl, {
-                headers: cdpHeaders(cdpUrl, this.client.getConfig().baseUrl),
-              }),
+          playwright.chromium.connectOverCDP(cdpUrl, {
+            headers: cdpHeaders(cdpUrl, this.client.getConfig().baseUrl),
+          }),
         );
         installServerOwnedDialogPolicy(this.playwrightBrowser);
       }

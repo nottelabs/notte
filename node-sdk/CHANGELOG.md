@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: sessions no longer take a `cdp_url`
+
+`new Session(client, { cdp_url })` is gone from `SessionOptions`: a session
+always runs on a Notte browser, and the API refuses a start that names another
+browser with a 422. Connect your own client to the session's browser with
+`await session.cdpUrl()` instead.
+
 ## Unreleased: typed function errors
 
 `FunctionError`, `ExpectedFunctionError` and `RetryableFunctionError` are

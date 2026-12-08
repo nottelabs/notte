@@ -6,8 +6,7 @@ each start path below has to send exactly the caller's fields, and leaving a fie
 what sending the SDK default meant (checked against the API's published schema).
 
 Browser settings in the local notte configuration (`viewport_width`, `user_agent`, `browser_type`,
-`chrome_args`) configure local browsers only and are never sent; only a configured `cdp_url`, the
-external browser to connect to, is. The test configuration (`tests/test_notte_config.toml`) sets a
+`chrome_args`, `cdp_url`) configure local browsers only and are never sent. The test configuration (`tests/test_notte_config.toml`) sets a
 1920x1080 viewport that no expected body contains.
 """
 
@@ -148,8 +147,6 @@ CASES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ),
     # Legacy `headless=True` is accepted and not sent.
     ("legacy-headless", {"headless": True}, {}),
-    # External browser
-    ("cdp-url", {"cdp_url": "ws://localhost:9222"}, {"cdp_url": "ws://localhost:9222"}),
     # Auth, vaults and the rest of the start fields
     ("vault", {"vault_id": "vault-1"}, {"vault_id": "vault-1"}),
     ("auth-ids", {"auth_ids": ["auth-1", "auth-2"]}, {"auth_ids": ["auth-1", "auth-2"]}),
@@ -433,7 +430,6 @@ PACKAGED_CASES = [
         "aspect-ratio",
         "legacy-timeout-minutes",
         "legacy-headless",
-        "cdp-url",
         "replay-and-logs-on",
         "many-fields",
     }
@@ -478,7 +474,7 @@ def test_packaged_config_sends_only_the_caller_fields(tmp_path: Path) -> None:
         "chrome_args": None,
         "cdp_url": None,
     }
-    assert len(PACKAGED_CASES) == 16
+    assert len(PACKAGED_CASES) == 15
     for (name, _, expected), sent in zip(PACKAGED_CASES, bodies, strict=True):
         # sync resource, sync context manager, async resource, async context manager
         assert sent == [expected] * 4, name
@@ -546,16 +542,10 @@ def test_configured_browser_settings_are_not_sent(
 
 @pytest.mark.parametrize(
     "kwargs,expected",
-    [
-        ({}, {"cdp_url": "ws://localhost:9222"}),
-        ({"profile": {"id": PROFILE_ID}}, {"profile": {"id": PROFILE_ID}, "cdp_url": "ws://localhost:9222"}),
-        ({"cdp_url": "ws://localhost:9333"}, {"cdp_url": "ws://localhost:9333"}),
-    ],
-    ids=["bare", "profile", "explicit"],
+    [({}, {}), ({"profile": {"id": PROFILE_ID}}, {"profile": {"id": PROFILE_ID}})],
+    ids=["bare", "profile"],
 )
-def test_a_configured_external_browser_is_still_sent(
-    tmp_path: Path, kwargs: dict[str, Any], expected: dict[str, Any]
-) -> None:
+def test_a_configured_cdp_url_is_not_sent(tmp_path: Path, kwargs: dict[str, Any], expected: dict[str, Any]) -> None:
     configured, (sent,) = _bodies_with_config(tmp_path, [kwargs], CONFIGURED_CDP_TOML)
     assert configured["cdp_url"] == "ws://localhost:9222"
     assert sent == [expected] * 4
