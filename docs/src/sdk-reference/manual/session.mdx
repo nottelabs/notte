@@ -78,6 +78,10 @@ You can use the default parameters to create your session, or customize them:
   The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
 </ParamField>
 
+<ParamField path="preset_id" type="str | None">
+  A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: launch settings tuned for one site. Settings you pass yourself, and a saved profile's, take precedence. It does not navigate or restrict the session.
+</ParamField>
+
 <ParamField path="record_session" type="bool" default={true}>
   Defaults to true. Set to false at session creation to disable saved replay for the entire session. Live View remains available.
 </ParamField>

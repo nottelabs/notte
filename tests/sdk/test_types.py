@@ -300,6 +300,16 @@ def test_android_request_rejects_explicit_viewport(extra: dict[str, Any]):
         _ = SessionStartRequest.model_validate({"os": "android", **extra})
 
 
+def test_preset_id_is_sent_only_when_set():
+    assert "preset_id" in SessionStartRequest.model_json_schema()["properties"]
+    assert "preset_id" not in SessionStartRequest().model_dump()
+    assert SessionStartRequest(preset_id="lp_067c3949ff4ed8942466308e").model_dump()["preset_id"] == (
+        "lp_067c3949ff4ed8942466308e"
+    )
+    with pytest.raises(ValueError):
+        _ = SessionStartRequest.model_validate({"preset_id": "x" * 65})
+
+
 # ABNF `duration` rule from RFC 3339 Appendix A, which is what JSON Schema's
 # `duration` format is defined against. Integer components only.
 RFC_3339_DURATION = re.compile(r"^P(?!$)((\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?|(\d+W)?)$")
