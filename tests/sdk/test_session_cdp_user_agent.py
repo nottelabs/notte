@@ -103,20 +103,3 @@ async def test_async_page_sends_the_sdk_user_agent(server: tuple[int, list[dict[
     assert "403 Forbidden" in str(raised.value.__cause__)
     assert len(upgrades) == 1
     assert upgrades[0]["user-agent"] == client_user_agent()
-
-
-def test_a_callers_own_cdp_endpoint_keeps_playwrights_user_agent(server: tuple[int, list[dict[str, str]]]) -> None:
-    port, upgrades = server
-    session = _session(RemoteSession, port, f"ws://127.0.0.1:{port}/own-browser")
-    try:
-        with pytest.raises(RuntimeError, match="Failed to access the playwright page") as raised:
-            _ = session.page
-    finally:
-        if session._playwright_context is not None:  # pyright: ignore [reportPrivateUsage]
-            session._playwright_context.stop()  # pyright: ignore [reportPrivateUsage]
-
-    assert "403 Forbidden" in str(raised.value.__cause__)
-
-    assert len(upgrades) == 1
-    assert upgrades[0]["user-agent"].startswith("Playwright/")
-    assert "x-notte-request-origin" not in upgrades[0]

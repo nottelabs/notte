@@ -114,7 +114,7 @@ To answer dialogs yourself, start the session with `dialog_policy="client"` and 
 
 <PlaywrightDialogs />
 
-With `client`, a dialog nobody answers within 10 seconds is dismissed (`beforeunload` is accepted), so a forgotten dialog cannot freeze the session. While a dialog is open the page is blocked: Notte's own page actions on the session, such as `execute()` or `scrape()`, wait until the dialog is answered or the 10 seconds pass. During a Notte agent run on the session, Notte answers dialogs itself. The option applies to Notte-hosted browsers and to [external browsers](/features/sessions/external-providers) connected with `cdp_url`.
+With `client`, a dialog nobody answers within 10 seconds is dismissed (`beforeunload` is accepted), so a forgotten dialog cannot freeze the session. While a dialog is open the page is blocked: Notte's own page actions on the session, such as `execute()` or `scrape()`, wait until the dialog is answered or the 10 seconds pass. During a Notte agent run on the session, Notte answers dialogs itself.
 
 ## Best Practices
 
@@ -172,10 +172,6 @@ Notte sessions are driven over CDP, so Playwright (or `session.page`, which is a
 <CardGroup cols={2}>
   <Card title="Connect with Puppeteer" icon="node-js" href="/features/sessions/puppeteer">
     Use Puppeteer with Notte sessions
-  </Card>
-
-  <Card title="External Browser Providers" icon="globe" href="/features/sessions/external-providers">
-    Connect Notte to Kernel.sh and other providers
   </Card>
 
   <Card title="Session Configuration" icon="gear" href="/features/sessions/configuration">

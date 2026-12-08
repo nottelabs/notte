@@ -202,35 +202,11 @@ def test_unknown_proxy_type_should_raise_error():
         _ = SessionStartRequest.model_validate({"proxies": [{"type": "unknown"}]})
 
 
-def test_cdp_url_with_headless_false_should_raise_error(monkeypatch):
-    assert_start_api_validation(monkeypatch, {"cdp_url": "ws://localhost:9222", "headless": False})
-
-
-def test_cdp_url_does_not_send_configured_viewport_defaults():
-    request = SessionStartRequest.from_data({"cdp_url": "ws://localhost:9222"})
-    payload = request.model_dump(exclude_none=True)
-
-    assert "viewport_width" not in payload
-    assert "viewport_height" not in payload
-    assert "proxies" not in payload
-    assert request.proxies is False
-
-
-def test_cdp_url_rejects_notte_proxies(monkeypatch):
-    assert_start_api_validation(monkeypatch, {"cdp_url": "ws://localhost:9222", "proxies": True})
-
-
-@pytest.mark.parametrize("width,height", [(1920, 1080), (1280, 720)])
-def test_cdp_url_rejects_explicit_viewport(monkeypatch, width: int, height: int):
-    assert_start_api_validation(
-        monkeypatch, {"cdp_url": "ws://localhost:9222", "viewport_width": width, "viewport_height": height}
-    )
-
-
-def test_cdp_url_accepts_explicit_none_viewport():
-    request = SessionStartRequest(cdp_url="ws://localhost:9222", viewport_width=None, viewport_height=None)
-    assert request.viewport_width is None
-    assert request.viewport_height is None
+def test_a_remote_start_takes_no_cdp_url():
+    """A remote session runs on a Notte browser: connect to its own `cdp_url()` instead."""
+    assert "cdp_url" not in SessionStartRequest.model_fields
+    with pytest.raises(ValidationError, match="cdp_url"):
+        _ = SessionStartRequest(cdp_url="ws://localhost:9222")  # pyright: ignore[reportCallIssue]
 
 
 def test_remote_headless_true_is_accepted_for_legacy_sdks_but_not_serialized():

@@ -99,7 +99,6 @@ def test_no_snippets_outside_folder():
         "lifecycle.mdx",  # CodeGroup wrappers
         "configuration.mdx",  # CodeGroup wrappers
         "playwright-vs-notte.mdx",  # CodeGroup wrappers
-        "external-providers.mdx",  # CodeGroup wrappers
         "playwright.mdx",  # CodeGroup wrappers (in sessions/cdp)
         "puppeteer.mdx",  # CodeGroup wrappers
         "selenium.mdx",  # CodeGroup wrappers

@@ -228,8 +228,8 @@ def test_cookie_dict_alignment():
     _test_request_dict_alignment(Cookie, CookieDict)
 
 
-def test_should_be_able_to_start_cdp_session_with_default_session_parameters():
-    _ = SessionStartRequest(cdp_url="test")
+def test_should_be_able_to_start_local_cdp_session_with_default_session_parameters():
+    _ = core_types.LocalSessionStartRequest(cdp_url="test")
 
 
 def test_execution_request_dict_alignment():

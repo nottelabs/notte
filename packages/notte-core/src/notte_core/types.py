@@ -981,7 +981,6 @@ class _SessionStartRequestDict(TypedDict, total=False):
         viewport_width: The width of the viewport
         viewport_height: The height of the viewport
         aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.
-        cdp_url: The CDP URL of another remote session provider.
         profile: Browser profile configuration for state persistence.
         auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.
         wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.
@@ -999,7 +998,6 @@ class _SessionStartRequestDict(TypedDict, total=False):
     viewport_width: int | None
     viewport_height: int | None
     aspect_ratio: AspectRatio | None
-    cdp_url: str | None
     profile: SessionProfileDict | SessionProfile | None
     web_bot_auth: bool
     extra_http_headers: dict[str, str] | None
@@ -1037,6 +1035,8 @@ class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
 
     browser_type: BrowserType
     headless: bool
+    cdp_url: str | None
+    """The CDP URL of a running browser to connect to, instead of launching one."""
 
 
 _SessionBrowserType = TypeVar("_SessionBrowserType", bound=str, default=BrowserType)
@@ -1091,10 +1091,6 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
             description="Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.",
         ),
     ] = None
-
-    cdp_url: Annotated[str | None, Field(description="The CDP URL of another remote session provider.")] = (
-        config.cdp_url
-    )
 
     profile: Annotated[
         SessionProfile | None, Field(description="Browser profile configuration for state persistence")
@@ -1161,9 +1157,13 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
             raise ValueError(f"Unsupported aspect_ratio {aspect!r}; expected one of {list(allowed)}")
         return data
 
+    def _external_cdp(self) -> bool:
+        """Whether the session connects to a browser it did not launch (a local `cdp_url`)."""
+        return False
+
     @model_validator(mode="after")
     def check_viewport(self) -> Self:
-        if self.cdp_url is not None:
+        if self._external_cdp():
             if "proxies" not in self.model_fields_set:
                 self.proxies = False
             # Configured viewport defaults belong to browsers we create, not an
@@ -1183,35 +1183,6 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
                 f"`proxies` parameter cannot be falsy when setting `solve_captchas=True` with `browser_type` '{self.browser_type}'."
             )
 
-        return self
-
-    @model_validator(mode="after")
-    def validate_cdp_url_constraints(self) -> Self:
-        """
-        Validate that browser settings are left to the external CDP provider.
-
-        Raises:
-            ValueError: If cdp_url is provided with browser settings that must be configured by the provider.
-        """
-        if self.cdp_url is not None:
-            if self.proxies:
-                raise ValueError("Proxies must be configured by the external CDP provider, not by Notte")
-            if self.user_agent is not None:
-                raise ValueError(
-                    "When cdp_url is provided, user_agent must be None. Set the user agent with your external session CDP provider."
-                )
-            if self.chrome_args is not None:
-                raise ValueError(
-                    "When cdp_url is provided, chrome_args must be None. Set the chrome arguments with your external session CDP provider."
-                )
-            if self.viewport_width is not None:
-                raise ValueError(
-                    "When cdp_url is provided, viewport_width must be None. Set the viewport width with your external session CDP provider."
-                )
-            if self.viewport_height is not None:
-                raise ValueError(
-                    "When cdp_url is provided, viewport_height must be None. Set the viewport height with your external session CDP provider."
-                )
         return self
 
     @model_validator(mode="after")
@@ -1327,11 +1298,9 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
                 for item in cast(list[Any], proxies)
             ]
         supplied = set(data)
-        if data.get("cdp_url", config.cdp_url) or data.get("aspect_ratio") or data.get("os") == "android":
+        if data.get("aspect_ratio") or data.get("os") == "android":
             _ = data.setdefault("viewport_width", None)
             _ = data.setdefault("viewport_height", None)
-        if data.get("cdp_url", config.cdp_url):
-            _ = data.setdefault("proxies", False)
         result = cls.from_raw(data)
         result.__pydantic_fields_set__ = supplied
         if isinstance(proxies, str):
@@ -1344,10 +1313,7 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         if self._proxy_shorthand is not None and "proxies" in data:
             data["proxies"] = self._proxy_shorthand
         # A remote start sends only the caller's fields: the API applies the profile's saved
-        # settings, then its own defaults. Of the local configuration, only the external
-        # browser a configured `cdp_url` names is sent.
-        if not info.exclude_unset and not info.exclude_defaults and self.cdp_url is not None:
-            _ = data.setdefault("cdp_url", self.cdp_url)
+        # settings, then its own defaults. Nothing of the local configuration is sent.
         if info.exclude_defaults:
             data = {
                 key: value
@@ -1487,17 +1453,47 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         # A copy: the caller's dictionary keeps its own keys.
         return {**data, "viewport_width": None, "viewport_height": None}
 
-    @model_validator(mode="after")
-    def validate_advanced_stealth_cdp_url(self) -> "SessionStartRequest":
-        if self.advanced_stealth and self.cdp_url is not None:
-            raise ValueError("advanced_stealth cannot be used with an external cdp_url")
-        return self
-
 
 class LocalSessionStartRequest(_SessionStartRequest[BrowserType]):
     """Request for starting a browser session on the local machine."""
 
     headless: Annotated[bool, Field(description="Whether to run the local browser in headless mode.")] = config.headless
+    cdp_url: Annotated[
+        str | None, Field(description="The CDP URL of a running browser to connect to, instead of launching one.")
+    ] = config.cdp_url
+
+    @override
+    def _external_cdp(self) -> bool:
+        return self.cdp_url is not None
+
+    @model_validator(mode="after")
+    def validate_cdp_url_constraints(self) -> Self:
+        """
+        Validate that browser settings are left to the external CDP provider.
+
+        Raises:
+            ValueError: If cdp_url is provided with browser settings that must be configured by the provider.
+        """
+        if self.cdp_url is not None:
+            if self.proxies:
+                raise ValueError("Proxies must be configured by the external CDP provider, not by Notte")
+            if self.user_agent is not None:
+                raise ValueError(
+                    "When cdp_url is provided, user_agent must be None. Set the user agent with your external session CDP provider."
+                )
+            if self.chrome_args is not None:
+                raise ValueError(
+                    "When cdp_url is provided, chrome_args must be None. Set the chrome arguments with your external session CDP provider."
+                )
+            if self.viewport_width is not None:
+                raise ValueError(
+                    "When cdp_url is provided, viewport_width must be None. Set the viewport width with your external session CDP provider."
+                )
+            if self.viewport_height is not None:
+                raise ValueError(
+                    "When cdp_url is provided, viewport_height must be None. Set the viewport height with your external session CDP provider."
+                )
+        return self
 
     @model_validator(mode="after")
     def validate_local_cdp_headless(self) -> "LocalSessionStartRequest":

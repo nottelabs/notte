@@ -362,15 +362,6 @@ export const revokeShare = <ThrowOnError extends boolean = false>(options: Optio
 export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
 
 /**
- * Function Runtime Health
- */
-export const functionRuntimeHealth = <ThrowOnError extends boolean = false>(options?: Options<FunctionRuntimeHealthData, ThrowOnError>): RequestResult<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError> => (options?.client ?? client).get<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/health',
-    ...options
-});
-
-/**
  * List Functions
  */
 export const listFunctions = <ThrowOnError extends boolean = false>(options?: Options<ListFunctionsData, ThrowOnError>): RequestResult<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError> => (options?.client ?? client).get<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError>({
@@ -434,41 +425,6 @@ export const functionUpdate = <ThrowOnError extends boolean = false>(options: Op
     ...options,
     headers: {
         'Content-Type': null,
-        ...options.headers
-    }
-});
-
-/**
- * Function Fork
- */
-export const functionFork = <ThrowOnError extends boolean = false>(options: Options<FunctionForkData, ThrowOnError>): RequestResult<FunctionForkResponses, FunctionForkErrors, ThrowOnError> => (options.client ?? client).post<FunctionForkResponses, FunctionForkErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/fork',
-    ...options
-});
-
-/**
- * Function Rollback
- */
-export const functionRollback = <ThrowOnError extends boolean = false>(options: Options<FunctionRollbackData, ThrowOnError>): RequestResult<FunctionRollbackResponses, FunctionRollbackErrors, ThrowOnError> => (options.client ?? client).post<FunctionRollbackResponses, FunctionRollbackErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/rollback',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Function Conditional Rollback
- */
-export const functionConditionalRollback = <ThrowOnError extends boolean = false>(options: Options<FunctionConditionalRollbackData, ThrowOnError>): RequestResult<FunctionConditionalRollbackResponses, FunctionConditionalRollbackErrors, ThrowOnError> => (options.client ?? client).post<FunctionConditionalRollbackResponses, FunctionConditionalRollbackErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/rollback/conditional',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
         ...options.headers
     }
 });
@@ -1213,6 +1169,50 @@ export const listAuditEvents = <ThrowOnError extends boolean = false>(options?: 
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/audit-events',
     ...options
+});
+
+/**
+ * Function Runtime Health
+ */
+export const functionRuntimeHealth = <ThrowOnError extends boolean = false>(options?: Options<FunctionRuntimeHealthData, ThrowOnError>): RequestResult<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError> => (options?.client ?? client).get<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/health',
+    ...options
+});
+
+/**
+ * Function Fork
+ */
+export const functionFork = <ThrowOnError extends boolean = false>(options: Options<FunctionForkData, ThrowOnError>): RequestResult<FunctionForkResponses, FunctionForkErrors, ThrowOnError> => (options.client ?? client).post<FunctionForkResponses, FunctionForkErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/fork',
+    ...options
+});
+
+/**
+ * Function Rollback
+ */
+export const functionRollback = <ThrowOnError extends boolean = false>(options: Options<FunctionRollbackData, ThrowOnError>): RequestResult<FunctionRollbackResponses, FunctionRollbackErrors, ThrowOnError> => (options.client ?? client).post<FunctionRollbackResponses, FunctionRollbackErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/rollback',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Conditional Rollback
+ */
+export const functionConditionalRollback = <ThrowOnError extends boolean = false>(options: Options<FunctionConditionalRollbackData, ThrowOnError>): RequestResult<FunctionConditionalRollbackResponses, FunctionConditionalRollbackErrors, ThrowOnError> => (options.client ?? client).post<FunctionConditionalRollbackResponses, FunctionConditionalRollbackErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/rollback/conditional',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

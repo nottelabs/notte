@@ -29,15 +29,15 @@ def _sessions_client(recording_url: str) -> SessionsClient:
     return client
 
 
-def _session(*, request_cdp: str | None = None, response_cdp: str | None = None, debug_cdp: str = "") -> RemoteSession:
-    """A started RemoteSession with the three cdp url sources under our control.
+def _session(*, response_cdp: str | None = None, debug_cdp: str = "") -> RemoteSession:
+    """A started RemoteSession with both cdp url sources under our control.
 
-    ``cdp_url`` prefers a caller-supplied url, then the one on the start
-    response, then a debug-info lookup, so each source needs its own case.
+    ``cdp_url`` prefers the one on the start response, then a debug-info
+    lookup, so each source needs its own case.
     """
     session = object.__new__(RemoteSession)
     session.client = _client()  # pyright: ignore [reportAttributeAccessIssue]
-    session.request = SessionStartRequest.model_construct(cdp_url=request_cdp)
+    session.request = SessionStartRequest.model_construct()
     session.response = SessionResponse.model_construct(cdp_url=response_cdp)
     session.debug_info = lambda: SimpleNamespace(ws=SimpleNamespace(cdp=debug_cdp))  # pyright: ignore [reportAttributeAccessIssue]
     return session
@@ -123,13 +123,6 @@ def test_cdp_url_from_the_start_response_carries_the_branch(monkeypatch: pytest.
     monkeypatch.setenv(ENV_VAR, BRANCH)
     session = _session(response_cdp="wss://api.notte.cc/sessions/s/debug?token=t")
     assert session.cdp_url() == "wss://api.notte.cc/sessions/s/debug?token=t&db_preview=feature%2Fmy-branch"
-
-
-def test_a_caller_supplied_cdp_url_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """That url belongs to another browser provider, not to our API."""
-    monkeypatch.setenv(ENV_VAR, BRANCH)
-    external = "wss://connect.browserbase.com/?apiKey=k"
-    assert _session(request_cdp=external).cdp_url() == external
 
 
 def test_cdp_url_is_unchanged_without_a_branch() -> None:
