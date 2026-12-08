@@ -300,7 +300,7 @@ def test_android_request_rejects_explicit_viewport(extra: dict[str, Any]):
         _ = SessionStartRequest.model_validate({"os": "android", **extra})
 
 
-def test_preset_id_is_sent_only_when_set():
+def test_preset_id_is_serialized_only_when_set():
     assert "preset_id" in SessionStartRequest.model_json_schema()["properties"]
     assert "preset_id" not in SessionStartRequest().model_dump()
     assert SessionStartRequest(preset_id="lp_067c3949ff4ed8942466308e").model_dump()["preset_id"] == (
