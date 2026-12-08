@@ -140,7 +140,19 @@
     },
     {
       "source": "/features/sessions/browser-extensions",
-      "destination": "/features/sessions/external-providers"
+      "destination": "/features/sessions/configuration"
+    },
+    {
+      "source": "/features/sessions/external-providers",
+      "destination": "/migrate-to-notte"
+    },
+    {
+      "source": "/integrations/kernel",
+      "destination": "/migrate-to-notte"
+    },
+    {
+      "source": "/integrations/steel",
+      "destination": "/migrate-to-notte"
     },
     {
       "source": "/features/sessions/selenium",
@@ -287,8 +299,7 @@
                 "collapsed": true,
                 "pages": [
                   "features/sessions/playwright",
-                  "features/sessions/puppeteer",
-                  "features/sessions/external-providers"
+                  "features/sessions/puppeteer"
                 ]
               }
             ]
