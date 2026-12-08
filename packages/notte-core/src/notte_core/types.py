@@ -1031,7 +1031,7 @@ class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     preset_id: str | None
     """A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: launch
     settings tuned for one site. Settings you pass yourself, and a saved profile's, take precedence. It does not
-    navigate or restrict the session."""
+    navigate or restrict the session. Requires an API environment with launch presets enabled."""
 
 
 class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
