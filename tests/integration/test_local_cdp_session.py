@@ -42,6 +42,10 @@ def cdp_browser(tmp_path: Path) -> Iterator[str]:
             # Same flags Playwright uses for the browsers it launches, so this also runs in containers.
             "--no-sandbox",
             "--disable-dev-shm-usage",
+            # Also Playwright defaults: on macOS, keep this Chrome out of the login Keychain, which
+            # would otherwise ask for its password on every launch.
+            "--use-mock-keychain",
+            "--password-store=basic",
             "about:blank",
         ],
         stdout=subprocess.DEVNULL,
