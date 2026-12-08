@@ -26,14 +26,14 @@ const ENV_VAR = 'NOTTE_DB_PREVIEW_BRANCH';
 const NOTTE_CDP = 'wss://api.notte.cc/sessions/s/debug?token=t';
 const WITH_BRANCH = 'wss://api.notte.cc/sessions/s/debug?token=t&db_preview=feature%2Fmy-branch';
 
-/** A started session with the three cdp url sources under our control. */
-async function startedSession(options: { requestCdp?: string; responseCdp?: string; debugCdp?: string } = {}): Promise<Session> {
+/** A started session with both cdp url sources under our control. */
+async function startedSession(options: { responseCdp?: string; debugCdp?: string } = {}): Promise<Session> {
   vi.mocked(sessionStart).mockResolvedValue({ data: sessionResponse({ cdp_url: options.responseCdp ?? null }) } as never);
   vi.mocked(sessionDebugInfo).mockResolvedValue({
     data: { debug_url: '', ws: { cdp: options.debugCdp ?? '', recording: '', logs: '' }, tabs: [] },
   } as never);
   const client = new NotteClient({ apiKey: 'test-api-key', baseUrl: 'https://api.notte.cc' }); // pragma: allowlist secret
-  const session = new Session(client, { cdp_url: options.requestCdp ?? null });
+  const session = new Session(client);
   await session.start();
   return session;
 }
@@ -61,15 +61,6 @@ describe('cdpUrl and db preview routing', () => {
     vi.stubEnv(ENV_VAR, BRANCH);
     const session = await startedSession({ responseCdp: NOTTE_CDP, debugCdp: 'wss://api.notte.cc/unused' });
     expect(await session.cdpUrl()).toBe(WITH_BRANCH);
-    expect(sessionDebugInfo).not.toHaveBeenCalled();
-  });
-
-  it('leaves a caller-supplied cdp url alone', async () => {
-    // that url belongs to another browser provider, not to our API
-    vi.stubEnv(ENV_VAR, BRANCH);
-    const external = 'wss://connect.browserbase.com/?apiKey=k';
-    const session = await startedSession({ requestCdp: external, responseCdp: NOTTE_CDP, debugCdp: NOTTE_CDP });
-    expect(await session.cdpUrl()).toBe(external);
     expect(sessionDebugInfo).not.toHaveBeenCalled();
   });
 

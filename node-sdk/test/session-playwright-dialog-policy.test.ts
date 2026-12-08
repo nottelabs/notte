@@ -47,17 +47,6 @@ describe('session.page()', () => {
     expect(observeServerOwnedDialog({} as never)).toBeUndefined();
   });
 
-  it("sends nothing extra to a caller's own browser", async () => {
-    const { browser } = browserWithPage();
-    vi.mocked(chromium.connectOverCDP).mockResolvedValue(browser as never);
-    const session = new Session(mockNotteClient(), { cdp_url: 'wss://other.example/cdp' });
-    await session.start();
-
-    await session.page();
-
-    expect(chromium.connectOverCDP).toHaveBeenCalledWith('wss://other.example/cdp');
-  });
-
   it('caches the connection and closes it on stop', async () => {
     const { browser, page } = browserWithPage();
     vi.mocked(chromium.connectOverCDP).mockResolvedValue(browser as never);

@@ -136,20 +136,6 @@ def test_remote_session_omits_headless_on_wire(
         assert "advanced_stealth" not in request_data
 
 
-def test_remote_cdp_session_omits_viewport_on_wire(
-    client: NotteClient, session_id: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    api = fake(monkeypatch, session_response_dict(session_id))
-    session = client.Session(cdp_url="ws://localhost:9222")
-    session.start()
-
-    assert len(api.calls) == 1
-    request_data = json.loads(api.calls[0].data)
-    assert request_data["cdp_url"] == "ws://localhost:9222"
-    assert "viewport_width" not in request_data
-    assert "viewport_height" not in request_data
-
-
 def _start_session(
     api: FakeSession, client: NotteClient, session_id: str, **data: Unpack[SessionStartRequestDict]
 ) -> SessionResponse:

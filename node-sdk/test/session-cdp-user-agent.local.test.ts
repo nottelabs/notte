@@ -123,18 +123,4 @@ describe('session.page() User-Agent with playwright-core', () => {
     expect(local.upgrades[0]['user-agent']).toMatch(/^Playwright\//);
     expect(local.upgrades[0]['x-notte-request-origin']).toBe(REQUEST_ORIGIN);
   });
-
-  it("keeps Playwright's User-Agent on a caller's own browser", async () => {
-    const local = await server();
-    close = local.close;
-    vi.mocked(sessionStart).mockResolvedValue({ data: sessionResponse({ cdp_url: local.url }) } as never);
-    const session = new Session(mockNotteClient(), { cdp_url: local.url });
-    await session.start();
-
-    await session.page().catch(() => undefined);
-
-    expect(local.upgrades).toHaveLength(1);
-    expect(local.upgrades[0]['user-agent']).toMatch(/^Playwright\//);
-    expect(local.upgrades[0]['x-notte-request-origin']).toBeUndefined();
-  });
 });

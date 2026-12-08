@@ -16,7 +16,6 @@ def bare_session(asynchronous=False):
     session.response = None
     session.request = SimpleNamespace(
         auth_ids=["connection"],
-        cdp_url=None,
         wait_for_authentication=True,
         model_dump=lambda **kwargs: {"auth_ids": ["connection"]},
     )
@@ -178,8 +177,6 @@ def test_cdp_capability_is_header_only_and_not_sent_to_external_provider(monkeyp
         BaseClient._with_db_preview(client, "wss://api.notte.cc/sessions/s/cdp") == "wss://api.notte.cc/sessions/s/cdp"
     )
     assert session._cdp_headers("wss://external.invalid/cdp") is None
-    session.request.cdp_url = "wss://external.invalid/cdp"
-    assert session._cdp_headers("wss://api.notte.cc/sessions/s/cdp") is None
 
 
 @pytest.mark.parametrize(

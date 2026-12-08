@@ -718,17 +718,11 @@ def _profile_save_data(profile_id: str | None, name: str | None) -> SessionProfi
     return data
 
 
-def _known_cdp_url(
-    client: "SessionsClient | AsyncSessionsClient", request: SessionStartRequest, response: SessionResponse | None
-) -> str | None:
+def _known_cdp_url(client: "SessionsClient | AsyncSessionsClient", response: SessionResponse | None) -> str | None:
     """The session's CDP url, or None when only `debug_info` knows it."""
     if response is None:
         raise ValueError("You need to start the session first to get the cdp url")
-    if request.cdp_url is not None:
-        # cdp url from another session provider. It is handed to us by the
-        # caller and served by someone else, so it gets no preview selector.
-        return request.cdp_url
-    # The remaining urls are websocket endpoints on our own API, which reads
+    # The urls are websocket endpoints on our own API, which reads
     # the preview branch from the query string. Without it the handshake is
     # served from the default database and rejects a preview-branch session.
     if response.cdp_url is not None:
@@ -736,16 +730,12 @@ def _known_cdp_url(
     return None
 
 
-def _cdp_headers(
-    client: "SessionsClient | AsyncSessionsClient", request: SessionStartRequest, cdp_url: str
-) -> dict[str, str] | None:
+def _cdp_headers(client: "SessionsClient | AsyncSessionsClient", cdp_url: str) -> dict[str, str] | None:
     """Headers for this API's CDP connection: the SDK identity, and the runner capability if set.
 
     The SDK's User-Agent replaces Playwright's own on the WebSocket upgrade, as on every API call.
     Nothing is sent to a CDP endpoint served by someone else.
     """
-    if request.cdp_url is not None:
-        return None
     target = urlsplit(cdp_url)
     api = urlsplit(client.server_url)
     secure = target.scheme == "wss" and api.scheme == "https"
@@ -1480,7 +1470,7 @@ class RemoteSession(SyncResource):
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        if (known := _known_cdp_url(self.client, self.request, self.response)) is not None:
+        if (known := _known_cdp_url(self.client, self.response)) is not None:
             return known
         # cdp url from the session provider
         return self.client._with_db_preview(self.debug_info().ws.cdp)  # pyright: ignore [reportPrivateUsage]
@@ -1490,7 +1480,7 @@ class RemoteSession(SyncResource):
 
         Nothing is sent to a CDP endpoint served by someone else.
         """
-        return _cdp_headers(self.client, self.request, cdp_url)
+        return _cdp_headers(self.client, cdp_url)
 
     @property
     def page(self) -> "PageSync":
@@ -2555,14 +2545,14 @@ class AsyncRemoteSession:
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        if (known := _known_cdp_url(self.client, self.request, await self._loaded())) is not None:
+        if (known := _known_cdp_url(self.client, await self._loaded())) is not None:
             return known
         # cdp url from the session provider
         return self.client._with_db_preview((await self.debug_info()).ws.cdp)  # pyright: ignore [reportPrivateUsage]
 
     def _cdp_headers(self, cdp_url: str) -> dict[str, str] | None:
         """Headers for this API's CDP connection: the SDK identity, and the runner capability if set."""
-        return _cdp_headers(self.client, self.request, cdp_url)
+        return _cdp_headers(self.client, cdp_url)
 
     @property
     async def page(self) -> "PageAsync":
