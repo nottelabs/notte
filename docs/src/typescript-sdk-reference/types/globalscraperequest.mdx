@@ -72,12 +72,6 @@ export type GlobalScrapeRequest = {
      */
     aspect_ratio?: '5:4' | '16:9' | null;
     /**
-     * Cdp Url
-     *
-     * The CDP URL of another remote session provider.
-     */
-    cdp_url?: string | null;
-    /**
      * Browser profile configuration for state persistence
      */
     profile?: SessionProfile | null;
@@ -272,10 +266,6 @@ Viewport height in pixels (minimum 500). Set together with viewport_width.
 
 <ParamField body="aspect_ratio" type={"\"5:4\" | \"16:9\" | null | undefined"}>
 Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.
-</ParamField>
-
-<ParamField body="cdp_url" type={"string | null | undefined"}>
-The CDP URL of another remote session provider.
 </ParamField>
 
 <ParamField body="profile" type={"SessionProfile | null | undefined"}>
