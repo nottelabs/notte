@@ -79,7 +79,7 @@ You can use the default parameters to create your session, or customize them:
 </ParamField>
 
 <ParamField path="preset_id" type="str | None">
-  A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: launch settings tuned for one site. Settings you pass yourself, and a saved profile's, take precedence. It does not navigate or restrict the session.
+  A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: launch settings tuned for one site. Settings you pass yourself, and a saved profile's, take precedence. It does not navigate or restrict the session. Requires an API environment with launch presets enabled.
 </ParamField>
 
 <ParamField path="record_session" type="bool" default={true}>
