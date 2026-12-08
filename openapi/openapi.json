@@ -2978,92 +2978,6 @@
         "x-codeSamples": []
       }
     },
-    "/functions/health": {
-      "get": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Runtime Health",
-        "operationId": "function_runtime_health",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "sdk_generation",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": [
-                "v19",
-                "v110",
-                "node110"
-              ],
-              "type": "string",
-              "default": "v19",
-              "title": "Sdk Generation"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionRuntimeHealthResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
     "/functions": {
       "post": {
         "tags": [
@@ -3157,83 +3071,74 @@
         "x-hidden": true
       },
       "get": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "List Functions",
         "operationId": "list_functions",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
         "parameters": [
           {
-            "name": "page",
+            "description": "Page number",
             "in": "query",
+            "name": "page",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "Page number",
               "default": 1,
-              "title": "Page"
-            },
-            "description": "Page number"
+              "description": "Page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
           },
           {
-            "name": "page_size",
+            "description": "Number of items per page",
             "in": "query",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "type": "integer",
+              "default": 10,
+              "description": "Number of items per page",
               "maximum": 100,
               "minimum": 1,
-              "description": "Number of items per page",
-              "default": 10,
-              "title": "Page Size"
-            },
-            "description": "Number of items per page"
+              "title": "Page Size",
+              "type": "integer"
+            }
           },
           {
+            "description": "Whether to only return active sessions",
+            "in": "query",
             "name": "only_active",
-            "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean",
+              "default": true,
               "description": "Whether to only return active sessions",
-              "default": true,
-              "title": "Only Active"
-            },
-            "description": "Whether to only return active sessions"
+              "title": "Only Active",
+              "type": "boolean"
+            }
           },
           {
+            "description": "Whether to only return sessions for the current token (apikey)",
+            "in": "query",
             "name": "only_current_token",
-            "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean",
-              "description": "Whether to only return sessions for the current token (apikey)",
               "default": false,
-              "title": "Only Current Token"
-            },
-            "description": "Whether to only return sessions for the current token (apikey)"
+              "description": "Whether to only return sessions for the current token (apikey)",
+              "title": "Only Current Token",
+              "type": "boolean"
+            }
           },
           {
-            "name": "include_system",
+            "description": "Whether to include internal system sessions",
             "in": "query",
+            "name": "include_system",
             "required": false,
             "schema": {
-              "type": "boolean",
-              "description": "Whether to include internal system sessions",
               "default": true,
-              "title": "Include System"
-            },
-            "description": "Whether to include internal system sessions"
+              "description": "Whether to include internal system sessions",
+              "title": "Include System",
+              "type": "boolean"
+            }
           },
           {
-            "name": "x-notte-request-origin",
             "in": "header",
+            "name": "x-notte-request-origin",
             "required": false,
             "schema": {
               "anyOf": [
@@ -3248,8 +3153,8 @@
             }
           },
           {
-            "name": "x-notte-sdk-version",
             "in": "header",
+            "name": "x-notte-sdk-version",
             "required": false,
             "schema": {
               "anyOf": [
@@ -3266,26 +3171,35 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedResponse_FunctionListItemResponse_"
                 }
               }
-            }
+            },
+            "description": "Successful Response"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
-            }
+            },
+            "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Functions",
+        "tags": [
+          "functions"
+        ],
         "x-hidden": true,
         "x-mcp": true
       }
@@ -3686,306 +3600,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeleteFunctionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/functions/{function_id}/fork": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Fork",
-        "operationId": "function_fork",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\nfn = notte.Function(\"<public_function_id>\")\n# creates a private copy of the function (only works for public functions)\nfn = fn.fork()",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst copy = await notte.functions.fork(\"<public_function_id>\");",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/fork\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/rollback": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Rollback",
-        "operationId": "function_rollback",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "restricted",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
-              "default": true,
-              "title": "Restricted"
-            },
-            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility."
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionRollbackRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/functions/{function_id}/rollback/conditional": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Conditional Rollback",
-        "operationId": "function_conditional_rollback",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "restricted",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
-              "default": true,
-              "title": "Restricted"
-            },
-            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility."
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConditionalFunctionRollbackRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionResponse"
                 }
               }
             }
@@ -12852,6 +12466,392 @@
         "x-codeSamples": []
       }
     },
+    "/functions/health": {
+      "get": {
+        "operationId": "function_runtime_health",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sdk_generation",
+            "required": false,
+            "schema": {
+              "default": "v19",
+              "enum": [
+                "v19",
+                "v110",
+                "node110"
+              ],
+              "title": "Sdk Generation",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionRuntimeHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Runtime Health",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/functions/{function_id}/fork": {
+      "post": {
+        "operationId": "function_fork",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Fork",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\nfn = notte.Function(\"<public_function_id>\")\n# creates a private copy of the function (only works for public functions)\nfn = fn.fork()",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst copy = await notte.functions.fork(\"<public_function_id>\");",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/fork\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/functions/{function_id}/rollback": {
+      "post": {
+        "operationId": "function_rollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+            "in": "query",
+            "name": "restricted",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+              "title": "Restricted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionRollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Rollback",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/functions/{function_id}/rollback/conditional": {
+      "post": {
+        "operationId": "function_conditional_rollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+            "in": "query",
+            "name": "restricted",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+              "title": "Restricted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConditionalFunctionRollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Conditional Rollback",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
     "/mailboxes": {
       "get": {
         "operationId": "mailbox_list",
@@ -19152,18 +19152,6 @@
             "title": "Aspect Ratio",
             "description": "Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height."
           },
-          "cdp_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cdp Url",
-            "description": "The CDP URL of another remote session provider."
-          },
           "profile": {
             "anyOf": [
               {
@@ -23229,27 +23217,6 @@
         ],
         "title": "Components"
       },
-      "ConditionalFunctionRollbackRequest": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version",
-            "description": "A version from the function's `versions` history to restore"
-          },
-          "expected_current_version": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Expected Current Version",
-            "description": "Restore only if the function still serves this version at the final atomic update"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version",
-          "expected_current_version"
-        ],
-        "title": "ConditionalFunctionRollbackRequest"
-      },
       "ConnectLinkContext": {
         "properties": {
           "service_name": {
@@ -25699,233 +25666,6 @@
         ],
         "title": "FrameData"
       },
-      "FunctionListItemResponse": {
-        "properties": {
-          "default_runtime": {
-            "type": "string",
-            "enum": [
-              "standard",
-              "extended"
-            ],
-            "title": "Default Runtime",
-            "default": "standard"
-          },
-          "sdk_generation": {
-            "type": "string",
-            "enum": [
-              "v19",
-              "v110",
-              "node110"
-            ],
-            "title": "Sdk Generation",
-            "default": "v19"
-          },
-          "upload_sdk_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Upload Sdk Version"
-          },
-          "function_id": {
-            "type": "string",
-            "title": "Function Id",
-            "description": "The ID of the function"
-          },
-          "variables": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ParameterInfo"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variables",
-            "description": "The variables to run the function with"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At",
-            "description": "The creation time of the function"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At",
-            "description": "The last update time of the function"
-          },
-          "latest_version": {
-            "type": "string",
-            "title": "Latest Version",
-            "description": "The version of the function"
-          },
-          "versions": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Versions",
-            "description": "The versions of the function"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "The status of the function"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "The name of the function"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description",
-            "description": "The description of the function"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug",
-            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
-          },
-          "shared": {
-            "type": "boolean",
-            "title": "Shared",
-            "description": "Whether the function is public and can beshared with other users",
-            "default": false
-          },
-          "reference_workflow_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reference Workflow Id",
-            "description": "Deprecated: use reference_function_id. Removed on 2026-12-28.",
-            "deprecated": true
-          },
-          "deletion_protected": {
-            "type": "boolean",
-            "title": "Deletion Protected",
-            "description": "Whether the function is protected from deletion. It must be turned off before a delete.",
-            "default": false
-          },
-          "expected_errors": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Expected Errors",
-            "description": "Exception class names whose runs end rejected (an expected error) instead of failed."
-          },
-          "published": {
-            "type": "boolean",
-            "title": "Published",
-            "default": false
-          },
-          "required_secrets": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Required Secrets"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source",
-            "description": "Where the function was created from, stamped at creation. Read-only."
-          },
-          "self_healing": {
-            "type": "boolean",
-            "title": "Self Healing",
-            "description": "Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.",
-            "default": false
-          },
-          "domain": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Domain",
-            "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site."
-          },
-          "workflow_id": {
-            "type": "string",
-            "title": "Workflow Id",
-            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
-            "deprecated": true,
-            "readOnly": true
-          },
-          "reference_function_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reference Function Id",
-            "description": "The ID of the function this one was copied from, such as a fork's source, or null",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "function_id",
-          "created_at",
-          "updated_at",
-          "latest_version",
-          "versions",
-          "status",
-          "workflow_id",
-          "reference_function_id"
-        ],
-        "title": "FunctionListItemResponse"
-      },
       "FunctionMetadataUpdateRequest": {
         "properties": {
           "default_runtime": {
@@ -26364,20 +26104,6 @@
         ],
         "title": "FunctionResponse"
       },
-      "FunctionRollbackRequest": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version",
-            "description": "A version from the function's `versions` history to restore"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version"
-        ],
-        "title": "FunctionRollbackRequest"
-      },
       "FunctionRunError": {
         "properties": {
           "kind": {
@@ -26658,147 +26384,6 @@
           "status"
         ],
         "title": "FunctionRunUpdateRequest"
-      },
-      "FunctionRuntimeHealthResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "degraded",
-              "unreachable"
-            ],
-            "title": "Status",
-            "description": "'ok' when the runtime reported itself, 'degraded' when it is alive but too old to describe itself (its image predates this endpoint), 'unreachable' when it did not answer."
-          },
-          "reachable": {
-            "type": "boolean",
-            "title": "Reachable",
-            "description": "Whether the runtime answered an HTTP request at all."
-          },
-          "latency_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latency Ms",
-            "description": "Round trip to the runtime, null when unreachable."
-          },
-          "python_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Python Version",
-            "description": "Python the sandbox executes under, e.g. '3.12.0'."
-          },
-          "packages": {
-            "items": {
-              "$ref": "#/components/schemas/RuntimePackage"
-            },
-            "type": "array",
-            "title": "Packages",
-            "description": "Non-stdlib imports the sandbox allows, with versions."
-          },
-          "stdlib_modules": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Stdlib Modules",
-            "description": "Standard-library modules the sandbox allows. Versionless: the Python version covers them."
-          },
-          "reserved_env_names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Reserved Env Names",
-            "description": "`function_env` names the platform owns, rejected at write time. Served here so a client validating secret names before pushing them does not have to vendor its own copy and watch it drift."
-          },
-          "runtime_digest": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Digest",
-            "description": "Digest of the reproducible contract - Python version, packages with their sources, allowed imports, reserved names - and nothing volatile, so it changes if and only if an environment built against it would now be wrong. Cache against it to detect a runner rebuild. Null unless `status` is 'ok', since a partial report is not a contract. Also returned as the response ETag."
-          },
-          "sdk_generation": {
-            "type": "string",
-            "enum": [
-              "v19",
-              "v110",
-              "node110"
-            ],
-            "title": "Sdk Generation",
-            "default": "v19"
-          },
-          "source_manifest": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Manifest"
-          },
-          "runner_policy_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runner Policy Version"
-          },
-          "runtime_lock_digest": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Lock Digest"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error",
-            "description": "Why the probe failed, when it did."
-          }
-        },
-        "type": "object",
-        "required": [
-          "status",
-          "reachable"
-        ],
-        "title": "FunctionRuntimeHealthResponse"
       },
       "FunctionSchedule": {
         "properties": {
@@ -27658,18 +27243,6 @@
             ],
             "title": "Aspect Ratio",
             "description": "Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height."
-          },
-          "cdp_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cdp Url",
-            "description": "The CDP URL of another remote session provider."
           },
           "profile": {
             "anyOf": [
@@ -30661,43 +30234,6 @@
         ],
         "title": "PageTarget"
       },
-      "PaginatedResponse_FunctionListItemResponse_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/FunctionListItemResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "page_size": {
-            "type": "integer",
-            "title": "Page Size"
-          },
-          "has_next": {
-            "type": "boolean",
-            "title": "Has Next"
-          },
-          "has_previous": {
-            "type": "boolean",
-            "title": "Has Previous",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "has_next",
-          "has_previous"
-        ],
-        "title": "PaginatedResponse[FunctionListItemResponse]"
-      },
       "PaginatedResponse_FunctionRunListItemResponse_": {
         "properties": {
           "items": {
@@ -32953,62 +32489,6 @@
           "headers"
         ],
         "title": "RunPayloadUploadResponse"
-      },
-      "RuntimePackage": {
-        "properties": {
-          "import_name": {
-            "type": "string",
-            "title": "Import Name",
-            "description": "The name a function writes in its `import` statement, e.g. `notte_sdk`."
-          },
-          "package": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Package",
-            "description": "Distribution providing it, e.g. `notte-sdk`. Null when nothing on disk claims the name."
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version",
-            "description": "Installed version of `package`, or null if unknown."
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source",
-            "description": "Installable reference this came from when it did not come from an index, e.g. `git+https://github.com/nottelabs/notte@<sha>#subdirectory=packages/notte-sdk`. Null for an ordinary index install, where `version` is the whole identity. Read from the install's own PEP 610 record: the runner pins notte-sdk and notte-core to git SHAs, so those share a version number with a PyPI build that behaves differently, and reproducing the sandbox from `version` alone gets you the wrong code."
-          },
-          "installed": {
-            "type": "boolean",
-            "title": "Installed",
-            "description": "False for a name the upload validator accepts but the runtime image does not ship: such an import passes validation and then fails mid-run with ModuleNotFoundError.",
-            "default": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "import_name"
-        ],
-        "title": "RuntimePackage"
       },
       "ScheduleDeleteResponse": {
         "properties": {
@@ -36549,6 +36029,27 @@
         "title": "AuditEventListResponse",
         "type": "object"
       },
+      "ConditionalFunctionRollbackRequest": {
+        "properties": {
+          "version": {
+            "description": "A version from the function's `versions` history to restore",
+            "title": "Version",
+            "type": "string"
+          },
+          "expected_current_version": {
+            "description": "Restore only if the function still serves this version at the final atomic update",
+            "minLength": 1,
+            "title": "Expected Current Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "expected_current_version"
+        ],
+        "title": "ConditionalFunctionRollbackRequest",
+        "type": "object"
+      },
       "Credential": {
         "properties": {
           "username": {
@@ -36891,6 +36392,388 @@
           "read"
         ],
         "title": "EmailResponse",
+        "type": "object"
+      },
+      "FunctionListItemResponse": {
+        "properties": {
+          "default_runtime": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "extended"
+            ],
+            "title": "Default Runtime",
+            "type": "string"
+          },
+          "sdk_generation": {
+            "default": "v19",
+            "enum": [
+              "v19",
+              "v110",
+              "node110"
+            ],
+            "title": "Sdk Generation",
+            "type": "string"
+          },
+          "upload_sdk_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Sdk Version"
+          },
+          "function_id": {
+            "description": "The ID of the function",
+            "title": "Function Id",
+            "type": "string"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ParameterInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The variables to run the function with",
+            "title": "Variables"
+          },
+          "created_at": {
+            "description": "The creation time of the function",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "The last update time of the function",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "latest_version": {
+            "description": "The version of the function",
+            "title": "Latest Version",
+            "type": "string"
+          },
+          "versions": {
+            "description": "The versions of the function",
+            "items": {
+              "type": "string"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "status": {
+            "description": "The status of the function",
+            "title": "Status",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the function",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description of the function",
+            "title": "Description"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.",
+            "title": "Slug"
+          },
+          "shared": {
+            "default": false,
+            "description": "Whether the function is public and can beshared with other users",
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "reference_workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "deprecated": true,
+            "description": "Deprecated: use reference_function_id. Removed on 2026-12-28.",
+            "title": "Reference Workflow Id"
+          },
+          "deletion_protected": {
+            "default": false,
+            "description": "Whether the function is protected from deletion. It must be turned off before a delete.",
+            "title": "Deletion Protected",
+            "type": "boolean"
+          },
+          "expected_errors": {
+            "description": "Exception class names whose runs end rejected (an expected error) instead of failed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected Errors",
+            "type": "array"
+          },
+          "published": {
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
+          },
+          "required_secrets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Secrets",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the function was created from, stamped at creation. Read-only.",
+            "title": "Source"
+          },
+          "self_healing": {
+            "default": false,
+            "description": "Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.",
+            "title": "Self Healing",
+            "type": "boolean"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site.",
+            "title": "Domain"
+          },
+          "workflow_id": {
+            "deprecated": true,
+            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
+            "readOnly": true,
+            "title": "Workflow Id",
+            "type": "string"
+          },
+          "reference_function_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ID of the function this one was copied from, such as a fork's source, or null",
+            "readOnly": true,
+            "title": "Reference Function Id"
+          }
+        },
+        "required": [
+          "function_id",
+          "created_at",
+          "updated_at",
+          "latest_version",
+          "versions",
+          "status",
+          "workflow_id",
+          "reference_function_id"
+        ],
+        "title": "FunctionListItemResponse",
+        "type": "object"
+      },
+      "FunctionRollbackRequest": {
+        "properties": {
+          "version": {
+            "description": "A version from the function's `versions` history to restore",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "FunctionRollbackRequest",
+        "type": "object"
+      },
+      "FunctionRuntimeHealthResponse": {
+        "properties": {
+          "status": {
+            "description": "'ok' when the runtime reported itself, 'degraded' when it is alive but too old to describe itself (its image predates this endpoint), 'unreachable' when it did not answer.",
+            "enum": [
+              "ok",
+              "degraded",
+              "unreachable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "reachable": {
+            "description": "Whether the runtime answered an HTTP request at all.",
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Round trip to the runtime, null when unreachable.",
+            "title": "Latency Ms"
+          },
+          "python_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Python the sandbox executes under, e.g. '3.12.0'.",
+            "title": "Python Version"
+          },
+          "packages": {
+            "description": "Non-stdlib imports the sandbox allows, with versions.",
+            "items": {
+              "$ref": "#/components/schemas/RuntimePackage"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "stdlib_modules": {
+            "description": "Standard-library modules the sandbox allows. Versionless: the Python version covers them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stdlib Modules",
+            "type": "array"
+          },
+          "reserved_env_names": {
+            "description": "`function_env` names the platform owns, rejected at write time. Served here so a client validating secret names before pushing them does not have to vendor its own copy and watch it drift.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reserved Env Names",
+            "type": "array"
+          },
+          "runtime_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Digest of the reproducible contract - Python version, packages with their sources, allowed imports, reserved names - and nothing volatile, so it changes if and only if an environment built against it would now be wrong. Cache against it to detect a runner rebuild. Null unless `status` is 'ok', since a partial report is not a contract. Also returned as the response ETag.",
+            "title": "Runtime Digest"
+          },
+          "sdk_generation": {
+            "default": "v19",
+            "enum": [
+              "v19",
+              "v110",
+              "node110"
+            ],
+            "title": "Sdk Generation",
+            "type": "string"
+          },
+          "source_manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Manifest"
+          },
+          "runner_policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Policy Version"
+          },
+          "runtime_lock_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Lock Digest"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the probe failed, when it did.",
+            "title": "Error"
+          }
+        },
+        "required": [
+          "status",
+          "reachable"
+        ],
+        "title": "FunctionRuntimeHealthResponse",
         "type": "object"
       },
       "GetCredentialsResponse": {
@@ -37393,6 +37276,43 @@
           "total_batch_count"
         ],
         "title": "NetworkLogsResponse",
+        "type": "object"
+      },
+      "PaginatedResponse_FunctionListItemResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FunctionListItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "has_previous": {
+            "readOnly": true,
+            "title": "Has Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "has_next",
+          "has_previous"
+        ],
+        "title": "PaginatedResponse[FunctionListItemResponse]",
         "type": "object"
       },
       "PaginatedResponse_PaymentListItem_": {
@@ -38380,6 +38300,62 @@
           "expires_at"
         ],
         "title": "ReplayResponse",
+        "type": "object"
+      },
+      "RuntimePackage": {
+        "properties": {
+          "import_name": {
+            "description": "The name a function writes in its `import` statement, e.g. `notte_sdk`.",
+            "title": "Import Name",
+            "type": "string"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distribution providing it, e.g. `notte-sdk`. Null when nothing on disk claims the name.",
+            "title": "Package"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Installed version of `package`, or null if unknown.",
+            "title": "Version"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Installable reference this came from when it did not come from an index, e.g. `git+https://github.com/nottelabs/notte@<sha>#subdirectory=packages/notte-sdk`. Null for an ordinary index install, where `version` is the whole identity. Read from the install's own PEP 610 record: the runner pins notte-sdk and notte-core to git SHAs, so those share a version number with a PyPI build that behaves differently, and reproducing the sandbox from `version` alone gets you the wrong code.",
+            "title": "Source"
+          },
+          "installed": {
+            "default": true,
+            "description": "False for a name the upload validator accepts but the runtime image does not ship: such an import passes validation and then fails mid-run with ModuleNotFoundError.",
+            "title": "Installed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "import_name"
+        ],
+        "title": "RuntimePackage",
         "type": "object"
       },
       "SMSResponse": {

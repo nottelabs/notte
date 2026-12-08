@@ -252,7 +252,6 @@ class SessionStartRequestDict(TypedDict):
     viewport_width: NotRequired[int | None]
     viewport_height: NotRequired[int | None]
     aspect_ratio: NotRequired[Literal["5:4", "16:9"] | None]
-    cdp_url: NotRequired[str | None]
     profile: NotRequired[SessionProfileDict | core.SessionProfile | None]
     web_bot_auth: NotRequired[bool]
     extra_http_headers: NotRequired[dict[str, str] | None]

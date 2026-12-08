@@ -416,12 +416,6 @@ export type ApiSessionStartRequest = {
      */
     aspect_ratio?: '5:4' | '16:9' | null;
     /**
-     * Cdp Url
-     *
-     * The CDP URL of another remote session provider.
-     */
-    cdp_url?: string | null;
-    /**
      * Browser profile configuration for state persistence
      */
     profile?: SessionProfile | null;
@@ -1735,24 +1729,6 @@ export type Components = {
 };
 
 /**
- * ConditionalFunctionRollbackRequest
- */
-export type ConditionalFunctionRollbackRequest = {
-    /**
-     * Version
-     *
-     * A version from the function's `versions` history to restore
-     */
-    version: string;
-    /**
-     * Expected Current Version
-     *
-     * Restore only if the function still serves this version at the final atomic update
-     */
-    expected_current_version: string;
-};
-
-/**
  * ConnectLinkContext
  */
 export type ConnectLinkContext = {
@@ -2993,150 +2969,6 @@ export type FrameData = {
 };
 
 /**
- * FunctionListItemResponse
- */
-export type FunctionListItemResponse = {
-    /**
-     * Default Runtime
-     */
-    default_runtime?: 'standard' | 'extended';
-    /**
-     * Sdk Generation
-     */
-    sdk_generation?: 'v19' | 'v110' | 'node110';
-    /**
-     * Upload Sdk Version
-     */
-    upload_sdk_version?: string | null;
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Variables
-     *
-     * The variables to run the function with
-     */
-    variables?: Array<ParameterInfo> | null;
-    /**
-     * Created At
-     *
-     * The creation time of the function
-     */
-    created_at: string;
-    /**
-     * Updated At
-     *
-     * The last update time of the function
-     */
-    updated_at: string;
-    /**
-     * Latest Version
-     *
-     * The version of the function
-     */
-    latest_version: string;
-    /**
-     * Versions
-     *
-     * The versions of the function
-     */
-    versions: Array<string>;
-    /**
-     * Status
-     *
-     * The status of the function
-     */
-    status: string;
-    /**
-     * Name
-     *
-     * The name of the function
-     */
-    name?: string | null;
-    /**
-     * Description
-     *
-     * The description of the function
-     */
-    description?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
-    /**
-     * Shared
-     *
-     * Whether the function is public and can beshared with other users
-     */
-    shared?: boolean;
-    /**
-     * Reference Workflow Id
-     *
-     * Deprecated: use reference_function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    reference_workflow_id?: string | null;
-    /**
-     * Deletion Protected
-     *
-     * Whether the function is protected from deletion. It must be turned off before a delete.
-     */
-    deletion_protected?: boolean;
-    /**
-     * Expected Errors
-     *
-     * Exception class names whose runs end rejected (an expected error) instead of failed.
-     */
-    expected_errors?: Array<string>;
-    /**
-     * Published
-     */
-    published?: boolean;
-    /**
-     * Required Secrets
-     */
-    required_secrets?: Array<string>;
-    /**
-     * Source
-     *
-     * Where the function was created from, stamped at creation. Read-only.
-     */
-    source?: string | null;
-    /**
-     * Self Healing
-     *
-     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
-     */
-    self_healing?: boolean;
-    /**
-     * Domain
-     *
-     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
-     */
-    domain?: string | null;
-    /**
-     * Workflow Id
-     *
-     * Deprecated: use function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    readonly workflow_id: string;
-    /**
-     * Reference Function Id
-     *
-     * The ID of the function this one was copied from, such as a fork's source, or null
-     */
-    readonly reference_function_id: string | null;
-};
-
-/**
  * FunctionMetadataUpdateRequest
  */
 export type FunctionMetadataUpdateRequest = {
@@ -3377,18 +3209,6 @@ export type FunctionResponse = {
 };
 
 /**
- * FunctionRollbackRequest
- */
-export type FunctionRollbackRequest = {
-    /**
-     * Version
-     *
-     * A version from the function's `versions` history to restore
-     */
-    version: string;
-};
-
-/**
  * FunctionRunError
  */
 export type FunctionRunError = {
@@ -3556,84 +3376,6 @@ export type FunctionRunUpdateRequest = {
      * Execution Claim Id
      */
     execution_claim_id?: string | null;
-};
-
-/**
- * FunctionRuntimeHealthResponse
- */
-export type FunctionRuntimeHealthResponse = {
-    /**
-     * Status
-     *
-     * 'ok' when the runtime reported itself, 'degraded' when it is alive but too old to describe itself (its image predates this endpoint), 'unreachable' when it did not answer.
-     */
-    status: 'ok' | 'degraded' | 'unreachable';
-    /**
-     * Reachable
-     *
-     * Whether the runtime answered an HTTP request at all.
-     */
-    reachable: boolean;
-    /**
-     * Latency Ms
-     *
-     * Round trip to the runtime, null when unreachable.
-     */
-    latency_ms?: number | null;
-    /**
-     * Python Version
-     *
-     * Python the sandbox executes under, e.g. '3.12.0'.
-     */
-    python_version?: string | null;
-    /**
-     * Packages
-     *
-     * Non-stdlib imports the sandbox allows, with versions.
-     */
-    packages?: Array<RuntimePackage>;
-    /**
-     * Stdlib Modules
-     *
-     * Standard-library modules the sandbox allows. Versionless: the Python version covers them.
-     */
-    stdlib_modules?: Array<string>;
-    /**
-     * Reserved Env Names
-     *
-     * `function_env` names the platform owns, rejected at write time. Served here so a client validating secret names before pushing them does not have to vendor its own copy and watch it drift.
-     */
-    reserved_env_names?: Array<string>;
-    /**
-     * Runtime Digest
-     *
-     * Digest of the reproducible contract - Python version, packages with their sources, allowed imports, reserved names - and nothing volatile, so it changes if and only if an environment built against it would now be wrong. Cache against it to detect a runner rebuild. Null unless `status` is 'ok', since a partial report is not a contract. Also returned as the response ETag.
-     */
-    runtime_digest?: string | null;
-    /**
-     * Sdk Generation
-     */
-    sdk_generation?: 'v19' | 'v110' | 'node110';
-    /**
-     * Source Manifest
-     */
-    source_manifest?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Runner Policy Version
-     */
-    runner_policy_version?: string | null;
-    /**
-     * Runtime Lock Digest
-     */
-    runtime_lock_digest?: string | null;
-    /**
-     * Error
-     *
-     * Why the probe failed, when it did.
-     */
-    error?: string | null;
 };
 
 /**
@@ -4113,12 +3855,6 @@ export type GlobalScrapeRequest = {
      * Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.
      */
     aspect_ratio?: '5:4' | '16:9' | null;
-    /**
-     * Cdp Url
-     *
-     * The CDP URL of another remote session provider.
-     */
-    cdp_url?: string | null;
     /**
      * Browser profile configuration for state persistence
      */
@@ -5683,32 +5419,6 @@ export type PageTarget = {
 };
 
 /**
- * PaginatedResponse[FunctionListItemResponse]
- */
-export type PaginatedResponseFunctionListItemResponse = {
-    /**
-     * Items
-     */
-    items: Array<FunctionListItemResponse>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-    /**
-     * Has Previous
-     */
-    readonly has_previous: boolean;
-};
-
-/**
  * PaginatedResponse[FunctionRunListItemResponse]
  */
 export type PaginatedResponseFunctionRunListItemResponse = {
@@ -6701,42 +6411,6 @@ export type RunPayloadUploadResponse = {
     headers: {
         [key: string]: string;
     };
-};
-
-/**
- * RuntimePackage
- */
-export type RuntimePackage = {
-    /**
-     * Import Name
-     *
-     * The name a function writes in its `import` statement, e.g. `notte_sdk`.
-     */
-    import_name: string;
-    /**
-     * Package
-     *
-     * Distribution providing it, e.g. `notte-sdk`. Null when nothing on disk claims the name.
-     */
-    package?: string | null;
-    /**
-     * Version
-     *
-     * Installed version of `package`, or null if unknown.
-     */
-    version?: string | null;
-    /**
-     * Source
-     *
-     * Installable reference this came from when it did not come from an index, e.g. `git+https://github.com/nottelabs/notte@<sha>#subdirectory=packages/notte-sdk`. Null for an ordinary index install, where `version` is the whole identity. Read from the install's own PEP 610 record: the runner pins notte-sdk and notte-core to git SHAs, so those share a version number with a PyPI build that behaves differently, and reproducing the sandbox from `version` alone gets you the wrong code.
-     */
-    source?: string | null;
-    /**
-     * Installed
-     *
-     * False for a name the upload validator accepts but the runtime image does not ship: such an import passes validation and then fails mid-run with ModuleNotFoundError.
-     */
-    installed?: boolean;
 };
 
 /**
@@ -8846,6 +8520,24 @@ export type AuditEventListResponse = {
 };
 
 /**
+ * ConditionalFunctionRollbackRequest
+ */
+export type ConditionalFunctionRollbackRequest = {
+    /**
+     * Version
+     *
+     * A version from the function's `versions` history to restore
+     */
+    version: string;
+    /**
+     * Expected Current Version
+     *
+     * Restore only if the function still serves this version at the final atomic update
+     */
+    expected_current_version: string;
+};
+
+/**
  * Credential
  */
 export type Credential = {
@@ -9149,6 +8841,240 @@ export type EmailResponse = {
      * Whether the email was read before this request
      */
     read: boolean;
+};
+
+/**
+ * FunctionListItemResponse
+ */
+export type FunctionListItemResponse = {
+    /**
+     * Default Runtime
+     */
+    default_runtime?: 'standard' | 'extended';
+    /**
+     * Sdk Generation
+     */
+    sdk_generation?: 'v19' | 'v110' | 'node110';
+    /**
+     * Upload Sdk Version
+     */
+    upload_sdk_version?: string | null;
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Variables
+     *
+     * The variables to run the function with
+     */
+    variables?: Array<ParameterInfo> | null;
+    /**
+     * Created At
+     *
+     * The creation time of the function
+     */
+    created_at: string;
+    /**
+     * Updated At
+     *
+     * The last update time of the function
+     */
+    updated_at: string;
+    /**
+     * Latest Version
+     *
+     * The version of the function
+     */
+    latest_version: string;
+    /**
+     * Versions
+     *
+     * The versions of the function
+     */
+    versions: Array<string>;
+    /**
+     * Status
+     *
+     * The status of the function
+     */
+    status: string;
+    /**
+     * Name
+     *
+     * The name of the function
+     */
+    name?: string | null;
+    /**
+     * Description
+     *
+     * The description of the function
+     */
+    description?: string | null;
+    /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
+     * Shared
+     *
+     * Whether the function is public and can beshared with other users
+     */
+    shared?: boolean;
+    /**
+     * Reference Workflow Id
+     *
+     * Deprecated: use reference_function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    reference_workflow_id?: string | null;
+    /**
+     * Deletion Protected
+     *
+     * Whether the function is protected from deletion. It must be turned off before a delete.
+     */
+    deletion_protected?: boolean;
+    /**
+     * Expected Errors
+     *
+     * Exception class names whose runs end rejected (an expected error) instead of failed.
+     */
+    expected_errors?: Array<string>;
+    /**
+     * Published
+     */
+    published?: boolean;
+    /**
+     * Required Secrets
+     */
+    required_secrets?: Array<string>;
+    /**
+     * Source
+     *
+     * Where the function was created from, stamped at creation. Read-only.
+     */
+    source?: string | null;
+    /**
+     * Self Healing
+     *
+     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
+     */
+    self_healing?: boolean;
+    /**
+     * Domain
+     *
+     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
+     */
+    domain?: string | null;
+    /**
+     * Workflow Id
+     *
+     * Deprecated: use function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    readonly workflow_id: string;
+    /**
+     * Reference Function Id
+     *
+     * The ID of the function this one was copied from, such as a fork's source, or null
+     */
+    readonly reference_function_id: string | null;
+};
+
+/**
+ * FunctionRollbackRequest
+ */
+export type FunctionRollbackRequest = {
+    /**
+     * Version
+     *
+     * A version from the function's `versions` history to restore
+     */
+    version: string;
+};
+
+/**
+ * FunctionRuntimeHealthResponse
+ */
+export type FunctionRuntimeHealthResponse = {
+    /**
+     * Status
+     *
+     * 'ok' when the runtime reported itself, 'degraded' when it is alive but too old to describe itself (its image predates this endpoint), 'unreachable' when it did not answer.
+     */
+    status: 'ok' | 'degraded' | 'unreachable';
+    /**
+     * Reachable
+     *
+     * Whether the runtime answered an HTTP request at all.
+     */
+    reachable: boolean;
+    /**
+     * Latency Ms
+     *
+     * Round trip to the runtime, null when unreachable.
+     */
+    latency_ms?: number | null;
+    /**
+     * Python Version
+     *
+     * Python the sandbox executes under, e.g. '3.12.0'.
+     */
+    python_version?: string | null;
+    /**
+     * Packages
+     *
+     * Non-stdlib imports the sandbox allows, with versions.
+     */
+    packages?: Array<RuntimePackage>;
+    /**
+     * Stdlib Modules
+     *
+     * Standard-library modules the sandbox allows. Versionless: the Python version covers them.
+     */
+    stdlib_modules?: Array<string>;
+    /**
+     * Reserved Env Names
+     *
+     * `function_env` names the platform owns, rejected at write time. Served here so a client validating secret names before pushing them does not have to vendor its own copy and watch it drift.
+     */
+    reserved_env_names?: Array<string>;
+    /**
+     * Runtime Digest
+     *
+     * Digest of the reproducible contract - Python version, packages with their sources, allowed imports, reserved names - and nothing volatile, so it changes if and only if an environment built against it would now be wrong. Cache against it to detect a runner rebuild. Null unless `status` is 'ok', since a partial report is not a contract. Also returned as the response ETag.
+     */
+    runtime_digest?: string | null;
+    /**
+     * Sdk Generation
+     */
+    sdk_generation?: 'v19' | 'v110' | 'node110';
+    /**
+     * Source Manifest
+     */
+    source_manifest?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Runner Policy Version
+     */
+    runner_policy_version?: string | null;
+    /**
+     * Runtime Lock Digest
+     */
+    runtime_lock_digest?: string | null;
+    /**
+     * Error
+     *
+     * Why the probe failed, when it did.
+     */
+    error?: string | null;
 };
 
 /**
@@ -9485,6 +9411,32 @@ export type NetworkLogsResponse = {
      * Total Batch Count
      */
     total_batch_count: number;
+};
+
+/**
+ * PaginatedResponse[FunctionListItemResponse]
+ */
+export type PaginatedResponseFunctionListItemResponse = {
+    /**
+     * Items
+     */
+    items: Array<FunctionListItemResponse>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
+    /**
+     * Has Previous
+     */
+    readonly has_previous: boolean;
 };
 
 /**
@@ -10177,6 +10129,42 @@ export type ReplayResponse = {
      * Video Duration Ms
      */
     video_duration_ms?: number | null;
+};
+
+/**
+ * RuntimePackage
+ */
+export type RuntimePackage = {
+    /**
+     * Import Name
+     *
+     * The name a function writes in its `import` statement, e.g. `notte_sdk`.
+     */
+    import_name: string;
+    /**
+     * Package
+     *
+     * Distribution providing it, e.g. `notte-sdk`. Null when nothing on disk claims the name.
+     */
+    package?: string | null;
+    /**
+     * Version
+     *
+     * Installed version of `package`, or null if unknown.
+     */
+    version?: string | null;
+    /**
+     * Source
+     *
+     * Installable reference this came from when it did not come from an index, e.g. `git+https://github.com/nottelabs/notte@<sha>#subdirectory=packages/notte-sdk`. Null for an ordinary index install, where `version` is the whole identity. Read from the install's own PEP 610 record: the runner pins notte-sdk and notte-core to git SHAs, so those share a version number with a PyPI build that behaves differently, and reproducing the sandbox from `version` alone gets you the wrong code.
+     */
+    source?: string | null;
+    /**
+     * Installed
+     *
+     * False for a name the upload validator accepts but the runtime image does not ship: such an import passes validation and then fails mid-run with ModuleNotFoundError.
+     */
+    installed?: boolean;
 };
 
 /**
@@ -11398,136 +11386,6 @@ export type FormFillActionWritable = {
 };
 
 /**
- * FunctionListItemResponse
- */
-export type FunctionListItemResponseWritable = {
-    /**
-     * Default Runtime
-     */
-    default_runtime?: 'standard' | 'extended';
-    /**
-     * Sdk Generation
-     */
-    sdk_generation?: 'v19' | 'v110' | 'node110';
-    /**
-     * Upload Sdk Version
-     */
-    upload_sdk_version?: string | null;
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Variables
-     *
-     * The variables to run the function with
-     */
-    variables?: Array<ParameterInfo> | null;
-    /**
-     * Created At
-     *
-     * The creation time of the function
-     */
-    created_at: string;
-    /**
-     * Updated At
-     *
-     * The last update time of the function
-     */
-    updated_at: string;
-    /**
-     * Latest Version
-     *
-     * The version of the function
-     */
-    latest_version: string;
-    /**
-     * Versions
-     *
-     * The versions of the function
-     */
-    versions: Array<string>;
-    /**
-     * Status
-     *
-     * The status of the function
-     */
-    status: string;
-    /**
-     * Name
-     *
-     * The name of the function
-     */
-    name?: string | null;
-    /**
-     * Description
-     *
-     * The description of the function
-     */
-    description?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
-    /**
-     * Shared
-     *
-     * Whether the function is public and can beshared with other users
-     */
-    shared?: boolean;
-    /**
-     * Reference Workflow Id
-     *
-     * Deprecated: use reference_function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    reference_workflow_id?: string | null;
-    /**
-     * Deletion Protected
-     *
-     * Whether the function is protected from deletion. It must be turned off before a delete.
-     */
-    deletion_protected?: boolean;
-    /**
-     * Expected Errors
-     *
-     * Exception class names whose runs end rejected (an expected error) instead of failed.
-     */
-    expected_errors?: Array<string>;
-    /**
-     * Published
-     */
-    published?: boolean;
-    /**
-     * Required Secrets
-     */
-    required_secrets?: Array<string>;
-    /**
-     * Source
-     *
-     * Where the function was created from, stamped at creation. Read-only.
-     */
-    source?: string | null;
-    /**
-     * Self Healing
-     *
-     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
-     */
-    self_healing?: boolean;
-    /**
-     * Domain
-     *
-     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
-     */
-    domain?: string | null;
-};
-
-/**
  * FunctionResponse
  */
 export type FunctionResponseWritable = {
@@ -12161,28 +12019,6 @@ export type ObservationWritable = {
 };
 
 /**
- * PaginatedResponse[FunctionListItemResponse]
- */
-export type PaginatedResponseFunctionListItemResponseWritable = {
-    /**
-     * Items
-     */
-    items: Array<FunctionListItemResponseWritable>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Page Size
-     */
-    page_size: number;
-    /**
-     * Has Next
-     */
-    has_next: boolean;
-};
-
-/**
  * PaginatedResponse[FunctionRunListItemResponse]
  */
 export type PaginatedResponseFunctionRunListItemResponseWritable = {
@@ -12523,6 +12359,158 @@ export type UpdateFunctionRunResponseWritable = {
      */
     status?: 'updated' | 'stopped';
     error?: FunctionRunError | null;
+};
+
+/**
+ * FunctionListItemResponse
+ */
+export type FunctionListItemResponseWritable = {
+    /**
+     * Default Runtime
+     */
+    default_runtime?: 'standard' | 'extended';
+    /**
+     * Sdk Generation
+     */
+    sdk_generation?: 'v19' | 'v110' | 'node110';
+    /**
+     * Upload Sdk Version
+     */
+    upload_sdk_version?: string | null;
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Variables
+     *
+     * The variables to run the function with
+     */
+    variables?: Array<ParameterInfo> | null;
+    /**
+     * Created At
+     *
+     * The creation time of the function
+     */
+    created_at: string;
+    /**
+     * Updated At
+     *
+     * The last update time of the function
+     */
+    updated_at: string;
+    /**
+     * Latest Version
+     *
+     * The version of the function
+     */
+    latest_version: string;
+    /**
+     * Versions
+     *
+     * The versions of the function
+     */
+    versions: Array<string>;
+    /**
+     * Status
+     *
+     * The status of the function
+     */
+    status: string;
+    /**
+     * Name
+     *
+     * The name of the function
+     */
+    name?: string | null;
+    /**
+     * Description
+     *
+     * The description of the function
+     */
+    description?: string | null;
+    /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
+     * Shared
+     *
+     * Whether the function is public and can beshared with other users
+     */
+    shared?: boolean;
+    /**
+     * Reference Workflow Id
+     *
+     * Deprecated: use reference_function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    reference_workflow_id?: string | null;
+    /**
+     * Deletion Protected
+     *
+     * Whether the function is protected from deletion. It must be turned off before a delete.
+     */
+    deletion_protected?: boolean;
+    /**
+     * Expected Errors
+     *
+     * Exception class names whose runs end rejected (an expected error) instead of failed.
+     */
+    expected_errors?: Array<string>;
+    /**
+     * Published
+     */
+    published?: boolean;
+    /**
+     * Required Secrets
+     */
+    required_secrets?: Array<string>;
+    /**
+     * Source
+     *
+     * Where the function was created from, stamped at creation. Read-only.
+     */
+    source?: string | null;
+    /**
+     * Self Healing
+     *
+     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
+     */
+    self_healing?: boolean;
+    /**
+     * Domain
+     *
+     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
+     */
+    domain?: string | null;
+};
+
+/**
+ * PaginatedResponse[FunctionListItemResponse]
+ */
+export type PaginatedResponseFunctionListItemResponseWritable = {
+    /**
+     * Items
+     */
+    items: Array<FunctionListItemResponseWritable>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    /**
+     * Has Next
+     */
+    has_next: boolean;
 };
 
 /**
@@ -14029,46 +14017,6 @@ export type SharedSessionResponses = {
 
 export type SharedSessionResponse = SharedSessionResponses[keyof SharedSessionResponses];
 
-export type FunctionRuntimeHealthData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Sdk Generation
-         */
-        sdk_generation?: 'v19' | 'v110' | 'node110';
-    };
-    url: '/functions/health';
-};
-
-export type FunctionRuntimeHealthErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRuntimeHealthError = FunctionRuntimeHealthErrors[keyof FunctionRuntimeHealthErrors];
-
-export type FunctionRuntimeHealthResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionRuntimeHealthResponse;
-};
-
-export type FunctionRuntimeHealthResponse2 = FunctionRuntimeHealthResponses[keyof FunctionRuntimeHealthResponses];
-
 export type ListFunctionsData = {
     body?: never;
     headers?: {
@@ -14364,140 +14312,6 @@ export type FunctionUpdateResponses = {
 };
 
 export type FunctionUpdateResponse = FunctionUpdateResponses[keyof FunctionUpdateResponses];
-
-export type FunctionForkData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/fork';
-};
-
-export type FunctionForkErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionForkError = FunctionForkErrors[keyof FunctionForkErrors];
-
-export type FunctionForkResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionResponse;
-};
-
-export type FunctionForkResponse = FunctionForkResponses[keyof FunctionForkResponses];
-
-export type FunctionRollbackData = {
-    body: FunctionRollbackRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: {
-        /**
-         * Restricted
-         *
-         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
-         */
-        restricted?: boolean;
-    };
-    url: '/functions/{function_id}/rollback';
-};
-
-export type FunctionRollbackErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRollbackError = FunctionRollbackErrors[keyof FunctionRollbackErrors];
-
-export type FunctionRollbackResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionResponse;
-};
-
-export type FunctionRollbackResponse = FunctionRollbackResponses[keyof FunctionRollbackResponses];
-
-export type FunctionConditionalRollbackData = {
-    body: ConditionalFunctionRollbackRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: {
-        /**
-         * Restricted
-         *
-         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
-         */
-        restricted?: boolean;
-    };
-    url: '/functions/{function_id}/rollback/conditional';
-};
-
-export type FunctionConditionalRollbackErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionConditionalRollbackError = FunctionConditionalRollbackErrors[keyof FunctionConditionalRollbackErrors];
-
-export type FunctionConditionalRollbackResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionResponse;
-};
-
-export type FunctionConditionalRollbackResponse = FunctionConditionalRollbackResponses[keyof FunctionConditionalRollbackResponses];
 
 export type FunctionScheduleDeleteData = {
     body?: never;
@@ -18019,6 +17833,180 @@ export type ListAuditEventsResponses = {
 };
 
 export type ListAuditEventsResponse = ListAuditEventsResponses[keyof ListAuditEventsResponses];
+
+export type FunctionRuntimeHealthData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Sdk Generation
+         */
+        sdk_generation?: 'v19' | 'v110' | 'node110';
+    };
+    url: '/functions/health';
+};
+
+export type FunctionRuntimeHealthErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRuntimeHealthError = FunctionRuntimeHealthErrors[keyof FunctionRuntimeHealthErrors];
+
+export type FunctionRuntimeHealthResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionRuntimeHealthResponse;
+};
+
+export type FunctionRuntimeHealthResponse2 = FunctionRuntimeHealthResponses[keyof FunctionRuntimeHealthResponses];
+
+export type FunctionForkData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/fork';
+};
+
+export type FunctionForkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionForkError = FunctionForkErrors[keyof FunctionForkErrors];
+
+export type FunctionForkResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionResponse;
+};
+
+export type FunctionForkResponse = FunctionForkResponses[keyof FunctionForkResponses];
+
+export type FunctionRollbackData = {
+    body: FunctionRollbackRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: {
+        /**
+         * Restricted
+         *
+         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
+         */
+        restricted?: boolean;
+    };
+    url: '/functions/{function_id}/rollback';
+};
+
+export type FunctionRollbackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRollbackError = FunctionRollbackErrors[keyof FunctionRollbackErrors];
+
+export type FunctionRollbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionResponse;
+};
+
+export type FunctionRollbackResponse = FunctionRollbackResponses[keyof FunctionRollbackResponses];
+
+export type FunctionConditionalRollbackData = {
+    body: ConditionalFunctionRollbackRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: {
+        /**
+         * Restricted
+         *
+         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
+         */
+        restricted?: boolean;
+    };
+    url: '/functions/{function_id}/rollback/conditional';
+};
+
+export type FunctionConditionalRollbackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionConditionalRollbackError = FunctionConditionalRollbackErrors[keyof FunctionConditionalRollbackErrors];
+
+export type FunctionConditionalRollbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionResponse;
+};
+
+export type FunctionConditionalRollbackResponse = FunctionConditionalRollbackResponses[keyof FunctionConditionalRollbackResponses];
 
 export type MailboxListData = {
     body?: never;
