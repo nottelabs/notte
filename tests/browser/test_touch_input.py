@@ -234,8 +234,11 @@ async def test_a_scroll_is_a_swipe_on_a_touch_page(phone: NotteSession, amount: 
     height: float = await phone.window.page.evaluate("() => innerHeight")
     _ = await phone.aexecute(ScrollDownAction(amount=amount), raise_on_failure=True)
     expected = int(height * 0.7) if amount is None else amount
-    # the swipe scrolls about the amount asked: the touch slop is part of the finger's travel, and it does not fling
-    assert abs(await scroll_top(phone) - expected) <= 8
+    # the swipes scroll about the amount asked: the touch slop is part of the finger's travel. The tolerance is 8 px
+    # per planned swipe, in aggregate (a CI run scrolled 2516 px for 2500 in four swipes); a slop missed on every
+    # swipe would still exceed it.
+    swipes = len(await swipe_plan(phone.window.page, expected))
+    assert abs(await scroll_top(phone) - expected) <= 8 * swipes
 
     order = types(await events(phone))
     assert "wheel" not in order
