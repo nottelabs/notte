@@ -517,6 +517,22 @@ async def test_a_timeout_waiting_for_an_element_that_never_shows_keeps_its_messa
 
 
 @pytest.mark.asyncio
+async def test_a_driver_timeout_at_the_actions_deadline_is_the_actions_timeout() -> None:
+    """The fill's first step waits for the element with the rest of the budget: its Playwright timeout ends at the
+    action's deadline. The driver's whole-millisecond timer fired just before it about one time in four, and the
+    action then failed as an element that could not be located. Repeated, so that the race shows."""
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
+        messages = [
+            (
+                await session.aexecute(FillAction(selector="#missing", value="x", timeout=100), raise_on_failure=False)
+            ).message
+            for _ in range(20)
+        ]
+    assert set(messages) == {"Action timed out after 100ms"}
+
+
+@pytest.mark.asyncio
 async def test_a_timeout_before_the_element_is_located_keeps_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
     async def never(*args: object, **kwargs: object) -> None:
         await asyncio.sleep(3600)

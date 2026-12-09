@@ -98,6 +98,10 @@ import notte
 with notte.Session(headless=True) as session:
     _ = session.execute(type="goto", url="https://en.wikipedia.org/wiki/Main_Page")
 
+    # check() gives the probability that a statement about the page holds: close a banner in the way first
+    if session.check("Is a donation banner shown on the page?") > 0.5:
+        _ = session.act("close the donation banner")
+
     # one step per call; raises when no action fits the instruction
     result = session.act("type Ada Lovelace in the search box")
     print(result.status, result.operation, result.confidence)
@@ -357,7 +361,7 @@ client = NotteClient()
 
 # Simple scraping
 response = client.scrape(
-    url="https://notte.cc",
+    url="https://www.notte.cc",
     scrape_links=True,
     only_main_content=True
 )
@@ -383,7 +387,7 @@ curl -X POST 'https://api.notte.cc/scrape' \
   -H 'Authorization: Bearer <NOTTE-API-KEY>' \
   -H 'Content-Type: application/json' \
   -d '{
-    "url": "https://notte.cc",
+    "url": "https://www.notte.cc",
     "only_main_content": false
   }'
 ```
