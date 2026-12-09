@@ -48,10 +48,7 @@ class ProductCategories(BaseModel):
 class ShoppingItem(BaseModel):
     name: Annotated[str, "The name of the product"]
     price: Annotated[float, "The price of the product"]
-    url: Annotated[str, "The url of the product page "]
-    image_src: Annotated[
-        str | None, "The url or src path to the product image (i.e image.png or https://image.com/image.png)"
-    ]
+    url: Annotated[str, "The url of the product page"]
 
 
 class ShoppingList(BaseModel):
@@ -80,9 +77,8 @@ def scrape_products(session: RemoteSession, cat: ProductCategory) -> ShoppingLis
     _ = session.execute(type="goto", url=cat.url)
     shopping_list = session.scrape(
         response_format=ShoppingList,
-        instructions=f"Get all the items from the {cat.name} category. Make sure to fill the image_src field with the correct image url",
+        instructions=f"Get all the items from the {cat.name} category with their name, price and product page url",
         only_main_content=True,
-        scrape_images=True,
         scrape_links=True,
         # /!\ Experimental feature to reduce the number of tokens and speed up the scraping process
         use_link_placeholders=True,
@@ -125,6 +121,8 @@ Scraping results:
 Scraping data saved in {run_dir}
 """)
     session.replay().download(run_dir / "replay.mp4")
+    if not any(outputs):
+        raise RuntimeError("No products were scraped from any category")
 
 
 if __name__ == "__main__":

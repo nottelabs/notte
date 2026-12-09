@@ -9,7 +9,7 @@ We will focus on scraping the Nike website, but the same approach can be used to
 
 Goal:
 1. Scrape the categories of products on the Nike website (i.e men's shoes, women's shoes, etc.)
-2. For each category, scrape the products on the page (url, name, price, image url)
+2. For each category, scrape the products on the page (name, price, product page url)
 
 ## Setup
 
