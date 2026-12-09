@@ -1294,10 +1294,12 @@ async def _pointer_click(
         while True:
             left_ms = budget.remaining_ms(keep_ms=keep_ms)
             try:
-                if touch:
-                    await tap_element(locator.page, locator, min(left_ms, slice_ms))
-                else:
-                    await locator.click(timeout=min(left_ms, slice_ms), no_wait_after=True)
+                timeout_ms = min(left_ms, slice_ms)
+                await (
+                    tap_element(locator.page, locator, timeout_ms)
+                    if touch
+                    else locator.click(timeout=timeout_ms, no_wait_after=True)
+                )
                 return True
             except PlaywrightTimeoutError as error:
                 if _click_was_delivered(error):

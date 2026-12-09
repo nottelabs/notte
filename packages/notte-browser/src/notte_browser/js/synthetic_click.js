@@ -26,12 +26,13 @@
         init.sourceCapabilities = new InputDeviceCapabilities({ firesTouchEvents: true });
     }
     const fire = (type, Event, buttons) => el.dispatchEvent(new Event(type, { ...init, buttons }));
+    // whether the touch event was not canceled (true without touch events)
     const fireTouch = (type) => {
-        if (typeof Touch !== "function" || typeof TouchEvent !== "function") return;
+        if (typeof Touch !== "function" || typeof TouchEvent !== "function") return true;
         try {
             const point = new Touch({ identifier: 1, target: el, clientX: x, clientY: y, screenX: x, screenY: y });
             const touches = type === "touchstart" ? [point] : [];
-            el.dispatchEvent(
+            return el.dispatchEvent(
                 new TouchEvent(type, {
                     bubbles: true,
                     cancelable: true,
@@ -44,6 +45,7 @@
             );
         } catch {
             // a browser without touch events: the pointer events stand for the tap
+            return true;
         }
     };
     // the default action of a mousedown: the nearest focusable element takes the focus. That is an element in
@@ -58,11 +60,13 @@
     };
     fire("pointerover", PointerEvent, 0);
     if (touch) {
-        // a canceled pointerdown suppresses the compatibility mouse events, not the pointerup or the click
+        // a canceled pointerdown suppresses the compatibility mouse events, not the pointerup or the click; a
+        // canceled touchstart or touchend suppresses both (a widget that acts on the touch prevents its click)
         const pointerdown = fire("pointerdown", PointerEvent, 1);
-        fireTouch("touchstart");
+        const touchstart = fireTouch("touchstart");
         fire("pointerup", PointerEvent, 0);
-        fireTouch("touchend");
+        const touchend = fireTouch("touchend");
+        if (!touchstart || !touchend) return;
         if (pointerdown) {
             fire("mouseover", MouseEvent, 0);
             fire("mousemove", MouseEvent, 0);

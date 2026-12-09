@@ -16,7 +16,7 @@ from notte_browser.driver import Page
 from notte_browser.execution import _ActionBudget, _clear_focused_field  # pyright: ignore [reportPrivateUsage]
 from notte_browser.form_filling import FormFiller
 from notte_browser.session import NotteSession
-from notte_browser.touch import TOUCH_SLOP_DIP, is_touch_page, swipe_plan, tap
+from notte_browser.touch import MAX_SWIPES, TOUCH_SLOP_DIP, is_touch_page, swipe_plan, tap
 from notte_core.actions import (
     CheckAction,
     ClickAction,
@@ -189,7 +189,7 @@ async def test_a_tap_lands_inside_a_frame(phone: NotteSession) -> None:
 @pytest.mark.asyncio
 async def test_a_covered_element_falls_back_to_a_script_tap(phone: NotteSession) -> None:
     page = BUTTON_PAGE.replace(
-        "</style>", "#veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3) }</style>"
+        "</style>", "#veil { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.3) }</style>"
     ).replace("<button", '<div id="veil"></div><button')
     await phone.window.page.set_content(page)
     result = await phone.aexecute(ClickAction(selector="#b", timeout=2000), raise_on_failure=False)
@@ -197,6 +197,7 @@ async def test_a_covered_element_falls_back_to_a_script_tap(phone: NotteSession)
     assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
     # the click sent from a script is a tap's too
     on_button = [event for event in await events(phone) if event["id"] == "b"]
+    assert on_button and not any(event["trusted"] for event in on_button)
     assert pointer_types(on_button) == {"touch"}
     assert "touchstart" in types(on_button)
 
@@ -290,6 +291,10 @@ async def test_the_swipe_plan_accounts_for_the_slop_and_the_viewport() -> None:
     [(start, end)] = await swipe_plan(page, 100, (50, 300))
     assert start == (50, 300) and end[1] == pytest.approx(300 - 100 - TOUCH_SLOP_DIP)
     assert await swipe_plan(page, 100, (50, 85)) == []
+    # a scroll however long (a page that reports a huge height) takes a bounded number of full swipes
+    plan = await swipe_plan(page, 10_000_000)
+    assert len(plan) == MAX_SWIPES
+    assert all(start[1] - end[1] == pytest.approx(640) for start, end in plan)
 
 
 @pytest.mark.asyncio
@@ -467,3 +472,35 @@ async def test_a_targeted_swipe_starts_where_the_finger_has_room(phone: NotteSes
     _ = await phone.aexecute(ScrollDownAction(selector="#panel", amount=60), raise_on_failure=True)
     assert abs(await scroll_top(phone, "#panel") - 60) <= 8
     assert "touchmove" in types(await events(phone))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("canceled", ["touchstart", "touchend"])
+async def test_a_script_tap_canceled_by_the_page_does_not_click(phone: NotteSession, canceled: str) -> None:
+    # A widget that acts on the touch and cancels it, so that the browser sends no mouse events and no click after
+    # it: the script tap of a covered widget does the same.
+    page = BUTTON_PAGE.replace(
+        "</style>", "#veil { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.3) }</style>"
+    ).replace(
+        "<button",
+        f'<div id="veil"></div><button on{canceled}="event.preventDefault(); document.body.dataset.touched = 1"',
+    )
+    await phone.window.page.set_content(page)
+    result = await phone.aexecute(ClickAction(selector="#b", timeout=2000), raise_on_failure=False)
+    assert result.success, result.message
+    assert await phone.window.page.evaluate("() => document.body.dataset.touched") == "1"
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") is None
+    on_button = [event for event in await events(phone) if event["id"] == "b"]
+    # the script tap's events, not a tap through the veil
+    assert on_button and not any(event["trusted"] for event in on_button)
+    assert canceled in types(on_button)
+    assert not [name for name in types(on_button) if name.startswith("mouse") or name == "click"]
+
+
+@pytest.mark.asyncio
+async def test_a_checkbox_is_tapped_once_it_is_enabled(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"""{VIEWPORT_META}<input type='checkbox' id='c' disabled style='width: 30px; height: 30px'>
+    <script>setTimeout(() => document.getElementById('c').disabled = false, 500)</script>{RECORDER}""")
+    _ = await phone.aexecute(CheckAction(selector="#c", value=True), raise_on_failure=True)
+    assert await page.locator("#c").is_checked()

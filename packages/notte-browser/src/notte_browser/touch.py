@@ -55,6 +55,8 @@ SWIPE_MAX_S = 0.5
 SWIPE_REST_S = (0.06, 0.09)
 # The share of the viewport a swipe keeps away from each edge
 SWIPE_MARGIN = 0.1
+# The most swipes one scroll takes, whatever size the page reports: a longer scroll stops after them
+MAX_SWIPES = 10
 
 _touch_pages: WeakKeyDictionary[Page, bool] = WeakKeyDictionary()
 _sessions: WeakKeyDictionary[Page, CDPSession] = WeakKeyDictionary()
@@ -161,7 +163,7 @@ async def swipe_plan(page: Page, delta: float, at: Point | None = None) -> list[
     """The swipes that scroll the content under `at` (the middle of the viewport when None) by `delta` CSS pixels
     (positive scrolls down: the finger moves up), as (start, end) pairs of viewport coordinates. Each one moves the
     finger the touch slop further than it scrolls, and stays `SWIPE_MARGIN` away from the edges of the viewport: a
-    long scroll takes several swipes. Empty when there is no room for a swipe."""
+    long scroll takes several swipes, `MAX_SWIPES` at most. Empty when there is no room for a swipe."""
     width, height = await page.evaluate(_VIEWPORT)
     scale = await page.evaluate(_PAGE_SCALE)
     slop = TOUCH_SLOP_DIP / (scale if scale > 0 else 1)
@@ -175,8 +177,8 @@ async def swipe_plan(page: Page, delta: float, at: Point | None = None) -> list[
         room = (at[1] - low) if delta > 0 else (high - at[1])
     if room <= slop + 1 or delta == 0:
         return []
-    count = math.ceil(abs(delta) / (room - slop))
-    travel = abs(delta) / count + slop
+    count = min(MAX_SWIPES, math.ceil(abs(delta) / (room - slop)))
+    travel = min(abs(delta) / count, room - slop) + slop
     if at is None:
         middle = height / 2
         start_y = middle + direction * travel / 2
