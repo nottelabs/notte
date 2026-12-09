@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 import pytest_asyncio
+from notte_browser import touch as touch_module
 from notte_browser.driver import Page
 from notte_browser.execution import _ActionBudget, _clear_focused_field  # pyright: ignore [reportPrivateUsage]
 from notte_browser.form_filling import FormFiller
@@ -375,3 +376,94 @@ async def test_form_filling_does_not_hover_on_a_touch_page(phone: NotteSession) 
     assert filled
     order = types(await events(phone))
     assert not [name for name in order if name.startswith(("pointer", "mouse"))]
+
+
+@pytest.mark.asyncio
+async def test_a_frame_covered_in_the_page_is_not_tapped_through(phone: NotteSession) -> None:
+    # The element is in view in its frame, but an overlay of the page covers the frame: a tap would land on the
+    # overlay. The click falls back to the script tap of the element instead.
+    frame = "<button id='inner' onclick='parent.document.body.dataset.clicked = 1'>In frame</button>"
+    page = f"""{VIEWPORT_META}<iframe id="f" style="width: 300px; height: 200px; border: 0" srcdoc="{frame}"></iframe>
+    <div id="veil" style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3)"></div>{RECORDER}"""
+    await phone.window.page.set_content(page)
+    await phone.window.page.frame_locator("#f").locator("#inner").wait_for()
+    result = await phone.aexecute(
+        ClickAction(selector="#f >> internal:control=enter-frame >> #inner", timeout=2000), raise_on_failure=False
+    )
+    assert result.success, result.message
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
+    assert not [event for event in await events(phone) if event["id"] == "veil"]
+
+
+@pytest.mark.asyncio
+async def test_a_tap_waits_for_the_control_to_be_enabled(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"""{VIEWPORT_META}
+    <button id="menu" disabled onclick="document.getElementById('list').hidden = false">Pick</button>
+    <ul id="list" role="listbox" hidden>
+      <li role="option" onclick="document.body.dataset.picked = this.textContent">Blue</li>
+    </ul>
+    <script>setTimeout(() => document.getElementById('menu').disabled = false, 500)</script>{RECORDER}""")
+    _ = await phone.aexecute(SelectDropdownOptionAction(selector="#menu", value="Blue"), raise_on_failure=True)
+    assert await page.evaluate("() => document.body.dataset.picked") == "Blue"
+
+
+@pytest.mark.asyncio
+async def test_a_touch_cancelled_before_its_start_is_acknowledged_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+    stalled = asyncio.Event()
+
+    class StalledSession:
+        async def send(self, _method: str, params: dict[str, str]) -> dict[str, str]:
+            sent.append(params["type"])
+            if params["type"] == "touchStart":
+                stalled.set()
+                await asyncio.Event().wait()
+            return {}
+
+    async def session(_page: Page) -> StalledSession:
+        return StalledSession()
+
+    monkeypatch.setattr(touch_module, "_session", session)
+    task = asyncio.ensure_future(tap(cast(Page, cast(object, object())), (10, 10)))
+    _ = await stalled.wait()
+    _ = task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sent == ["touchStart", "touchCancel"]
+
+
+@pytest.mark.asyncio
+async def test_a_targeted_swipe_avoids_a_nested_scroller_at_the_center(phone: NotteSession) -> None:
+    page = f"""{VIEWPORT_META}
+    <style>
+      html, body {{ margin: 0; height: 100%; overflow: hidden }}
+      #panel {{ height: 400px; overflow: auto; position: relative }}
+      #nested {{ position: sticky; top: 150px; height: 100px; overflow: auto }}
+      #nested > div, #panel > .long {{ height: 3000px }}
+    </style>
+    <div id="panel"><div id="nested"><div>Nested</div></div><div class="long">Panel</div></div>
+    {RECORDER}"""
+    await phone.window.page.set_content(page)
+    _ = await phone.aexecute(ScrollDownAction(selector="#panel", amount=120), raise_on_failure=True)
+    assert abs(await scroll_top(phone, "#panel") - 120) <= 8
+    assert await scroll_top(phone, "#nested") == 0
+    assert "touchmove" in types(await events(phone))
+
+
+@pytest.mark.asyncio
+async def test_a_targeted_swipe_starts_where_the_finger_has_room(phone: NotteSession) -> None:
+    # The panel's center is too close to the top of the viewport for a finger to move up past the touch slop: the
+    # swipe starts lower in the panel.
+    page = f"""{VIEWPORT_META}
+    <style>
+      html, body {{ margin: 0; height: 100%; overflow: hidden }}
+      #panel {{ height: 150px; overflow: auto }}
+      #panel > div {{ height: 3000px }}
+    </style>
+    <div id="panel"><div>Panel</div></div>
+    {RECORDER}"""
+    await phone.window.page.set_content(page)
+    _ = await phone.aexecute(ScrollDownAction(selector="#panel", amount=60), raise_on_failure=True)
+    assert abs(await scroll_top(phone, "#panel") - 60) <= 8
+    assert "touchmove" in types(await events(phone))

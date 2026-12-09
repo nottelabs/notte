@@ -1,7 +1,7 @@
 // Where a tap on `el` goes, in its frame's viewport: the center of the visible part of its first box in the viewport,
 // once that box has held still for an animation frame and the element is what is hit there (the checks the driver
 // makes before a click). A reason instead when it cannot be tapped now: "detached", "hidden", "outside", "moving" or
-// "covered". `rect` is the element's bounding box, to place the point in the page from the driver's bounding box.
+// "covered". The frames above the element's are checked by the caller.
 async (el) => {
     if (!el.isConnected) return "detached";
     const view = el.ownerDocument.defaultView;
@@ -51,6 +51,5 @@ async (el) => {
         hit = hit.assignedSlot || hit.parentElement || (hit.parentNode && hit.parentNode.host) || null;
     }
     if (hit !== target) return "covered";
-    const rect = el.getBoundingClientRect();
-    return { x: point.x, y: point.y, rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } };
+    return point;
 }

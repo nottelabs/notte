@@ -749,7 +749,7 @@ async def _scroll_target(
 
         # A touch page is swiped where the container itself takes the swipe (`swipe_point`).
         element = target.as_element()
-        point = await swipe_point(element, delta) if element is not None and touch else None
+        point = await swipe_point(window.page, element, delta) if element is not None and touch else None
         if point is None or not (await swipe(window.page, delta, point) and await _scroll_ended(read)):
             # Address the container directly: a wheel at its center can hit a nested
             # scroller, and hovering an offscreen target can move its parents.

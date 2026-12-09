@@ -30,6 +30,8 @@ _IS_TOUCH_PAGE = "() => matchMedia('(pointer: coarse)').matches && navigator.max
 _TAP_POINT = script("tap_point.js")
 # Page-side implementation: js/swipe_point.js
 _SWIPE_POINT = script("swipe_point.js")
+_FRAME_SCROLL_CLIP = script("frame_scroll_clip.js")
+_FRAME_SCROLL_HIT = script("frame_scroll_hit.js")
 # The visual viewport, in the coordinates touches are sent in
 _VIEWPORT = "() => visualViewport ? [visualViewport.width, visualViewport.height] : [innerWidth, innerHeight]"
 # How many CSS pixels of the page a DIP is (the pinch zoom of a page without a viewport meta tag)
@@ -58,20 +60,11 @@ _touch_pages: WeakKeyDictionary[Page, bool] = WeakKeyDictionary()
 _sessions: WeakKeyDictionary[Page, CDPSession] = WeakKeyDictionary()
 
 
-class _Rect(TypedDict):
-    left: float
-    top: float
-    width: float
-    height: float
-
-
 class _FramePoint(TypedDict):
-    """A point of an element in its frame's viewport, with the element's bounding box there (None when the point is
-    in the page's viewport already)."""
+    """A point in a frame's viewport."""
 
     x: float
     y: float
-    rect: _Rect | None
 
 
 async def is_touch_page(page: Page) -> bool:
@@ -119,15 +112,16 @@ async def _touch(page: Page, kind: _TouchType, at: Point | None) -> None:
 
 async def _with_finger_down(page: Page, at: Point, gesture: Callable[[], Awaitable[None]]) -> None:
     """Put a finger down at `at`, run `gesture` (which moves it and waits), then lift it. A gesture cut short (an
-    error, a cancellation) ends with a touch cancel: a finger left down would turn the next touch into a second one."""
-    await _touch(page, "touchStart", at)
+    error, a cancellation) ends with a touch cancel, even while the browser has not acknowledged the start or the end
+    yet: a finger left down would turn the next touch into a second one."""
     try:
+        await _touch(page, "touchStart", at)
         await gesture()
+        await _touch(page, "touchEnd", None)
     except BaseException:
         with suppress(Exception):
             await asyncio.shield(_touch(page, "touchCancel", None))
         raise
-    await _touch(page, "touchEnd", None)
 
 
 async def tap(page: Page, at: Point, *, count: int = 1) -> None:
@@ -201,56 +195,95 @@ async def swipe(page: Page, delta: float, at: Point | None = None) -> bool:
 
 
 async def tap_element(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
-    """Tap the element (of `page`) once it can be tapped (`js/tap_point.js`): scrolled into view, visible, still, and hit at
-    its point rather than something covering it. Raises the driver's timeout when it cannot be within `timeout_ms`,
-    as a click does; a tap that started is finished whatever the time."""
+    """Tap the element (of `page`) once it can be tapped: scrolled into view, enabled, visible, still, and hit at its
+    point rather than something covering it, in its own frame and in each frame above it (`js/tap_point.js`). Raises
+    the driver's timeout when it cannot be within `timeout_ms`, as a click does; a tap that started is finished."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_ms / 1000
     reason = "not found"
     while True:
         left_ms = (deadline - loop.time()) * 1000
+        timed_out = DriverTimeoutError(
+            f"Timeout {timeout_ms:.0f}ms exceeded while waiting to tap the element: {reason}"
+        )
         if left_ms <= 0:
-            raise DriverTimeoutError(f"Timeout {timeout_ms:.0f}ms exceeded while waiting to tap the element: {reason}")
+            raise timed_out
+        # the whole look at the element is bounded, not each call: the time left is kept for the caller's fallback
+        scope = asyncio.timeout_at(deadline)
         try:
-            await target.scroll_into_view_if_needed(timeout=max(1.0, left_ms))
-            found: _FramePoint | str = await target.evaluate(_TAP_POINT)
-            if not isinstance(found, str):
-                point = await _in_page(target, found)
-                if point is not None:
-                    await tap(page, point)
-                    return
-                found = "hidden"
+            async with scope:
+                found = await _tap_point(target, left_ms)
+        except TimeoutError:
+            if not scope.expired():
+                raise
+            raise timed_out from None
         except DriverTimeoutError:
-            raise
+            raise timed_out from None
         except Error as error:
             if isinstance(target, ElementHandle):
                 raise
             # the locator finds no element for now (a re-render): looked for again
             found = type(error).__name__
+        if not isinstance(found, str):
+            await tap(page, found)
+            return
         reason = found
         await asyncio.sleep(min(_TAP_RETRY_S, max(0.0, deadline - loop.time())))
 
 
-async def swipe_point(target: ElementHandle, delta: float) -> Point | None:
-    """Where a swipe scrolls the scroll container `target` itself by `delta` (`js/swipe_point.js`), in the page's
-    viewport. None when no point of it in view does: it is covered, out of view, or a scroll container inside it
-    would take the swipe."""
-    found: _FramePoint | None = await target.evaluate(_SWIPE_POINT, delta)
-    return None if found is None else await _in_page(target, found)
+async def _tap_point(target: Locator | ElementHandle, timeout_ms: float) -> Point | str:
+    """Where to tap `target` in the page's viewport, or why it cannot be tapped now."""
+    await target.scroll_into_view_if_needed(timeout=timeout_ms)
+    enabled = await (target.is_enabled(timeout=timeout_ms) if isinstance(target, Locator) else target.is_enabled())
+    if not enabled:
+        return "disabled"
+    found: _FramePoint | str = await target.evaluate(_TAP_POINT)
+    if isinstance(found, str):
+        return found
+    point = await _in_page(target, found)
+    return "covered" if point is None else point
+
+
+async def swipe_point(page: Page, target: ElementHandle, delta: float) -> Point | None:
+    """Where a swipe scrolls the scroll container `target` (of `page`) itself by `delta` (`js/swipe_point.js`), in
+    the page's viewport, with room for the finger to move (`swipe_plan`). None when no point of it in view does: it
+    is covered, out of view, a scroll container inside it would take the swipe, or it is too close to the edge."""
+    found: list[_FramePoint] = await target.evaluate(_SWIPE_POINT, delta)
+    for candidate in found:
+        point = await _in_page(target, candidate)
+        if point is not None and await swipe_plan(page, delta, point):
+            return point
+    return None
 
 
 async def _in_page(target: Locator | ElementHandle, found: _FramePoint) -> Point | None:
-    """`found`, a point of `target` in its frame, in the page's viewport: frames are placed (and scaled) where the
-    driver's bounding box of the element puts them. None when the element no longer has a box."""
-    rect = found["rect"]
-    if rect is None:
-        return (found["x"], found["y"])
-    box = await target.bounding_box()
-    if box is None:
-        return None
-    scale_x = box["width"] / rect["width"] if rect["width"] > 0 else 1
-    scale_y = box["height"] / rect["height"] if rect["height"] > 0 else 1
-    return (box["x"] + (found["x"] - rect["left"]) * scale_x, box["y"] + (found["y"] - rect["top"]) * scale_y)
+    """`found`, a point of `target` in its frame's viewport, in the page's viewport: carried up through each frame
+    above it (`js/frame_scroll_clip.js`). None when a frame above does not show it, or something of the parent
+    document covers the frame there (`js/frame_scroll_hit.js`)."""
+    element = await target.element_handle() if isinstance(target, Locator) else target
+    try:
+        frame = await element.owner_frame()
+    finally:
+        if element is not target:
+            with suppress(Error):
+                await element.dispose()
+    x, y = found["x"], found["y"]
+    while frame is not None and frame.parent_frame is not None:
+        owner = await frame.frame_element()
+        try:
+            clip: dict[str, float] | None = await owner.evaluate(_FRAME_SCROLL_CLIP)
+            if clip is None:
+                return None
+            x, y = clip["originX"] + x * clip["scaleX"], clip["originY"] + y * clip["scaleY"]
+            if not (clip["left"] <= x < clip["right"] and clip["top"] <= y < clip["bottom"]):
+                return None
+            if not await owner.evaluate(_FRAME_SCROLL_HIT, {"x": x, "y": y}):
+                return None
+        finally:
+            with suppress(Error):
+                await owner.dispose()
+        frame = frame.parent_frame
+    return (x, y)
 
 
 async def click_or_tap(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
