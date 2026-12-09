@@ -98,6 +98,10 @@ import notte
 with notte.Session(headless=True) as session:
     _ = session.execute(type="goto", url="https://en.wikipedia.org/wiki/Main_Page")
 
+    # check() gives the probability that a statement about the page holds: close a banner in the way first
+    if session.check("Is a donation banner shown on the page?") > 0.5:
+        _ = session.act("close the donation banner")
+
     # one step per call; raises when no action fits the instruction
     result = session.act("type Ada Lovelace in the search box")
     print(result.status, result.operation, result.confidence)
