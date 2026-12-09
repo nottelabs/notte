@@ -517,6 +517,23 @@ async def test_a_timeout_waiting_for_an_element_that_never_shows_keeps_its_messa
 
 
 @pytest.mark.asyncio
+async def test_a_driver_timeout_at_the_deadline_is_the_action_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The driver's timer for a wait given the rest of the budget can fire before the action's own timer: that
+    timeout is still the action's, not an element that could not be located."""
+    timeout_at = asyncio.timeout_at
+
+    def late(when: float | None) -> asyncio.Timeout:
+        return timeout_at(None if when is None else when + 5)
+
+    monkeypatch.setattr(execution_module.asyncio, "timeout_at", late)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(STYLE, FORM.format(inert=""), BANNER))
+        result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
+    assert not result.success
+    assert result.message == "Action timed out after 500ms"
+
+
+@pytest.mark.asyncio
 async def test_a_timeout_before_the_element_is_located_keeps_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
     async def never(*args: object, **kwargs: object) -> None:
         await asyncio.sleep(3600)

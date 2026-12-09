@@ -65,6 +65,10 @@ This is the standalone Python/Node SDK repository. The machine's monorepo
 - A click that opens a file chooser fails with `FileChooserOpenedError`.
   Local `act()` maps either the raised error or failed execution result to
   BLOCKED because it cannot supply a file; `tests/act/test_local_act.py` covers both modes.
+- A Playwright call given the whole remaining action budget (`_ActionBudget.remaining_ms()`) races the
+  action's own `asyncio.timeout_at`: the driver's timer can fire first. `execute_interaction_action`
+  reports a driver timeout at the deadline as the action timeout; `tests/browser/test_in_the_way_errors.py`
+  forces the driver to win.
 - A test that bounds how long a browser action took (`elapsed < ...`) is marked
   `timing`. The parallel suites leave it out; `make test-timing` runs those
   tests one at a time, in CI on the 3.11 leg. Next to parallel browsers, a

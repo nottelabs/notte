@@ -332,6 +332,10 @@ async def _scroll_container_point(window: BrowserWindow, delta: int) -> tuple[fl
     return None if best is None else (best[0], best[1])
 
 
+# How early the driver's timer for a Playwright `timeout=` can fire, compared with the event loop's clock
+_DRIVER_TIMER_EARLY_S = 0.05
+
+
 class _ActionBudget:
     """What is left of an action's timeout, as a Playwright `timeout=` (milliseconds, never 0 = infinite)."""
 
@@ -1106,6 +1110,13 @@ async def execute_interaction_action(
             raise
         if closed_error is not None:
             raise closed_error from e
+        raise NotteTimeoutError(
+            message=f"Action timed out after {action.timeout}ms{await _in_the_way(located, action, secrets)}"
+        ) from e
+    except PlaywrightTimeoutError as e:
+        # a wait given the rest of the budget can time out in the driver just before the scope's own timer fires
+        if asyncio.get_running_loop().time() < deadline - _DRIVER_TIMER_EARLY_S:
+            raise
         raise NotteTimeoutError(
             message=f"Action timed out after {action.timeout}ms{await _in_the_way(located, action, secrets)}"
         ) from e
