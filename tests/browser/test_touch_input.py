@@ -1,0 +1,377 @@
+"""Actions on touch pages (a mobile session's) give a phone's input: a tap for a click, a swipe for a scroll, no
+hover, no select-all shortcut. Desktop pages keep the mouse, and these tests check that too.
+
+A page takes touch the way a mobile session's pages do: the browser emulates a phone over CDP (device metrics with
+`mobile`, touch emulation), without a context created with `has_touch`.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+from typing import cast
+
+import pytest
+import pytest_asyncio
+from notte_browser.driver import Page
+from notte_browser.execution import _ActionBudget, _clear_focused_field  # pyright: ignore [reportPrivateUsage]
+from notte_browser.form_filling import FormFiller
+from notte_browser.session import NotteSession
+from notte_browser.touch import TOUCH_SLOP_DIP, is_touch_page, swipe_plan, tap
+from notte_core.actions import (
+    CheckAction,
+    ClickAction,
+    FallbackFillAction,
+    MouseClickAction,
+    MouseDragAction,
+    MouseMoveAction,
+    ScrollDownAction,
+    ScrollUpAction,
+    SelectDropdownOptionAction,
+)
+
+VIEWPORT_META = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+# Every input event the page sees, recorded on the DOM: the driver evaluates in an isolated world, which does not see
+# the page's globals.
+RECORDER = """
+<script>
+  const events = [];
+  const types = ['pointerover', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove',
+    'touchend', 'touchcancel', 'mouseover', 'mousemove', 'mousedown', 'mouseup', 'click', 'wheel', 'keydown'];
+  for (const type of types) {
+    document.addEventListener(type, (event) => {
+      events.push({type, pointer: event.pointerType || '', key: event.key || '', time: event.timeStamp,
+        trusted: event.isTrusted, id: event.target && event.target.id || ''});
+      document.documentElement.dataset.events = JSON.stringify(events);
+    }, {capture: true, passive: true});
+  }
+</script>
+"""
+BUTTON_PAGE = f"""{VIEWPORT_META}
+<style>body {{ margin: 0 }} #b {{ position: absolute; left: 100px; top: 300px; width: 120px; height: 40px }}</style>
+<button id="b" onclick="document.body.dataset.clicked = Number(document.body.dataset.clicked || 0) + 1">Go</button>
+{RECORDER}"""
+SCROLL_PAGE = f"""{VIEWPORT_META}
+<style>body {{ margin: 0 }} #content {{ height: 6000px }}</style>
+<div id="content">Long page</div>
+{RECORDER}"""
+# a page whose document does not scroll: only the panel at the top does, away from the middle of the viewport
+PANEL_PAGE = f"""{VIEWPORT_META}
+<style>
+  html, body {{ margin: 0; height: 100%; overflow: hidden }}
+  #panel {{ height: 250px; overflow: auto }}
+  #panel > div {{ height: 3000px }}
+</style>
+<div id="panel"><div>Panel</div></div>
+{RECORDER}"""
+
+Event = dict[str, str | float | bool]
+
+
+async def emulate_phone(page: Page) -> None:
+    """A phone's screen and touch, as a mobile session applies them to its pages over CDP."""
+    session = await page.context.new_cdp_session(page)
+    _ = await session.send(  # pyright: ignore [reportUnknownMemberType, reportUnknownVariableType]
+        "Emulation.setDeviceMetricsOverride", {"width": 412, "height": 915, "deviceScaleFactor": 2.625, "mobile": True}
+    )
+    _ = await session.send(  # pyright: ignore [reportUnknownMemberType, reportUnknownVariableType]
+        "Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}
+    )
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def phone() -> AsyncIterator[NotteSession]:
+    async with NotteSession(headless=True) as session:
+        await emulate_phone(session.window.page)
+        yield session
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def desktop() -> AsyncIterator[NotteSession]:
+    async with NotteSession(headless=True) as session:
+        yield session
+
+
+async def events(session: NotteSession) -> list[Event]:
+    recorded: list[Event] = await session.window.page.evaluate(
+        "() => JSON.parse(document.documentElement.dataset.events || '[]')"
+    )
+    return recorded
+
+
+def types(recorded: list[Event]) -> list[str]:
+    return [str(event["type"]) for event in recorded]
+
+
+def pointer_types(recorded: list[Event]) -> set[str]:
+    return {str(event["pointer"]) for event in recorded if str(event["type"]).startswith("pointer")}
+
+
+async def scroll_top(session: NotteSession, selector: str | None = None) -> float:
+    if selector is None:
+        return await session.window.page.evaluate("() => scrollY")
+    return await session.window.page.locator(selector).evaluate("el => el.scrollTop")
+
+
+@pytest.mark.asyncio
+async def test_touch_is_read_from_the_page_once(phone: NotteSession, desktop: NotteSession) -> None:
+    await phone.window.page.set_content(BUTTON_PAGE)
+    assert await is_touch_page(phone.window.page)
+    assert not await is_touch_page(desktop.window.page)
+    # read once per page: what the page reports later does not change it
+    session = await phone.window.page.context.new_cdp_session(phone.window.page)
+    _ = await session.send(  # pyright: ignore [reportUnknownMemberType, reportUnknownVariableType]
+        "Emulation.setTouchEmulationEnabled", {"enabled": False}
+    )
+    assert await is_touch_page(phone.window.page)
+
+
+@pytest.mark.asyncio
+async def test_a_click_is_a_tap_on_a_touch_page(phone: NotteSession) -> None:
+    await phone.window.page.set_content(BUTTON_PAGE)
+    result = await phone.aexecute(ClickAction(selector="#b"), raise_on_failure=True)
+    assert result.success
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
+
+    recorded = await events(phone)
+    assert pointer_types(recorded) == {"touch"}
+    assert all(event["trusted"] for event in recorded)
+    # a phone's tap: no pointer moves to the element first, no wheel, the compatibility mouse events after the touch
+    order = types(recorded)
+    assert order.index("pointerdown") < order.index("touchstart") < order.index("pointerup") < order.index("touchend")
+    assert order.index("touchend") < order.index("mousedown") < order.index("mouseup") < order.index("click")
+    assert "pointermove" not in order and "wheel" not in order
+    assert "mousemove" not in order[: order.index("touchend")]
+    [down] = [event for event in recorded if event["type"] == "pointerdown"]
+    [up] = [event for event in recorded if event["type"] == "pointerup"]
+    # the finger rests on the screen for a moment
+    assert float(up["time"]) - float(down["time"]) >= 60
+
+
+@pytest.mark.asyncio
+async def test_a_click_stays_a_mouse_click_on_a_desktop_page(desktop: NotteSession) -> None:
+    await desktop.window.page.set_content(BUTTON_PAGE)
+    result = await desktop.aexecute(ClickAction(selector="#b"), raise_on_failure=True)
+    assert result.success
+
+    recorded = await events(desktop)
+    assert not [name for name in types(recorded) if name.startswith("touch")]
+    assert pointer_types(recorded) == {"mouse"}
+
+
+@pytest.mark.asyncio
+async def test_a_tap_lands_on_a_page_laid_out_wider_than_the_phone(phone: NotteSession) -> None:
+    # Without a viewport meta tag, a phone lays the page out 980 CSS pixels wide and shows it zoomed out: the tap
+    # goes to the element at the same coordinates as the driver's clicks.
+    page = """<button id="b" style="position: absolute; left: 850px; top: 1200px; width: 100px; height: 60px"
+      onclick="document.body.dataset.clicked = 1">Far</button><div style="height: 4000px"></div>"""
+    await phone.window.page.set_content(page)
+    assert await phone.window.page.evaluate("() => innerWidth") > 900
+    _ = await phone.aexecute(ClickAction(selector="#b"), raise_on_failure=True)
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
+
+
+@pytest.mark.asyncio
+async def test_a_tap_lands_inside_a_frame(phone: NotteSession) -> None:
+    frame = (
+        "<button id='inner' style='margin: 150px 0 0 60px' onclick='parent.document.body.dataset.clicked = 1'>"
+        + "In frame</button>"
+    )
+    page = f"""{VIEWPORT_META}<div style="height: 200px"></div>
+    <iframe id="f" style="width: 300px; height: 300px; border: 0; margin-left: 40px" srcdoc="{frame}"></iframe>"""
+    await phone.window.page.set_content(page)
+    await phone.window.page.frame_locator("#f").locator("#inner").wait_for()
+    _ = await phone.aexecute(
+        ClickAction(selector="#f >> internal:control=enter-frame >> #inner"), raise_on_failure=True
+    )
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
+
+
+@pytest.mark.asyncio
+async def test_a_covered_element_falls_back_to_a_script_tap(phone: NotteSession) -> None:
+    page = BUTTON_PAGE.replace(
+        "</style>", "#veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3) }</style>"
+    ).replace("<button", '<div id="veil"></div><button')
+    await phone.window.page.set_content(page)
+    result = await phone.aexecute(ClickAction(selector="#b", timeout=2000), raise_on_failure=False)
+    assert result.success, result.message
+    assert await phone.window.page.evaluate("() => document.body.dataset.clicked") == "1"
+    # the click sent from a script is a tap's too
+    on_button = [event for event in await events(phone) if event["id"] == "b"]
+    assert pointer_types(on_button) == {"touch"}
+    assert "touchstart" in types(on_button)
+
+
+@pytest.mark.asyncio
+async def test_a_tap_cut_short_is_cancelled(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(BUTTON_PAGE)
+    task = asyncio.ensure_future(tap(page, (160, 320)))
+    await asyncio.sleep(0.02)
+    _ = task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.2)
+    order = types(await events(phone))
+    assert "touchstart" in order and "touchcancel" in order
+    assert "click" not in order
+    # the next tap is a single finger again
+    await tap(page, (160, 320))
+    assert await page.evaluate("() => document.body.dataset.clicked") == "1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("amount", [None, 300, 2500])
+async def test_a_scroll_is_a_swipe_on_a_touch_page(phone: NotteSession, amount: int | None) -> None:
+    await phone.window.page.set_content(SCROLL_PAGE)
+    height: float = await phone.window.page.evaluate("() => innerHeight")
+    _ = await phone.aexecute(ScrollDownAction(amount=amount), raise_on_failure=True)
+    expected = int(height * 0.7) if amount is None else amount
+    # the swipe scrolls about the amount asked: the touch slop is part of the finger's travel, and it does not fling
+    assert abs(await scroll_top(phone) - expected) <= 8
+
+    order = types(await events(phone))
+    assert "wheel" not in order
+    assert "touchmove" in order and "pointercancel" in order
+
+    before = await scroll_top(phone)
+    _ = await phone.aexecute(ScrollUpAction(amount=200), raise_on_failure=True)
+    assert abs(before - await scroll_top(phone) - 200) <= 8
+
+
+@pytest.mark.asyncio
+async def test_a_scroll_stays_a_wheel_on_a_desktop_page(desktop: NotteSession) -> None:
+    await desktop.window.page.set_content(SCROLL_PAGE)
+    _ = await desktop.aexecute(ScrollDownAction(amount=300), raise_on_failure=True)
+    order = types(await events(desktop))
+    assert "wheel" in order
+    assert not [name for name in order if name.startswith("touch")]
+
+
+@pytest.mark.asyncio
+async def test_a_swipe_reaches_the_scroll_container_away_from_the_middle(phone: NotteSession) -> None:
+    await phone.window.page.set_content(PANEL_PAGE)
+    _ = await phone.aexecute(ScrollDownAction(amount=150), raise_on_failure=True)
+    assert abs(await scroll_top(phone, "#panel") - 150) <= 8
+    assert "wheel" not in types(await events(phone))
+
+
+@pytest.mark.asyncio
+async def test_a_targeted_scroll_is_a_swipe_on_a_touch_page(phone: NotteSession) -> None:
+    await phone.window.page.set_content(PANEL_PAGE)
+    _ = await phone.aexecute(ScrollDownAction(selector="#panel", amount=120), raise_on_failure=True)
+    assert abs(await scroll_top(phone, "#panel") - 120) <= 8
+    order = types(await events(phone))
+    assert "touchmove" in order and "wheel" not in order
+
+
+@pytest.mark.asyncio
+async def test_the_swipe_plan_accounts_for_the_slop_and_the_viewport() -> None:
+    class FakePage:
+        def __init__(self, scale: float) -> None:
+            self.scale: float = scale
+
+        async def evaluate(self, expression: str) -> list[float] | float:
+            return [400.0, 800.0] if "width" in expression else self.scale
+
+    page = cast(Page, cast(object, FakePage(1.0)))
+    [(start, end)] = await swipe_plan(page, 300)
+    # the finger moves up (the content scrolls down) by the amount and the slop, around the middle
+    assert start[1] - end[1] == pytest.approx(300 + TOUCH_SLOP_DIP)
+    assert (start[1] + end[1]) / 2 == pytest.approx(400)
+    # a scroll longer than the room between the margins takes several swipes of the same length
+    plan = await swipe_plan(page, -1500)
+    assert len(plan) == 3
+    assert all(end[1] - start[1] == pytest.approx(500 + TOUCH_SLOP_DIP) for start, end in plan)
+    # a zoomed-out page counts the slop in its own CSS pixels
+    zoomed = cast(Page, cast(object, FakePage(0.5)))
+    [(start, end)] = await swipe_plan(zoomed, 100)
+    assert start[1] - end[1] == pytest.approx(100 + 2 * TOUCH_SLOP_DIP)
+    # from a given point, the finger moves toward the edge the content comes from
+    [(start, end)] = await swipe_plan(page, 100, (50, 300))
+    assert start == (50, 300) and end[1] == pytest.approx(300 - 100 - TOUCH_SLOP_DIP)
+    assert await swipe_plan(page, 100, (50, 85)) == []
+
+
+@pytest.mark.asyncio
+async def test_coordinate_actions_are_touches_on_a_touch_page(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"{VIEWPORT_META}<div style='height: 3000px; touch-action: none' id='area'></div>{RECORDER}")
+    _ = await phone.aexecute(MouseMoveAction(x=100, y=100), raise_on_failure=True)
+    # a finger off the screen goes unseen
+    assert await events(phone) == []
+
+    _ = await phone.aexecute(MouseClickAction(x=100, y=100), raise_on_failure=True)
+    order = types(await events(phone))
+    assert order.count("touchstart") == 1 and "click" in order and "wheel" not in order
+
+    _ = await phone.aexecute(
+        MouseDragAction(from_x=100, from_y=400, to_x=300, to_y=400, steps=8), raise_on_failure=True
+    )
+    recorded = await events(phone)
+    assert types(recorded).count("touchmove") >= 8
+    assert pointer_types(recorded) == {"touch"}
+
+
+@pytest.mark.asyncio
+async def test_fields_are_cleared_without_a_select_all_shortcut(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"{VIEWPORT_META}<input id='f' value='old text'>{RECORDER}")
+    _ = await phone.aexecute(FallbackFillAction(selector="#f", value="new"), raise_on_failure=True)
+    assert await page.locator("#f").input_value() == "new"
+    keys = [str(event["key"]) for event in await events(phone) if event["type"] == "keydown"]
+    assert "Control" not in keys and "Meta" not in keys
+    assert keys[0] == "Backspace"
+
+
+@pytest.mark.asyncio
+async def test_a_contenteditable_is_cleared_without_a_select_all_shortcut(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"{VIEWPORT_META}<div id='e' contenteditable><p>One</p><p>Two</p></div>{RECORDER}")
+    locator = page.locator("#e")
+    await locator.focus()
+    deadline = asyncio.get_running_loop().time() + 5
+    await _clear_focused_field(phone.window, locator, _ActionBudget(deadline))
+    assert (await locator.inner_text()).strip() == ""
+    keys = [str(event["key"]) for event in await events(phone)]
+    assert "Control" not in keys and "Meta" not in keys
+
+
+@pytest.mark.asyncio
+async def test_a_checkbox_is_checked_with_a_tap(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"{VIEWPORT_META}<input type='checkbox' id='c' style='width: 30px; height: 30px'>{RECORDER}")
+    _ = await phone.aexecute(CheckAction(selector="#c", value=True), raise_on_failure=True)
+    assert await page.locator("#c").is_checked()
+    # already checked: nothing is tapped
+    _ = await phone.aexecute(CheckAction(selector="#c", value=True), raise_on_failure=True)
+    assert types(await events(phone)).count("touchstart") == 1
+    _ = await phone.aexecute(CheckAction(selector="#c", value=False), raise_on_failure=True)
+    assert not await page.locator("#c").is_checked()
+    assert pointer_types(await events(phone)) == {"touch"}
+
+
+@pytest.mark.asyncio
+async def test_a_custom_dropdown_is_opened_and_chosen_with_taps(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"""{VIEWPORT_META}
+    <div id="menu" role="combobox" onclick="document.getElementById('list').hidden = false">Pick</div>
+    <ul id="list" role="listbox" hidden>
+      <li role="option" onclick="document.body.dataset.picked = this.textContent">Red</li>
+      <li role="option" onclick="document.body.dataset.picked = this.textContent">Blue</li>
+    </ul>{RECORDER}""")
+    _ = await phone.aexecute(SelectDropdownOptionAction(selector="#menu", value="Blue"), raise_on_failure=True)
+    assert await page.evaluate("() => document.body.dataset.picked") == "Blue"
+    recorded = await events(phone)
+    assert types(recorded).count("touchstart") == 2
+    assert pointer_types(recorded) == {"touch"}
+
+
+@pytest.mark.asyncio
+async def test_form_filling_does_not_hover_on_a_touch_page(phone: NotteSession) -> None:
+    page = phone.window.page
+    await page.set_content(f"{VIEWPORT_META}<form><input id='email' name='email' type='email'></form>{RECORDER}")
+    filled = await FormFiller(page)._fill_input_field(  # pyright: ignore [reportPrivateUsage]
+        page.locator("#email"), "email", "a@b.co"
+    )
+    assert filled
+    order = types(await events(phone))
+    assert not [name for name in order if name.startswith(("pointer", "mouse"))]
