@@ -586,9 +586,10 @@ async def _retype(
     text: str,
     budget: _ActionBudget,
     handles: list[ElementHandle],
-) -> None:
+) -> ElementHandle:
     """Type `text` key by key into a text field that did not keep it when set at once, and fail when the field does
-    not keep it either."""
+    not keep it either. Returns the field that holds the text (the page's replacement of `field`, when it replaced
+    it)."""
     logger.info("The field did not keep the filled text: typing it key by key")
     try:
         # a forced fill does not wait for a field that is not shown yet: its text went nowhere
@@ -599,9 +600,10 @@ async def _retype(
     await field.select_text(force=True, timeout=budget.remaining_ms())
     await window.page.keyboard.press("Backspace")
     await field.type(text, delay=_FILL_FALLBACK_KEY_DELAY_MS, timeout=budget.remaining_ms())
-    value, _ = await _read_back(field, locator, handles)
+    value, field = await _read_back(field, locator, handles)
     if value is not None and not _field_keeps(text, value):
         raise _not_kept(window, value)
+    return field
 
 
 async def _check_kept(
@@ -611,17 +613,16 @@ async def _check_kept(
     text: str,
     budget: _ActionBudget,
     handles: list[ElementHandle],
-) -> ElementHandle | None:
+) -> tuple[ElementHandle, bool]:
     """After `text` replaced the value of `field` at once (a fill or a paste): type it key by key when the field did
-    not keep it, and return the field it typed into (None when the field kept the text). A text with a tab is not
-    typed (Tab would move the focus): the fill fails."""
+    not keep it. Returns the field that holds the text (the page's replacement of `field`, when it replaced it) and
+    whether it was typed into. A text with a tab is not typed (Tab would move the focus): the fill fails."""
     value, field = await _read_back(field, locator, handles)
     if value is None or _field_keeps(text, value):
-        return None
+        return field, False
     if "\t" in text:
         raise _not_kept(window, value)
-    await _retype(window, locator, field, text, budget, handles)
-    return field
+    return await _retype(window, locator, field, text, budget, handles), True
 
 
 async def _finish_typing(window: BrowserWindow, field: ElementHandle, text: str, *, last_key: bool) -> None:
@@ -666,9 +667,9 @@ async def _fill(window: BrowserWindow, locator: Locator, text: str, budget: _Act
         # `force` (skip actionability checks) is what every default fill used before `clear_before_fill` stopped
         # being passed as `force`.
         await field.fill(text, timeout=budget.remaining_ms(), force=True)
-        retyped = await _check_kept(window, locator, field, text, budget, handles)
+        field, retyped = await _check_kept(window, locator, field, text, budget, handles)
         # typed key by key, the field got every key
-        await _finish_typing(window, field if retyped is None else retyped, text, last_key=retyped is None)
+        await _finish_typing(window, field, text, last_key=not retyped)
     finally:
         for handle in handles:
             with suppress(Error):  # the fill may have navigated away
@@ -1428,15 +1429,12 @@ async def _interact(
                     handled: bool = await field.evaluate(_PASTE_TEXT, get_str_value(value))
 
                     await window.short_wait()
-                    retyped = None
                     if action.clear_before_fill and not in_editing_host and not handled:
                         # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
                         # paste itself put the text where it wanted it, not necessarily in the field.
-                        retyped = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                        field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
                     # a paste is no typed key: the field is only left
-                    await _finish_typing(
-                        window, field if retyped is None else retyped, get_str_value(value), last_key=False
-                    )
+                    await _finish_typing(window, field, get_str_value(value), last_key=False)
                 finally:
                     for handle in handles:
                         with suppress(Error):

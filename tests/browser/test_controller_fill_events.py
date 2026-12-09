@@ -214,3 +214,28 @@ async def test_a_field_in_a_frame_is_left_and_focused_again(session: NotteSessio
     _ = await session.aexecute(FillAction(selector=selector, value="probe@example.com"), raise_on_failure=True)
     assert await frame.locator("#submit").is_enabled()
     assert await frame.locator("#email").evaluate("el => el.ownerDocument.activeElement === el")
+
+
+@pytest.mark.asyncio
+async def test_a_field_the_page_replaces_while_typing_is_the_one_left(session: NotteSession) -> None:
+    # a component that renders a new input on its first change, with the value and the focus
+    page = """<input id="f" name="email" data-watch>
+<script>
+document.getElementById("f").addEventListener("input", (event) => {
+    const next = event.target.cloneNode();
+    next.value = event.target.value;
+    event.target.replaceWith(next);
+    next.focus();
+}, { once: true });
+</script>"""
+    await _open(session, page)
+    _ = await session.aexecute(FillAction(selector="#f", value="abc"), raise_on_failure=True)
+    seen = await _seen(session)
+    # the old field's change and blur come as the page removes it; the replacement, focused, is the one left
+    assert seen[-5:] == [
+        "keyup:c:trusted",
+        "blur::trusted",
+        "focusout::trusted",
+        "focus::trusted",
+        "focusin::trusted",
+    ]
