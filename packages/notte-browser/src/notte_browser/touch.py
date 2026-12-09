@@ -53,8 +53,10 @@ SWIPE_PER_PX_S = 0.0005
 SWIPE_MAX_S = 0.5
 # How long the finger rests at the end of a swipe before it lifts (s): lifted while moving, it flings the page further
 SWIPE_REST_S = (0.06, 0.09)
-# The share of the viewport a swipe keeps away from each edge
+# The share of the viewport a swipe in the middle of the viewport keeps away from each edge, and the smaller one a swipe
+# that starts on a given point (a scroll container near the top or bottom) keeps
 SWIPE_MARGIN = 0.1
+SWIPE_EDGE_MARGIN = 0.02
 # The most swipes one scroll takes, whatever size the page reports: a longer scroll stops after them
 MAX_SWIPES = 10
 
@@ -162,12 +164,14 @@ async def drag(page: Page, start: Point, end: Point, *, steps: int | None = None
 async def swipe_plan(page: Page, delta: float, at: Point | None = None) -> list[tuple[Point, Point]]:
     """The swipes that scroll the content under `at` (the middle of the viewport when None) by `delta` CSS pixels
     (positive scrolls down: the finger moves up), as (start, end) pairs of viewport coordinates. Each one moves the
-    finger the touch slop further than it scrolls, and stays `SWIPE_MARGIN` away from the edges of the viewport: a
-    long scroll takes several swipes, `MAX_SWIPES` at most. Empty when there is no room for a swipe."""
+    finger the touch slop further than it scrolls, and stays `SWIPE_MARGIN` (`SWIPE_EDGE_MARGIN` from a given point)
+    away from the edges of the viewport: a long scroll takes several swipes, `MAX_SWIPES` at most. Empty when there
+    is no room for a swipe."""
     width, height = await page.evaluate(_VIEWPORT)
     scale = await page.evaluate(_PAGE_SCALE)
     slop = TOUCH_SLOP_DIP / (scale if scale > 0 else 1)
-    low, high = height * SWIPE_MARGIN, height * (1 - SWIPE_MARGIN)
+    margin = SWIPE_MARGIN if at is None else SWIPE_EDGE_MARGIN
+    low, high = height * margin, height * (1 - margin)
     x = width / 2 if at is None else at[0]
     direction = 1 if delta > 0 else -1
     if at is None:

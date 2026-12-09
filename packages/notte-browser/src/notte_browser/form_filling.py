@@ -609,8 +609,11 @@ class FormFiller:
     async def _fill_input_field(self, field: Locator, field_type: str, value: str) -> bool:
         """Fill an input field with the given value."""
         try:
-            # a touch page has no hover: a finger goes to the field only to type
-            if not await is_touch_page(self.page):
+            # a touch page has no hover: a finger goes to the field only to type. The field is still waited for
+            # as the hover waits for it, so that a hidden field is not typed into
+            if await is_touch_page(self.page):
+                await field.wait_for(state="visible")
+            else:
                 await field.hover()
                 notify_pointer_moved(self.page, None)
             await asyncio.sleep(random.uniform(0.1, 0.3))

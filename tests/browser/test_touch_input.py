@@ -203,19 +203,26 @@ async def test_a_covered_element_falls_back_to_a_script_tap(phone: NotteSession)
 
 
 @pytest.mark.asyncio
-async def test_a_tap_cut_short_is_cancelled(phone: NotteSession) -> None:
+async def test_a_tap_cut_short_is_cancelled(phone: NotteSession, monkeypatch: pytest.MonkeyPatch) -> None:
     page = phone.window.page
     await page.set_content(BUTTON_PAGE)
+    # a hold long enough to cancel the tap once the page has seen its start, however slow the machine
+    monkeypatch.setattr(touch_module, "TAP_HOLD_S", (5.0, 5.0))
     task = asyncio.ensure_future(tap(page, (160, 320)))
-    await asyncio.sleep(0.02)
-    _ = task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    try:
+        async with asyncio.timeout(5):
+            while "touchstart" not in types(await events(phone)):
+                await asyncio.sleep(0.01)
+    finally:
+        _ = task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
     await asyncio.sleep(0.2)
     order = types(await events(phone))
     assert "touchstart" in order and "touchcancel" in order
     assert "click" not in order
     # the next tap is a single finger again
+    monkeypatch.undo()
     await tap(page, (160, 320))
     assert await page.evaluate("() => document.body.dataset.clicked") == "1"
 
@@ -290,7 +297,7 @@ async def test_the_swipe_plan_accounts_for_the_slop_and_the_viewport() -> None:
     # from a given point, the finger moves toward the edge the content comes from
     [(start, end)] = await swipe_plan(page, 100, (50, 300))
     assert start == (50, 300) and end[1] == pytest.approx(300 - 100 - TOUCH_SLOP_DIP)
-    assert await swipe_plan(page, 100, (50, 85)) == []
+    assert await swipe_plan(page, 100, (50, 25)) == []
     # a scroll however long (a page that reports a huge height) takes a bounded number of full swipes
     plan = await swipe_plan(page, 10_000_000)
     assert len(plan) == MAX_SWIPES
@@ -504,3 +511,24 @@ async def test_a_checkbox_is_tapped_once_it_is_enabled(phone: NotteSession) -> N
     <script>setTimeout(() => document.getElementById('c').disabled = false, 500)</script>{RECORDER}""")
     _ = await phone.aexecute(CheckAction(selector="#c", value=True), raise_on_failure=True)
     assert await page.locator("#c").is_checked()
+
+
+@pytest.mark.asyncio
+async def test_a_swipe_reaches_a_short_scroll_container_at_the_top(phone: NotteSession) -> None:
+    # the container's center is close to the top of the viewport: the swipe from it still has room
+    await phone.window.page.set_content(PANEL_PAGE.replace("height: 250px", "height: 150px"))
+    _ = await phone.aexecute(ScrollDownAction(amount=40), raise_on_failure=True)
+    assert abs(await scroll_top(phone, "#panel") - 40) <= 8
+    assert "wheel" not in types(await events(phone))
+
+
+@pytest.mark.asyncio
+async def test_form_filling_does_not_type_into_a_hidden_field_on_a_touch_page(phone: NotteSession) -> None:
+    page = phone.window.page
+    page.set_default_timeout(1000)
+    await page.set_content(f"{VIEWPORT_META}<form><input id='email' name='email' type='email' hidden></form>")
+    filled = await FormFiller(page)._fill_input_field(  # pyright: ignore [reportPrivateUsage]
+        page.locator("#email"), "email", "a@b.co"
+    )
+    assert not filled
+    assert await page.locator("#email").input_value() == ""
