@@ -357,7 +357,7 @@ client = NotteClient()
 
 # Simple scraping
 response = client.scrape(
-    url="https://notte.cc",
+    url="https://www.notte.cc",
     scrape_links=True,
     only_main_content=True
 )
@@ -383,7 +383,7 @@ curl -X POST 'https://api.notte.cc/scrape' \
   -H 'Authorization: Bearer <NOTTE-API-KEY>' \
   -H 'Content-Type: application/json' \
   -d '{
-    "url": "https://notte.cc",
+    "url": "https://www.notte.cc",
     "only_main_content": false
   }'
 ```

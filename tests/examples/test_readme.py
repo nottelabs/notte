@@ -72,7 +72,17 @@ def test_pip_install_notte_browser():
 
 @pytest.mark.parametrize("example", find_examples("README.md"), ids=str)
 @pytest.mark.flaky(
-    reruns=2, reruns_delay=5, only_rerun=["ServiceUnavailableError", r"LLMProviderError: LLM request .* timed out"]
+    reruns=2,
+    reruns_delay=5,
+    only_rerun=[
+        "ServiceUnavailableError",
+        r"LLMProviderError: LLM request .* timed out",
+        # The API's gateway lost the upstream response. The SDK does not resend a POST (a scrape starts a session),
+        # but the example can run again.
+        r"NotteAPIError: Request to .* failed with status code 50[24]\b",
+        # The API's browser got no response from the site at all; the error itself says to retry once.
+        r"PageLoadingError: Failed to load page from .*: the site sent no response",
+    ],
 )
 def test_readme_python_code(example: CodeExample, eval_example: EvalExample):
     _ = load_dotenv()
