@@ -604,6 +604,18 @@
     "resource": "sessions",
     "telemetry": "cloud.session.stop"
   },
+  "session_tag_limit_create": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "session_tag_limit_delete": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "session_tag_limit_update": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "session_tag_limits_list": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "shared_session": {
     "exclude": "New in the API; no SDK wrapper yet."
   },

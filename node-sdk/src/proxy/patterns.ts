@@ -138,6 +138,10 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   // Session-shares endpoints
   /^session-shares\/view$/, // /session-shares/view
 
+  // Session-tag-limits endpoints
+  /^session-tag-limits$/, // /session-tag-limits
+  /^session-tag-limits\/[^\/]+$/, // /session-tag-limits/{rule_id}
+
   // Sessions endpoints
   /^sessions$/, // /sessions
   /^sessions\/[^\/]+$/, // /sessions/{session_id}
