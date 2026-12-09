@@ -19,7 +19,10 @@ def urls() -> list[str]:
         "https://news.google.com",
         "https://translate.google.com",
         "https://www.linkedin.com",
-        "https://www.instagram.com",
+        # A logged-out login page: text fields to fill, buttons and links. It replaced
+        # instagram.com, which answers some CI runners' cloud IPs with an empty error
+        # response (net::ERR_HTTP_RESPONSE_CODE_FAILURE) on every attempt of the run.
+        "https://github.com/login",
         "https://notte.cc",
         "https://www.bbc.com",
         "https://www.bbc.com/food",
