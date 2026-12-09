@@ -8,6 +8,7 @@ from collections.abc import Awaitable
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Callable, ClassVar, Literal, Self
+from urllib.parse import urlsplit
 
 from notte_core.config import BrowserType, CookieDict, PlaywrightProxySettings, config
 from notte_core.dom_tree import DomNode
@@ -35,23 +36,52 @@ from typing_extensions import override
 from notte_browser.dom.parsing import parse_dom
 from notte_browser.driver import Browser, BrowserContext, CDPSession, Locator, Page, Playwright, Request, Response
 from notte_browser.errors import (
+    AmbiguousSelectorError,
     BrowserExpiredError,
     EmptyPageContentError,
     FirstPageOfTabError,
     InvalidLocatorRuntimeError,
     InvalidProxyError,
+    InvalidSelectorError,
     InvalidURLError,
     PageLoadingError,
     PlaywrightError,
     PlaywrightTimeoutError,
     UnexpectedBrowserError,
+    classify_caller_playwright_error,
 )
 from notte_browser.js import script
-from notte_browser.settle import PageSettle, requests_of
+from notte_browser.settle import TRACKED_REQUESTS, PageSettle, requests_of, tracked
 
 _PAGE_METADATA = script("page_metadata.js")
 
 WaitUntil = Literal["commit", "domcontentloaded", "load", "networkidle"]
+
+# The requests `BrowserWindow` keeps in flight: the types the page is waited for (`requests_in_flight`), and the ones a
+# stalled load can wait for (`describe_requests_in_flight`): stylesheets hold back the scripts after them and so the
+# document's DOMContentLoaded; images and fonts hold back its load event.
+_RECORDED_REQUESTS = TRACKED_REQUESTS | {"stylesheet", "image", "font"}
+# how many requests a stalled load's log line names, oldest first
+_STALLED_REQUESTS_SHOWN = 5
+# how long stopping a navigation that never committed may take (`BrowserWindow.stop_pending_navigation`)
+_STOP_NAVIGATION_S = 2.0
+
+
+def document_answer(status: int, status_text: str, title: str | None) -> str | None:
+    """What to tell the caller about a main document that answered with an error status: a deny, rate-limit, challenge
+    or error page is served with a 4xx or 5xx and looks like any other page to the actions. None below 400."""
+    if status < HTTPStatus.BAD_REQUEST:
+        return None
+    phrase = status_text.strip()
+    if not phrase:
+        try:
+            phrase = HTTPStatus(status).phrase
+        except ValueError:
+            phrase = ""
+    answer = f"The page answered HTTP {status}{f' {phrase}' if phrase else ''}"
+    if title:
+        answer += f' with title "{title}"'
+    return f"{answer}: it may be an error, deny or challenge page rather than the page's content."
 
 
 class BrowserWindowOptions(BaseModel):
@@ -120,9 +150,6 @@ class BrowserWindowOptions(BaseModel):
             chrome_args.extend(
                 [
                     "--disable-dev-shm-usage",
-                    "--no-sandbox",
-                    "--disable-setuid-sandbox",
-                    "--no-zygote",
                     "--mute-audio",
                     '--js-flags="--max-old-space-size=100"',
                     "--no-first-run",
@@ -212,10 +239,94 @@ class BrowserWindow:
         # Context events can report a tab's fetch before its page event installs a tracker.
         self._new_tab_requests: set[Request] = set()
         self._tabs_context: BrowserContext | None = None
+        # the requests of a type the page is waited for (`notte_browser.settle`), or that its load waits for
+        # (`_RECORDED_REQUESTS`), that are in flight in the context, and when each started, whatever started them: an action's settle only knows the ones started
+        # since it began, and a tab's run from before it is selected. Recorded on the context: a page's listeners would
+        # miss them
+        self._requests_in_flight: dict[Request, float] = {}
+        self._requests_context: BrowserContext | None = None
         page.set_default_timeout(config.timeout_default_ms)
         # Only final main-document responses establish navigation/raw-file state.
         self.page_callbacks["response"] = self._record_navigation_response  # pyright: ignore[reportArgumentType]
         self.apply_page_callbacks()
+        self._record_requests(page.context)
+
+    def _record_requests(self, context: BrowserContext) -> None:
+        if context is self._requests_context:
+            return
+        self._forget_requests()
+        self._requests_context = context
+        context.on("request", self._request_started)
+        context.on("requestfinished", self._request_ended)
+        context.on("requestfailed", self._request_ended)
+
+    def _forget_requests(self) -> None:
+        if self._requests_context is not None:
+            _ = self._requests_context.remove_listener("request", self._request_started)
+            _ = self._requests_context.remove_listener("requestfinished", self._request_ended)
+            _ = self._requests_context.remove_listener("requestfailed", self._request_ended)
+            self._requests_context = None
+        self._requests_in_flight.clear()
+
+    def _request_started(self, request: Request) -> None:
+        if request.resource_type in _RECORDED_REQUESTS:
+            self._requests_in_flight[request] = time.perf_counter()
+
+    def _request_ended(self, request: Request) -> None:
+        _ = self._requests_in_flight.pop(request, None)
+
+    def requests_in_flight(self, *, younger_than_s: float | None = None) -> int:
+        """How many requests the page is waited for are in flight (`notte_browser.settle`: a document, fetch, XHR or
+        script request of the page or a same-origin frame), whatever started them. With `younger_than_s`, only those
+        started less than that long ago: the others are ones the page keeps open (a beacon that never answers, a long
+        poll), as the settle takes requests still open at its cap."""
+        page = self._page
+        now = time.perf_counter()
+        recent = [
+            request
+            for request, started in self._requests_in_flight.items()
+            if younger_than_s is None or now - started < younger_than_s
+        ]
+        return sum(tracked(page, request) for request in requests_of(page, recent))
+
+    def describe_requests_in_flight(self) -> str:
+        """The page's requests in flight that its load can wait for (a document, fetch, XHR, script, stylesheet, image
+        or font, of any frame), oldest first, for a log line about a load that stalled: "2 requests in flight: stylesheet
+        fonts.example.com 9.8s, script cdn.example.com 9.5s". Hosts only: a path or a query can carry a token."""
+        page = self._page
+        now = time.perf_counter()
+        mine = set(requests_of(page, self._requests_in_flight))
+        pending = sorted(
+            ((started, request) for request, started in self._requests_in_flight.items() if request in mine),
+            key=lambda item: item[0],
+        )
+        if not pending:
+            return "no request in flight"
+        shown = ", ".join(
+            f"{request.resource_type} {urlsplit(request.url).hostname or '-'} {now - started:.1f}s"
+            for started, request in pending[:_STALLED_REQUESTS_SHOWN]
+        )
+        more = len(pending) - _STALLED_REQUESTS_SHOWN
+        noun = "request" if len(pending) == 1 else "requests"
+        return f"{len(pending)} {noun} in flight: {shown}{f' and {more} more' if more > 0 else ''}"
+
+    async def document_ready_state(self, timeout_ms: float = 500) -> str | None:
+        """The current document's `document.readyState` ("loading", "interactive", "complete"), None when the page
+        does not answer within `timeout_ms` or is between two documents."""
+        try:
+            ready_state = await asyncio.wait_for(self.page.evaluate("document.readyState"), timeout=timeout_ms / 1000)
+        except PlaywrightError:
+            return None
+        except TimeoutError:
+            return None
+        return ready_state if isinstance(ready_state, str) else None
+
+    async def describe_stalled_load(self) -> str:
+        """Why the current document may not have loaded yet, for a log line: its ready state and the requests in flight
+        (`describe_requests_in_flight`). "document loading" means it was not parsed yet (no DOMContentLoaded): a request
+        still in flight, often a stylesheet or a script, holds its parser."""
+        ready_state = await self.document_ready_state()
+        return f"document {ready_state or 'unknown'}, {self.describe_requests_in_flight()}"
 
     async def _close_owned(self) -> None:
         from notte_browser.cleanup import cleanup_resources
@@ -249,6 +360,31 @@ class BrowserWindow:
         if self._is_final_main_document_response(response):
             self.goto_response = response
 
+    # How long a title read for the goto's message may take: a blocked page answers none.
+    TITLE_READ_TIMEOUT_S: ClassVar[float] = 5.0
+
+    async def main_document_answer(self) -> str | None:
+        """How the current main document answered when it was an error status (`document_answer`), with the page's
+        title: a `goto` that lands on an "Access Denied", rate-limit or challenge page succeeds like any other, and
+        this is what tells the two apart. None when the status is below 400, no main-document response is known, or
+        the last one known is another tab's (a tab switch keeps it, and a goto to the current URL does not navigate)."""
+        response = self.goto_response
+        if response is None or response.status < HTTPStatus.BAD_REQUEST:
+            return None
+        if response.frame != self.page.main_frame:
+            return None
+        title: str | None = None
+        try:
+            # bounded like `tab_metadata`: an error page whose script never yields answers no title read
+            title = (await asyncio.wait_for(self.page.title(), timeout=self.TITLE_READ_TIMEOUT_S)).strip() or None
+        except PlaywrightError:
+            # navigating already, or the page is gone: the status is still worth reporting
+            pass
+        except TimeoutError:
+            # the page is stuck: likewise
+            pass
+        return document_answer(response.status, response.status_text, title)
+
     def apply_page_callbacks(self):
         for key, callback in self.page_callbacks.items():
             self.page.on(key, callback)  # pyright: ignore [reportArgumentType, reportCallIssue]
@@ -266,6 +402,7 @@ class BrowserWindow:
 
     async def close(self) -> None:
         await self._forget_new_tabs()
+        self._forget_requests()
         if self.on_close is not None:
             await self.on_close()
         await self._close_all_cdp_sessions()
@@ -279,6 +416,7 @@ class BrowserWindow:
         _ = self._cdp_sessions.pop(id(self._page), None)
         self._page = page
         self.apply_page_callbacks()
+        self._record_requests(page.context)
 
     async def watch_new_tabs(self, watch: bool) -> None:
         """Called as an action starts: with `watch`, record the tabs opened from now on, until the next action. A page
@@ -596,17 +734,17 @@ class BrowserWindow:
             return await self.snapshot(screenshot=screenshot, retries=retries - 1, selector=selector, skip_dom=skip_dom)
 
         except Exception as e:
+            # Before the text checks below: the error quotes the selector, which can contain their words.
+            if selector and isinstance(
+                caller_error := classify_caller_playwright_error(e, selector=f"'{selector}'"),
+                (AmbiguousSelectorError, InvalidSelectorError),
+            ):
+                raise caller_error from e
             if "has been closed" in str(e):
                 raise BrowserExpiredError() from e
             if "Unable to retrieve content because the page is navigating and changing the content" in str(e):
                 # Should retry after the page is loaded
                 await self.short_wait()
-            elif "strict mode violation" in str(e):
-                # Extract selector from the error or use the one provided
-                selector_str = selector if selector else "unknown"
-                raise InvalidLocatorRuntimeError(
-                    message=f"Multiple elements found matching the selector. {str(e)}", selector=selector_str
-                ) from e
             elif "Locator." in str(e) and ("Timeout" in str(e) or "waiting for locator" in str(e)):
                 # Timeout error when waiting for a locator (element not found/visible)
                 selector_str = selector if selector else "unknown"
@@ -647,15 +785,28 @@ class BrowserWindow:
         except PlaywrightError:
             return await self.snapshot(screenshot=screenshot, retries=retries - 1, selector=selector, skip_dom=skip_dom)
 
+    async def stop_pending_navigation(self) -> None:
+        """Stops a navigation whose main document never committed. The browser keeps it going after the goto gave up,
+        and until it ends every evaluation and screenshot of the page waits for it, past the goto's budget. Stopped, the
+        page stays on the document it had. Best effort, and nothing to do without CDP (Firefox)."""
+        if not self.is_chromium_based:
+            return
+        try:
+            async with asyncio.timeout(_STOP_NAVIGATION_S):
+                session = await self.get_cdp_session()
+                _: dict[str, Any] = await session.send("Page.stopLoading")  # pyright: ignore [reportUnknownMemberType]
+            return
+        except PlaywrightError:
+            reason = "error"
+        except TimeoutError:
+            reason = "timeout"
+        # a detached session is not reused; the page is usable again once the navigation ends
+        self._invalidate_cdp_session()
+        logger.warning(f"Could not stop the navigation that did not commit ({reason})")
+
     async def _document_loaded(self, timeout_ms: float) -> bool:
         """Whether the current document has already fired its load event."""
-        try:
-            ready_state = await asyncio.wait_for(self.page.evaluate("document.readyState"), timeout=timeout_ms / 1000)
-        except PlaywrightError:
-            return False
-        except TimeoutError:
-            return False
-        return ready_state == "complete"
+        return await self.document_ready_state(timeout_ms) == "complete"
 
     async def goto_and_wait(
         self,
@@ -706,7 +857,11 @@ class BrowserWindow:
                         raise InvalidProxyError(url=url or self.page.url)
                     logger.info(f"Goto for {url=} committed with HTTP {response.status}: {response.status_text}")
             except PlaywrightTimeoutError as e:
-                logger.warning(f"Goto for {url=} timed out before the main document committed")
+                logger.warning(
+                    f"Goto for {url=} timed out before the main document committed "
+                    + f"({self.describe_requests_in_flight()})"
+                )
+                await self.stop_pending_navigation()
                 raise PageLoadingError(url=url or self.page.url) from e
             except InvalidProxyError:
                 raise
@@ -742,8 +897,9 @@ class BrowserWindow:
                         await self.page.wait_for_load_state(wait_until or "load", timeout=remaining_ms())
                     except PlaywrightTimeoutError:
                         logger.warning(
-                            f"Goto for {url=} committed but timed out waiting for {wait_until or 'load'}; "
-                            + "continuing with the loaded document"
+                            f"Goto for {url=} committed but timed out waiting for {wait_until or 'load'} within "
+                            + f"{config.timeout_goto_ms} ms; continuing with the loaded document "
+                            + f"({await self.describe_stalled_load()})"
                         )
 
             # Early load events deliberately skip the animation settle wait.

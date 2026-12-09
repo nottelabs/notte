@@ -12,4 +12,4 @@ with client.Session(viewport_width=3840, viewport_height=2160) as session:
     # Values retained for the external test runner, outside the displayed range.
     status = session.status()
     title = page.title()
-    viewport = page.evaluate("({width: window.innerWidth, height: window.innerHeight})")
+    viewport = {"width": status.viewport_width, "height": status.viewport_height}

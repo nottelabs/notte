@@ -29,6 +29,7 @@ CREDENTIALS = {
     "AI_GATEWAY_API_KEY",
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
+    "BOXD_API_KEY",
     "BOX_ACCESS_TOKEN",
     "BRAINTRUST_API_KEY",
     "GEMINI_API_KEY",
@@ -48,6 +49,7 @@ CREDENTIALS = {
     "PIPEDREAM_CLIENT_SECRET",
     "PIPEDREAM_EXTERNAL_USER_ID",
     "PIPEDREAM_PROJECT_ID",
+    "TRACEROOT_API_KEY",
     "TZAFON_API_KEY",
     "WATSONX_API_KEY",
     "WATSONX_MODEL_ID",
@@ -92,6 +94,7 @@ def projects(shard: str) -> list[tuple[str, str]]:
             "e2b",
             "daytona",
             "boat",
+            "boxd",
         }:
             raise ValueError("Unknown Python integration project")
         if registry[name] == "terraform-go" and name != "terraform-profiles":
@@ -108,6 +111,7 @@ def projects(shard: str) -> list[tuple[str, str]]:
             "selenium-root",
             "box-root",
             "root-unittest",
+            "static-python-typescript",
             "typescript-driver",
             "valtown-deno",
             "python-project",
@@ -297,7 +301,13 @@ def check(project: Path, env: dict[str, str], convention: str = "") -> Path:
     tests = root_tests(project) if convention == "root-unittest" else []
     run(["uv", "sync", "--locked"], project, env)
     run(["uv", "pip", "check", "--python", str(python)], project, env)
-    sources = sorted(path.name for path in project.glob("*.py") if path.is_file()) if tests else ["python"]
+    sources = (
+        sorted(path.name for path in project.glob("*.py") if path.is_file())
+        if tests or convention == "static-python-typescript"
+        else ["python"]
+    )
+    if not sources:
+        raise ValueError(f"No Python example scripts found in {project}")
     run([str(python), "-m", "compileall", "-q", *sources], project, env)
     if convention == "typescript-driver":
         run([str(python), "-c", DRIVER_IMPORTS[project.name]], project, env)
@@ -350,6 +360,7 @@ def project_env(name: str, env: dict[str, str]) -> dict[str, str]:
         "gemini-computer-use": "GEMINI_API_KEY",
         "inngest": "ANTHROPIC_API_KEY",
         "braintrust": "BRAINTRUST_API_KEY",
+        "boxd": "BOXD_API_KEY",
         "laminar": "LMNR_PROJECT_API_KEY",
     }.get(name)
     main = env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_EVENT_NAME") != "pull_request"
@@ -757,7 +768,11 @@ def main() -> None:
         deferred = sorted(name for name, _ in selected if name in AGENT_RECIPES)
         if deferred:
             print(f"Agent model tests run in required agent-models jobs: {', '.join(deferred)}", flush=True)
-        selected = [(name, convention) for name, convention in selected if name not in AGENT_RECIPES]
+        selected = [
+            (name, convention)
+            for name, convention in selected
+            if name not in AGENT_RECIPES and convention != "static-python-typescript"
+        ]
     if args.phase == "live" and os.environ.get("GITHUB_ACTOR") == "dependabot[bot]":
         selected = [(name, convention) for name, convention in selected if name in {"inngest", "temporal"}]
     if args.phase == "live" and selected and not os.environ.get("NOTTE_API_KEY"):

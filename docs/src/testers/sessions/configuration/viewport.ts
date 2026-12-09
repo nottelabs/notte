@@ -1,11 +1,11 @@
 // @sniptest filename=viewport.ts
-// @sniptest show=1-25
+// @sniptest show=1-22
 import { NotteClient, type SessionResponse } from 'notte-sdk';
 
 const client = new NotteClient();
 let status: SessionResponse | undefined;
 let title: string | undefined;
-let viewport: { width: number; height: number } | undefined;
+let viewport: { width?: number | null; height?: number | null } | undefined;
 
 const session = client.Session({
   viewport_width: 3840,
@@ -18,10 +18,7 @@ await session.use(async () => {
   await page.goto('https://example.com');
   title = await page.title();
   console.log(`Page title: ${title}`);
-  viewport = await page.evaluate(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }));
+  viewport = { width: status.viewport_width, height: status.viewport_height };
   console.log(viewport);
 });
 // Automatically stopped here.

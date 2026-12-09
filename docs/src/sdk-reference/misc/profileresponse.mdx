@@ -26,6 +26,10 @@ description: "Profile metadata with the SDK's non-null, independently allocated 
 <ParamField path="persisted_domains" type="list[str]" required>
 </ParamField>
 
+<ParamField path="session_config" type="ProfileSessionConfig | None">
+  The session settings saved on the profile, which a session started with it applies by default, or null when none are saved.
+</ParamField>
+
 
 ## Module
 

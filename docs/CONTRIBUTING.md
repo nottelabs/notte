@@ -18,6 +18,14 @@ both validation and serialization schemas.
 Each push to a same-repository PR runs the selected offline and live checks
 automatically. No authorization or rerun is needed.
 
+A PR runs a native integration example (`examples/<name>/`) only when the example's
+own files, its integration workflow or the example registry change. Changes to the
+SDKs, the lockfile or the OpenAPI snapshot run every dependent example after merge
+on `main` and in the nightly examples run. The snapshot runs the generator checks,
+the schema round trip and the Python staging suite. The generated Python SDK runs the
+static checks and the Python staging suite; the generated Node SDK runs the static and
+generation checks only. Release and bot workflows run the offline checks only.
+
 All selected checks must pass on the current head before merging. Queued live
 jobs check the live PR head before dependency installation; obsolete jobs fail
 without starting tests. Already-running tests finish and perform their cleanup.
@@ -45,7 +53,11 @@ Follow the instructions in the [setup docs](../docs/setup.md) file.
 The Python packages and the Node SDK are released together, from one tag and at
 one version. To cut a release:
 
-1. Merge the previous release's automatic development-version PR.
+1. Make sure the previous release's automatic development-version PR merged.
+   It merges itself once it is approved and its checks pass, but only at the
+   commit the release pushed. If `main` moved first, update the branch, get a
+   fresh approval, wait for the checks to pass, and merge it by hand: an
+   updated branch no longer merges itself.
    If the previous Python release published and passed its installation check,
    but the workflow failed before opening that PR, run
    `python3 scripts/release_version.py next vPREVIOUS_VERSION` and `uv lock`,

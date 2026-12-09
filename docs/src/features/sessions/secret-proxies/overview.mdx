@@ -55,7 +55,6 @@ Add a `secret` entry to `proxies`, next to the entry that sets the session's exi
 - A session can have at most one `secret` entry.
 - The other entry, if any, is the session's exit for every host you do not list: a [built-in or custom proxy](/features/sessions/proxies), or none for a direct connection.
 - A secret proxy cannot be combined with a [Tailscale proxy](/features/sessions/proxies#tailscale-tsnet-proxies).
-- Proxies, including a secret proxy, are not supported on sessions that connect to an external browser with `cdp_url`.
 
 ### Response
 
@@ -112,7 +111,7 @@ By default the site sees two IP addresses: the session's exit for most requests,
 
 <SharedExitSession />
 
-Connections made with the credential and the session's own traffic then exit from the same IP. The credential is valid for your plan's maximum session duration.
+Connections made with the credential and the session's own traffic then exit from the same IP. The credential is valid for your plan's maximum session duration, but the shared IP holds only while its residential device stays online and can change without notice. New connections from both then share a new IP, and a connection still open on the old one can fail and has to be retried.
 
 <Note>
   `sticky_session` works with Notte's default residential pool. It cannot be combined with a static IP proxy or a proxy `id` that uses another pool.

@@ -73,10 +73,6 @@ RemoteSession instance configured with the specified parameters.
   Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.
 </ParamField>
 
-<ParamField path="cdp_url" type="str | None">
-  The CDP URL of another remote session provider.
-</ParamField>
-
 <ParamField path="profile" type="notte_sdk._generated.typing.SessionProfileDict | notte_core.types.SessionProfile | None">
   Browser profile configuration for state persistence.
 </ParamField>
@@ -118,6 +114,10 @@ RemoteSession instance configured with the specified parameters.
 </ParamField>
 
 <ParamField path="advanced_stealth" type="bool">
+</ParamField>
+
+<ParamField path="os" type="typing.Literal['windows', 'macos', 'android'] | None">
+  The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
 </ParamField>
 
 ## Returns

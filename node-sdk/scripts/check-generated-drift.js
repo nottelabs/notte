@@ -22,19 +22,35 @@ const GENERATED_PATHS = [
 ];
 // The only programs this script shells out to.
 const ALLOWED_COMMANDS = new Set(['git', 'npm']);
+const WINDOWS_NPM_GENERATE = 'npm run generate';
 
 function run(command, args, options = {}) {
   if (!ALLOWED_COMMANDS.has(command)) {
     throw new Error(`Refusing to run unexpected command: ${command}`);
   }
 
+  // npm is a .cmd shim on Windows, which spawnSync can start only through a shell.
+  // That shell gets a fixed command line, so no argument or path reaches it.
+  const windowsNpm = process.platform === 'win32' && command === 'npm';
+  if (windowsNpm && !(args.length === 2 && args[0] === 'run' && args[1] === 'generate')) {
+    throw new Error(`Refusing to run npm ${args.join(' ')} through the Windows shell`);
+  }
+
   // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- command is allowlisted above
-  const result = spawnSync(command, args, {
-    cwd: options.cwd || SDK_DIR,
-    env: process.env,
-    encoding: 'utf8',
-    stdio: options.stdio || 'pipe',
-  });
+  const result = windowsNpm
+    ? spawnSync(WINDOWS_NPM_GENERATE, {
+        cwd: options.cwd || SDK_DIR,
+        env: process.env,
+        encoding: 'utf8',
+        stdio: options.stdio || 'pipe',
+        shell: true,
+      })
+    : spawnSync(command, args, {
+        cwd: options.cwd || SDK_DIR,
+        env: process.env,
+        encoding: 'utf8',
+        stdio: options.stdio || 'pipe',
+      });
 
   if (result.status !== 0) {
     const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
@@ -121,7 +137,7 @@ function collectGeneratedDiffs(expectedSdkDir, actualSdkDir) {
     for (const relativeFile of relativeFiles) {
       const expectedFile = resolveInside(expectedPath, relativeFile);
       const actualFile = resolveInside(actualPath, relativeFile);
-      const displayPath = path.relative(expectedSdkDir, expectedFile);
+      const displayPath = path.relative(expectedSdkDir, expectedFile).split(path.sep).join('/');
 
       if (!fs.existsSync(expectedFile) || !fs.existsSync(actualFile)) {
         changed.add(displayPath);
@@ -145,7 +161,15 @@ function readComparableContent(filePath) {
     return Buffer.from(`symlink:${fs.readlinkSync(filePath)}`);
   }
 
-  return fs.readFileSync(filePath);
+  const raw = fs.readFileSync(filePath);
+  const out = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] === 0x0d && raw[i + 1] === 0x0a) {
+      continue;
+    }
+    out.push(raw[i]);
+  }
+  return Buffer.from(out);
 }
 
 function main() {
@@ -169,7 +193,9 @@ function main() {
     for (const generatedPath of GENERATED_PATHS) {
       fs.rmSync(resolveInside(tempSdkDir, generatedPath), { recursive: true, force: true });
     }
-    fs.symlinkSync(sourceNodeModules, path.join(tempSdkDir, 'node_modules'), 'dir');
+    // A junction needs no symlink privilege on Windows (the type is ignored elsewhere);
+    // its target must be absolute, which sourceNodeModules is.
+    fs.symlinkSync(sourceNodeModules, path.join(tempSdkDir, 'node_modules'), 'junction');
 
     console.log('Regenerating SDK from openapi/openapi.json in a temporary directory...');
     runIn(tempSdkDir, 'npm', ['run', 'generate'], { stdio: 'inherit' });

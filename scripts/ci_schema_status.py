@@ -86,7 +86,12 @@ def check(github: GitHub, repository: str, sha: str, actor_id: str, *, within: f
     while time.monotonic() < deadline:
         page = 1
         while True:
-            statuses = github.request(f"repos/{repository}/commits/{sha}/statuses?per_page=100&page={page}")
+            try:
+                statuses = github.request(f"repos/{repository}/commits/{sha}/statuses?per_page=100&page={page}")
+            except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
+                # A dropped connection to GitHub says nothing about the check: read again on the next poll.
+                print(f"Reading the public result failed ({type(error).__name__}); polling again.", flush=True)
+                break
             # GitHub returns history newest first. A later result for a cancelled
             # request must not hide this request's completed result.
             for status in statuses:

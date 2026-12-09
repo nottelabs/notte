@@ -54,7 +54,6 @@ The shared skill covers CLI installation, authentication, live browser explorati
 
 - [Connect with Playwright](https://docs.notte.cc/features/sessions/playwright.md): Use Playwright directly with Notte sessions via Chrome DevTools Protocol
 - [Connect with Puppeteer](https://docs.notte.cc/features/sessions/puppeteer.md): Use Puppeteer with Notte sessions via Chrome DevTools Protocol
-- [External Providers](https://docs.notte.cc/features/sessions/external-providers.md): Connect Notte to external browser infrastructure via Chrome DevTools Protocol
 
 ## Authentication
 
@@ -69,6 +68,7 @@ The shared skill covers CLI installation, authentication, live browser explorati
 
 - [Functions](https://docs.notte.cc/concepts/functions.md): Deploy browser automations as serverless API endpoints
 - [Creating Functions](https://docs.notte.cc/features/functions/creating.md): Write and deploy browser automation Functions
+- [Expected and Retryable Errors](https://docs.notte.cc/features/functions/errors.md): Tell Notte which Function failures are deliberate refusals or temporary problems, so they are not self-healed
 - [Function Invocations](https://docs.notte.cc/features/functions/invocations.md): Call Functions via API, SDK, cURL, or webhooks
 - [Function Schedules](https://docs.notte.cc/features/functions/schedules.md): Run Functions automatically on a cron schedule
 - [Function Management](https://docs.notte.cc/features/functions/management.md): Update, version, monitor, and manage your deployed Functions
@@ -125,6 +125,7 @@ The shared skill covers CLI installation, authentication, live browser explorati
 ## Sandboxes
 
 - [boat](https://docs.notte.cc/integrations/boat.md): Test apps running in boat sandboxes with Notte cloud browsers.
+- [boxd](https://docs.notte.cc/integrations/boxd.md): Test apps running on boxd machines with Notte cloud browsers.
 - [Daytona](https://docs.notte.cc/integrations/daytona.md): Test apps running in Daytona sandboxes with Notte cloud browsers.
 - [E2B](https://docs.notte.cc/integrations/e2b.md): Test apps running in E2B sandboxes with Notte cloud browsers.
 
@@ -172,6 +173,7 @@ The shared skill covers CLI installation, authentication, live browser explorati
 
 - [Braintrust](https://docs.notte.cc/integrations/braintrust.md): Trace Notte browser tasks and inspect their results in Braintrust.
 - [Laminar](https://docs.notte.cc/integrations/laminar.md): Trace Notte browser tasks in Laminar.
+- [traceroot](https://docs.notte.cc/integrations/traceroot.md): Trace browser agents on Notte, detect failures, and verify fixes with traceroot.
 
 ## Payments
 
@@ -198,7 +200,7 @@ The shared skill covers CLI installation, authentication, live browser explorati
 
 ## Secrets
 
-- [1Password](https://docs.notte.cc/integrations/onepassword.md): Fill Notte browser forms with login fields from 1Password.
+- [1Password](https://docs.notte.cc/integrations/onepassword.md): Sign Notte browsers in to websites with 1Password. With Agentic Autofill, passwords never reach your code.
 - [Bitwarden](https://docs.notte.cc/integrations/bitwarden.md): Fill local Notte sessions with logins from Bitwarden Password Manager or Bitwarden Secrets Manager.
 
 ## Infrastructure
@@ -256,9 +258,14 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PATCH Update](https://docs.notte.cc/api-reference/data-apis/update.md)
 - [POST Youtube Endpoint](https://docs.notte.cc/api-reference/data-apis/youtube-endpoint.md)
 
+## Managed Checkout
+
+- [GET Managed Checkout Run Read](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-read.md): Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.
+- [POST Managed Checkout Run Start](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-start.md): Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid
+
 ## Anything
 
-- [POST Anything Start](https://docs.notte.cc/api-reference/anything/anything-start.md)
+- [POST Anything Start](https://docs.notte.cc/api-reference/anything/anything-start.md): Anything proxy: starts an Anything turn and streams anything-api's answer (an AI SDK UI message stream over server-sent events) byte for byte, without translation. The stream is not bounded by the 60 s request timeout; it ends when anything-api ends it, and an upstream failure after the headers ends the body where it stopped.
 
 ## Audit
 
@@ -275,7 +282,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PATCH Function Metadata Update](https://docs.notte.cc/api-reference/functions/function-metadata-update.md)
 - [POST Function Rollback](https://docs.notte.cc/api-reference/functions/function-rollback.md)
 - [GET Function Run Get Metadata](https://docs.notte.cc/api-reference/functions/function-run-get-metadata.md)
-- [POST Function Run Start](https://docs.notte.cc/api-reference/functions/function-run-start.md)
+- [POST Function Run Start](https://docs.notte.cc/api-reference/functions/function-run-start.md): Run a function with a blocking call (without run_id).
 - [DELETE Function Run Stop](https://docs.notte.cc/api-reference/functions/function-run-stop.md)
 - [PATCH Function Run Update Metadata](https://docs.notte.cc/api-reference/functions/function-run-update-metadata.md)
 - [GET Function Runtime Health](https://docs.notte.cc/api-reference/functions/function-runtime-health.md)
@@ -295,6 +302,10 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 - [GET Health Check](https://docs.notte.cc/api-reference/health/health-check.md)
 - [GET Ready Check](https://docs.notte.cc/api-reference/health/ready-check.md)
+
+## Launch-Presets
+
+- [POST Recommend Launch Preset](https://docs.notte.cc/api-reference/launch-presets/recommend-launch-preset.md): Recommend session launch defaults for an exact hostname. Unmapped hosts receive the default preset. Does not contact the site, start a session, navigate, or grant access. During the pilot this returns 403 in production.
 
 ## Mailboxes
 
@@ -322,28 +333,31 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Disconnect Payment Wallet](https://docs.notte.cc/api-reference/payments/disconnect-payment-wallet.md)
 - [GET Get Payment](https://docs.notte.cc/api-reference/payments/get-payment.md)
 - [GET Get Payment Wallet Connection](https://docs.notte.cc/api-reference/payments/get-payment-wallet-connection.md)
-- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md)
+- [GET List Payment Requests](https://docs.notte.cc/api-reference/payments/list-payment-requests.md): List payments, newest first.
 
 ## Personas
 
-- [GET List Personas](https://docs.notte.cc/api-reference/personas/list-personas.md)
-- [POST Persona Create](https://docs.notte.cc/api-reference/personas/persona-create.md)
-- [DELETE Persona Delete](https://docs.notte.cc/api-reference/personas/persona-delete.md)
-- [GET Persona Emails List](https://docs.notte.cc/api-reference/personas/persona-emails-list.md)
-- [GET Persona Get](https://docs.notte.cc/api-reference/personas/persona-get.md)
-- [GET Persona Sms List](https://docs.notte.cc/api-reference/personas/persona-sms-list.md)
-- [PATCH Persona Update](https://docs.notte.cc/api-reference/personas/persona-update.md)
+- [GET List Personas](https://docs.notte.cc/api-reference/personas/list-personas.md): Retrieves all active personas associated to the user's account.
+- [POST Persona Create](https://docs.notte.cc/api-reference/personas/persona-create.md): Create a new persona, i.e. a digital identity for your agent.
+- [DELETE Persona Delete](https://docs.notte.cc/api-reference/personas/persona-delete.md): Delete a persona for the authenticated user.
+- [GET Persona Emails List](https://docs.notte.cc/api-reference/personas/persona-emails-list.md): Lists emails in the persona's inbox.
+- [GET Persona Get](https://docs.notte.cc/api-reference/personas/persona-get.md): Retrieve a persona data by its <persona_id>.
+- [GET Persona Sms List](https://docs.notte.cc/api-reference/personas/persona-sms-list.md): Lists SMS Messages in the persona's inbox.
+- [PATCH Persona Update](https://docs.notte.cc/api-reference/personas/persona-update.md): Update persona name.
 
 ## Profiles
 
-- [GET Profile Cookies Get](https://docs.notte.cc/api-reference/profiles/profile-cookies-get.md)
-- [POST Profile Cookies Set](https://docs.notte.cc/api-reference/profiles/profile-cookies-set.md)
-- [POST Profile Create](https://docs.notte.cc/api-reference/profiles/profile-create.md)
-- [DELETE Profile Delete](https://docs.notte.cc/api-reference/profiles/profile-delete.md)
-- [POST Profile Duplicate](https://docs.notte.cc/api-reference/profiles/profile-duplicate.md)
-- [GET Profile Get](https://docs.notte.cc/api-reference/profiles/profile-get.md)
-- [GET Profile List](https://docs.notte.cc/api-reference/profiles/profile-list.md)
-- [POST Profile State Set](https://docs.notte.cc/api-reference/profiles/profile-state-set.md)
+- [GET Profile Cookies Get](https://docs.notte.cc/api-reference/profiles/profile-cookies-get.md): Get cookies currently persisted in a browser profile.
+- [POST Profile Cookies Set](https://docs.notte.cc/api-reference/profiles/profile-cookies-set.md): Persist cookies into a browser profile.
+- [POST Profile Create](https://docs.notte.cc/api-reference/profiles/profile-create.md): Create a new browser profile.
+- [DELETE Profile Delete](https://docs.notte.cc/api-reference/profiles/profile-delete.md): Delete a profile.
+- [POST Profile Duplicate](https://docs.notte.cc/api-reference/profiles/profile-duplicate.md): Duplicate a browser profile and its last persisted state snapshot.
+- [GET Profile Get](https://docs.notte.cc/api-reference/profiles/profile-get.md): Get a profile by ID.
+- [GET Profile List](https://docs.notte.cc/api-reference/profiles/profile-list.md): List all profiles for the authenticated user.
+- [DELETE Profile Session Config Delete](https://docs.notte.cc/api-reference/profiles/profile-session-config-delete.md): Remove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request.
+- [GET Profile Session Config Get](https://docs.notte.cc/api-reference/profiles/profile-session-config-get.md): Get the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them.
+- [PUT Profile Session Config Set](https://docs.notte.cc/api-reference/profiles/profile-session-config-set.md): Save the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own.
+- [POST Profile State Set](https://docs.notte.cc/api-reference/profiles/profile-state-set.md): Import cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.
 
 ## Scrape
 
@@ -352,11 +366,11 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Search
 
-- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md)
+- [POST Search Web](https://docs.notte.cc/api-reference/search/search-web.md): Search the web using a query and get back relevant URLs and content.
 
 ## Secret-Proxy
 
-- [GET List Secret Proxy Host Presets](https://docs.notte.cc/api-reference/secret-proxy/list-secret-proxy-host-presets.md)
+- [GET List Secret Proxy Host Presets](https://docs.notte.cc/api-reference/secret-proxy/list-secret-proxy-host-presets.md): The host presets with their current hosts, so the secret proxy can decrypt exactly the same hosts.
 
 ## Secrets
 
@@ -365,14 +379,20 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [GET List Secrets](https://docs.notte.cc/api-reference/secrets/list-secrets.md)
 - [POST Store Secret](https://docs.notte.cc/api-reference/secrets/store-secret.md)
 
+## Session Sharing
+
+- [GET Shared Session](https://docs.notte.cc/api-reference/session-sharing/shared-session.md)
+
 ## Sessions
 
+- [POST Create Share](https://docs.notte.cc/api-reference/sessions/create-share.md)
 - [DELETE Delete Session File](https://docs.notte.cc/api-reference/sessions/delete-session-file.md)
 - [GET Download Session File](https://docs.notte.cc/api-reference/sessions/download-session-file.md)
 - [POST Execute Session File](https://docs.notte.cc/api-reference/sessions/execute-session-file.md)
 - [GET Get Session Script](https://docs.notte.cc/api-reference/sessions/get-session-script.md): Generate a Python script from a session's trajectory.
 - [GET List Session Files](https://docs.notte.cc/api-reference/sessions/list-session-files.md)
-- [GET List Sessions](https://docs.notte.cc/api-reference/sessions/list-sessions.md)
+- [GET List Sessions](https://docs.notte.cc/api-reference/sessions/list-sessions.md): List all sessions for the authenticated user.
+- [GET List Shares](https://docs.notte.cc/api-reference/sessions/list-shares.md)
 - [POST Page Act](https://docs.notte.cc/api-reference/sessions/page-act.md)
 - [POST Page Check](https://docs.notte.cc/api-reference/sessions/page-check.md)
 - [POST Page Choose](https://docs.notte.cc/api-reference/sessions/page-choose.md)
@@ -381,20 +401,22 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [POST Page Observe](https://docs.notte.cc/api-reference/sessions/page-observe.md)
 - [POST Page Scrape](https://docs.notte.cc/api-reference/sessions/page-scrape.md)
 - [POST Page Screenshot](https://docs.notte.cc/api-reference/sessions/page-screenshot.md)
+- [DELETE Revoke Share](https://docs.notte.cc/api-reference/sessions/revoke-share.md)
 - [GET Session Auth Readiness](https://docs.notte.cc/api-reference/sessions/session-auth-readiness.md)
 - [GET Session Cookies Get](https://docs.notte.cc/api-reference/sessions/session-cookies-get.md)
 - [POST Session Cookies Set](https://docs.notte.cc/api-reference/sessions/session-cookies-set.md)
 - [GET Session Debug Info](https://docs.notte.cc/api-reference/sessions/session-debug-info.md)
 - [GET Session Mouse Replay](https://docs.notte.cc/api-reference/sessions/session-mouse-replay.md)
-- [GET Session Network Logs](https://docs.notte.cc/api-reference/sessions/session-network-logs.md)
+- [GET Session Network Logs](https://docs.notte.cc/api-reference/sessions/session-network-logs.md): Retrieve network request/response logs for a session.
 - [GET Session Offset](https://docs.notte.cc/api-reference/sessions/session-offset.md)
 - [POST Session Pause](https://docs.notte.cc/api-reference/sessions/session-pause.md)
 - [GET Session Profile Preview](https://docs.notte.cc/api-reference/sessions/session-profile-preview.md)
 - [POST Session Profile Save](https://docs.notte.cc/api-reference/sessions/session-profile-save.md)
-- [GET Session Replay](https://docs.notte.cc/api-reference/sessions/session-replay.md)
+- [GET Session Replay](https://docs.notte.cc/api-reference/sessions/session-replay.md): Get presigned URLs for session replay (HLS playlist with signed segment URLs).
 - [POST Session Resume](https://docs.notte.cc/api-reference/sessions/session-resume.md)
 - [POST Session Start](https://docs.notte.cc/api-reference/sessions/session-start.md)
-- [GET Session Status](https://docs.notte.cc/api-reference/sessions/session-status.md)
+- [GET Session Status](https://docs.notte.cc/api-reference/sessions/session-status.md): Get the current status of a session, including its metadata and state.
+- [GET Session Steps](https://docs.notte.cc/api-reference/sessions/session-steps.md): List a session's steps (actions and observations), oldest first, one page at a time, in the format of the `steps` of the session status. Pass the response's `next_cursor` as `cursor` to read the next page; it is null when the page ends with the session's latest step. A cursor is opaque and belongs to the session it was returned for. A request whose cursor no longer applies answers 400 `SessionStepsCursorExpiredError`: restart without a cursor.
 - [DELETE Session Stop](https://docs.notte.cc/api-reference/sessions/session-stop.md)
 - [POST Upload Session File](https://docs.notte.cc/api-reference/sessions/upload-session-file.md)
 
@@ -405,17 +427,17 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Vaults
 
-- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md)
-- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md)
-- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md)
-- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md)
-- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md)
-- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md)
-- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md)
-- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md)
-- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md)
-- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md)
-- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md)
+- [GET List Vaults](https://docs.notte.cc/api-reference/vaults/list-vaults.md): List vaults pertaining to the user
+- [POST Vault Create](https://docs.notte.cc/api-reference/vaults/vault-create.md): Create a vault for storing card / credentials
+- [POST Vault Credentials Add](https://docs.notte.cc/api-reference/vaults/vault-credentials-add.md): Add credentials to the vault for a specific url
+- [DELETE Vault Credentials Delete](https://docs.notte.cc/api-reference/vaults/vault-credentials-delete.md): Delete stored credentials at url
+- [GET Vault Credentials Get](https://docs.notte.cc/api-reference/vaults/vault-credentials-get.md): Get stored credentials for provided url
+- [GET Vault Credentials List](https://docs.notte.cc/api-reference/vaults/vault-credentials-list.md): List all credentials from vault
+- [DELETE Vault Credit Card Delete](https://docs.notte.cc/api-reference/vaults/vault-credit-card-delete.md): Delete credit card from vault
+- [GET Vault Credit Card Get](https://docs.notte.cc/api-reference/vaults/vault-credit-card-get.md): Get stored credit card from the vault
+- [POST Vault Credit Card Set](https://docs.notte.cc/api-reference/vaults/vault-credit-card-set.md): Store a credit card within the vault
+- [DELETE Vault Delete](https://docs.notte.cc/api-reference/vaults/vault-delete.md): Delete provided vault
+- [PATCH Vault Update](https://docs.notte.cc/api-reference/vaults/vault-update.md): Update vault name
 
 <!-- openapi:end -->
 
@@ -465,6 +487,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PressKeyAction](https://docs.notte.cc/sdk-reference/misc/presskeyaction.md): Press a keyboard key: e
 - [ScrollUpAction](https://docs.notte.cc/sdk-reference/misc/scrollupaction.md): Scroll up by a given amount of pixels
 - [ScrollDownAction](https://docs.notte.cc/sdk-reference/misc/scrolldownaction.md): Scroll down by a given amount of pixels
+- [MouseClickAction](https://docs.notte.cc/sdk-reference/misc/mouseclickaction.md): Click at a point of the viewport, for content without element ids: canvas, WebGL or 3D scenes, maps
+- [MouseMoveAction](https://docs.notte.cc/sdk-reference/misc/mousemoveaction.md): Move the pointer without pressing a button, to trigger hover effects
+- [MouseDragAction](https://docs.notte.cc/sdk-reference/misc/mousedragaction.md): Press at (from_x, from_y), move to (to_x, to_y) in `steps` moves, and release: drag, swipe or rotate
 - [ClickAction](https://docs.notte.cc/sdk-reference/misc/clickaction.md): Click on an element of the current page
 - [FillAction](https://docs.notte.cc/sdk-reference/misc/fillaction.md): Fill an input field with a value
 - [CheckAction](https://docs.notte.cc/sdk-reference/misc/checkaction.md): Check a checkbox
@@ -561,6 +586,8 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [waitForAuth](https://docs.notte.cc/typescript-sdk-reference/session/waitforauth.md)
 - [downloadReplay](https://docs.notte.cc/typescript-sdk-reference/session/downloadreplay.md)
 - [saveProfile](https://docs.notte.cc/typescript-sdk-reference/session/saveprofile.md): Save a running session's browser state into a profile.
+- [steps](https://docs.notte.cc/typescript-sdk-reference/session/steps.md)
+- [iterSteps](https://docs.notte.cc/typescript-sdk-reference/session/itersteps.md)
 - [debugInfo](https://docs.notte.cc/typescript-sdk-reference/session/debuginfo.md)
 - [debugTabInfo](https://docs.notte.cc/typescript-sdk-reference/session/debugtabinfo.md)
 - [cdpUrl](https://docs.notte.cc/typescript-sdk-reference/session/cdpurl.md)
@@ -581,6 +608,9 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [PressKeyAction](https://docs.notte.cc/typescript-sdk-reference/types/presskeyaction.md)
 - [ScrollUpAction](https://docs.notte.cc/typescript-sdk-reference/types/scrollupaction.md)
 - [ScrollDownAction](https://docs.notte.cc/typescript-sdk-reference/types/scrolldownaction.md)
+- [MouseClickAction](https://docs.notte.cc/typescript-sdk-reference/types/mouseclickaction.md)
+- [MouseMoveAction](https://docs.notte.cc/typescript-sdk-reference/types/mousemoveaction.md)
+- [MouseDragAction](https://docs.notte.cc/typescript-sdk-reference/types/mousedragaction.md)
 - [ClickActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/clickactionoutput.md)
 - [FillActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/fillactionoutput.md)
 - [CheckActionOutput](https://docs.notte.cc/typescript-sdk-reference/types/checkactionoutput.md)

@@ -264,6 +264,7 @@ export function createResources(client: Client, getApiKey: () => string) {
     },
     /** functionRunStart: /functions/{function_id}/runs/start. Returns the API response body. */
     runStart: async (functionId: Types.FunctionRunStartData['path']["function_id"], body: Types.FunctionRunStartData['body'], requestOptions: ResourceRequestOptions & { headers?: Omit<NonNullable<Types.FunctionRunStartData['headers']>, 'x-notte-api-key'> } = {}) => {
+      if (typeof functionId !== 'string' || !functionId.trim()) throw new TypeError('runStart requires a non-empty functionId.');
       const response = await operations.functionRunStart({ client, throwOnError: true, signal: requestOptions.signal, headers: { ...requestOptions.headers, 'x-notte-api-key': getApiKey() }, path: { "function_id": functionId }, body });
       return response.data;
     },
@@ -426,6 +427,21 @@ export function createResources(client: Client, getApiKey: () => string) {
     /** profileList: /profiles. Returns the API response body. */
     list: async (query: Types.ProfileListData['query'] = undefined, requestOptions: ResourceRequestOptions & { headers?: Omit<NonNullable<Types.ProfileListData['headers']>, 'x-notte-api-key'> } = {}) => {
       const response = await operations.profileList({ client, throwOnError: true, signal: requestOptions.signal, headers: { ...requestOptions.headers }, query });
+      return response.data;
+    },
+    /** profileSessionConfigDelete: /profiles/{profile_id}/session-config. Returns the API response body. */
+    sessionConfigDelete: async (profileId: Types.ProfileSessionConfigDeleteData['path']["profile_id"], requestOptions: ResourceRequestOptions & { headers?: Omit<NonNullable<Types.ProfileSessionConfigDeleteData['headers']>, 'x-notte-api-key'> } = {}) => {
+      const response = await operations.profileSessionConfigDelete({ client, throwOnError: true, signal: requestOptions.signal, headers: { ...requestOptions.headers }, path: { "profile_id": profileId } });
+      return response.data;
+    },
+    /** profileSessionConfigGet: /profiles/{profile_id}/session-config. Returns the API response body. */
+    sessionConfigGet: async (profileId: Types.ProfileSessionConfigGetData['path']["profile_id"], requestOptions: ResourceRequestOptions & { headers?: Omit<NonNullable<Types.ProfileSessionConfigGetData['headers']>, 'x-notte-api-key'> } = {}) => {
+      const response = await operations.profileSessionConfigGet({ client, throwOnError: true, signal: requestOptions.signal, headers: { ...requestOptions.headers }, path: { "profile_id": profileId } });
+      return response.data;
+    },
+    /** profileSessionConfigSet: /profiles/{profile_id}/session-config. Returns the API response body. */
+    sessionConfigSet: async (profileId: Types.ProfileSessionConfigSetData['path']["profile_id"], body: Types.ProfileSessionConfigSetData['body'], requestOptions: ResourceRequestOptions & { headers?: Omit<NonNullable<Types.ProfileSessionConfigSetData['headers']>, 'x-notte-api-key'> } = {}) => {
+      const response = await operations.profileSessionConfigSet({ client, throwOnError: true, signal: requestOptions.signal, headers: { ...requestOptions.headers }, path: { "profile_id": profileId }, body });
       return response.data;
     },
     /** profileStateSet: /profiles/{profile_id}/state. Returns the API response body. */

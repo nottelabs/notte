@@ -12,6 +12,14 @@ on:
   schedule:
     - cron: '30 5 * * *' # daily at 05:30 UTC
   workflow_dispatch: # allow manual triggering
+    inputs:
+      head:
+        # update-bot-pr passes the attested head of an open llms.txt refresh PR that main has
+        # moved past: the branch is rebuilt on main only while it is still at that commit,
+        # and the PR is closed if main no longer needs it.
+        description: Head commit of the open PR to replace (optional)
+        required: false
+        default: ''
 
 concurrency:
   group: refresh-llms
@@ -25,6 +33,10 @@ jobs:
     if: github.repository == 'nottelabs/notte' && github.ref == 'refs/heads/main'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
+    # Holds the bot app's key. Its deployment branch policy accepts only the refs this job runs from.
+    environment:
+      name: review-carryover
+      deployment: false
     env:
       BRANCH: chore/refresh-llms
       TARGET: docs/src/llms.txt
@@ -33,10 +45,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # The bot token is created only for the push, after the generator ran.
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
@@ -94,13 +107,50 @@ jobs:
           echo "stat=$(git diff --numstat -- "$TARGET" | awk '{print "+"$1" -"$2}')" >> "$GITHUB_OUTPUT"
           git diff --stat -- "$TARGET"
 
+      # Workflows: write because the branch is rebuilt on a newer main, and a push
+      # whose update includes workflow file changes needs it.
+      - name: Create the bot token
+        if: steps.generate.outputs.changes == 'true' || inputs.head != ''
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Close a PR main no longer needs
+        # update-bot-pr found it behind main at this head, and regenerated on main it
+        # changes nothing. Only while the PR is still at that head: a push made since is kept.
+        if: steps.generate.outputs.changes == 'false' && inputs.head != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          OLD_HEAD: ${{ inputs.head }}
+        run: |
+          set -euo pipefail
+          # A standalone assignment, so a failed lookup fails the step.
+          PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open \
+            --json number,headRefOid,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0] // empty | "\(.number) \(.headRefOid)"')
+          if [ -z "$PR" ]; then
+            exit 0
+          fi
+          read -r PR_NUMBER HEAD <<<"$PR"
+          if [ "$HEAD" != "$OLD_HEAD" ]; then
+            echo "::notice::PR #$PR_NUMBER moved since it was found behind main; leaving it open."
+            exit 0
+          fi
+          gh pr close "$PR_NUMBER" --comment "Closing: docs/src/llms.txt on main is already up to date."
+
       - name: Open or update the refresh pull request
         if: steps.generate.outputs.changes == 'true'
         env:
-          # The same token as the checkout, so the push and the pull request come
-          # from a real account and the PR therefore runs CI.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           STAT: ${{ steps.generate.outputs.stat }}
+          OLD_HEAD: ${{ inputs.head }}
         run: |
           set -euo pipefail
 
@@ -113,10 +163,20 @@ jobs:
             "Opened by .github/workflows/refresh-llms.yml. Merges automatically once the required checks pass.")
 
           # Always rebuild the branch from the current main so it stays mergeable.
+          gh auth setup-git
           git checkout -B "$BRANCH"
           git add -- "$TARGET"
           git commit -m "$TITLE"
-          git push --force origin "$BRANCH"
+          if [ -n "$OLD_HEAD" ]; then
+            if ! [[ "$OLD_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::The head input must be a full commit SHA."
+              exit 1
+            fi
+            # Replace only the head update-bot-pr found behind main; a push made since is kept.
+            git push --force-with-lease="$BRANCH:$OLD_HEAD" origin "$BRANCH"
+          else
+            git push --force origin "$BRANCH"
+          fi
 
           BODY_FILE="$RUNNER_TEMP/bot-pr-body.md"
           printf '%s\n\n<!-- bot-pr-run: %s -->\n' "$BODY" "$GITHUB_RUN_ID" > "$BODY_FILE"

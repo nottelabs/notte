@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from notte_core import __version__
-from notte_core.config import config
 from notte_sdk import NotteClient
 from notte_sdk.errors import NotteAPIError
 from notte_sdk.types import SessionResponse
@@ -20,18 +19,8 @@ client = capture_client
 STAMP = "2026-10-13T00:00:00Z"
 SESSION = dict(session_id="session", idle_timeout_minutes=3, created_at=STAMP, last_accessed_at=STAMP, status="active")
 COOKIE = dict(name="test", value="value", domain="example.test", path="/", httpOnly=False)
-DEFAULT_START = {
-    key: value
-    for key, value in {
-        "browser_type": config.browser_type if config.browser_type != "chromium" else None,
-        "user_agent": config.user_agent,
-        "chrome_args": config.chrome_args,
-        "viewport_width": config.viewport_width,
-        "viewport_height": config.viewport_height,
-        "cdp_url": config.cdp_url,
-    }.items()
-    if value is not None
-}
+# A remote start sends nothing of the local configuration.
+DEFAULT_START: dict[str, Any] = {}
 
 
 def test_session_wire_contract(client: NotteClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,8 +161,7 @@ def test_response_timeout_alias_precedence(values: dict[str, int]) -> None:
         {"auth_retry": 3},
         {"auth_ids": ["connection", "connection"]},
         {"headless": False},
-        {"advanced_stealth": True, "cdp_url": "wss://external.test"},
-        {"cdp_url": "wss://external.test", "proxies": True},
+        {"cdp_url": "wss://external.test"},
         {"aspect_ratio": "invalid"},
         {"idle_timeout_minutes": 20, "max_duration_minutes": 10},
     ],
@@ -313,7 +301,6 @@ def test_debug_websocket_type_matches_public_import(client: NotteClient, monkeyp
         ("chrome_args", ["--configured"]),
         ("viewport_width", 1200),
         ("viewport_height", 800),
-        ("cdp_url", "wss://configured.test"),
     ],
 )
 def test_explicit_null_clears_configured_start_default(
@@ -333,11 +320,12 @@ def test_start_model_dump_honors_selection() -> None:
 
     request = SessionStartRequest.from_data(
         dict(
-            cdp_url="wss://external.test", proxies=[dict(type="external", server="http://proxy.test", username="user")]
+            user_agent="explicit-agent",
+            proxies=[dict(type="external", server="http://proxy.test", username="user")],
         )
     )
-    assert request.model_dump(include={"cdp_url"}) == {"cdp_url": "wss://external.test"}
-    assert "cdp_url" not in request.model_dump(exclude={"cdp_url"})
+    assert request.model_dump(include={"user_agent"}) == {"user_agent": "explicit-agent"}
+    assert "user_agent" not in request.model_dump(exclude={"user_agent"})
     assert request.model_dump(include={"proxies": {0: {"server"}}}) == {"proxies": [{"server": "http://proxy.test"}]}
 
 
@@ -433,7 +421,7 @@ def test_session_string_fields_keep_runtime_string_behavior() -> None:
 def test_session_start_omits_matching_api_defaults(client: NotteClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from notte_sdk.types import SessionStartRequest
 
-    for name in ("browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height", "cdp_url"):
+    for name in ("browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height"):
         monkeypatch.setattr(
             SessionStartRequest.model_fields[name], "default", "chromium" if name == "browser_type" else None
         )

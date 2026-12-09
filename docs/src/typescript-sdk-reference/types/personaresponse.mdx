@@ -9,6 +9,16 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 
 [Source: node-sdk/src/lib/client/types.gen.ts](https://github.com/nottelabs/notte/blob/main/node-sdk/src/lib/client/types.gen.ts)
 
+Local extension of the SDK's `PersonaResponse` for API-only fields.
+
+`email` is the public, human-readable address callers should use, while
+`internal_email` is the stable UUID-backed mailbox address. Kept under the
+same public name so callers (and generated clients) see one schema.
+
+Once the external notte-sdk publishes these fields this class can be
+deleted and the direct SDK import restored. Mirrors the local
+`VaultUpdateRequest` pattern in `notte_api.vault.service`.
+
 ```typescript
 export type PersonaResponse = {
     /**

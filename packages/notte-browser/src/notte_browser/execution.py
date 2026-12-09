@@ -1,9 +1,9 @@
 import asyncio
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
-from typing import Literal
+from typing import Literal, TypedDict
 
 from notte_core.actions import (
     BaseAction,
@@ -24,6 +24,9 @@ from notte_core.actions import (
     GotoNewTabAction,
     HelpAction,
     InteractionAction,
+    MouseClickAction,
+    MouseDragAction,
+    MouseMoveAction,
     MultiFactorFillAction,
     PressKeyAction,
     # ReadFileAction,
@@ -37,7 +40,7 @@ from notte_core.actions import (
     # WriteFileAction,
 )
 from notte_core.config import config
-from notte_core.credentials.types import get_str_value
+from notte_core.credentials.types import ValueWithPlaceholder, get_str_value
 from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.errors import (
     ActionExecutionError,
@@ -52,6 +55,7 @@ from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 
 from notte_browser.action_hooks import (
+    Point,
     active_action_hooks,
     notify_pointer_moved,
     run_after_navigation,
@@ -86,6 +90,16 @@ from notte_browser.window import BrowserWindow
 
 _BLUR_ACTIVE_ELEMENT = script("blur_active_element.js")
 _IS_DISABLED = script("is_disabled.js")
+# Page-side implementation: js/synthetic_click.js. The click sent from a script when the pointer could not click the
+# element (covered, hidden or never still) within its share of the timeout: the events of a click, not `el.click()`
+_SYNTHETIC_CLICK = script("synthetic_click.js")
+# Page-side implementation: js/in_the_way.js
+_IN_THE_WAY = script("in_the_way.js")
+# how long the look at what is in the way of a failed action may take (s): it only adds to a failure's message
+_IN_THE_WAY_S = 1.0
+# how often a disabled control is looked at again
+_ENABLED_POLL_S = 0.1
+_SELECT_HIDDEN_OPTION = script("select_hidden_option.js")
 _PASTE_TEXT = script("paste_text.js")
 # Page-side implementation: js/file_input_clicks.js
 _FILE_INPUT_CLICKS = script("file_input_clicks.js")
@@ -94,6 +108,26 @@ _FILE_INPUT_CLICKS = script("file_input_clicks.js")
 _CLICK_INPUT_REPORT_S = 1.0
 # Budget a click keeps for itself after its `before_click` hook (ms), besides the share held for its JS fallback
 _CLICK_AFTER_HOOK_MS = 1000
+# Page-side implementation: js/click_blocker.js
+_CLICK_BLOCKER = script("click_blocker.js")
+# A pointer click is tried in slices: the first one alone covers a click that lands once an animation ends; after
+# each later one the element is looked at (`_pointer_click`).
+_CLICK_FIRST_SLICE_MS = 600
+_CLICK_SLICE_MS = 500
+# A click falls back to a script click once the element has stayed hidden, covered or out of the viewport the same way
+# for this long, while nothing happened on the page for this long: a lasting cover, not a moment's.
+_CLICK_BLOCKED_MS = 1000
+_CLICK_BLOCKED_IDLE_MS = 500
+# A request in flight for this long (s) no longer counts as something happening: the page keeps it open.
+_CLICK_BLOCKED_REQUEST_S = 5.0
+
+# how long nothing has happened on the page (ms), None while something is in progress (`PageSettle.idle_ms`)
+IdleCheck = Callable[[], Awaitable[float | None]]
+
+
+class _BlockedState(TypedDict):
+    reason: Literal["ok", "hidden", "outside", "covered", "detached"]
+    same_ms: float
 
 
 def text_contains_tabs(text: str) -> bool:
@@ -346,6 +380,21 @@ async def _select_custom_dropdown_option(
         await window.page.wait_for_timeout(100)
 
 
+async def _select_hidden_native_option(
+    window: BrowserWindow, locator: Locator, value: str, budget: _ActionBudget
+) -> None:
+    """Select `value` in a `<select>` the page hides behind its own widget (Bootstrap, select2, chosen): Playwright
+    waits for a select to be visible, and such a select never is. The option is set in the page
+    (`js/select_hidden_option.js`) once the select is enabled and has it (a dependent select gets both late); its
+    input and change events let the widget follow."""
+    while not await locator.evaluate(_SELECT_HIDDEN_OPTION, value, timeout=budget.remaining_ms()):
+        if budget.remaining_ms() <= 1:
+            raise ActionExecutionError(
+                "select_dropdown", window.page.url, reason=f"The hidden select is disabled or has no option {value!r}"
+            )
+        await window.page.wait_for_timeout(min(100, budget.remaining_ms()))
+
+
 async def _append_text(window: BrowserWindow, locator: Locator, text: str, timeout: float) -> None:
     """Type `text` after the element's current content instead of replacing it."""
     if await locator.evaluate(_IS_TEXT_FORM_CONTROL, timeout=timeout):
@@ -422,10 +471,99 @@ async def _read_back(
         return None, field
 
 
-def _not_kept(window: BrowserWindow, value: str) -> TextNotKeptError:
+def _may_quote(action: InteractionAction, page_text: str, secrets: Collection[str]) -> bool:
+    """Whether the message of a failed `action` may quote the name of what is in the way, given `page_text`: all the
+    text of the dialog or element that name is taken from. Never for an
+    action that types a credential: a page can write what was typed into its own text, and a credential must not
+    reach a message that is logged and kept. Once the session knows a protected value, later page text
+    is omitted too: a page can echo only a fragment or a transformation of that value."""
+    value = getattr(action, "value", None)
+    if secrets or isinstance(value, ValueWithPlaceholder):
+        return False
+    # whitespace as the page's text has it once cleaned: single spaces
+    typed = " ".join(value.split()).casefold() if isinstance(value, str) else ""
+    return not typed or typed not in page_text.casefold()
+
+
+async def _in_the_way(located: list[Locator], action: InteractionAction, secrets: Collection[str]) -> str:
+    """What is in the way of a failed action on the element `located` (`_interact`), for its message
+    (`js/in_the_way.js`): `: a dialog covers the element: "Sign in to continue"`, `: an element covers the element:
+    <div#banner> We use cookies...` or `: the element is inert`. Empty when nothing is found, or when the page cannot
+    be asked (it navigated, the element is gone) within `_IN_THE_WAY_S`. An element that was never located, or a
+    locator that finds none (an action that timed out waiting for it), is not waited for. The page's text is left
+    out when the action typed a credential or the text holds what it typed (`_may_quote`).
+
+    Only called once the action's timeout no longer applies (`execute_interaction_action`): a look inside it could
+    be cut by the deadline, and the timeout would then replace the failure."""
+    if not located:
+        return ""
+    try:
+        async with asyncio.timeout(_IN_THE_WAY_S):
+            if await located[0].count() != 1:
+                return ""
+            found: dict[str, str] | None = await located[0].evaluate(_IN_THE_WAY)
+            target = await located[0].evaluate_handle("el => el")
+            try:
+                element = target.as_element()
+                if element is not None:
+                    frame = await element.owner_frame()
+                    point: list[float] = await element.evaluate(
+                        "el => { const r = el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2] }"
+                    )
+                    while frame is not None and frame.parent_frame is not None:
+                        parent = frame.parent_frame
+                        owner = await frame.frame_element()
+                        try:
+                            transform = await owner.evaluate(_FRAME_SCROLL_CLIP)
+                            if transform is None:
+                                break
+                            point = [
+                                transform["originX"] + point[0] * transform["scaleX"],
+                                transform["originY"] + point[1] * transform["scaleY"],
+                            ]
+                            if not (
+                                transform["left"] <= point[0] < transform["right"]
+                                and transform["top"] <= point[1] < transform["bottom"]
+                            ):
+                                break
+                            obstruction: dict[str, str] | None = await owner.evaluate(_IN_THE_WAY, point)
+                            if obstruction is not None:
+                                found = obstruction
+                        finally:
+                            await _dispose_handle(owner)
+                        frame = parent
+            finally:
+                await _dispose_handle(target)
+    except (Error, TimeoutError):
+        return ""
+    if found is None:
+        return ""
+    # the uncut text the name comes from: a name cut to a few words could show the start of a typed value
+    quoted = _may_quote(action, f"{found.get('name', '')} {found.get('text', '')}", secrets)
+    match found["kind"]:
+        case "dialog":
+            return f': a dialog covers the element: "{found["name"]}"' if quoted else ": a dialog covers the element"
+        case "element":
+            return f": an element covers the element{': ' + found['name'] if quoted else ''}"
+        case _:
+            return ": the element is inert"
+
+
+class _InTheWay(Exception):
+    """A failure of an action on a located element whose message should end with what is in the element's way
+    (`_in_the_way`), raised inside the action's timeout. `error` builds the failure from that suffix, which
+    `execute_interaction_action` looks up once the timeout no longer applies."""
+
+    def __init__(self, error: Callable[[str], ActionExecutionError]) -> None:
+        super().__init__()
+        self.error: Callable[[str], ActionExecutionError] = error
+
+
+def _not_kept(window: BrowserWindow, value: str) -> _InTheWay:
     # the text is not quoted: it can be a secret
     reason = "The field stayed empty after typing" if value == "" else "The field holds other text than the typed text"
-    return TextNotKeptError(window.page.url, reason=reason)
+    url = window.page.url
+    return _InTheWay(lambda in_the_way: TextNotKeptError(url, reason=reason + in_the_way))
 
 
 async def _retype(
@@ -620,6 +758,58 @@ async def _scroll_target(window: BrowserWindow, action: ScrollUpAction | ScrollD
             await target.dispose()
 
 
+async def _viewport_point(window: BrowserWindow, action: BaseAction, x: float, y: float) -> Point:
+    """`(x, y)` checked against the viewport: a point outside it would send the pointer nowhere on the page."""
+    size = window.page.viewport_size
+    if size is None:
+        width, height = await window.page.evaluate("[window.innerWidth, window.innerHeight]")
+    else:
+        width, height = size["width"], size["height"]
+    # the viewport spans [0, width) x [0, height): x == width is already past its last pixel
+    if x >= width or y >= height:
+        raise ActionExecutionError(
+            action.type,
+            window.page.url,
+            reason=f"point ({x:g}, {y:g}) is outside the {width}x{height} viewport: take a screenshot and use its "
+            + "coordinates, or scroll the target into view first",
+        )
+    return (x, y)
+
+
+async def _pointer_gesture(window: BrowserWindow, action: MouseClickAction | MouseMoveAction | MouseDragAction) -> None:
+    """Pointer input at viewport coordinates, for what has no element to target: canvas, WebGL and 3D scenes,
+    sliders drawn by scripts. The pointer stays where the gesture ends, as a user's would."""
+    mouse = window.page.mouse
+    match action:
+        case MouseClickAction(x=x, y=y, button=button, click_count=click_count):
+            point = await _viewport_point(window, action, x, y)
+            await mouse.move(*point)
+            notify_pointer_moved(window.page, point)
+            await mouse.click(*point, button=button, click_count=click_count)
+        case MouseMoveAction(x=x, y=y, from_x=from_x, from_y=from_y, steps=steps):
+            end = await _viewport_point(window, action, x, y)
+            if from_x is not None and from_y is not None:
+                start = await _viewport_point(window, action, from_x, from_y)
+                await mouse.move(*start)
+                notify_pointer_moved(window.page, start)
+            await mouse.move(*end, steps=steps)
+            notify_pointer_moved(window.page, end)
+        case MouseDragAction(from_x=from_x, from_y=from_y, to_x=to_x, to_y=to_y, steps=steps, button=button):
+            start = await _viewport_point(window, action, from_x, from_y)
+            end = await _viewport_point(window, action, to_x, to_y)
+            await mouse.move(*start)
+            notify_pointer_moved(window.page, start)
+            await mouse.down(button=button)
+            try:
+                if action.hold_ms > 0:
+                    await window.page.wait_for_timeout(action.hold_ms)
+                await mouse.move(*end, steps=steps)
+                notify_pointer_moved(window.page, end)
+            finally:
+                # a button left down would turn every later pointer action into a drag
+                await mouse.up(button=button)
+
+
 # Records whether the document goes through its own history (a `pushState` or hash entry) until disposed
 _WATCH_POPSTATE = """() => {
     const watch = {moved: false};
@@ -664,7 +854,7 @@ def _can_create_tab(action: BaseAction) -> bool:
     Only actions that can open links or navigate can create tabs.
     """
     match action:
-        case ClickAction() | GotoAction() | GotoNewTabAction() | PressKeyAction():
+        case ClickAction() | GotoAction() | GotoNewTabAction() | PressKeyAction() | MouseClickAction():
             # these actions can potentially create a new tab
             # click -> button can open in new tab (target="_blank")
             # goto -> navigation can potentially open in new tab
@@ -690,7 +880,21 @@ def _settles(action: BaseAction) -> bool:
             ReloadAction,
             ScrollUpAction,
             ScrollDownAction,
+            MouseClickAction,
+            MouseDragAction,
         ),
+    )
+
+
+async def _log_stalled_goto(window: BrowserWindow, action: GotoAction) -> None:
+    """A goto's page that has not loaded once its `timeout_goto_ms` is spent is used as it is: logs what it still
+    waited for (`BrowserWindow.describe_stalled_load`). A loaded page that keeps a request open is not logged."""
+    ready_state = await window.document_ready_state()
+    if ready_state == "complete":
+        return
+    logger.warning(
+        f"Goto for url={action.url!r} did not load within {config.timeout_goto_ms} ms; continuing with the page as it "
+        + f"is (document {ready_state or 'unknown'}, {window.describe_requests_in_flight()})"
     )
 
 
@@ -726,6 +930,9 @@ async def _settle(
             )
         case ScrollUpAction() | ScrollDownAction():
             # the scroll has ended: what it starts loading right away (more items, lazy content) is waited for
+            await settle.wait()
+        case MouseClickAction() | MouseDragAction():
+            # a canvas click can open a link, a drag can load what it reveals: like a scroll, that is waited for
             await settle.wait()
         case GoBackAction() | GoForwardAction():
             await settle.wait(document="loaded")
@@ -776,6 +983,8 @@ async def execute_browser_action(window: BrowserWindow, action: BaseAction, *, v
             _ = await window.page.reload()
         case PressKeyAction(key=key):
             await window.page.keyboard.press(key)
+        case MouseClickAction() | MouseMoveAction() | MouseDragAction():
+            await _pointer_gesture(window, action)
         case ScrollUpAction(amount=amount) | ScrollDownAction(amount=amount):
             # blur the active element to prevent scroll from being blocked by the element
             await window.page.evaluate(_BLUR_ACTIVE_ELEMENT)
@@ -848,11 +1057,14 @@ async def execute_interaction_action(
     verbose: bool = False,
     before_click: Callable[[Locator], Awaitable[Callable[[ElementHandle], Awaitable[None]] | None]] | None = None,
     after_click: Callable[[bool], Awaitable[None]] | None = None,
+    idle: IdleCheck | None = None,
+    secrets: Collection[str] = (),
 ) -> bool:
     """Interact with an element within `action.timeout`.
 
     The timeout covers locating the element and the interaction itself, fallbacks included.
     The page's reaction (a navigation it started) is waited for by `execute`, best-effort.
+    With `idle`, a click on an element that stays covered or hidden falls back to a script click at once (`_pointer_click`).
     """
     if action.selectors is None:
         raise ValueError(f"Selector is required for {action.name()}")
@@ -860,6 +1072,8 @@ async def execute_interaction_action(
     scope = asyncio.timeout_at(deadline)
     clicked_page = window.page if after_click is not None else None
     closed_error: Error | None = None
+    # the element once located, so that a failure can say what is in its way
+    located: list[Locator] = []
     try:
         async with scope:
             try:
@@ -871,6 +1085,8 @@ async def execute_interaction_action(
                     storage=storage,
                     verbose=verbose,
                     before_click=before_click,
+                    idle=idle,
+                    located=located,
                 )
             except Error as error:
                 if (
@@ -890,15 +1106,29 @@ async def execute_interaction_action(
             raise
         if closed_error is not None:
             raise closed_error from e
-        raise NotteTimeoutError(message=f"Action timed out after {action.timeout}ms") from e
+        raise NotteTimeoutError(
+            message=f"Action timed out after {action.timeout}ms{await _in_the_way(located, action, secrets)}"
+        ) from e
+    except _InTheWay as e:
+        raise e.error(await _in_the_way(located, action, secrets)) from None
     return True
 
 
-async def _locate(window: BrowserWindow, action: InteractionAction, snapshot: BrowserSnapshot | None) -> Locator:
+async def _locate(
+    window: BrowserWindow, action: InteractionAction, snapshot: BrowserSnapshot | None, budget: _ActionBudget
+) -> Locator:
     """Locates the element of an action. The CSS and XPath selectors of an observed element are paths from the
     root of the page: when part of the page re-renders after it was observed (a list of results updating), they
-    can match nothing. The element is then found again in the current page by what it is (see `_find_again`)."""
+    can match nothing. The element is then found again in the current page by what it is (see `_find_again`).
+
+    An action without an element id has selectors its caller wrote, for a page that may still be rendering: the
+    element is waited for within the action's timeout, less two fifths held back for the interaction (a click
+    keeps a fifth for its fallback: an element found last still gets a fifth for the click itself)."""
     assert action.selectors is not None
+    if not action.id:
+        return await locate_element(
+            window.page, action.selectors, wait_ms=budget.remaining_ms(keep_ms=2 * action.timeout / 5)
+        )
     try:
         return await locate_element(window.page, action.selectors)
     except InvalidLocatorRuntimeError:
@@ -911,6 +1141,33 @@ async def _locate(window: BrowserWindow, action: InteractionAction, snapshot: Br
             raise
         logger.info(f"Element {action.id} moved since it was observed: found again by its role, name and text")
         return await locate_element(window.page, selectors)
+
+
+async def _stays_disabled(locator: Locator, action: InteractionAction, budget: _ActionBudget) -> bool:
+    """Whether the element of a click is disabled, so that the click would do nothing.
+
+    A control its caller located with a selector of their own can be disabled while the page gets ready (a form
+    that hydrates, a Save button until its field is validated): it is looked at again until it is enabled, within
+    the share of the timeout the lookup had (see `_locate`). An observed element is refused at once.
+
+    A look waits for a control the page took away (a re-render replaces it), until the end of this wait at most:
+    one that is not back by then is still counted as disabled, and the time kept for the click is not spent."""
+    disabled: bool = await locator.evaluate(_IS_DISABLED, timeout=budget.remaining_ms())
+    if not disabled or action.id:
+        return disabled
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + budget.remaining_ms(keep_ms=2 * action.timeout / 5) / 1000
+    while disabled:
+        left_s = deadline - loop.time()
+        if left_s <= 0:
+            break
+        await asyncio.sleep(min(_ENABLED_POLL_S, left_s))
+        try:
+            # never 0, which is no timeout for the browser
+            disabled = await locator.evaluate(_IS_DISABLED, timeout=max(1.0, (deadline - loop.time()) * 1000))
+        except PlaywrightTimeoutError:
+            break
+    return disabled
 
 
 def _observed_node(action: InteractionAction, snapshot: BrowserSnapshot | None) -> DomNode | None:
@@ -966,6 +1223,82 @@ async def _find_again(window: BrowserWindow, observed: DomNode, snapshot: Browse
     return await resolve_selectors(matches[0])
 
 
+def _click_was_delivered(error: Exception) -> bool:
+    # The driver's dispatch entry must be a complete call-log line, not text embedded in the selector.
+    return any(line.strip() == "- performing click action" for line in str(error).splitlines())
+
+
+async def _pointer_click(
+    locator: Locator, action: InteractionAction, budget: _ActionBudget, idle: IdleCheck | None
+) -> bool:
+    """Clicks the element with the pointer, within the budget less the fifth kept for the script fallback. Raises
+    Playwright's timeout when the budget runs out, as one click with the whole budget did.
+
+    False, without waiting for that, when the pointer click can never land: the element has stayed hidden, covered by
+    another element or out of the viewport the same way for `_CLICK_BLOCKED_MS` (js/click_blocker.js) while nothing
+    happened on the page for `_CLICK_BLOCKED_IDLE_MS` (`idle`: no DOM change, no request, none in flight). The caller
+    falls back at once instead of at the end of the budget, with the same result. A cover of a moment (an animation,
+    a spinner while a request runs, an element moving into view) is waited out as before. Without `idle`, or in a
+    frame whose activity the page does not watch (one of another origin), the whole budget goes into one click as
+    before.
+
+    A slice can time out after its input was dispatched while the page handles the click. The exact driver
+    call-log entry marks that click as delivered; neither another slice nor the script fallback may repeat it."""
+    keep_ms = action.timeout / 5
+    slice_ms = _CLICK_FIRST_SLICE_MS if idle is not None else float("inf")
+    probe: JSHandle | None = None
+    try:
+        while True:
+            left_ms = budget.remaining_ms(keep_ms=keep_ms)
+            try:
+                await locator.click(timeout=min(left_ms, slice_ms), no_wait_after=True)
+                return True
+            except PlaywrightTimeoutError as error:
+                if _click_was_delivered(error):
+                    return True
+                if left_ms <= slice_ms or idle is None:
+                    raise
+            slice_ms = _CLICK_SLICE_MS
+            try:
+                if probe is not None and not await locator.evaluate(
+                    "(el, probe) => probe.element === el", probe, timeout=budget.remaining_ms(keep_ms=keep_ms)
+                ):
+                    await _dispose_handle(probe)
+                    probe = None
+                if probe is None:
+                    probe = await locator.evaluate_handle(_CLICK_BLOCKER, timeout=budget.remaining_ms(keep_ms=keep_ms))
+                    if not await probe.evaluate("probe => probe.watched"):
+                        # a frame of another origin: the page does not see what it does (`idle` would say idle while
+                        # its data loads), so its cover is waited out with the rest of the budget, as before
+                        slice_ms = float("inf")
+                        continue
+                state: _BlockedState = await probe.evaluate("probe => probe.check()")
+            except Error:
+                # the element is not on the page for now (a re-render): the next slice waits for it as before
+                await _dispose_handle(probe)
+                probe = None
+                continue
+            if state["reason"] == "detached":
+                # the probe's element is gone: the next slice looks at the one the selector finds then
+                await _dispose_handle(probe)
+                probe = None
+                continue
+            if state["reason"] != "ok" and state["same_ms"] >= _CLICK_BLOCKED_MS:
+                idle_ms = await idle()
+                if idle_ms is not None and idle_ms >= _CLICK_BLOCKED_IDLE_MS:
+                    reason = f"{state['reason']} for {state['same_ms']:.0f}ms on an idle page"
+                    logger.warning(f"Failed to click on element: {reason}, fallback to js click")
+                    return False
+    finally:
+        await _dispose_handle(probe)
+
+
+async def _dispose_handle(handle: JSHandle | None) -> None:
+    if handle is not None:
+        with suppress(Error):
+            await handle.dispose()
+
+
 async def _interact(
     window: BrowserWindow,
     action: InteractionAction,
@@ -975,20 +1308,23 @@ async def _interact(
     storage: BaseStorage | None = None,
     verbose: bool = False,
     before_click: Callable[[Locator], Awaitable[Callable[[ElementHandle], Awaitable[None]] | None]] | None = None,
+    idle: IdleCheck | None = None,
+    located: list[Locator] | None = None,
 ) -> None:
     assert action.selectors is not None
     # locate element (possibly in iframe)
-    locator: Locator = await _locate(window, action, prev_snapshot)
+    locator: Locator = await _locate(window, action, prev_snapshot, budget)
+    if located is not None:
+        located.append(locator)
 
     match action:
         # Interaction actions
         case ClickAction():
-            is_disabled = await locator.evaluate(
-                _IS_DISABLED,
-                timeout=budget.remaining_ms(),
-            )
-            if is_disabled:
-                raise ActionExecutionError(action.id, window.page.url, reason="Element is disabled")
+            if await _stays_disabled(locator, action, budget):
+                url = window.page.url
+                raise _InTheWay(
+                    lambda in_the_way: ActionExecutionError(action.id, url, reason="Element is disabled" + in_the_way)
+                )
             # the JS click that reports its input, when the click's input is tracked
             js_click_with_input = None if before_click is None else await before_click(locator)
             # An image-map area has no box: its JS click follows the link without actionability waits.
@@ -999,15 +1335,14 @@ async def _interact(
                     time_left_s = budget.remaining_ms(keep_ms=action.timeout / 5 + _CLICK_AFTER_HOOK_MS) / 1000
                     await run_before_click(hooks, locator.page, locator, time_left_s)
                 try:
-                    # Hold back part of the budget for the JS fallback. Navigation belongs to PageSettle,
-                    # including a response that has not committed before the interaction deadline.
-                    await locator.click(timeout=budget.remaining_ms(keep_ms=action.timeout / 5), no_wait_after=True)
+                    # a fifth of the budget is held back for the JS fallback
+                    js_click = not await _pointer_click(locator, action, budget, idle)
                 except PlaywrightTimeoutError as e:
                     logger.warning(f"Failed to click on element: {e}, fallback to js click")
                     js_click = True
             if js_click:
                 if js_click_with_input is None:
-                    await locator.evaluate("(el) => el.click()", timeout=budget.remaining_ms())
+                    await locator.evaluate(_SYNTHETIC_CLICK, timeout=budget.remaining_ms())
                 else:
                     element = await locator.element_handle(timeout=budget.remaining_ms())
                     assert element is not None
@@ -1094,7 +1429,10 @@ async def _interact(
             tag_name: str = await locator.evaluate("el => el.tagName.toLowerCase()", timeout=budget.remaining_ms())
             if tag_name == "select":
                 # Handle standard HTML select
-                _ = await locator.select_option(get_str_value(value), timeout=budget.remaining_ms())
+                if await locator.is_visible():
+                    _ = await locator.select_option(get_str_value(value), timeout=budget.remaining_ms())
+                else:
+                    await _select_hidden_native_option(window, locator, get_str_value(value), budget)
             else:
                 await _select_custom_dropdown_option(window, locator, get_str_value(value), budget)
         case UploadFileAction():
@@ -1128,9 +1466,12 @@ async def execute(
     prev_snapshot: BrowserSnapshot | None = None,
     storage: BaseStorage | None = None,
     verbose: bool = False,
+    secrets: Collection[str] = (),
 ) -> bool:
     if not isinstance(action, ClickAction):
-        return await _execute(window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose)
+        return await _execute(
+            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+        )
     # A click that opens a file chooser chooses no file: it fails. The page records the clicks that reach a file input
     # (Playwright reports the chooser after the click has returned); the chooser is intercepted, so that no native
     # dialog stays open.
@@ -1148,7 +1489,9 @@ async def execute(
         except Error:
             # navigating already: only the chooser is seen
             pass
-        retval = await _execute(window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose)
+        retval = await _execute(
+            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+        )
         opened = len(choosers) > 0
         if retval and not opened and clicks is not None:
             with suppress(Error):  # the click navigated away
@@ -1176,6 +1519,7 @@ async def _execute(
     prev_snapshot: BrowserSnapshot | None,
     storage: BaseStorage | None,
     verbose: bool,
+    secrets: Collection[str] = (),
 ) -> bool:
     """Execute `action`, then wait until the page has reacted to it (`notte_browser.settle`): a navigation it started
     has rendered or loaded, a new tab it opened (after a click, a goto or a key press) is switched to and waited for.
@@ -1279,9 +1623,18 @@ async def _execute(
             # The JS path emits no trusted pointer event: mark its input, and click once the report has arrived.
             await reporter.mark()
             _ = await click_input_received.wait()
-            await element.evaluate("el => el.click()")
+            await element.evaluate(_SYNTHETIC_CLICK)
 
         return js_click_with_input
+
+    async def idle_ms() -> float | None:
+        """For how long nothing has happened on the page (`PageSettle.quiet_ms`), None while a request is in flight,
+        whether it started since the action began or before it (a page still loading its data). A request in flight
+        for `_CLICK_BLOCKED_REQUEST_S` is one the page keeps open (a beacon that never answers, a long poll)."""
+        assert settle is not None
+        if window.requests_in_flight(younger_than_s=_CLICK_BLOCKED_REQUEST_S) > 0:
+            return None
+        return await settle.quiet_ms()
 
     retval = True
     closed_during_click: Error | None = None
@@ -1300,6 +1653,8 @@ async def _execute(
                         verbose=verbose,
                         before_click=track_existing_tabs if isinstance(action, ClickAction) else None,
                         after_click=await_click_input if isinstance(action, ClickAction) else None,
+                        idle=idle_ms if settle is not None and isinstance(action, ClickAction) else None,
+                        secrets=secrets,
                     )
                 except Error as error:
                     # A click handler can close its own tab before the driver acknowledges the click. Continue
@@ -1339,6 +1694,8 @@ async def _execute(
                 # An exact-URL no-op keeps the previous response, so exclude it before consulting the response.
                 new_document = isinstance(action, GotoAction) and action.url != url and window.goto_response is not None
                 await _settle(settle, action, url, verbose=verbose, new_document=new_document)
+                if isinstance(action, GotoAction) and settle.document_timed_out:
+                    await _log_stalled_goto(window, action)
         if closed_during_click is not None and not any(
             tab is not page and not tab.is_closed() for tab in context.pages
         ):

@@ -168,16 +168,6 @@
       }
     ]
   },
-  "integrations/steel/install.mdx": {
-    "group": false,
-    "blocks": [
-      {
-        "source": "integrations/steel/install.sh",
-        "language": "bash",
-        "title": ""
-      }
-    ]
-  },
   "pages/linkedin_step.mdx": {
     "group": true,
     "blocks": [
@@ -582,61 +572,6 @@
       }
     ]
   },
-  "sessions/cdp/external_basic.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/cdp/external_basic.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/cdp/external_basic.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
-  "sessions/cdp/external_browserbase.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/cdp/external_browserbase.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/cdp/external_browserbase.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
-  "sessions/cdp/external_kernel.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/cdp/external_kernel.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/cdp/external_kernel.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
-  "sessions/cdp/external_multi_provider.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/cdp/external_multi_provider.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/cdp/external_multi_provider.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
-  "sessions/cdp/external_troubleshooting.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/cdp/external_troubleshooting.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/cdp/external_troubleshooting.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
   "sessions/cdp/playwright_async.mdx": {
     "group": true,
     "blocks": [
@@ -811,17 +746,6 @@
         "language": "python",
         "title": "Python",
         "execution_pending": "Legacy example from sessions/configuration/captcha_solving.mdx; needs owned fixtures and behavior assertions before live execution."
-      }
-    ]
-  },
-  "sessions/configuration/external_cdp.mdx": {
-    "group": true,
-    "blocks": [
-      {
-        "source": "sessions/configuration/external_cdp.py",
-        "language": "python",
-        "title": "Python",
-        "execution_pending": "Legacy example from sessions/configuration/external_cdp.mdx; needs owned fixtures and behavior assertions before live execution."
       }
     ]
   },

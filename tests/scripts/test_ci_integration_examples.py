@@ -50,6 +50,7 @@ with open(os.environ["COMMAND_LOG"], "a") as log:
                             "AI_GATEWAY_API_KEY",
                             "ANTHROPIC_API_KEY",
                             "ANTHROPIC_AUTH_TOKEN",
+                            "BOXD_API_KEY",
                             "BOX_ACCESS_TOKEN",
                             "BRAINTRUST_API_KEY",
                             "GEMINI_API_KEY",
@@ -69,6 +70,7 @@ with open(os.environ["COMMAND_LOG"], "a") as log:
                             "PIPEDREAM_CLIENT_SECRET",
                             "PIPEDREAM_EXTERNAL_USER_ID",
                             "PIPEDREAM_PROJECT_ID",
+                            "TRACEROOT_API_KEY",
                             "TZAFON_API_KEY",
                             "WATSONX_API_KEY",
                             "WATSONX_MODEL_ID",
@@ -461,6 +463,32 @@ def shipped_project(workspace: Path, monkeypatch: pytest.MonkeyPatch, name: str,
     return workspace / "examples" / name
 
 
+def test_traceroot_checks_both_languages_without_live_credentials(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = shipped_project(workspace, monkeypatch, "traceroot", "static-python-typescript")
+    (project / "typescript").mkdir()
+    (project / "hn_openai.py").touch()
+    monkeypatch.delenv("NOTTE_API_KEY")
+    monkeypatch.setenv("TRACEROOT_API_KEY", "fixture-provider-key")
+
+    runner.main()
+    assert calls(workspace) == []
+
+    monkeypatch.setattr("sys.argv", ["runner", "checks"])
+    runner.main()
+    observed = calls(workspace)
+    assert [call["args"] for call in observed] == [
+        ["uv", "sync", "--locked"],
+        ["uv", "pip", "check", "--python", str(project / ".venv/bin/python")],
+        ["python", "-m", "compileall", "-q", "hn_openai.py"],
+        ["npm", "ci"],
+        ["npm", "run", "typecheck"],
+    ]
+    assert all(not call["credentials"] for call in observed)
+    assert all(call["cwd"] == str(project / "typescript") for call in observed[-2:])
+
+
 @pytest.mark.parametrize("name,count", [("trigger", 2), ("inngest", 1), ("temporal", 1)])
 def test_node_projects_keep_existing_sdk_modes_and_no_paid_pr_calls(
     workspace: Path, monkeypatch: pytest.MonkeyPatch, name: str, count: int
@@ -614,6 +642,20 @@ def test_even_a_main_ref_pull_request_cannot_receive_paid_provider_credentials(n
     }
     assert key not in runner.project_env(name, env)
     assert runner.project_env(name, env)["NOTTE_API_KEY"] == env["NOTTE_API_KEY"]
+
+
+def test_boxd_key_reaches_only_the_boxd_example_on_main() -> None:
+    env = {
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "push",
+        "NOTTE_API_KEY": "fixture-ci-key",  # pragma: allowlist secret
+        "BOXD_API_KEY": "fixture-provider-key",  # pragma: allowlist secret
+    }
+    assert runner.project_env("boxd", env)["BOXD_API_KEY"] == env["BOXD_API_KEY"]
+    for other in ("boat", "e2b", "braintrust"):
+        assert "BOXD_API_KEY" not in runner.project_env(other, env)
+    assert "BOXD_API_KEY" not in runner.project_env("boxd", {**env, "GITHUB_EVENT_NAME": "pull_request"})
+    assert "BOXD_API_KEY" not in runner.project_env("boxd", {**env, "GITHUB_REF": "refs/pull/1/merge"})
 
 
 @pytest.mark.parametrize("name", ["inngest", "temporal", "trigger", "openai-agents"])

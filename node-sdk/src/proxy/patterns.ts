@@ -67,6 +67,9 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^functions\/[^\/]+\/schedules\/resume$/, // /functions/{function_id}/schedules/resume
   /^functions\/health$/, // /functions/health
 
+  // Launch-presets endpoints
+  /^launch-presets\/recommend$/, // /launch-presets/recommend
+
   // Mailboxes endpoints
   /^mailboxes$/, // /mailboxes
   /^mailboxes\/[^\/]+$/, // /mailboxes/{mailbox_id}
@@ -85,6 +88,10 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^managed-auth\/connections\/[^\/]+\/reauthenticate$/, // /managed-auth/connections/{connection_id}/reauthenticate
   /^managed-auth\/connections\/[^\/]+\/refresh$/, // /managed-auth/connections/{connection_id}/refresh
   /^managed-auth\/operations\/[^\/]+$/, // /managed-auth/operations/{operation_id}
+
+  // Managed-checkout endpoints
+  /^managed-checkout\/runs$/, // /managed-checkout/runs
+  /^managed-checkout\/runs\/[^\/]+$/, // /managed-checkout/runs/{run_id}
 
   // Payments endpoints
   /^payments$/, // /payments
@@ -105,6 +112,7 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^profiles\/[^\/]+$/, // /profiles/{profile_id}
   /^profiles\/[^\/]+\/cookies$/, // /profiles/{profile_id}/cookies
   /^profiles\/[^\/]+\/duplicate$/, // /profiles/{profile_id}/duplicate
+  /^profiles\/[^\/]+\/session-config$/, // /profiles/{profile_id}/session-config
   /^profiles\/[^\/]+\/state$/, // /profiles/{profile_id}/state
   /^profiles\/create$/, // /profiles/create
 
@@ -126,6 +134,9 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^secrets$/, // /secrets
   /^secrets\/[^\/]+$/, // /secrets/{name}
   /^secrets\/[^\/]+$/, // /secrets/{secret_id}
+
+  // Session-shares endpoints
+  /^session-shares\/view$/, // /session-shares/view
 
   // Sessions endpoints
   /^sessions$/, // /sessions
@@ -153,6 +164,9 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^sessions\/[^\/]+\/replay$/, // /sessions/{session_id}/replay
   /^sessions\/[^\/]+\/replay\/mouse$/, // /sessions/{session_id}/replay/mouse
   /^sessions\/[^\/]+\/resume$/, // /sessions/{session_id}/resume
+  /^sessions\/[^\/]+\/shares$/, // /sessions/{session_id}/shares
+  /^sessions\/[^\/]+\/shares\/[^\/]+$/, // /sessions/{session_id}/shares/{share_id}
+  /^sessions\/[^\/]+\/steps$/, // /sessions/{session_id}/steps
   /^sessions\/[^\/]+\/stop$/, // /sessions/{session_id}/stop
   /^sessions\/[^\/]+\/workflow\/code$/, // /sessions/{session_id}/workflow/code
   /^sessions\/start$/, // /sessions/start

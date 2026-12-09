@@ -92,13 +92,13 @@ def test_no_snippets_outside_folder():
         "e2b.mdx",  # Integration-specific examples
         "daytona.mdx",  # Integration-specific examples
         "boat.mdx",  # Integration-specific examples
+        "boxd.mdx",  # Integration-specific examples
         "schedules.mdx",  # Comment-only cron examples
         "management.mdx",  # Comment-only metadata example
         "quickstart.mdx",  # CodeGroup with Python/JS tabs
         "lifecycle.mdx",  # CodeGroup wrappers
         "configuration.mdx",  # CodeGroup wrappers
         "playwright-vs-notte.mdx",  # CodeGroup wrappers
-        "external-providers.mdx",  # CodeGroup wrappers
         "playwright.mdx",  # CodeGroup wrappers (in sessions/cdp)
         "puppeteer.mdx",  # CodeGroup wrappers
         "selenium.mdx",  # CodeGroup wrappers

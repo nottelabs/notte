@@ -164,7 +164,7 @@ def function_run_start(
 ) -> NotteEndpoint[runtime.RawResponse]:
     """Function Run Start (`POST /functions/{function_id}/runs/start`).
 
-    Header `x-notte-api-key` (required): pass it to `BaseClient.request(headers=...)`.
+    Header `x-notte-api-key`: pass it to `BaseClient.request(headers=...)`.
     """
     return NotteEndpoint(
         method="POST",
@@ -837,6 +837,41 @@ def profile_list(
         path="/profiles",
         response=profiles_compat.ProfileResponse,
         params=params,
+    )
+
+
+def profile_session_config_delete(
+    profile_id: str,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="DELETE",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+    )
+
+
+def profile_session_config_get(
+    profile_id: str,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Get (`GET /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="GET",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+    )
+
+
+def profile_session_config_set(
+    profile_id: str,
+    body: BaseModel,
+) -> NotteEndpoint[models.ProfileSessionConfigResponse]:
+    """Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`)."""
+    return NotteEndpoint(
+        method="PUT",
+        path=f"/profiles/{_segment(profile_id)}/session-config",
+        response=models.ProfileSessionConfigResponse,
+        request=body,
     )
 
 

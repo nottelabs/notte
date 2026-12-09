@@ -2,6 +2,7 @@
 FunctionRunUpdateRequest: api-only field payloads
 FunctionRunUpdateRequest: api-only field result_preview
 FunctionRunUpdateRequest: api-only field error
+FunctionRunUpdateRequest: api-only field execution_claim_id
 GetFunctionResponse: api-only field published
 GetFunctionResponse: api-only field required_secrets
 GetFunctionResponse: api-only field source
@@ -12,6 +13,8 @@ GetFunctionResponse: api-only field response_format
 GetFunctionResponse: api-only field schedule_cron
 GetFunctionResponse: api-only field schedule_variables
 GetFunctionResponse: api-only field schedule_state
+# The API computes reference_function_id from reference_workflow_id (notte_api.wire_models), so the SDK cannot own it as a field yet.
+GetFunctionResponse: api-only field reference_function_id (required)
 GetFunctionRunResponse: api-only field function_version
 GetFunctionRunResponse: api-only field payloads
 GetFunctionRunResponse: api-only field stopped_at
@@ -26,6 +29,8 @@ GetFunctionWithLinkResponse: api-only field response_format
 GetFunctionWithLinkResponse: api-only field schedule_cron
 GetFunctionWithLinkResponse: api-only field schedule_variables
 GetFunctionWithLinkResponse: api-only field schedule_state
+GetFunctionWithLinkResponse: api-only field version_origins
+GetFunctionWithLinkResponse: api-only field reference_function_id (required)
 ManagedAuthOperation: api-only field created_at (required)
 ManagedAuthOperation: api-only field updated_at (required)
 ReplayResponse: expires_at required api=True sdk=False
@@ -34,5 +39,14 @@ RunFunctionRequest: api-only field callback_url
 RunFunctionRequest: api-only field version
 RunFunctionRequest: variables required api=False sdk=True
 ScrapeRequest: api-only field only_images
+# Session step readers accept omitted fields as an empty final page (test_session_steps.py).
+SessionStepsResponse: next_cursor required api=True sdk=False
+SessionStepsResponse: steps required api=True sdk=False
 SessionStartRequest: api-only field screenshot_type
 SessionStartRequest: api-only field demonstrate
+# Launch preset pilot: production rejects preset_id with 403 and does not serve it yet.
+SessionStartRequest: api-only field preset_id
+# The API's global scrape request inherits notte_core's SessionStartRequest without
+# taking tags, so a core `tags` field would change that schema. The session start
+# overrides it on the API side until the scrape request leaves it out.
+SessionStartRequest: api-only field tags

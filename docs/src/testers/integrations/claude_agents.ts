@@ -25,7 +25,7 @@ export const result = await new NotteClient().Session({ max_duration_minutes: 3 
         maxTurns: 8,
         outputFormat: {
           type: 'json_schema',
-          schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+          schema: { type: 'object', properties: { title: { type: 'string', description: 'The page title exactly as written, with no other text' } }, required: ['title'] },
         },
       },
     })) {

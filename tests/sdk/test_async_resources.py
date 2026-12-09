@@ -8,6 +8,7 @@ import asyncio
 import inspect
 import random
 import sys
+import typing
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +51,31 @@ PENDING = {
 }
 # Async resource methods that stay plain methods: they only format text and send nothing.
 NOT_COROUTINES = {"functions": {"decode_message", "get_curl"}}
+# Async resource methods that are async iterators: their sync twin returns `Iterator[X]`, they
+# return `AsyncIterator[X]`. The session objects have them under the same names.
+ASYNC_ITERATORS = {"sessions": {"iter_steps"}}
+
+
+def same_iterator_signature(sync: Callable[..., Any], async_: Callable[..., Any]) -> None:
+    """A generator and its async-generator twin: same parameters, `Iterator[X]` and `AsyncIterator[X]`."""
+    assert inspect.isasyncgenfunction(async_), async_
+    assert inspect.isgeneratorfunction(sync), sync
+    sync_signature, async_signature = inspect.signature(sync), inspect.signature(async_)
+    assert async_signature.parameters == sync_signature.parameters, sync.__qualname__
+    assert typing.get_origin(sync_signature.return_annotation) is Iterator, sync.__qualname__
+    assert typing.get_origin(async_signature.return_annotation) is AsyncIterator, async_.__qualname__
+    assert typing.get_args(async_signature.return_annotation) == typing.get_args(sync_signature.return_annotation)
+
+
+def collect(items: Iterator[Any] | AsyncIterator[Any]) -> Any:
+    """The items of an iterator method, for `exchange_sync` (a list) and `exchange_async` (a coroutine)."""
+    if isinstance(items, AsyncIterator):
+
+        async def drain(iterator: AsyncIterator[Any]) -> list[Any]:
+            return [item async for item in iterator]
+
+        return drain(items)
+    return list(items)
 
 
 @pytest.fixture(autouse=True)
@@ -169,6 +195,10 @@ def test_async_twins_have_the_same_signatures(name: str) -> None:
         # The sync client's method: generated, or the hand-written override.
         sync_method = getattr(sync, method)
         async_method = getattr(async_, method)
+        if method in ASYNC_ITERATORS.get(name, set()):
+            same_iterator_signature(sync_method, async_method)
+            assert inspect.getdoc(async_method) == inspect.getdoc(sync_method), method
+            continue
         assert inspect.iscoroutinefunction(async_method) is (method not in NOT_COROUTINES.get(name, set())), method
         assert not inspect.iscoroutinefunction(sync_method), method
         assert inspect.signature(async_method) == inspect.signature(sync_method), method
@@ -321,7 +351,11 @@ def upload(tmp_path: Path) -> str:
 # (call, response payload) pairs: paths, query strings, JSON and multipart bodies, headers,
 # timeouts and SDK-side defaults. Each runs through both clients.
 SAMPLE: list[tuple[str, Callable[[Any, str], Any], Any]] = [
-    ("sessions.list", lambda c, f: c.sessions.list(page_size=5, include_system=True), {**PAGE, "items": [SESSION]}),
+    (
+        "sessions.list",
+        lambda c, f: c.sessions.list(page_size=5, include_system=True, tags={"user": "u 1"}),
+        {**PAGE, "items": [SESSION]},
+    ),
     ("sessions.start", lambda c, f: c.sessions.start(proxies=True, max_duration_minutes=5), SESSION),
     ("sessions.status", lambda c, f: c.sessions.status("s/1"), SESSION),
     ("sessions.auth_readiness", lambda c, f: c.sessions.auth_readiness("s-1"), {"status": "ready"}),
@@ -349,6 +383,11 @@ SAMPLE: list[tuple[str, Callable[[Any, str], Any], Any]] = [
     ("sessions.delete_session_file", lambda c, f: c.sessions.delete_session_file("s-1", "file-1"), {}),
     ("profiles.list", lambda c, f: c.profiles.list(), {"items": [PROFILE], "page": 1, "page_size": 20}),
     ("profiles.delete", lambda c, f: c.profiles.delete("p-1"), {"success": True, "message": "deleted"}),
+    (
+        "profiles.session_config_set",
+        lambda c, f: c.profiles.session_config_set("p-1", block_ads=False, viewport_width=390, viewport_height=844),
+        {"profile_id": "p-1", "session_config": {"block_ads": False}},
+    ),
     ("vaults.list", lambda c, f: c.vaults.list(), {"items": [VAULT], "page": 1, "page_size": 10}),
     (
         "vaults.credentials_add",
@@ -399,7 +438,10 @@ async def test_sample_covers_bodies_queries_headers_and_timeouts(monkeypatch: py
         for name, call, payload in SAMPLE
     }
     assert calls["sessions.status"].url == f"{SERVER}/sessions/s%2F1"
-    assert calls["sessions.list"].params == {"page_size": "5", "include_system": "True"}
+    assert calls["sessions.list"].params == {"page_size": "5", "include_system": "True", "tags[user]": "u 1"}
+    assert calls["profiles.session_config_set"].method == "PUT"
+    assert calls["profiles.session_config_set"].url == f"{SERVER}/profiles/p-1/session-config"
+    assert calls["profiles.session_config_set"].data == '{"block_ads":false,"viewport_width":390,"viewport_height":844}'
     assert calls["profiles.list"].params == {"page_size": "20"}
     assert calls["functions.list_runs"].params == {"only_active": "True"}
     assert calls["sessions.create_payment"].headers["idempotency-key"] == "key-1"
@@ -449,6 +491,7 @@ FILE_KEYWORDS = {
 # Methods that refuse to send without one of their optional arguments, and the viewer that only
 # fetches its URL when none is given.
 REQUIRED_KEYWORDS: dict[tuple[str, str], dict[str, Any]] = {
+    ("functions", "run_start"): {"function_id": "f-1"},
     ("sessions", "set_cookies"): {"cookies": []},
     ("sessions", "act"): {"instruction": "accept the cookies"},
     ("sessions", "choose"): {"question": "Which plan?", "options": ["free", "pro"]},
@@ -480,9 +523,14 @@ async def test_every_async_method_sends_what_its_sync_twin_sends(
             args[positional.index(name)] = value
         else:
             kwargs[name] = value
-    exchange = await assert_same_exchange(
-        monkeypatch, answer({}), lambda c: getattr(getattr(c, resource), method)(*args, **kwargs)
-    )
+    if method in ASYNC_ITERATORS.get(resource, set()):
+        exchange = await assert_same_exchange(
+            monkeypatch, answer({}), lambda c: collect(getattr(getattr(c, resource), method)(*args, **kwargs))
+        )
+    else:
+        exchange = await assert_same_exchange(
+            monkeypatch, answer({}), lambda c: getattr(getattr(c, resource), method)(*args, **kwargs)
+        )
     # Equal and empty would prove nothing: each case must reach the wire.
     assert exchange.calls, f"{resource}.{method} sent no request: {exchange.outcome}"
 

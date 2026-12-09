@@ -49,7 +49,7 @@ The user agent to use for the session
 </ParamField>
 
 <ParamField body="viewport_width" type={"number | null | undefined"}>
-Viewport width in pixels (minimum 500). Set together with viewport_height.
+Viewport width in pixels (minimum 320). Set together with viewport_height.
 </ParamField>
 
 <ParamField body="viewport_height" type={"number | null | undefined"}>
@@ -58,10 +58,6 @@ Viewport height in pixels (minimum 500). Set together with viewport_width.
 
 <ParamField body="solve_captchas" type={"boolean | undefined"}>
 Whether to try to automatically solve captchas
-</ParamField>
-
-<ParamField body="cdp_url" type={"string | null | undefined"}>
-The CDP URL of another remote session provider.
 </ParamField>
 
 <ParamField body="web_bot_auth" type={"boolean | undefined"}>
@@ -142,6 +138,10 @@ Who answers JavaScript dialogs (alert, confirm, prompt, beforeunload). `auto` (d
 
 <ParamField body="advanced_stealth" type={"boolean | undefined"}>
 Enable Notte's highest-fidelity browser environment for sites with sophisticated bot detection. Available to approved workspaces.
+</ParamField>
+
+<ParamField body="os" type={"\"windows\" | \"macos\" | \"android\" | null | undefined"}>
+The operating system the session's browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.
 </ParamField>
 
 <ParamField body="screenshot_type" type={"\"raw\" | \"full\" | \"last_action\" | undefined"}>

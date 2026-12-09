@@ -54,6 +54,14 @@ export type ListSessionsData = {
          * Whether to include internal system sessions
          */
         include_system?: boolean;
+        /**
+         * Tags
+         *
+         * Only sessions with every one of these tags, as `tags[<key>]=<value>` (for example `tags[user]=123`). Exact match; several keys must all match.
+         */
+        tags?: {
+            [key: string]: string;
+        };
     };
     url: '/sessions';
 };
@@ -73,7 +81,7 @@ export type ListSessionsData = {
 
 </ParamField>
 
-<ParamField body="query" type={"{ page?: number | undefined; page_size?: number | undefined; only_active?: boolean | undefined; only_current_token?: boolean | undefined; include_system?: boolean | undefined; } | undefined"}>
+<ParamField body="query" type={"{ page?: number | undefined; page_size?: number | undefined; only_active?: boolean | undefined; only_current_token?: boolean | undefined; include_system?: boolean | undefined; tags?: { [key: string]: string; } | undefined; } | undefined"}>
 
 </ParamField>
 

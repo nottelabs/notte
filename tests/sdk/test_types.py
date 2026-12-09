@@ -1,6 +1,7 @@
 import datetime as dt
+import json
 import re
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from notte_core.actions import BrowserAction, ClickAction
@@ -11,6 +12,7 @@ from notte_core.space import ActionSpace, SpaceCategory
 from notte_sdk.types import (
     ObserveResponse,
     ReplayResponse,
+    SessionOs,
     SessionResponse,
     SessionStartRequest,
 )
@@ -200,35 +202,11 @@ def test_unknown_proxy_type_should_raise_error():
         _ = SessionStartRequest.model_validate({"proxies": [{"type": "unknown"}]})
 
 
-def test_cdp_url_with_headless_false_should_raise_error(monkeypatch):
-    assert_start_api_validation(monkeypatch, {"cdp_url": "ws://localhost:9222", "headless": False})
-
-
-def test_cdp_url_does_not_send_configured_viewport_defaults():
-    request = SessionStartRequest.from_data({"cdp_url": "ws://localhost:9222"})
-    payload = request.model_dump(exclude_none=True)
-
-    assert "viewport_width" not in payload
-    assert "viewport_height" not in payload
-    assert "proxies" not in payload
-    assert request.proxies is False
-
-
-def test_cdp_url_rejects_notte_proxies(monkeypatch):
-    assert_start_api_validation(monkeypatch, {"cdp_url": "ws://localhost:9222", "proxies": True})
-
-
-@pytest.mark.parametrize("width,height", [(1920, 1080), (1280, 720)])
-def test_cdp_url_rejects_explicit_viewport(monkeypatch, width: int, height: int):
-    assert_start_api_validation(
-        monkeypatch, {"cdp_url": "ws://localhost:9222", "viewport_width": width, "viewport_height": height}
-    )
-
-
-def test_cdp_url_accepts_explicit_none_viewport():
-    request = SessionStartRequest(cdp_url="ws://localhost:9222", viewport_width=None, viewport_height=None)
-    assert request.viewport_width is None
-    assert request.viewport_height is None
+def test_a_remote_start_takes_no_cdp_url():
+    """A remote session runs on a Notte browser: connect to its own `cdp_url()` instead."""
+    assert "cdp_url" not in SessionStartRequest.model_fields
+    with pytest.raises(ValidationError, match="cdp_url"):
+        _ = SessionStartRequest(cdp_url="ws://localhost:9222")  # pyright: ignore[reportCallIssue]
 
 
 def test_remote_headless_true_is_accepted_for_legacy_sdks_but_not_serialized():
@@ -243,6 +221,83 @@ def test_advanced_stealth_is_public_but_headless_response_is_hidden_from_schema(
     assert "headless" not in SessionStartRequest.model_json_schema()["properties"]
     assert "headless" not in SessionResponse.model_json_schema()["properties"]
     assert _session_response(dt.timedelta()).model_dump()["headless"] is True
+
+
+def test_os_is_sent_only_when_set():
+    assert "os" in SessionStartRequest.model_json_schema()["properties"]
+    assert "os" not in SessionStartRequest().model_dump()
+    assert SessionStartRequest(os="macos").model_dump()["os"] == "macos"
+    with pytest.raises(ValueError):
+        _ = SessionStartRequest.model_validate({"os": "linux"})
+
+
+def test_session_os_accepts_android():
+    assert "android" in get_args(SessionOs)
+    assert "android" in str(SessionStartRequest.model_json_schema()["properties"]["os"])
+    assert SessionStartRequest(os="android").model_dump()["os"] == "android"
+
+
+def _sent_start_payload(monkeypatch, data: dict[str, Any]) -> dict[str, Any]:
+    from notte_sdk import NotteClient
+    from notte_sdk.errors import NotteAPIError
+
+    from tests.sdk.test_generated_endpoints import fake
+
+    api = fake(monkeypatch, {"detail": "stop after sending"}, 422)
+    with pytest.raises(NotteAPIError):
+        NotteClient(api_key="test").sessions.start(**data)  # pragma: allowlist secret
+    assert len(api.calls) == 1
+    return json.loads(api.calls[0].data)
+
+
+def test_android_start_does_not_send_default_viewport(monkeypatch):
+    payload = _sent_start_payload(monkeypatch, {"os": "android"})
+    assert payload["os"] == "android"
+    assert "viewport_width" not in payload
+    assert "viewport_height" not in payload
+
+    request = SessionStartRequest(os="android")
+    assert request.viewport_width is None
+    assert request.viewport_height is None
+    assert "viewport_width" not in request.model_dump(exclude_none=True)
+
+
+def test_android_validation_leaves_the_callers_dict_alone():
+    data = {"os": "android"}
+    _ = SessionStartRequest.model_validate(data)
+    assert data == {"os": "android"}
+    # Reused for a desktop session, it still gets the default viewport.
+    data["os"] = "windows"
+    assert SessionStartRequest.model_validate(data).viewport_width == SessionStartRequest().viewport_width
+
+
+@pytest.mark.parametrize("os", ["windows", "macos", None])
+def test_other_os_start_sends_only_the_callers_viewport(monkeypatch, os: str | None):
+    # A remote start sends only the caller's fields: the API applies its own viewport defaults.
+    payload = _sent_start_payload(monkeypatch, {} if os is None else {"os": os})
+    assert "viewport_width" not in payload
+    assert "viewport_height" not in payload
+    assert payload.get("os") == os
+
+    sized = {"viewport_width": 1280, "viewport_height": 720}
+    payload = _sent_start_payload(monkeypatch, sized if os is None else {"os": os, **sized})
+    assert (payload["viewport_width"], payload["viewport_height"]) == (1280, 720)
+
+
+def test_android_start_sends_explicit_viewport(monkeypatch):
+    # The API refuses an explicit viewport for an android session with a clear error.
+    payload = _sent_start_payload(monkeypatch, {"os": "android", "viewport_width": 412, "viewport_height": 915})
+    assert payload["viewport_width"] == 412
+    assert payload["viewport_height"] == 915
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"viewport_width": 412, "viewport_height": 915}, {"aspect_ratio": "16:9"}],
+)
+def test_android_request_rejects_explicit_viewport(extra: dict[str, Any]):
+    with pytest.raises(ValueError, match="os='android' cannot be set together with"):
+        _ = SessionStartRequest.model_validate({"os": "android", **extra})
 
 
 # ABNF `duration` rule from RFC 3339 Appendix A, which is what JSON Schema's

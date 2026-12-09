@@ -30,25 +30,24 @@ from typing_extensions import NotRequired, TypedDict, TypeVar, deprecated, overr
 
 from notte_core.act.types import ActResult as ActResult
 from notte_core.act.types import Choice as Choice
-from notte_core.actions import (
-    ActionUnion,
-    ActionValidation,
-    BaseAction,
-    BrowserAction,
-    InteractionAction,
-)
-from notte_core.config import (
-    BrowserType,
-    PerceptionType,
-    PlaywrightProxySettings,
-    config,
-)
-from notte_core.credentials.base import Credential, CredentialsDict, CreditCardDict
-from notte_core.data import DataSpace
-from notte_core.dom_tree import NodeSelectors
-from notte_core.observation import ExecutionResult, Observation
+from notte_core.actions import ActionUnion as ActionUnion
+from notte_core.actions import ActionValidation as ActionValidation
+from notte_core.actions import BaseAction as BaseAction
+from notte_core.actions import BrowserAction as BrowserAction
+from notte_core.actions import InteractionAction as InteractionAction
+from notte_core.config import BrowserType as BrowserType
+from notte_core.config import PerceptionType as PerceptionType
+from notte_core.config import PlaywrightProxySettings as PlaywrightProxySettings
+from notte_core.config import config
+from notte_core.credentials.base import Credential as Credential
+from notte_core.credentials.base import CredentialsDict as CredentialsDict
+from notte_core.credentials.base import CreditCardDict as CreditCardDict
+from notte_core.data import DataSpace as DataSpace
+from notte_core.dom_tree import NodeSelectors as NodeSelectors
+from notte_core.observation import ExecutionResult as ExecutionResult
+from notte_core.observation import Observation as Observation
 from notte_core.schema import convert_response_format_to_pydantic_model
-from notte_core.snapshot import TabsData
+from notte_core.snapshot import TabsData as TabsData
 
 # Re-export FileInfo from notte_core for use in SDK
 from notte_core.storage import FileInfo as FileInfo  # noqa: E402
@@ -72,6 +71,7 @@ DEFAULT_VIEWPORT_HEIGHT = config.viewport_height
 
 AspectRatio = Literal["5:4", "16:9"]
 DialogPolicy = Literal["auto", "client"]
+SessionOs = Literal["windows", "macos", "android"]
 
 DEFAULT_BROWSER_TYPE = config.browser_type
 DEFAULT_USER_AGENT = config.user_agent
@@ -560,7 +560,10 @@ class NotteProxy(SdkRequest):
         Field(
             description=(
                 "Keep the session's exit on one residential IP, shared with a proxy gateway credential "
-                "minted with the same `sticky_session`. 1-64 letters, digits or hyphens."
+                "minted with the same `sticky_session`. The IP holds while its residential device stays "
+                "online and can change without notice; new connections with the same `sticky_session` then "
+                "share a new IP. "
+                "1-64 letters, digits or hyphens."
             ),
             pattern=r"^[A-Za-z0-9-]{1,64}$",
         ),
@@ -978,7 +981,6 @@ class _SessionStartRequestDict(TypedDict, total=False):
         viewport_width: The width of the viewport
         viewport_height: The height of the viewport
         aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.
-        cdp_url: The CDP URL of another remote session provider.
         profile: Browser profile configuration for state persistence.
         auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.
         wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.
@@ -996,13 +998,15 @@ class _SessionStartRequestDict(TypedDict, total=False):
     viewport_width: int | None
     viewport_height: int | None
     aspect_ratio: AspectRatio | None
-    cdp_url: str | None
     profile: SessionProfileDict | SessionProfile | None
     web_bot_auth: bool
     extra_http_headers: dict[str, str] | None
     vault_id: str | None
     auth_ids: list[str]
     wait_for_authentication: bool
+
+
+_SESSION_TAGS_MAX_KEYS = 20
 
 
 class SessionStartRequestDict(_SessionStartRequestDict, total=False):
@@ -1019,6 +1023,11 @@ class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     """Who answers JavaScript dialogs. "auto" (default): Notte dismisses alert, confirm and prompt and
     accepts beforeunload. "client": your CDP client accepts or dismisses them; Notte dismisses one nobody
     answers within 10 seconds."""
+    os: SessionOs | None
+    """The operating system the session's browser presents: windows, macos or android. When unset, each session
+    gets one at random among those the environment offers. An android session is a phone with a mobile viewport
+    and touch input; its viewport comes from the device, so it cannot be combined with viewport_width,
+    viewport_height or aspect_ratio."""
 
 
 class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
@@ -1026,6 +1035,8 @@ class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
 
     browser_type: BrowserType
     headless: bool
+    cdp_url: str | None
+    """The CDP URL of a running browser to connect to, instead of launching one."""
 
 
 _SessionBrowserType = TypeVar("_SessionBrowserType", bound=str, default=BrowserType)
@@ -1080,10 +1091,6 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
             description="Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.",
         ),
     ] = None
-
-    cdp_url: Annotated[str | None, Field(description="The CDP URL of another remote session provider.")] = (
-        config.cdp_url
-    )
 
     profile: Annotated[
         SessionProfile | None, Field(description="Browser profile configuration for state persistence")
@@ -1150,9 +1157,13 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
             raise ValueError(f"Unsupported aspect_ratio {aspect!r}; expected one of {list(allowed)}")
         return data
 
+    def _external_cdp(self) -> bool:
+        """Whether the session connects to a browser it did not launch (a local `cdp_url`)."""
+        return False
+
     @model_validator(mode="after")
     def check_viewport(self) -> Self:
-        if self.cdp_url is not None:
+        if self._external_cdp():
             if "proxies" not in self.model_fields_set:
                 self.proxies = False
             # Configured viewport defaults belong to browsers we create, not an
@@ -1172,35 +1183,6 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
                 f"`proxies` parameter cannot be falsy when setting `solve_captchas=True` with `browser_type` '{self.browser_type}'."
             )
 
-        return self
-
-    @model_validator(mode="after")
-    def validate_cdp_url_constraints(self) -> Self:
-        """
-        Validate that browser settings are left to the external CDP provider.
-
-        Raises:
-            ValueError: If cdp_url is provided with browser settings that must be configured by the provider.
-        """
-        if self.cdp_url is not None:
-            if self.proxies:
-                raise ValueError("Proxies must be configured by the external CDP provider, not by Notte")
-            if self.user_agent is not None:
-                raise ValueError(
-                    "When cdp_url is provided, user_agent must be None. Set the user agent with your external session CDP provider."
-                )
-            if self.chrome_args is not None:
-                raise ValueError(
-                    "When cdp_url is provided, chrome_args must be None. Set the chrome arguments with your external session CDP provider."
-                )
-            if self.viewport_width is not None:
-                raise ValueError(
-                    "When cdp_url is provided, viewport_width must be None. Set the viewport width with your external session CDP provider."
-                )
-            if self.viewport_height is not None:
-                raise ValueError(
-                    "When cdp_url is provided, viewport_height must be None. Set the viewport height with your external session CDP provider."
-                )
         return self
 
     @model_validator(mode="after")
@@ -1316,11 +1298,9 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
                 for item in cast(list[Any], proxies)
             ]
         supplied = set(data)
-        if data.get("cdp_url", config.cdp_url) or data.get("aspect_ratio"):
+        if data.get("aspect_ratio") or data.get("os") == "android":
             _ = data.setdefault("viewport_width", None)
             _ = data.setdefault("viewport_height", None)
-        if data.get("cdp_url", config.cdp_url):
-            _ = data.setdefault("proxies", False)
         result = cls.from_raw(data)
         result.__pydantic_fields_set__ = supplied
         if isinstance(proxies, str):
@@ -1332,17 +1312,8 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         data = {key: value for key, value in dict(self).items() if key in self.model_fields_set or key not in fields}
         if self._proxy_shorthand is not None and "proxies" in data:
             data["proxies"] = self._proxy_shorthand
-        if not info.exclude_unset and not info.exclude_defaults:
-            for name in ("browser_type", "user_agent", "chrome_args", "viewport_width", "viewport_height", "cdp_url"):
-                value = getattr(self, name)
-                if value != ("chromium" if name == "browser_type" else None):
-                    if (
-                        name.startswith("viewport_")
-                        and (self.cdp_url or self.aspect_ratio)
-                        and name not in self.model_fields_set
-                    ):
-                        continue
-                    _ = data.setdefault(name, value)
+        # A remote start sends only the caller's fields: the API applies the profile's saved
+        # settings, then its own defaults. Nothing of the local configuration is sent.
         if info.exclude_defaults:
             data = {
                 key: value
@@ -1408,6 +1379,18 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         ),
     ] = False
 
+    os: Annotated[
+        SessionOs | None,
+        Field(
+            description=(
+                "The operating system the session's browser presents: windows, macos or android. When unset, "
+                "each session gets one at random among those the environment offers. An android session is a "
+                "phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot "
+                "be combined with viewport_width, viewport_height or aspect_ratio."
+            )
+        ),
+    ] = None
+
     @model_serializer(mode="wrap")
     def omit_disabled_advanced_stealth(
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
@@ -1422,6 +1405,9 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
             return data
         if not self.advanced_stealth:
             data.pop("advanced_stealth", None)
+        # Older APIs reject the field, so a start without one leaves it out.
+        if self.os is None:
+            data.pop("os", None)
         if not self.auth_ids:
             data.pop("auth_retry", None)
         # Let the API apply its default so ordinary starts also work with older APIs.
@@ -1447,17 +1433,67 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
             )
         return data
 
-    @model_validator(mode="after")
-    def validate_advanced_stealth_cdp_url(self) -> "SessionStartRequest":
-        if self.advanced_stealth and self.cdp_url is not None:
-            raise ValueError("advanced_stealth cannot be used with an external cdp_url")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def check_android_viewport(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        data = cast(dict[str, Any], values)
+        if data.get("os") != "android":
+            return data
+        # An Android session's viewport comes from its device, so the configured
+        # viewport defaults do not apply to it.
+        explicit = [
+            name for name in ("viewport_width", "viewport_height", "aspect_ratio") if data.get(name) is not None
+        ]
+        if explicit:
+            raise ValueError(
+                f"os='android' cannot be set together with {', '.join(explicit)}: the viewport comes from the device"
+            )
+        # A copy: the caller's dictionary keeps its own keys.
+        return {**data, "viewport_width": None, "viewport_height": None}
 
 
 class LocalSessionStartRequest(_SessionStartRequest[BrowserType]):
     """Request for starting a browser session on the local machine."""
 
     headless: Annotated[bool, Field(description="Whether to run the local browser in headless mode.")] = config.headless
+    cdp_url: Annotated[
+        str | None, Field(description="The CDP URL of a running browser to connect to, instead of launching one.")
+    ] = config.cdp_url
+
+    @override
+    def _external_cdp(self) -> bool:
+        return self.cdp_url is not None
+
+    @model_validator(mode="after")
+    def validate_cdp_url_constraints(self) -> Self:
+        """
+        Validate that browser settings are left to the external CDP provider.
+
+        Raises:
+            ValueError: If cdp_url is provided with browser settings that must be configured by the provider.
+        """
+        if self.cdp_url is not None:
+            if self.proxies:
+                raise ValueError("Proxies must be configured by the external CDP provider, not by Notte")
+            if self.user_agent is not None:
+                raise ValueError(
+                    "When cdp_url is provided, user_agent must be None. Set the user agent with your external session CDP provider."
+                )
+            if self.chrome_args is not None:
+                raise ValueError(
+                    "When cdp_url is provided, chrome_args must be None. Set the chrome arguments with your external session CDP provider."
+                )
+            if self.viewport_width is not None:
+                raise ValueError(
+                    "When cdp_url is provided, viewport_width must be None. Set the viewport width with your external session CDP provider."
+                )
+            if self.viewport_height is not None:
+                raise ValueError(
+                    "When cdp_url is provided, viewport_height must be None. Set the viewport height with your external session CDP provider."
+                )
+        return self
 
     @model_validator(mode="after")
     def validate_local_cdp_headless(self) -> "LocalSessionStartRequest":
@@ -1486,15 +1522,27 @@ class SessionListRequestDict(ListRequestDict, total=False):
 
     Args:
         include_system: Include internal sessions whose response has ``system_hidden=True``.
+        tags: Only sessions with every one of these tags (exact match).
     """
 
     include_system: bool | None
+    tags: dict[str, str] | None
 
 
 class SessionListRequest(ListRequest):
     include_system: Annotated[
         bool | None,
         Field(description="Include internal sessions whose response has system_hidden=True."),
+    ] = None
+    tags: Annotated[
+        dict[str, str] | None,
+        Field(
+            description=(
+                "Only sessions with every one of these tags, sent as `tags[<key>]=<value>`. "
+                "Exact match; several keys must all match."
+            ),
+            max_length=_SESSION_TAGS_MAX_KEYS,
+        ),
     ] = None
 
 
@@ -1550,6 +1598,11 @@ class SecretProxySummary(SdkResponse):
         list[str],
         Field(description="SHA-256 fingerprints (hex) of the trusted CA certificates."),
     ] = Field(default_factory=list)
+
+
+class SessionWarning(SdkResponse):
+    code: Annotated[str, Field(description="Stable machine-readable warning code.")]
+    message: Annotated[str, Field(description="Human-readable explanation of the warning.")]
 
 
 class SessionResponse(SdkResponse):
@@ -1660,6 +1713,30 @@ class SessionResponse(SdkResponse):
             description="Whether the session can be paused now (POST /sessions/{session_id}/pause). Only in a status read."
         ),
     ] = False
+    started_without_proxy: Annotated[
+        bool,
+        Field(
+            description=(
+                "True when the session asked for the default managed proxy, none was available, and it started "
+                "without a proxy instead (its traffic leaves from Notte's own IP addresses). A workspace turns "
+                "this fallback off in Settings > Proxies; its starts then fail instead."
+            )
+        ),
+    ] = False
+    warnings: Annotated[
+        list[SessionWarning],
+        Field(
+            description=(
+                "Conditions the session started with that the caller should know about, such as "
+                "`PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` when no managed proxy was available and the session "
+                "runs without one."
+            )
+        ),
+    ] = Field(default_factory=list)
+    tags: Annotated[
+        dict[str, str],
+        Field(description="The tags the session started with (`tags` on session start). Empty when it has none."),
+    ] = Field(default_factory=dict)
 
     @field_validator("closed_at", mode="before")
     @classmethod
@@ -1713,6 +1790,15 @@ class SessionFile(BaseModel):
     created_at: dt.datetime
     expires_at: dt.datetime
     source: FileSource
+    browser_download_id: Annotated[
+        str | None,
+        Field(
+            description=(
+                "The browser's id for the download this file came from: Chrome's download guid, which a CDP client "
+                "reads from `Browser.downloadWillBegin`. Null for files that did not come from a browser download."
+            )
+        ),
+    ] = None
 
 
 class ListFilesResponse(SdkResponse):
@@ -1747,6 +1833,35 @@ class DownloadFileRequest(SdkRequest):
 
 class TabSessionDebugRequest(SdkRequest):
     tab_idx: int
+
+
+# ############################################################
+# Session steps (GET /sessions/{session_id}/steps)
+# ############################################################
+
+
+class SessionStepsRequest(SdkRequest):
+    cursor: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Opaque cursor from a previous page's `next_cursor`. Omit it for the first page. "
+                "A 400 response means the cursor is no longer valid: restart from the first page."
+            )
+        ),
+    ] = None
+    limit: Annotated[int | None, Field(description="Maximum number of steps in the page.")] = None
+
+
+class SessionStepsResponse(SdkResponse):
+    # Each step has the shape of an item of `SessionResponse.steps`.
+    steps: Annotated[list[dict[str, Any]], Field(description="Steps of the session, in order")] = Field(
+        default_factory=lambda: []
+    )
+    next_cursor: Annotated[
+        str | None,
+        Field(description="Cursor of the next page, passed back as is; null on the last page."),
+    ] = None
 
 
 class TabSessionDebugResponse(SdkResponse):
@@ -2024,6 +2139,46 @@ class ProfileCreateRequest(SdkRequest):
     name: Annotated[str | None, Field(description="Name of the profile")] = None
 
 
+class ProfileNotteProxy(NotteProxy):
+    """A Notte proxy saved in a profile's session config."""
+
+
+class ProfileSessionConfig(SdkResponse):
+    """Session start settings saved on a profile. A session started with the profile applies them by default."""
+
+    proxies: Annotated[
+        Annotated[list[ProfileNotteProxy], Field(max_length=1)] | bool | None,
+        Field(
+            description=(
+                "The Notte proxy to use, or true/false to enable or disable the default proxies. "
+                "External proxies cannot be saved on a profile."
+            )
+        ),
+    ] = None
+    browser_type: Annotated[Literal["chromium", "chrome"] | None, Field(description="The browser type to use.")] = None
+    solve_captchas: Annotated[bool | None, Field(description="Whether to try to automatically solve captchas")] = None
+    block_ads: Annotated[bool | None, Field(description="Whether to block ads and trackers")] = None
+    user_agent: Annotated[str | None, Field(description="The user agent to use for the session")] = None
+    viewport_width: Annotated[int | None, Field(description="The width of the viewport")] = None
+    viewport_height: Annotated[int | None, Field(description="The height of the viewport")] = None
+    idle_timeout_minutes: Annotated[
+        int | None, Field(description="Idle timeout in minutes (resets on each operation).")
+    ] = None
+    max_duration_minutes: Annotated[int | None, Field(description="Maximum session lifetime in minutes.")] = None
+    start_url: Annotated[
+        str | None,
+        Field(description="An http(s) URL the session opens in its first tab before the start returns."),
+    ] = None
+
+
+class ProfileSessionConfigResponse(SdkResponse):
+    profile_id: str
+    session_config: Annotated[
+        ProfileSessionConfig | None,
+        Field(description="The session config saved on the profile, or null when none is saved"),
+    ] = None
+
+
 class ProfileResponse(SdkResponse):
     profile_id: Annotated[str, Field(description="Profile ID (format: notte-profile-{16 hex chars})")]
     name: Annotated[str | None, Field(description="Profile name")]
@@ -2033,6 +2188,15 @@ class ProfileResponse(SdkResponse):
         list[str],
         Field(description="List of domains with persisted browser state (cookies, localStorage, sessionStorage)"),
     ] = Field(default_factory=list)
+    session_config: Annotated[
+        ProfileSessionConfig | None,
+        Field(
+            description=(
+                "The session settings saved on the profile, which a session started with it applies by default, "
+                "or null when none are saved."
+            )
+        ),
+    ] = None
 
 
 class ProfileListRequestDict(TypedDict, total=False):
@@ -2077,7 +2241,7 @@ class PersonaCreateRequest(SdkRequest):
     email_domain: Annotated[
         str | None,
         Field(
-            description="Domain of the persona's email address, for the `notte` provider only. Defaults to the standard domain; other configured domains are listed by GET /personas/create/email-domains."
+            description="Domain of the persona's email address, for the `notte` provider only. Defaults to the standard domain. Any other domain must be one Notte has enabled; other values are refused with the list of allowed domains."
         ),
     ] = None
 
@@ -2598,12 +2762,14 @@ class CreateFunctionRequestDict(TypedDict, total=True):
 
     Args:
         path: The path to the function to upload.
+        sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
     """
 
     path: Required[str]
     name: NotRequired[str | None]
     description: NotRequired[str | None]
     shared: NotRequired[bool]
+    sdk_generation: NotRequired[Literal["v19", "v110"] | None]
 
 
 class UpdateFunctionRequestDict(TypedDict):
@@ -2613,10 +2779,12 @@ class UpdateFunctionRequestDict(TypedDict):
         path: The path to the function to upload.
         function_id: The ID of the function to update.
         version: The version of the function to update.
+        sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
     """
 
     path: str
     version: NotRequired[str | None]
+    sdk_generation: NotRequired[Literal["v19", "v110"] | None]
 
 
 class GetFunctionRequestDict(TypedDict, total=False):
@@ -2656,7 +2824,7 @@ class RunFunctionRequestDict(TypedDict, total=False):
         local: Whether to run the function locally.
     """
 
-    function_id: str
+    function_id: str | None
     variables: dict[str, Any]
     stream: bool
     runtime: FunctionRuntime | None
@@ -2664,9 +2832,12 @@ class RunFunctionRequestDict(TypedDict, total=False):
 
 class RunFunctionRequest(SdkRequest):
     function_id: Annotated[
-        str,
-        Field(description="The ID of the function to run", validation_alias=AliasChoices("workflow_id", "function_id")),
-    ]
+        str | None,
+        Field(
+            description="The ID of the function to run. Optional: the path already names it.",
+            validation_alias=AliasChoices("workflow_id", "function_id"),
+        ),
+    ] = None
     variables: Annotated[dict[str, Any], Field(description="The variables to run the function with")]
     runtime: Annotated[
         FunctionRuntime | None, Field(description="Override the saved function runtime; omit to inherit its default")
@@ -2683,6 +2854,12 @@ class CreateFunctionRequest(SdkRequest):
     name: Annotated[str | None, Field(description="The name of the function")] = None
     description: Annotated[str | None, Field(description="The description of the function")] = None
     shared: Annotated[bool, Field(description="Whether the function is public and shared with other users")] = False
+    sdk_generation: Annotated[
+        Literal["v19", "v110"] | None,
+        Field(
+            description="The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed."
+        ),
+    ] = None
 
 
 class ForkFunctionRequest(SdkRequest):
@@ -2709,6 +2886,12 @@ class GetFunctionResponse(SdkResponse):
     status: Annotated[str, Field(description="The status of the function")]
     name: Annotated[str | None, Field(description="The name of the function")] = None
     description: Annotated[str | None, Field(description="The description of the function")] = None
+    slug: Annotated[
+        str | None,
+        Field(
+            description="The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
+        ),
+    ] = None
     shared: Annotated[bool, Field(description="Whether the function is public and can beshared with other users")] = (
         False
     )
@@ -2738,6 +2921,12 @@ class UpdateFunctionRequest(SdkRequest):
         Field(description="The path to the function code to upload"),
     ]
     version: Annotated[str | None, Field(description="The version of the function to update")] = None
+    sdk_generation: Annotated[
+        Literal["v19", "v110"] | None,
+        Field(
+            description="The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed."
+        ),
+    ] = None
 
 
 class GetFunctionRequest(SdkRequest):
@@ -2953,3 +3142,203 @@ class ListFunctionRunsResponse(SdkResponse):
     page_size: Annotated[int, Field(description="Number of items per page")]
     has_next: Annotated[bool, Field(description="Whether there are more pages")]
     has_previous: Annotated[bool, Field(description="Whether there are previous pages")]
+
+
+# Generated by scripts/generate_types_all.py: public names defined here and `import X as X` re-exports.
+# A star import of this module must not re-export the modules and helpers it imports (os, json, Path, ...).
+__all__ = [
+    "ActRequest",
+    "ActRequestDict",
+    "ActResult",
+    "ActionUnion",
+    "ActionValidation",
+    "AddCredentialsRequest",
+    "AddCredentialsRequestDict",
+    "AddCredentialsResponse",
+    "AddCreditCardRequest",
+    "AddCreditCardRequestDict",
+    "AddCreditCardResponse",
+    "AspectRatio",
+    "BaseAction",
+    "BrowserAction",
+    "BrowserType",
+    "CaptchaExecuteParams",
+    "CaptchaStatus",
+    "CheckRequest",
+    "CheckRequestDict",
+    "CheckResponse",
+    "Choice",
+    "ChooseRequest",
+    "ChooseRequestDict",
+    "Cookie",
+    "CreateFunctionRequest",
+    "CreateFunctionRequestDict",
+    "CreateFunctionRunRequest",
+    "CreateFunctionRunRequestDict",
+    "CreateFunctionRunResponse",
+    "CreatePhoneNumberRequest",
+    "CreatePhoneNumberRequestDict",
+    "CreatePhoneNumberResponse",
+    "Credential",
+    "CredentialsDict",
+    "CreditCardDict",
+    "DEFAULT_BROWSER_TYPE",
+    "DEFAULT_CHROME_ARGS",
+    "DEFAULT_HEADLESS_VIEWPORT_HEIGHT",
+    "DEFAULT_HEADLESS_VIEWPORT_WIDTH",
+    "DEFAULT_LIMIT_LIST_ITEMS",
+    "DEFAULT_MAX_NB_ACTIONS",
+    "DEFAULT_SESSION_IDLE_TIMEOUT_IN_MINUTES",
+    "DEFAULT_SESSION_MAX_DURATION_IN_MINUTES",
+    "DEFAULT_USER_AGENT",
+    "DEFAULT_VIEWPORT_HEIGHT",
+    "DEFAULT_VIEWPORT_WIDTH",
+    "DataSpace",
+    "DeleteCredentialsRequest",
+    "DeleteCredentialsRequestDict",
+    "DeleteCredentialsResponse",
+    "DeleteCreditCardRequest",
+    "DeleteCreditCardRequestDict",
+    "DeleteCreditCardResponse",
+    "DeleteFunctionResponse",
+    "DeletePersonaResponse",
+    "DeletePhoneNumberResponse",
+    "DeleteVaultRequest",
+    "DeleteVaultRequestDict",
+    "DeleteVaultResponse",
+    "DialogPolicy",
+    "DownloadFileRequest",
+    "EmailAttachment",
+    "EmailResponse",
+    "ExecutionRequest",
+    "ExecutionRequestDict",
+    "ExecutionResponse",
+    "ExecutionResult",
+    "ExecutionResultResponse",
+    "ExternalProxy",
+    "ExternalProxyDict",
+    "FileInfo",
+    "FileLinkResponse",
+    "FileSource",
+    "FileUploadResponse",
+    "ForkFunctionRequest",
+    "FunctionRunListItemResponse",
+    "FunctionRunResponse",
+    "FunctionRunStatus",
+    "FunctionRunUpdateRequest",
+    "FunctionRunUpdateRequestDict",
+    "FunctionRuntime",
+    "FunctionSdkGeneration",
+    "GetCookiesResponse",
+    "GetCredentialsRequest",
+    "GetCredentialsRequestDict",
+    "GetCredentialsResponse",
+    "GetCreditCardRequest",
+    "GetCreditCardRequestDict",
+    "GetCreditCardResponse",
+    "GetFunctionRequest",
+    "GetFunctionRequestDict",
+    "GetFunctionResponse",
+    "GetFunctionRunResponse",
+    "GetFunctionWithLinkResponse",
+    "InteractionAction",
+    "ListCredentialsRequest",
+    "ListCredentialsRequestDict",
+    "ListCredentialsResponse",
+    "ListFilesResponse",
+    "ListFunctionRunsRequest",
+    "ListFunctionRunsRequestDict",
+    "ListFunctionRunsResponse",
+    "ListFunctionsRequest",
+    "ListFunctionsRequestDict",
+    "ListFunctionsResponse",
+    "ListRequest",
+    "ListRequestDict",
+    "LocalSessionStartRequest",
+    "LocalSessionStartRequestDict",
+    "ManagedAuthOperation",
+    "ManagedAuthRunResponse",
+    "MessageReadRequest",
+    "MessageReadRequestDict",
+    "NodeSelectors",
+    "NotteProxy",
+    "NotteProxyDict",
+    "Observation",
+    "ObserveRequest",
+    "ObserveRequestDict",
+    "ObserveResponse",
+    "PaginationParams",
+    "PaginationParamsDict",
+    "ParameterInfo",
+    "PerceptionType",
+    "PersonaCreateRequest",
+    "PersonaCreateRequestDict",
+    "PersonaListRequest",
+    "PersonaListRequestDict",
+    "PersonaResponse",
+    "PlaywrightProxySettings",
+    "ProfileCreateRequest",
+    "ProfileCreateRequestDict",
+    "ProfileListRequest",
+    "ProfileListRequestDict",
+    "ProfileNotteProxy",
+    "ProfileResponse",
+    "ProfileSessionConfig",
+    "ProfileSessionConfigResponse",
+    "ProxyGeolocationCountry",
+    "ProxyGeolocationCountryCode",
+    "ProxySettings",
+    "ProxySettingsDict",
+    "ReplayResponse",
+    "RunFunctionRequest",
+    "RunFunctionRequestDict",
+    "SMSResponse",
+    "ScrapeMarkdownParamsDict",
+    "ScrapeParams",
+    "ScrapeParamsDict",
+    "ScrapeRequest",
+    "ScrapeRequestDict",
+    "ScrapeResponse",
+    "ScrapeStructuredParamsDict",
+    "SdkRequest",
+    "SdkResponse",
+    "SecretProxy",
+    "SecretProxyDict",
+    "SecretProxySummary",
+    "SessionAuthResponse",
+    "SessionDebugRecordingEvent",
+    "SessionDebugResponse",
+    "SessionFile",
+    "SessionFilesPage",
+    "SessionListRequest",
+    "SessionListRequestDict",
+    "SessionOffsetResponse",
+    "SessionOs",
+    "SessionProfile",
+    "SessionProfileDict",
+    "SessionResponse",
+    "SessionStartRequest",
+    "SessionStartRequestDict",
+    "SessionStepsRequest",
+    "SessionStepsResponse",
+    "SessionStopRequest",
+    "SessionStopRequestDict",
+    "SessionWarning",
+    "SetCookiesRequest",
+    "SetCookiesResponse",
+    "StartFunctionRunRequest",
+    "TabSessionDebugRequest",
+    "TabSessionDebugResponse",
+    "TabsData",
+    "TailnetProxy",
+    "TailnetProxyDict",
+    "UpdateFunctionRequest",
+    "UpdateFunctionRequestDict",
+    "UpdateFunctionRunResponse",
+    "VaultCreateRequest",
+    "VaultCreateRequestDict",
+    "VaultListRequest",
+    "VaultListRequestDict",
+    "WebSocketUrls",
+    "validate_url",
+]

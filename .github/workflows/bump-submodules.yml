@@ -9,6 +9,14 @@ on:
   schedule:
     - cron: '0 5 * * *' # daily at 05:00 UTC
   workflow_dispatch: # allow manual triggering
+    inputs:
+      head:
+        # update-bot-pr passes the attested head of an open submodule bump PR that main has
+        # moved past: the branch is rebuilt on main only while it is still at that commit,
+        # and the PR is closed if main no longer needs it.
+        description: Head commit of the open PR to replace (optional)
+        required: false
+        default: ''
 
 concurrency:
   group: bump-submodules
@@ -39,12 +47,12 @@ jobs:
           git submodule update --init --remote notte-cli
           echo "sha=$(git -C notte-cli rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: notte-cli/go.mod
           cache-dependency-path: notte-cli/go.sum
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Generate the CLI reference
         run: python3 docs/src/scripts/generate_cli_reference.py
@@ -63,6 +71,10 @@ jobs:
     needs: cli-reference
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
+    # Holds the bot app's key. Its deployment branch policy accepts only the refs this job runs from.
+    environment:
+      name: review-carryover
+      deployment: false
     env:
       BRANCH: chore/bump-submodules
     steps:
@@ -71,7 +83,8 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-          token: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # Every submodule is public. The bot token is created only for the push.
+          persist-credentials: false
 
       - name: Configure git
         run: |
@@ -142,13 +155,50 @@ jobs:
         if: steps.bump.outputs.changes == 'true'
         run: git add -A -- docs/src/cli-reference docs/src/docs.json docs/src/llms.txt
 
+      # Workflows: write because the branch is rebuilt on a newer main, and a push
+      # whose update includes workflow file changes needs it.
+      - name: Create the bot token
+        if: steps.bump.outputs.changes == 'true' || inputs.head != ''
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          # The Diffrey GitHub App opens, updates and merges every bot PR.
+          client-id: Iv23li09acz6kXEZl7fg
+          private-key: ${{ secrets.REVIEW_CARRYOVER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Close a PR main no longer needs
+        # update-bot-pr found it behind main at this head, and regenerated on main it
+        # changes nothing. Only while the PR is still at that head: a push made since is kept.
+        if: steps.bump.outputs.changes == 'false' && inputs.head != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          OLD_HEAD: ${{ inputs.head }}
+        run: |
+          set -euo pipefail
+          # A standalone assignment, so a failed lookup fails the step.
+          PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open \
+            --json number,headRefOid,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0] // empty | "\(.number) \(.headRefOid)"')
+          if [ -z "$PR" ]; then
+            exit 0
+          fi
+          read -r PR_NUMBER HEAD <<<"$PR"
+          if [ "$HEAD" != "$OLD_HEAD" ]; then
+            echo "::notice::PR #$PR_NUMBER moved since it was found behind main; leaving it open."
+            exit 0
+          fi
+          gh pr close "$PR_NUMBER" --comment "Closing: the submodules on main are already at the latest upstream commits."
+
       - name: Open or update the bump pull request
         if: steps.bump.outputs.changes == 'true'
         env:
-          # The same token as the checkout, so the push and the pull request come
-          # from a real account and the PR therefore runs CI.
-          GH_TOKEN: ${{ secrets.SUBMODULE_BUMP_PAT }}
+          # An app token, not the workflow token, so the push and the pull request run CI.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           SUMMARY: ${{ steps.bump.outputs.summary }}
+          OLD_HEAD: ${{ inputs.head }}
         run: |
           set -euo pipefail
 
@@ -161,9 +211,19 @@ jobs:
             "Opened by .github/workflows/bump-submodules.yml. Merges automatically once the required checks pass.")
 
           # Always rebuild the branch from the current main so it stays mergeable.
+          gh auth setup-git
           git checkout -B "$BRANCH"
           git commit -m "$TITLE"
-          git push --force origin "$BRANCH"
+          if [ -n "$OLD_HEAD" ]; then
+            if ! [[ "$OLD_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::The head input must be a full commit SHA."
+              exit 1
+            fi
+            # Replace only the head update-bot-pr found behind main; a push made since is kept.
+            git push --force-with-lease="$BRANCH:$OLD_HEAD" origin "$BRANCH"
+          else
+            git push --force origin "$BRANCH"
+          fi
 
           BODY_FILE="$RUNNER_TEMP/bot-pr-body.md"
           printf '%s\n\n<!-- bot-pr-run: %s -->\n' "$BODY" "$GITHUB_RUN_ID" > "$BODY_FILE"

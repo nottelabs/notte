@@ -150,10 +150,12 @@ def transform_bbox(
     img_height: int,
     viewport_width: float,
     viewport_height: float,
-    scale_increment: float = 0.25,
+    scale_increment: float = 0.0625,
 ) -> Rectangle:
     """Transform DOM coordinates to image coordinates"""
-    # Compute scale factors and round to nearest scale_increment
+    # Compute scale factors and round to nearest scale_increment. Sixteenths keep
+    # fractional device pixel ratios such as 2.625 or 2.8125 exact while still
+    # absorbing small screenshot and viewport size differences.
     scale_x = round(float(img_width / viewport_width) / scale_increment) * scale_increment
     scale_y = round(float(img_height / viewport_height) / scale_increment) * scale_increment
 

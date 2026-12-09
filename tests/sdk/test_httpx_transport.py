@@ -39,6 +39,7 @@ from notte_sdk._transport import (
     translate_error,
     with_query,
 )
+from notte_sdk.client_info import client_user_agent
 from notte_sdk.endpoints.base import BaseClient, NotteEndpoint
 from notte_sdk.errors import (
     NotteAPIError,
@@ -409,6 +410,11 @@ def test_query_strings_match_requests(params: dict[str, Any]) -> None:
     assert str(httpx.Request("GET", with_query(url, params)).url) == expected
 
 
+def test_a_mapping_query_parameter_is_sent_as_a_deep_object() -> None:
+    url = with_query(f"{SERVER}/sessions/", {"page": 1, "tags": {"user": "u 1", "team": "a&b", "skip": None}})
+    assert httpx.URL(url).params.multi_items() == [("page", "1"), ("tags[user]", "u 1"), ("tags[team]", "a&b")]
+
+
 def multipart(content_type: str, body: bytes) -> list[tuple[str, str | None, bytes, str | None]]:
     message = BytesParser().parsebytes(f"Content-Type: {content_type}\r\n\r\n".encode() + body)
     parts = []
@@ -515,8 +521,8 @@ def test_request_timeouts_and_headers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert headers["accept"] == "*/*"
     assert headers["connection"] == "keep-alive"
     assert "gzip" in headers["accept-encoding"]
-    # The default user agent names the HTTP library, as python-requests/X did.
-    assert headers["user-agent"] == f"python-httpx/{httpx.__version__}"
+    # API calls name the SDK (and the CI job running it); other hosts keep httpx's default.
+    assert headers["user-agent"] == client_user_agent()
 
 
 def test_cookies_are_not_kept_between_calls(monkeypatch: pytest.MonkeyPatch) -> None:

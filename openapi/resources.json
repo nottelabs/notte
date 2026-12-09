@@ -58,6 +58,9 @@
       "idempotency-key"
     ]
   },
+  "create_share": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "credit_usage": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },
@@ -166,7 +169,10 @@
   "function_run_update_metadata": {
     "method": "runUpdateMetadata",
     "resource": "functions",
-    "telemetry": null
+    "telemetry": null,
+    "pythonHiddenKeywords": [
+      "execution_claim_id"
+    ]
   },
   "function_runtime_health": {
     "method": "runtimeHealth",
@@ -307,6 +313,9 @@
     "resource": "sessions",
     "telemetry": "cloud.session.list"
   },
+  "list_shares": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "list_vaults": {
     "method": "list",
     "pythonUnwrapItems": true,
@@ -333,6 +342,12 @@
   },
   "managed_auth_connect_link_create": {
     "exclude": "Specialized transport or non-resource API; retained by the existing handwritten client."
+  },
+  "managed_checkout_run_read": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "managed_checkout_run_start": {
+    "exclude": "New in the API; no SDK wrapper yet."
   },
   "maps_search": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
@@ -453,6 +468,21 @@
     "resource": "profiles",
     "telemetry": "cloud.profile.list"
   },
+  "profile_session_config_delete": {
+    "method": "sessionConfigDelete",
+    "resource": "profiles",
+    "telemetry": null
+  },
+  "profile_session_config_get": {
+    "method": "sessionConfigGet",
+    "resource": "profiles",
+    "telemetry": null
+  },
+  "profile_session_config_set": {
+    "method": "sessionConfigSet",
+    "resource": "profiles",
+    "telemetry": null
+  },
   "profile_state_set": {
     "method": "stateSet",
     "resource": "profiles",
@@ -460,6 +490,9 @@
   },
   "ready_check": {
     "exclude": "Specialized transport or non-resource API; retained by the existing handwritten client."
+  },
+  "recommend_launch_preset": {
+    "exclude": "Pilot API: production does not serve it yet (403 during the pilot); no SDK wrapper until it is generally available."
   },
   "retrieve": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
@@ -475,6 +508,9 @@
   },
   "retry": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+  },
+  "revoke_share": {
+    "exclude": "New in the API; no SDK wrapper yet."
   },
   "rotate_secret": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
@@ -560,10 +596,16 @@
     "resource": "sessions",
     "telemetry": "cloud.session.status"
   },
+  "session_steps": {
+    "exclude": "Behind a rollout flag that is off on prod; no high-level resource wrapper until it ships."
+  },
   "session_stop": {
     "method": "stop",
     "resource": "sessions",
     "telemetry": "cloud.session.stop"
+  },
+  "shared_session": {
+    "exclude": "New in the API; no SDK wrapper yet."
   },
   "store_secret": {
     "exclude": "Specialized transport or non-resource API; retained by the existing handwritten client."

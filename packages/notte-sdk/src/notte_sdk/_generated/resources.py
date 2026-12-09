@@ -54,6 +54,7 @@ from notte_sdk._generated.typing import (
     ProfileCreateRequestDict,
     ProfileDuplicateRequestDict,
     ProfileListRequestDict,
+    ProfileSessionConfigDict,
     ProfileStateImportRequestDict,
     RunPayloadUploadRequestDict,
     SessionListRequestDict,
@@ -427,7 +428,7 @@ class SessionsOperations(BaseClient):
 
     @track_usage("cloud.session.list")
     def list(self, **data: Unpack[SessionListRequestDict]) -> Sequence[core.SessionResponse]:
-        "List Sessions (`GET /sessions/`)."
+        "List Sessions (`GET /sessions/`).\n\nList all sessions for the authenticated user.\n\nBy default, returns the last 10 active sessions.\nSessions are ordered by creation date (newest first)."
         request = wire_request(core.SessionListRequest, data)
         return self.request_list(api.list_sessions(params=request))
 
@@ -471,7 +472,7 @@ class SessionsOperations(BaseClient):
     def execute(
         self, session_id: str, body: actions.BaseAction, **data: Unpack[PageExecuteParametersQueryDict]
     ) -> core.ExecutionResultResponse:
-        'Page Execute (`POST /sessions/{session_id}/page/execute`).\n\nRun one action on the session\'s current page.\n\n## While a CAPTCHA is being solved\n\nWhile a CAPTCHA on the page is unsolved or being solved (automatically with `solve_captchas: true`, or after a `captcha_solve` action), the action is **not run**. The request still answers HTTP 200, at once, with:\n\n- `success: false` and `action_executed: false`\n- `code: "captcha_in_progress"`, with a human-readable `message` that can vary\n- `captcha`: the solve\'s `captcha_id`, `page_id`, `generation`, `state: "solving"` and `retry_after_ms`\n\nThis applies to every action except `goto`, `wait` included: `{"type": "wait", "time_ms": 5000}` returns right away without waiting. An HTTP 200 does not mean the action ran: check `action_executed`, `code` and `captcha.state` on every response, not `message`.\n\nTo wait for the solve, either:\n\n- poll it: send `{"type": "captcha_solve"}` with the query parameter `captcha_id` set to `captcha.captcha_id`, every `retry_after_ms`, until `captcha.state` is no longer `"solving"`. A poll is read-only: it runs no action and starts no new solve.\n- or sleep on your side for `retry_after_ms` and send the action again.\n\nA solve ends `solved` (`code: "captcha_solved"`), `failed` (`code: "captcha_failed"`) or `cancelled` (`code: "captcha_cancelled"`, for example after a `goto`). With `solve_captchas: true`, after `failed`, actions on that page keep answering `captcha_failed` without running while the CAPTCHA is still there; a `goto` still runs.\n\nWhen the site rejects the answer our solver delivered and shows the CAPTCHA again right away, the solve ends `failed` with `code: "captcha_rejected"` and `captcha.failure_reason: "rejected"`, and solving stops for that CAPTCHA on the page: actions on that page keep answering `captcha_rejected` without running while it is there. A site that does this usually rejects every answer in the same browser session, so start a new session (for example through another proxy) instead of waiting. A `captcha_solve` action still tries again.\n\nAfter `solved`, send the action again only if its response had `action_executed: false`. To make sure it runs on the same page, add the query parameters `target_page_id` and `target_generation` from the last `captcha` status; if the page changed, the answer is `code: "captcha_page_changed"` and nothing runs. An action that ran and then brought up a CAPTCHA answers `action_executed: true` with a `captcha` status: keep its result, poll the solve, and do not send the action again.\n\nA `goto` is never blocked: it ends a solve in progress. `captcha_timeout_seconds` (default 180) is the budget of a solve the request starts. `observe`, `scrape` and `screenshot` are not blocked by a solve: they read the page as it is.'
+        'Page Execute (`POST /sessions/{session_id}/page/execute`).\n\nRun one action on the session\'s current page.\n\n## While a CAPTCHA is being solved\n\nWhile a CAPTCHA on the page is unsolved or being solved (automatically with `solve_captchas: true`, or after a `captcha_solve` action), the action is **not run**. The request still answers HTTP 200, at once, with:\n\n- `success: false` and `action_executed: false`\n- `code: "captcha_in_progress"`, with a human-readable `message` that can vary\n- `captcha`: the solve\'s `captcha_id`, `page_id`, `generation`, `state: "solving"` and `retry_after_ms`\n\nThis applies to every action except `goto`, `wait` included: `{"type": "wait", "time_ms": 5000}` returns right away without waiting. An HTTP 200 does not mean the action ran: check `action_executed`, `code` and `captcha.state` on every response, not `message`.\n\nTo wait for the solve, either:\n\n- poll it: send `{"type": "captcha_solve"}` with the query parameter `captcha_id` set to `captcha.captcha_id`, every `retry_after_ms`, until `captcha.state` is no longer `"solving"`. A poll is read-only: it runs no action and starts no new solve.\n- or sleep on your side for `retry_after_ms` and send the action again.\n\nA solve ends `solved` (`code: "captcha_solved"`), `failed` (`code: "captcha_failed"`) or `cancelled` (`code: "captcha_cancelled"`, for example after a `goto`). With `solve_captchas: true`, after `failed`, actions on that page keep answering `captcha_failed` without running while the CAPTCHA is still there; a `goto` still runs.\n\nWhen the site rejects the answers our solver delivers, solving that CAPTCHA stops on the page: at once when the site\'s own response refuses an answer, or after 3 answers in a row that the site took and then showed the CAPTCHA again right away (before the third, the CAPTCHA is solved again). The solve then ends `failed` with `code: "captcha_rejected"` and `captcha.failure_reason: "rejected"`: actions on that page keep answering `captcha_rejected` without running while it is there. A site that refuses an answer this way often refuses every later one in the same browser session, so start a new session (for example through another proxy) instead of waiting. A `captcha_solve` action still tries again.\n\nAfter `solved`, send the action again only if its response had `action_executed: false`. To make sure it runs on the same page, add the query parameters `target_page_id` and `target_generation` from the last `captcha` status; if the page changed, the answer is `code: "captcha_page_changed"` and nothing runs. An action that ran and then brought up a CAPTCHA answers `action_executed: true` with a `captcha` status: keep its result, poll the solve, and do not send the action again.\n\nA `goto` cancels a solve in progress, then waits for that solve to release the page: when this takes longer than the request\'s remaining time, the answer is `code: "captcha_check_timeout"` and the `goto` did not navigate. `captcha_timeout_seconds` (default 180) is the budget of a solve the request starts. An action, a `goto` too, can first wait for a CAPTCHA check already running on the page, and any action but a `goto` then checks the page itself. When that wait or check cannot finish within the request\'s time and no solve is in progress, the answer is `code: "captcha_check_timeout"` with `action_executed: false`: the action did not run (a `goto` did not navigate), so send it again. `observe`, `scrape` and `screenshot` are not blocked by a solve: they read the page as it is.'
         request = wire_request(models.PageExecuteParametersQuery, data)
         return self.request(page_api.page_execute(session_id, body, params=request))
 
@@ -534,7 +535,7 @@ class SessionsOperations(BaseClient):
     def network_logs(
         self, session_id: str, **data: Unpack[SessionNetworkLogsParametersQueryDict]
     ) -> models.NetworkLogsResponse:
-        "Session Network Logs (`GET /sessions/{session_id}/network/logs`)."
+        "Session Network Logs (`GET /sessions/{session_id}/network/logs`).\n\nRetrieve network request/response logs for a session.\n\nReturns a list of batch files containing XHR/Fetch requests and responses\nthat occurred during the session. Each batch file is a JSON file containing\nmultiple requests and responses grouped together.\n\nViewer links (``interact`` tokens) get download URLs to a redacted copy of\neach batch instead, without bodies and with credential headers redacted.\nBatches recorded before the copy existed have no download URL.\n\nArgs:\n    session_id: The ID of the session\n    auth: User authentication metadata\n    limit: Maximum number of batch files to return (default: 100, max: 1000)\n    download: Whether to include presigned download URLs\n\nReturns:\n    NetworkLogsResponse containing list of batch files with optional download URLs"
         request = wire_request(models.SessionNetworkLogsParametersQuery, data)
         return self.request(api.session_network_logs(session_id, params=request))
 
@@ -560,7 +561,7 @@ class SessionsOperations(BaseClient):
 
     @track_usage("cloud.session.replay")
     def replay(self, session_id: str) -> core.ReplayResponse:
-        "Session Replay (`GET /sessions/{session_id}/replay`)."
+        "Session Replay (`GET /sessions/{session_id}/replay`).\n\nGet presigned URLs for session replay (HLS playlist with signed segment URLs).\n\nThis endpoint:\n1. Verifies session ownership\n2. Fetches the HLS playlist from S3\n3. Rewrites segment URLs to presigned S3 URLs\n4. Returns the modified playlist and MP4 URL if available\n\nThe returned playlist_content can be used directly with any HLS player.\nAll segment URLs in the playlist are presigned and valid for 1 hour.\n\nReturns:\n    ReplayResponse with playlist content and optional MP4 URL\n\nMissing replays include `replay_status` and `retryable` in the error body:\n`unavailable` (410) confirms capture ended without frames; `failed` (404)\nreports a recorded upload/transcoding failure; `processing` (404)\npermits bounded polling; `waiting_for_session` (404) requires session close;\n`unknown` (404) means processing cannot be confirmed and permits manual retry."
         return self.request(api.session_replay(session_id))
 
     @track_usage("cloud.session.start")
@@ -571,7 +572,7 @@ class SessionsOperations(BaseClient):
 
     @track_usage("cloud.session.status")
     def status(self, session_id: str) -> core.SessionResponse:
-        "Session Status (`GET /sessions/{session_id}`)."
+        "Session Status (`GET /sessions/{session_id}`).\n\nGet the current status of a session, including its metadata and state.\n\nYou can retrieve the status of a session at any time whether it is active or not.\n\nSession states also contain all steps (i.e actions and observations) performed during the session.\nYou can use this information to reconstruct the session execution and diagnose potential issues."
         return self.request(api.session_status(session_id))
 
     @track_usage("cloud.session.stop")
@@ -648,7 +649,7 @@ class AsyncSessionsOperations(AsyncBaseClient):
 
     @track_usage("cloud.session.list")
     async def list(self, **data: Unpack[SessionListRequestDict]) -> Sequence[core.SessionResponse]:
-        "List Sessions (`GET /sessions/`)."
+        "List Sessions (`GET /sessions/`).\n\nList all sessions for the authenticated user.\n\nBy default, returns the last 10 active sessions.\nSessions are ordered by creation date (newest first)."
         request = wire_request(core.SessionListRequest, data)
         return await self.request_list(api.list_sessions(params=request))
 
@@ -694,7 +695,7 @@ class AsyncSessionsOperations(AsyncBaseClient):
     async def execute(
         self, session_id: str, body: actions.BaseAction, **data: Unpack[PageExecuteParametersQueryDict]
     ) -> core.ExecutionResultResponse:
-        'Page Execute (`POST /sessions/{session_id}/page/execute`).\n\nRun one action on the session\'s current page.\n\n## While a CAPTCHA is being solved\n\nWhile a CAPTCHA on the page is unsolved or being solved (automatically with `solve_captchas: true`, or after a `captcha_solve` action), the action is **not run**. The request still answers HTTP 200, at once, with:\n\n- `success: false` and `action_executed: false`\n- `code: "captcha_in_progress"`, with a human-readable `message` that can vary\n- `captcha`: the solve\'s `captcha_id`, `page_id`, `generation`, `state: "solving"` and `retry_after_ms`\n\nThis applies to every action except `goto`, `wait` included: `{"type": "wait", "time_ms": 5000}` returns right away without waiting. An HTTP 200 does not mean the action ran: check `action_executed`, `code` and `captcha.state` on every response, not `message`.\n\nTo wait for the solve, either:\n\n- poll it: send `{"type": "captcha_solve"}` with the query parameter `captcha_id` set to `captcha.captcha_id`, every `retry_after_ms`, until `captcha.state` is no longer `"solving"`. A poll is read-only: it runs no action and starts no new solve.\n- or sleep on your side for `retry_after_ms` and send the action again.\n\nA solve ends `solved` (`code: "captcha_solved"`), `failed` (`code: "captcha_failed"`) or `cancelled` (`code: "captcha_cancelled"`, for example after a `goto`). With `solve_captchas: true`, after `failed`, actions on that page keep answering `captcha_failed` without running while the CAPTCHA is still there; a `goto` still runs.\n\nWhen the site rejects the answer our solver delivered and shows the CAPTCHA again right away, the solve ends `failed` with `code: "captcha_rejected"` and `captcha.failure_reason: "rejected"`, and solving stops for that CAPTCHA on the page: actions on that page keep answering `captcha_rejected` without running while it is there. A site that does this usually rejects every answer in the same browser session, so start a new session (for example through another proxy) instead of waiting. A `captcha_solve` action still tries again.\n\nAfter `solved`, send the action again only if its response had `action_executed: false`. To make sure it runs on the same page, add the query parameters `target_page_id` and `target_generation` from the last `captcha` status; if the page changed, the answer is `code: "captcha_page_changed"` and nothing runs. An action that ran and then brought up a CAPTCHA answers `action_executed: true` with a `captcha` status: keep its result, poll the solve, and do not send the action again.\n\nA `goto` is never blocked: it ends a solve in progress. `captcha_timeout_seconds` (default 180) is the budget of a solve the request starts. `observe`, `scrape` and `screenshot` are not blocked by a solve: they read the page as it is.'
+        'Page Execute (`POST /sessions/{session_id}/page/execute`).\n\nRun one action on the session\'s current page.\n\n## While a CAPTCHA is being solved\n\nWhile a CAPTCHA on the page is unsolved or being solved (automatically with `solve_captchas: true`, or after a `captcha_solve` action), the action is **not run**. The request still answers HTTP 200, at once, with:\n\n- `success: false` and `action_executed: false`\n- `code: "captcha_in_progress"`, with a human-readable `message` that can vary\n- `captcha`: the solve\'s `captcha_id`, `page_id`, `generation`, `state: "solving"` and `retry_after_ms`\n\nThis applies to every action except `goto`, `wait` included: `{"type": "wait", "time_ms": 5000}` returns right away without waiting. An HTTP 200 does not mean the action ran: check `action_executed`, `code` and `captcha.state` on every response, not `message`.\n\nTo wait for the solve, either:\n\n- poll it: send `{"type": "captcha_solve"}` with the query parameter `captcha_id` set to `captcha.captcha_id`, every `retry_after_ms`, until `captcha.state` is no longer `"solving"`. A poll is read-only: it runs no action and starts no new solve.\n- or sleep on your side for `retry_after_ms` and send the action again.\n\nA solve ends `solved` (`code: "captcha_solved"`), `failed` (`code: "captcha_failed"`) or `cancelled` (`code: "captcha_cancelled"`, for example after a `goto`). With `solve_captchas: true`, after `failed`, actions on that page keep answering `captcha_failed` without running while the CAPTCHA is still there; a `goto` still runs.\n\nWhen the site rejects the answers our solver delivers, solving that CAPTCHA stops on the page: at once when the site\'s own response refuses an answer, or after 3 answers in a row that the site took and then showed the CAPTCHA again right away (before the third, the CAPTCHA is solved again). The solve then ends `failed` with `code: "captcha_rejected"` and `captcha.failure_reason: "rejected"`: actions on that page keep answering `captcha_rejected` without running while it is there. A site that refuses an answer this way often refuses every later one in the same browser session, so start a new session (for example through another proxy) instead of waiting. A `captcha_solve` action still tries again.\n\nAfter `solved`, send the action again only if its response had `action_executed: false`. To make sure it runs on the same page, add the query parameters `target_page_id` and `target_generation` from the last `captcha` status; if the page changed, the answer is `code: "captcha_page_changed"` and nothing runs. An action that ran and then brought up a CAPTCHA answers `action_executed: true` with a `captcha` status: keep its result, poll the solve, and do not send the action again.\n\nA `goto` cancels a solve in progress, then waits for that solve to release the page: when this takes longer than the request\'s remaining time, the answer is `code: "captcha_check_timeout"` and the `goto` did not navigate. `captcha_timeout_seconds` (default 180) is the budget of a solve the request starts. An action, a `goto` too, can first wait for a CAPTCHA check already running on the page, and any action but a `goto` then checks the page itself. When that wait or check cannot finish within the request\'s time and no solve is in progress, the answer is `code: "captcha_check_timeout"` with `action_executed: false`: the action did not run (a `goto` did not navigate), so send it again. `observe`, `scrape` and `screenshot` are not blocked by a solve: they read the page as it is.'
         request = wire_request(models.PageExecuteParametersQuery, data)
         return await self.request(page_api.page_execute(session_id, body, params=request))
 
@@ -757,7 +758,7 @@ class AsyncSessionsOperations(AsyncBaseClient):
     async def network_logs(
         self, session_id: str, **data: Unpack[SessionNetworkLogsParametersQueryDict]
     ) -> models.NetworkLogsResponse:
-        "Session Network Logs (`GET /sessions/{session_id}/network/logs`)."
+        "Session Network Logs (`GET /sessions/{session_id}/network/logs`).\n\nRetrieve network request/response logs for a session.\n\nReturns a list of batch files containing XHR/Fetch requests and responses\nthat occurred during the session. Each batch file is a JSON file containing\nmultiple requests and responses grouped together.\n\nViewer links (``interact`` tokens) get download URLs to a redacted copy of\neach batch instead, without bodies and with credential headers redacted.\nBatches recorded before the copy existed have no download URL.\n\nArgs:\n    session_id: The ID of the session\n    auth: User authentication metadata\n    limit: Maximum number of batch files to return (default: 100, max: 1000)\n    download: Whether to include presigned download URLs\n\nReturns:\n    NetworkLogsResponse containing list of batch files with optional download URLs"
         request = wire_request(models.SessionNetworkLogsParametersQuery, data)
         return await self.request(api.session_network_logs(session_id, params=request))
 
@@ -783,7 +784,7 @@ class AsyncSessionsOperations(AsyncBaseClient):
 
     @track_usage("cloud.session.replay")
     async def replay(self, session_id: str) -> core.ReplayResponse:
-        "Session Replay (`GET /sessions/{session_id}/replay`)."
+        "Session Replay (`GET /sessions/{session_id}/replay`).\n\nGet presigned URLs for session replay (HLS playlist with signed segment URLs).\n\nThis endpoint:\n1. Verifies session ownership\n2. Fetches the HLS playlist from S3\n3. Rewrites segment URLs to presigned S3 URLs\n4. Returns the modified playlist and MP4 URL if available\n\nThe returned playlist_content can be used directly with any HLS player.\nAll segment URLs in the playlist are presigned and valid for 1 hour.\n\nReturns:\n    ReplayResponse with playlist content and optional MP4 URL\n\nMissing replays include `replay_status` and `retryable` in the error body:\n`unavailable` (410) confirms capture ended without frames; `failed` (404)\nreports a recorded upload/transcoding failure; `processing` (404)\npermits bounded polling; `waiting_for_session` (404) requires session close;\n`unknown` (404) means processing cannot be confirmed and permits manual retry."
         return await self.request(api.session_replay(session_id))
 
     @track_usage("cloud.session.start")
@@ -794,7 +795,7 @@ class AsyncSessionsOperations(AsyncBaseClient):
 
     @track_usage("cloud.session.status")
     async def status(self, session_id: str) -> core.SessionResponse:
-        "Session Status (`GET /sessions/{session_id}`)."
+        "Session Status (`GET /sessions/{session_id}`).\n\nGet the current status of a session, including its metadata and state.\n\nYou can retrieve the status of a session at any time whether it is active or not.\n\nSession states also contain all steps (i.e actions and observations) performed during the session.\nYou can use this information to reconstruct the session execution and diagnose potential issues."
         return await self.request(api.session_status(session_id))
 
     @track_usage("cloud.session.stop")
@@ -929,40 +930,40 @@ class PersonasOperations(BaseClient):
         )
 
     def list(self, **data: Unpack[PersonaListRequestDict]) -> Sequence[models.PersonaResponse]:
-        "List Personas (`GET /personas`)."
+        "List Personas (`GET /personas`).\n\nRetrieves all active personas associated to the user's account."
         request = wire_request(core.PersonaListRequest, data)
         return self.request_list(api.list_personas(params=request))
 
     @track_usage("cloud.personas.create")
     def create(self, **data: Unpack[PersonaCreateRequestDict]) -> models.PersonaResponse:
-        "Persona Create (`POST /personas/create`)."
+        "Persona Create (`POST /personas/create`).\n\nCreate a new persona, i.e. a digital identity for your agent.\nBy default, a persona holds a ID (name), email address, and can be attributed a phone number and a secure vault to store credentials.\n\nYou can update the `create_vault` parameter and `create_phone_number` parameters to create a persona with a vault and a phone number.\nAn optional `name` can be provided to label the persona; it can also be changed later via `PATCH /personas/{persona_id}`."
         request = wire_request(models.PersonaCreateRequest, data)
         return self.request(api.persona_create(request))
 
     @track_usage("cloud.personas.delete")
     def delete(self, persona_id: str) -> models.DeletePersonaResponse:
-        "Persona Delete (`DELETE /personas/{persona_id}`)."
+        "Persona Delete (`DELETE /personas/{persona_id}`).\n\nDelete a persona for the authenticated user."
         return self.request(api.persona_delete(persona_id))
 
     @track_usage("cloud.personas.emails.list")
     def emails_list(self, persona_id: str, **data: Unpack[MessageReadRequestDict]) -> Sequence[core.EmailResponse]:
-        "Persona Emails List (`GET /personas/{persona_id}/emails`)."
+        "Persona Emails List (`GET /personas/{persona_id}/emails`).\n\nLists emails in the persona's inbox.\nEmails are sorted by date (newest first) and can be filtered by timedelta and only_unread."
         request = wire_request(models.PersonaEmailsListParametersQuery, data)
         return self.request_list(api.persona_emails_list(persona_id, params=request))
 
     @track_usage("cloud.personas.get")
     def get(self, persona_id: str) -> models.PersonaResponse:
-        "Persona Get (`GET /personas/{persona_id}`)."
+        "Persona Get (`GET /personas/{persona_id}`).\n\nRetrieve a persona data by its <persona_id>.\nThis is usefull to retrieve the persona's email address, phone number, and vault ID after creation."
         return self.request(api.persona_get(persona_id))
 
     @track_usage("cloud.personas.sms.list")
     def sms_list(self, persona_id: str, **data: Unpack[MessageReadRequestDict]) -> Sequence[models.SMSResponse]:
-        "Persona Sms List (`GET /personas/{persona_id}/sms`)."
+        "Persona Sms List (`GET /personas/{persona_id}/sms`).\n\nLists SMS Messages in the persona's inbox.\nMessages are sorted by date (newest first) and can be filtered by timedelta and only_unread.\n\nNote: this endpoint is not available for personas without a phone number."
         request = wire_request(models.PersonaEmailsListParametersQuery, data)
         return self.request_list(api.persona_sms_list(persona_id, params=request))
 
     def update(self, persona_id: str, **data: Unpack[PersonaUpdateRequestDict]) -> models.PersonaResponse:
-        "Persona Update (`PATCH /personas/{persona_id}`)."
+        "Persona Update (`PATCH /personas/{persona_id}`).\n\nUpdate persona name.\n\nUpdates the name of an existing persona. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated persona with new name"
         request = wire_request(models.PersonaUpdateRequest, data)
         return self.request(api.persona_update(persona_id, request))
 
@@ -986,42 +987,42 @@ class AsyncPersonasOperations(AsyncBaseClient):
         )
 
     async def list(self, **data: Unpack[PersonaListRequestDict]) -> Sequence[models.PersonaResponse]:
-        "List Personas (`GET /personas`)."
+        "List Personas (`GET /personas`).\n\nRetrieves all active personas associated to the user's account."
         request = wire_request(core.PersonaListRequest, data)
         return await self.request_list(api.list_personas(params=request))
 
     @track_usage("cloud.personas.create")
     async def create(self, **data: Unpack[PersonaCreateRequestDict]) -> models.PersonaResponse:
-        "Persona Create (`POST /personas/create`)."
+        "Persona Create (`POST /personas/create`).\n\nCreate a new persona, i.e. a digital identity for your agent.\nBy default, a persona holds a ID (name), email address, and can be attributed a phone number and a secure vault to store credentials.\n\nYou can update the `create_vault` parameter and `create_phone_number` parameters to create a persona with a vault and a phone number.\nAn optional `name` can be provided to label the persona; it can also be changed later via `PATCH /personas/{persona_id}`."
         request = wire_request(models.PersonaCreateRequest, data)
         return await self.request(api.persona_create(request))
 
     @track_usage("cloud.personas.delete")
     async def delete(self, persona_id: str) -> models.DeletePersonaResponse:
-        "Persona Delete (`DELETE /personas/{persona_id}`)."
+        "Persona Delete (`DELETE /personas/{persona_id}`).\n\nDelete a persona for the authenticated user."
         return await self.request(api.persona_delete(persona_id))
 
     @track_usage("cloud.personas.emails.list")
     async def emails_list(
         self, persona_id: str, **data: Unpack[MessageReadRequestDict]
     ) -> Sequence[core.EmailResponse]:
-        "Persona Emails List (`GET /personas/{persona_id}/emails`)."
+        "Persona Emails List (`GET /personas/{persona_id}/emails`).\n\nLists emails in the persona's inbox.\nEmails are sorted by date (newest first) and can be filtered by timedelta and only_unread."
         request = wire_request(models.PersonaEmailsListParametersQuery, data)
         return await self.request_list(api.persona_emails_list(persona_id, params=request))
 
     @track_usage("cloud.personas.get")
     async def get(self, persona_id: str) -> models.PersonaResponse:
-        "Persona Get (`GET /personas/{persona_id}`)."
+        "Persona Get (`GET /personas/{persona_id}`).\n\nRetrieve a persona data by its <persona_id>.\nThis is usefull to retrieve the persona's email address, phone number, and vault ID after creation."
         return await self.request(api.persona_get(persona_id))
 
     @track_usage("cloud.personas.sms.list")
     async def sms_list(self, persona_id: str, **data: Unpack[MessageReadRequestDict]) -> Sequence[models.SMSResponse]:
-        "Persona Sms List (`GET /personas/{persona_id}/sms`)."
+        "Persona Sms List (`GET /personas/{persona_id}/sms`).\n\nLists SMS Messages in the persona's inbox.\nMessages are sorted by date (newest first) and can be filtered by timedelta and only_unread.\n\nNote: this endpoint is not available for personas without a phone number."
         request = wire_request(models.PersonaEmailsListParametersQuery, data)
         return await self.request_list(api.persona_sms_list(persona_id, params=request))
 
     async def update(self, persona_id: str, **data: Unpack[PersonaUpdateRequestDict]) -> models.PersonaResponse:
-        "Persona Update (`PATCH /personas/{persona_id}`)."
+        "Persona Update (`PATCH /personas/{persona_id}`).\n\nUpdate persona name.\n\nUpdates the name of an existing persona. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated persona with new name"
         request = wire_request(models.PersonaUpdateRequest, data)
         return await self.request(api.persona_update(persona_id, request))
 
@@ -1043,50 +1044,65 @@ class ProfilesOperations(BaseClient):
         )
 
     def cookies_get(self, profile_id: str) -> core.GetCookiesResponse:
-        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`)."
+        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`).\n\nGet cookies currently persisted in a browser profile."
         return self.request(api.profile_cookies_get(profile_id))
 
     def cookies_set(
         self, profile_id: str, **data: Unpack[ProfileCookiesImportRequestDict]
     ) -> models.ProfileCookiesImportResponse:
-        "Profile Cookies Set (`POST /profiles/{profile_id}/cookies`)."
+        'Profile Cookies Set (`POST /profiles/{profile_id}/cookies`).\n\nPersist cookies into a browser profile.\n\nThis writes profile state directly, so cookies are available the next time a\nsession starts with this profile. Existing localStorage/sessionStorage is\npreserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``\nupserts cookies by ``(domain, path, name)``.'
         request = wire_request(models.ProfileCookiesImportRequest, data)
         return self.request(api.profile_cookies_set(profile_id, request))
 
     @track_usage("cloud.profile.create")
     def create(self, **data: Unpack[ProfileCreateRequestDict]) -> profiles_compat.ProfileResponse:
-        "Profile Create (`POST /profiles/create`)."
+        'Profile Create (`POST /profiles/create`).\n\nCreate a new browser profile.\n\nBrowser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)\nacross multiple sessions.\n\nArgs:\n    request: Profile creation request with optional name\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Created profile with ID and metadata\n\nExample:\n    ```python\n    profile = client.profiles.create(name="my-profile")\n    print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8\n    ```'
         request = wire_request(models.ProfileCreateRequest, data)
         return self.request(api.profile_create(request))
 
     @track_usage("cloud.profile.delete")
     def delete(self, profile_id: str) -> bool:
-        "Profile Delete (`DELETE /profiles/{profile_id}`)."
+        "Profile Delete (`DELETE /profiles/{profile_id}`).\n\nDelete a profile.\n\nPermanently deletes a profile and all associated browser state from S3.\nUsers can only delete their own profiles.\n\nArgs:\n    profile_id: Profile ID to delete\n    auth: Authentication metadata\n\nReturns:\n    dict: Success indicator\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return self.request(api.profile_delete(profile_id)).success
 
     def duplicate(
         self, profile_id: str, **data: Unpack[ProfileDuplicateRequestDict]
     ) -> profiles_compat.ProfileResponse:
-        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`)."
+        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`).\n\nDuplicate a browser profile and its last persisted state snapshot.\n\nWhen ``name`` is omitted, the source profile name is reused. A source\nwithout persisted state produces a valid empty profile."
         request = wire_request(models.ProfileDuplicateRequest, data)
         return self.request(api.profile_duplicate(profile_id, request))
 
     @track_usage("cloud.profile.get")
     def get(self, profile_id: str) -> profiles_compat.ProfileResponse:
-        "Profile Get (`GET /profiles/{profile_id}`)."
+        "Profile Get (`GET /profiles/{profile_id}`).\n\nGet a profile by ID.\n\nRetrieve profile metadata including creation and update timestamps.\nUsers can only access their own profiles.\n\nArgs:\n    profile_id: Profile ID to retrieve\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Profile metadata\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return self.request(api.profile_get(profile_id))
 
     @track_usage("cloud.profile.list")
     def list(self, **data: Unpack[ProfileListRequestDict]) -> Sequence[profiles_compat.ProfileResponse]:
-        "Profile List (`GET /profiles`)."
+        "Profile List (`GET /profiles`).\n\nList all profiles for the authenticated user.\n\nSupports pagination and filtering by name.\n\nArgs:\n    request: List request with pagination and optional name filter\n    auth: Authentication metadata\n\nReturns:\n    PaginatedResponse[ProfileResponse]: Paginated list of profiles\n\nExample:\n    ```python\n    profiles = client.profiles.list(page=1, page_size=10)\n    for profile in profiles:\n        print(profile.name)\n    ```"
         _ = data.setdefault("page_size", 20)  # SDK default differs from API 10.
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return self.request_list(api.profile_list(params=request))
 
+    def session_config_delete(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`).\n\nRemove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request."
+        return self.request(api.profile_session_config_delete(profile_id))
+
+    def session_config_get(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Get (`GET /profiles/{profile_id}/session-config`).\n\nGet the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them."
+        return self.request(api.profile_session_config_get(profile_id))
+
+    def session_config_set(
+        self, profile_id: str, **data: Unpack[ProfileSessionConfigDict]
+    ) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`).\n\nSave the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own."
+        request = wire_request(models.ProfileSessionConfig, data)
+        return self.request(api.profile_session_config_set(profile_id, request))
+
     def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]
     ) -> models.ProfileStateImportResponse:
-        "Profile State Set (`POST /profiles/{profile_id}/state`)."
+        "Profile State Set (`POST /profiles/{profile_id}/state`).\n\nImport cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.\n\nUses the same state format as saving a running cloud browser. No live session\nis needed. Values are never returned. With domains and mode=replace, only\nmatching sites are replaced; unrelated cloud logins remain untouched.\nFor partial live-tab snapshots, storage_scope=origins replaces only origins\npresent in each supplied storage map, preserving state from closed tabs.\nA Playwright context.storage_state() export can be sent as is: its origins\nbecome local_storage, and IndexedDB is reported as not imported."
         request = wire_request(models.ProfileStateImportRequest, data)
         return self.request(api.profile_state_set(profile_id, request))
 
@@ -1110,50 +1126,65 @@ class AsyncProfilesOperations(AsyncBaseClient):
         )
 
     async def cookies_get(self, profile_id: str) -> core.GetCookiesResponse:
-        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`)."
+        "Profile Cookies Get (`GET /profiles/{profile_id}/cookies`).\n\nGet cookies currently persisted in a browser profile."
         return await self.request(api.profile_cookies_get(profile_id))
 
     async def cookies_set(
         self, profile_id: str, **data: Unpack[ProfileCookiesImportRequestDict]
     ) -> models.ProfileCookiesImportResponse:
-        "Profile Cookies Set (`POST /profiles/{profile_id}/cookies`)."
+        'Profile Cookies Set (`POST /profiles/{profile_id}/cookies`).\n\nPersist cookies into a browser profile.\n\nThis writes profile state directly, so cookies are available the next time a\nsession starts with this profile. Existing localStorage/sessionStorage is\npreserved. ``mode="replace"`` replaces the profile cookie set; ``mode="append"``\nupserts cookies by ``(domain, path, name)``.'
         request = wire_request(models.ProfileCookiesImportRequest, data)
         return await self.request(api.profile_cookies_set(profile_id, request))
 
     @track_usage("cloud.profile.create")
     async def create(self, **data: Unpack[ProfileCreateRequestDict]) -> profiles_compat.ProfileResponse:
-        "Profile Create (`POST /profiles/create`)."
+        'Profile Create (`POST /profiles/create`).\n\nCreate a new browser profile.\n\nBrowser profiles allow you to persist browser state (cookies, localStorage, sessionStorage)\nacross multiple sessions.\n\nArgs:\n    request: Profile creation request with optional name\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Created profile with ID and metadata\n\nExample:\n    ```python\n    profile = client.profiles.create(name="my-profile")\n    print(profile.profile_id)  # notte-profile-a1b2c3d4e5f6g7h8\n    ```'
         request = wire_request(models.ProfileCreateRequest, data)
         return await self.request(api.profile_create(request))
 
     @track_usage("cloud.profile.delete")
     async def delete(self, profile_id: str) -> bool:
-        "Profile Delete (`DELETE /profiles/{profile_id}`)."
+        "Profile Delete (`DELETE /profiles/{profile_id}`).\n\nDelete a profile.\n\nPermanently deletes a profile and all associated browser state from S3.\nUsers can only delete their own profiles.\n\nArgs:\n    profile_id: Profile ID to delete\n    auth: Authentication metadata\n\nReturns:\n    dict: Success indicator\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return (await self.request(api.profile_delete(profile_id))).success
 
     async def duplicate(
         self, profile_id: str, **data: Unpack[ProfileDuplicateRequestDict]
     ) -> profiles_compat.ProfileResponse:
-        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`)."
+        "Profile Duplicate (`POST /profiles/{profile_id}/duplicate`).\n\nDuplicate a browser profile and its last persisted state snapshot.\n\nWhen ``name`` is omitted, the source profile name is reused. A source\nwithout persisted state produces a valid empty profile."
         request = wire_request(models.ProfileDuplicateRequest, data)
         return await self.request(api.profile_duplicate(profile_id, request))
 
     @track_usage("cloud.profile.get")
     async def get(self, profile_id: str) -> profiles_compat.ProfileResponse:
-        "Profile Get (`GET /profiles/{profile_id}`)."
+        "Profile Get (`GET /profiles/{profile_id}`).\n\nGet a profile by ID.\n\nRetrieve profile metadata including creation and update timestamps.\nUsers can only access their own profiles.\n\nArgs:\n    profile_id: Profile ID to retrieve\n    auth: Authentication metadata\n\nReturns:\n    ProfileResponse: Profile metadata\n\nRaises:\n    404: Profile not found or user doesn't have access"
         return await self.request(api.profile_get(profile_id))
 
     @track_usage("cloud.profile.list")
     async def list(self, **data: Unpack[ProfileListRequestDict]) -> Sequence[profiles_compat.ProfileResponse]:
-        "Profile List (`GET /profiles`)."
+        "Profile List (`GET /profiles`).\n\nList all profiles for the authenticated user.\n\nSupports pagination and filtering by name.\n\nArgs:\n    request: List request with pagination and optional name filter\n    auth: Authentication metadata\n\nReturns:\n    PaginatedResponse[ProfileResponse]: Paginated list of profiles\n\nExample:\n    ```python\n    profiles = client.profiles.list(page=1, page_size=10)\n    for profile in profiles:\n        print(profile.name)\n    ```"
         _ = data.setdefault("page_size", 20)  # SDK default differs from API 10.
         request = wire_request(profiles_compat.ProfileListRequest, data)
         return await self.request_list(api.profile_list(params=request))
 
+    async def session_config_delete(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Delete (`DELETE /profiles/{profile_id}/session-config`).\n\nRemove the session settings saved on a profile. Sessions started with it then use only the settings of their own start request."
+        return await self.request(api.profile_session_config_delete(profile_id))
+
+    async def session_config_get(self, profile_id: str) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Get (`GET /profiles/{profile_id}/session-config`).\n\nGet the session settings saved on a profile. `session_config` is null when none are saved. Answers 409 when the stored settings are no longer valid: save them again or delete them."
+        return await self.request(api.profile_session_config_get(profile_id))
+
+    async def session_config_set(
+        self, profile_id: str, **data: Unpack[ProfileSessionConfigDict]
+    ) -> models.ProfileSessionConfigResponse:
+        "Profile Session Config Set (`PUT /profiles/{profile_id}/session-config`).\n\nSave the session settings of a profile, replacing any saved before. A session started with this profile applies them unless it sets `use_profile_config` to false, and the fields sent in that start request take precedence over the saved ones. Only Notte proxies can be saved, never external proxies or credentials, and the settings must be a valid session start on their own."
+        request = wire_request(models.ProfileSessionConfig, data)
+        return await self.request(api.profile_session_config_set(profile_id, request))
+
     async def state_set(
         self, profile_id: str, **data: Unpack[ProfileStateImportRequestDict]
     ) -> models.ProfileStateImportResponse:
-        "Profile State Set (`POST /profiles/{profile_id}/state`)."
+        "Profile State Set (`POST /profiles/{profile_id}/state`).\n\nImport cookies, origin-scoped local/session storage and the OPFS key files profiles keep from a local browser.\n\nUses the same state format as saving a running cloud browser. No live session\nis needed. Values are never returned. With domains and mode=replace, only\nmatching sites are replaced; unrelated cloud logins remain untouched.\nFor partial live-tab snapshots, storage_scope=origins replaces only origins\npresent in each supplied storage map, preserving state from closed tabs.\nA Playwright context.storage_state() export can be sent as is: its origins\nbecome local_storage, and IndexedDB is reported as not imported."
         request = wire_request(models.ProfileStateImportRequest, data)
         return await self.request(api.profile_state_set(profile_id, request))
 
@@ -1176,13 +1207,13 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.list")
     def list(self, **data: Unpack[VaultListRequestDict]) -> Sequence[models.Vault]:
-        "List Vaults (`GET /vaults`)."
+        "List Vaults (`GET /vaults`).\n\nList vaults pertaining to the user"
         request = wire_request(core.VaultListRequest, data)
         return self.request_list(api.list_vaults(params=request))
 
     @track_usage("cloud.vault.create")
     def create(self, **data: Unpack[VaultCreateRequestDict]) -> models.Vault:
-        "Vault Create (`POST /vaults/create`)."
+        "Vault Create (`POST /vaults/create`).\n\nCreate a vault for storing card / credentials\n\nThis vault can only be accessed by the user & api key that created it.\nKeep the vault id secret and store it safely. It will only be displayed once.\n\nReturns:\n- `vault_id`: ID of the created vault"
         request = wire_request(models.VaultCreateRequest, data)
         return self.request(api.vault_create(request))
 
@@ -1190,7 +1221,7 @@ class VaultsOperations(BaseClient):
     def credentials_add(
         self, vault_id: str, **data: Unpack[AddCredentialsRequestDict]
     ) -> models.AddCredentialsResponse:
-        "Vault Credentials Add (`POST /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Add (`POST /vaults/{vault_id}/credentials`).\n\nAdd credentials to the vault for a specific url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.\n\nCredentials include:\n    - username: if no email defined\n    - email: if no username defined\n    - password: the password to store\n    - mfa_secret: optional, the mfa secret to store\n\nReturns:\n- `status`: status of the created credentials (one of `success`, `error`)'
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in ["url"]}
         values["credentials"] = nested
@@ -1201,13 +1232,13 @@ class VaultsOperations(BaseClient):
     def credentials_delete(
         self, vault_id: str, **data: Unpack[DeleteCredentialsRequestDict]
     ) -> models.DeleteCredentialsResponse:
-        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`)."
+        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`).\n\nDelete stored credentials at url"
         request = wire_request(models.VaultCredentialsDeleteParametersQuery, data)
         return self.request(api.vault_credentials_delete(vault_id, params=request))
 
     @track_usage("cloud.vault.credentials.get")
     def credentials_get(self, vault_id: str, **data: Unpack[GetCredentialsRequestDict]) -> core.GetCredentialsResponse:
-        "Vault Credentials Get (`GET /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Get (`GET /vaults/{vault_id}/credentials`).\n\nGet stored credentials for provided url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.'
         request = wire_request(models.VaultCredentialsGetParametersQuery, data)
         return self.request(api.vault_credentials_get(vault_id, params=request))
 
@@ -1215,7 +1246,7 @@ class VaultsOperations(BaseClient):
     def credentials_list(
         self, vault_id: str, **data: Unpack[ListCredentialsRequestDict]
     ) -> core.ListCredentialsResponse:
-        "Vault Credentials List (`GET /vaults/{vault_id}`)."
+        "Vault Credentials List (`GET /vaults/{vault_id}`).\n\nList all credentials from vault"
         endpoint = api.vault_credentials_list(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1225,7 +1256,7 @@ class VaultsOperations(BaseClient):
     def credit_card_delete(
         self, vault_id: str, **data: Unpack[DeleteCreditCardRequestDict]
     ) -> models.DeleteCreditCardResponse:
-        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`)."
+        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`).\n\nDelete credit card from vault"
         endpoint = api.vault_credit_card_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1233,7 +1264,7 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.credit_card.get")
     def credit_card_get(self, vault_id: str, **data: Unpack[GetCreditCardRequestDict]) -> core.GetCreditCardResponse:
-        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`)."
+        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`).\n\nGet stored credit card from the vault"
         endpoint = api.vault_credit_card_get(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1241,7 +1272,7 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.credit_card.set")
     def credit_card_set(self, vault_id: str, **data: Unpack[AddCreditCardRequestDict]) -> models.AddCreditCardResponse:
-        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`)."
+        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`).\n\nStore a credit card within the vault\n\nAll credit card details are encrypted and only you can access them."
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in []}
         values["credit_card"] = nested
@@ -1250,14 +1281,14 @@ class VaultsOperations(BaseClient):
 
     @track_usage("cloud.vault.delete")
     def delete(self, vault_id: str, **data: Unpack[DeleteVaultRequestDict]) -> models.DeleteVaultResponse:
-        "Vault Delete (`DELETE /vaults/{vault_id}`)."
+        "Vault Delete (`DELETE /vaults/{vault_id}`).\n\nDelete provided vault\n\n> All credentials and credit cards stored in the vault will be deleted."
         endpoint = api.vault_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
         return self.request(endpoint)
 
     def update(self, vault_id: str, **data: Unpack[VaultUpdateRequestDict]) -> models.Vault:
-        "Vault Update (`PATCH /vaults/{vault_id}`)."
+        "Vault Update (`PATCH /vaults/{vault_id}`).\n\nUpdate vault name\n\nUpdates the name of an existing vault. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated vault with new name"
         request = wire_request(models.VaultUpdateRequest, data)
         return self.request(api.vault_update(vault_id, request))
 
@@ -1282,13 +1313,13 @@ class AsyncVaultsOperations(AsyncBaseClient):
 
     @track_usage("cloud.vault.list")
     async def list(self, **data: Unpack[VaultListRequestDict]) -> Sequence[models.Vault]:
-        "List Vaults (`GET /vaults`)."
+        "List Vaults (`GET /vaults`).\n\nList vaults pertaining to the user"
         request = wire_request(core.VaultListRequest, data)
         return await self.request_list(api.list_vaults(params=request))
 
     @track_usage("cloud.vault.create")
     async def create(self, **data: Unpack[VaultCreateRequestDict]) -> models.Vault:
-        "Vault Create (`POST /vaults/create`)."
+        "Vault Create (`POST /vaults/create`).\n\nCreate a vault for storing card / credentials\n\nThis vault can only be accessed by the user & api key that created it.\nKeep the vault id secret and store it safely. It will only be displayed once.\n\nReturns:\n- `vault_id`: ID of the created vault"
         request = wire_request(models.VaultCreateRequest, data)
         return await self.request(api.vault_create(request))
 
@@ -1296,7 +1327,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_add(
         self, vault_id: str, **data: Unpack[AddCredentialsRequestDict]
     ) -> models.AddCredentialsResponse:
-        "Vault Credentials Add (`POST /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Add (`POST /vaults/{vault_id}/credentials`).\n\nAdd credentials to the vault for a specific url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.\n\nCredentials include:\n    - username: if no email defined\n    - email: if no username defined\n    - password: the password to store\n    - mfa_secret: optional, the mfa secret to store\n\nReturns:\n- `status`: status of the created credentials (one of `success`, `error`)'
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in ["url"]}
         values["credentials"] = nested
@@ -1307,7 +1338,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_delete(
         self, vault_id: str, **data: Unpack[DeleteCredentialsRequestDict]
     ) -> models.DeleteCredentialsResponse:
-        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`)."
+        "Vault Credentials Delete (`DELETE /vaults/{vault_id}/credentials`).\n\nDelete stored credentials at url"
         request = wire_request(models.VaultCredentialsDeleteParametersQuery, data)
         return await self.request(api.vault_credentials_delete(vault_id, params=request))
 
@@ -1315,7 +1346,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_get(
         self, vault_id: str, **data: Unpack[GetCredentialsRequestDict]
     ) -> core.GetCredentialsResponse:
-        "Vault Credentials Get (`GET /vaults/{vault_id}/credentials`)."
+        'Vault Credentials Get (`GET /vaults/{vault_id}/credentials`).\n\nGet stored credentials for provided url\n\nOnly the root domain of the url is matching against the credentials. I.e\n\n```python\nurl = "https://www.github.com/login"\n```\nwill be used to match any request for `*.github.com/*` (subdomains are also matching).\n\n> **Note:** credentials are encrypted and only you can access them.'
         request = wire_request(models.VaultCredentialsGetParametersQuery, data)
         return await self.request(api.vault_credentials_get(vault_id, params=request))
 
@@ -1323,7 +1354,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credentials_list(
         self, vault_id: str, **data: Unpack[ListCredentialsRequestDict]
     ) -> core.ListCredentialsResponse:
-        "Vault Credentials List (`GET /vaults/{vault_id}`)."
+        "Vault Credentials List (`GET /vaults/{vault_id}`).\n\nList all credentials from vault"
         endpoint = api.vault_credentials_list(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1333,7 +1364,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_delete(
         self, vault_id: str, **data: Unpack[DeleteCreditCardRequestDict]
     ) -> models.DeleteCreditCardResponse:
-        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`)."
+        "Vault Credit Card Delete (`DELETE /vaults/{vault_id}/card`).\n\nDelete credit card from vault"
         endpoint = api.vault_credit_card_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1343,7 +1374,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_get(
         self, vault_id: str, **data: Unpack[GetCreditCardRequestDict]
     ) -> core.GetCreditCardResponse:
-        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`)."
+        "Vault Credit Card Get (`GET /vaults/{vault_id}/card`).\n\nGet stored credit card from the vault"
         endpoint = api.vault_credit_card_get(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
@@ -1353,7 +1384,7 @@ class AsyncVaultsOperations(AsyncBaseClient):
     async def credit_card_set(
         self, vault_id: str, **data: Unpack[AddCreditCardRequestDict]
     ) -> models.AddCreditCardResponse:
-        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`)."
+        "Vault Credit Card Set (`POST /vaults/{vault_id}/card`).\n\nStore a credit card within the vault\n\nAll credit card details are encrypted and only you can access them."
         values = dict(data)
         nested = {key: values.pop(key) for key in list(values) if key not in []}
         values["credit_card"] = nested
@@ -1362,13 +1393,13 @@ class AsyncVaultsOperations(AsyncBaseClient):
 
     @track_usage("cloud.vault.delete")
     async def delete(self, vault_id: str, **data: Unpack[DeleteVaultRequestDict]) -> models.DeleteVaultResponse:
-        "Vault Delete (`DELETE /vaults/{vault_id}`)."
+        "Vault Delete (`DELETE /vaults/{vault_id}`).\n\nDelete provided vault\n\n> All credentials and credit cards stored in the vault will be deleted."
         endpoint = api.vault_delete(vault_id)
         if data:
             endpoint = endpoint.with_params(wire_request(None, data))
         return await self.request(endpoint)
 
     async def update(self, vault_id: str, **data: Unpack[VaultUpdateRequestDict]) -> models.Vault:
-        "Vault Update (`PATCH /vaults/{vault_id}`)."
+        "Vault Update (`PATCH /vaults/{vault_id}`).\n\nUpdate vault name\n\nUpdates the name of an existing vault. The name must be between 3 and 50 characters\nand can only contain letters, numbers, spaces, hyphens, and underscores.\n\nReturns:\n- Updated vault with new name"
         request = wire_request(models.VaultUpdateRequest, data)
         return await self.request(api.vault_update(vault_id, request))

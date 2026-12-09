@@ -97,9 +97,6 @@
     "integrations/mcp/crewai.py",
     "integrations/mcp/google_adk.py",
     "integrations/mcp/langchain.py",
-    "integrations/steel/complete.py",
-    "integrations/steel/connect.py",
-    "integrations/steel/init.py",
     "personas/create_account.py",
     "personas/index.py",
     "scraping/agent.py",
@@ -120,10 +117,6 @@
     "sessions/captcha/recaptcha_solve_action.py",
     "sessions/captcha/text_captcha_solve_action.py",
     "sessions/captcha/timeout_handling.py",
-    "sessions/cdp/external_cdp_auth.py",
-    "sessions/cdp/external_cleanup.py",
-    "sessions/cdp/external_error_handling.py",
-    "sessions/cdp/external_monitor_costs.py",
     "sessions/cdp/puppeteer_session_timeout.py",
     "sessions/configuration/session_response.py",
     "sessions/custom_proxy.py",
@@ -181,6 +174,6 @@
     "client/async_persona_vault.py": "AsyncNotteClient is the Python asyncio client; the TypeScript SDK is already async, so a pair would repeat the existing NotteClient examples.",
     "client/async_scrape.py": "AsyncNotteClient is the Python asyncio client; the TypeScript SDK is already async, so a pair would repeat the existing NotteClient examples.",
     "client/async_session.py": "AsyncNotteClient is the Python asyncio client; the TypeScript SDK is already async, so a pair would repeat the existing NotteClient examples.",
-    "functions/creating/typed_errors.py": "Hosted Notte Function handler raising a typed error; the Function runtime executes Python code, so the error classes exist only in the Python SDK."
+    "integrations/onepassword/merchant_login.py": "Hosted Notte Function handler; the Function runtime executes Python code."
   }
 }

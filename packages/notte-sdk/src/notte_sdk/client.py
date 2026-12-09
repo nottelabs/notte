@@ -155,7 +155,9 @@ class NotteClient:
             max_retries: Retries for transient failures (502, 503, 504, 529, and connection errors),
                 with exponential backoff and full jitter. ``Retry-After`` is honored. POST and PATCH
                 requests are only retried when the API cannot have processed them (503, 529,
-                connection refused), so they are never applied twice. Set to 0 to disable retries.
+                connection refused), so they are never applied twice. A 529 whose
+                ``X-Error-Class`` header is ``WorkerRequestTimeout`` (an API worker did not answer
+                in time) is treated like a 504. Set to 0 to disable retries.
         """
 
         api_key = _validated_settings(api_key, server_url, captcha_timeout_seconds, max_retries)
@@ -407,7 +409,9 @@ class AsyncNotteClient:
             max_retries: Retries for transient failures (502, 503, 504, 529, and connection errors),
                 with exponential backoff and full jitter. ``Retry-After`` is honored. POST and PATCH
                 requests are only retried when the API cannot have processed them (503, 529,
-                connection refused), so they are never applied twice. Set to 0 to disable retries.
+                connection refused), so they are never applied twice. A 529 whose
+                ``X-Error-Class`` header is ``WorkerRequestTimeout`` (an API worker did not answer
+                in time) is treated like a 504. Set to 0 to disable retries.
         """
         api_key = _validated_settings(api_key, server_url, captcha_timeout_seconds, max_retries)
         self.captcha_timeout_seconds: float = captcha_timeout_seconds

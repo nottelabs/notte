@@ -32,12 +32,14 @@ Pass any of `--name`, `--description`, `--domain`, `--run-instructions`, `--defa
 | `--deletion-protected` | Turn deletion protection on or off. While it is on, the function cannot be deleted. Any workspace member's key can turn it on; turning it off takes the key of a workspace admin or owner. Omit or send null to leave it unchanged. |
 | `--description <string>` | description |
 | `--domain <string>` | domain |
+| `--expected-errors <strings>` | Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged. (repeatable) |
 | `--function-id <string>` | Function ID (uses current function if not specified) |
 | `--name <string>` | name |
 | `--response-format <string>` | JSON Schema of run()'s return value, computed by the caller from its pydantic model, as inline JSON, @file, or - for stdin |
 | `--run-instructions <string>` | Notes for whoever calls this function: how long a run takes, what the variables mean, what it trips over |
 | `--self-healing` | Let an agent repair the function when a run fails |
 | `--shared` | Enable or disable public code sharing and forking for this function. Source code, including embedded credentials, becomes public. Runs, results and stored runtime secrets remain private. This does not enable public execution. Omit or send null to leave sharing unchanged. |
+| `--slug <string>` | Rename the function's short name in https://functions.notte.cc/&lt;slug&gt;: 3 to 48 lowercase letters, digits and inner hyphens, unique across all functions (409 when another function has it). Omit or send null to leave it unchanged. |
 
 ## `notte functions create`
 
@@ -49,6 +51,7 @@ Create a new function
 | `--file <string>` | Path to function file (required) |
 | `--name <string>` | Function name |
 | `--response-format <string>` | JSON Schema of run()'s return value, computed by the caller from its pydantic model, as inline JSON, @file, or - for stdin |
+| `--sdk-generation <v19>` | The Notte SDK release the code runs with: v19 (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed. |
 | `--shared` | Make function public (API default: false) |
 
 ## `notte functions delete`
@@ -76,6 +79,18 @@ Fork/duplicate the function
 | - | - |
 | `--function-id <string>` | Function ID (uses current function if not specified) |
 
+## `notte functions git`
+
+Show whether the function is a file of a linked GitHub repository.
+
+For a linked function this prints the repository, the file, the production branch, whether the live version came from a deployment of the repository, and the previews of its open pull requests.
+
+Change a linked function with `notte functions pull-request`, and one that is not linked with `notte functions update`.
+
+| Flag | Description |
+| - | - |
+| `--function-id <string>` | Function ID (uses current function if not specified) |
+
 ## `notte functions health`
 
 Show the function runtime's health and available packages
@@ -89,6 +104,29 @@ List functions
 | `--include-deleted` | Include deleted functions |
 | `--page <int>` | Page number (1-indexed) |
 | `--page-size <int>`, `-n` | Number of items to show (per page) |
+
+## `notte functions pull-request`
+
+Open a pull request with new code for a function that is linked to a GitHub repository, or update the pull request already open for it.
+
+Use this instead of `notte functions update` when the function is linked: the change is proposed as a pull request rather than deployed. The pull request gets a preview version of the function, so the change can be run before it is merged with `notte functions run --version <version>`. `notte functions git` lists the open previews and their versions.
+
+A function that is not linked is refused: deploy its code with `notte functions update`.
+
+| Flag | Description |
+| - | - |
+| `--body <string>` | Pull request description |
+| `--file <string>` | Path to the function file to propose (required) |
+| `--function-id <string>` | Function ID (uses current function if not specified) |
+| `--title <string>` | Pull request title |
+
+```bash
+# Propose the file as the function's new code
+notte functions pull-request --file workflow.py
+
+# With a title and a description for the pull request
+notte functions pull-request --file workflow.py --title "Handle empty results" --body "Returns [] instead of raising."
+```
 
 ## `notte functions rollback`
 
@@ -111,6 +149,7 @@ Start the function, print its run ID, and poll until it finishes. Use `--no-wait
 | `--runtime <string>` | Run on standard or extended for this run only, overriding the function's default-runtime |
 | `--var <stringArray>` | Variable as key=value pair (can be used multiple times) |
 | `--vars <string>` | Variables as JSON object string |
+| `--version <version>` | Run this version instead of the live one. Only the function's owner can run another version, including the preview of an open pull request (see `notte functions git`). |
 | `--wait-timeout <duration>` | Maximum time to wait for completion (e.g. 30m; 0 waits indefinitely) |
 
 ## `notte functions run-metadata`
@@ -257,3 +296,4 @@ Update function
 | `--file <string>` | Path to updated function file (required) |
 | `--function-id <string>` | Function ID (uses current function if not specified) |
 | `--response-format <string>` | JSON Schema of run()'s return value, computed by the caller from its pydantic model, as inline JSON, @file, or - for stdin |
+| `--sdk-generation <v19>` | The Notte SDK release the code runs with: v19 (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed. |

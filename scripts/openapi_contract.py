@@ -14,22 +14,41 @@ known drift recorded in ``openapi/known_drift.txt``:
     uv run --no-sync python scripts/openapi_contract.py --check                # committed snapshot
     uv run --no-sync python scripts/openapi_contract.py --check --against URL  # live API (release gate)
     uv run --no-sync python scripts/openapi_contract.py --fetch [--url URL]    # refresh the snapshot
+    uv run --no-sync python scripts/openapi_contract.py --fetch --dry-run [--url URL]  # exit 3 if it would change
+    uv run --no-sync python scripts/openapi_contract.py --stamp-version        # after a version bump
     uv run --no-sync python scripts/openapi_contract.py --update-baseline
+
+The API reports the installed ``notte`` package's version, without a ``.devN`` suffix, as
+its schema version (``info.version`` and ``HealthResponse``'s ``version`` default). The
+schema round trip installs this repository's packages into the API, so ``--fetch`` writes
+this workspace's version there instead of the version of the notte commit the API pins.
+``--stamp-version`` writes it into the committed snapshot without fetching, for the release
+workflow's development version bump: the round trip otherwise reports the old version as drift.
+
+``--fetch`` keeps the snapshot when the schema is the snapshot from before a commit that changed it
+since the last refresh: main changed the contract before the API served it. When the API changed
+other things meanwhile, a refresh is deferred while any changed path still serves an earlier main
+value. Once the API catches up, the refresh can publish its exact schema.
 """
 
 from __future__ import annotations
 
 import argparse
+import enum
 import inspect
 import json
 import os
+import re
+import subprocess
 import sys
+import tomllib
 import types
 import typing
 import urllib.request
+from collections.abc import Iterator
 from email.message import Message
 from pathlib import Path
-from typing import IO, Any, cast
+from typing import IO, Any, TypeAlias, cast
 
 from notte_core import types as wire_types
 from pydantic import AliasChoices, BaseModel
@@ -39,11 +58,18 @@ from typing_extensions import override
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.openapi_order import comparison_json  # noqa: E402
+from scripts.openapi_order import JsonValue, comparison_json  # noqa: E402
 
 SNAPSHOT = REPO_ROOT / "openapi" / "openapi.json"
+PYPROJECT = REPO_ROOT / "pyproject.toml"
 BASELINE = REPO_ROOT / "openapi" / "known_drift.txt"
 DEFAULT_URL = "https://us-staging.notte.cc"
+# `--fetch --dry-run` exit status when the snapshot would change (1 stays an error).
+OUTDATED = 3
+# Subject of the commit a refresh PR lands (openapi-bump.yml's TITLE; a squash merge appends " (#N)").
+REFRESH_SUBJECT = "chore: refresh the OpenAPI snapshot"
+# At most this many of the snapshot's commits are read to recognize a schema main moved past.
+HISTORY_LIMIT = 50
 
 
 class _NoSchemaRedirect(urllib.request.HTTPRedirectHandler):
@@ -87,6 +113,101 @@ def download(url: str) -> JsonObject:
         return cast(JsonObject, json.load(response))
 
 
+def api_version() -> str:
+    """The version the API reports with this workspace's notte installed, as notte-api's `API_VERSION`.
+
+    The installed version is normalized (`1.10.16.dev` installs as `1.10.16.dev0`), so a bare `.dev` goes too.
+    """
+    version = cast(str, tomllib.loads(PYPROJECT.read_text())["project"]["version"])
+    return re.sub(r"\.dev\d*$", "", version)
+
+
+def stamp_api_version(spec: JsonObject, version: str) -> None:
+    """Write `version` where the API renders its own version: `info.version` and `HealthResponse`'s default."""
+    cast(JsonObject, spec["info"])["version"] = version
+    health = cast(JsonObject, spec.get("components", {}).get("schemas", {}).get("HealthResponse", {}))
+    prop = cast(JsonObject, health.get("properties", {}).get("version", {}))
+    if "default" in prop:
+        prop["default"] = version
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", "-C", str(REPO_ROOT), *args], check=True, capture_output=True, text=True).stdout
+
+
+def _snapshot_history() -> Iterator[tuple[str, JsonObject]]:
+    """Yield snapshots before each change since the last refresh, newest first."""
+    path = SNAPSHOT.relative_to(REPO_ROOT).as_posix()
+    version = api_version()
+    try:
+        log = _git("log", f"--max-count={HISTORY_LIMIT}", "--format=%H%x1f%s", "HEAD", "--", path)
+        for line in log.splitlines():
+            sha, subject = line.split("\x1f", 1)
+            if subject.startswith(REFRESH_SUBJECT):
+                return
+            # An initial commit or a shallow checkout may have no readable parent.
+            before = cast(JsonObject, json.loads(_git("show", f"{sha}^:{path}")))
+            stamp_api_version(before, version)
+            yield f"{sha[:12]} {subject}", before
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return
+
+
+class _Missing(enum.Enum):
+    MISSING = enum.auto()
+
+
+# A key one of the documents does not have.
+_MISSING = _Missing.MISSING
+_Node: TypeAlias = JsonValue | _Missing
+
+
+def _same(left: _Node, right: _Node) -> bool:
+    if isinstance(left, _Missing) or isinstance(right, _Missing):
+        return left is right
+    return comparison_json(left) == comparison_json(right)
+
+
+def _lagging_paths(ours: _Node, theirs: _Node, earlier: list[_Node], pointer: str = "") -> Iterator[str]:
+    if _same(ours, theirs):
+        return
+    if any(_same(theirs, value) for value in earlier):
+        yield pointer
+        return
+    # The API can still serve older children after main removes or replaces the object.
+    # A missing API object can also omit a child that main added.
+    if not isinstance(theirs, dict) and not (theirs is _MISSING and isinstance(ours, dict)):
+        return
+    ours_props = ours if isinstance(ours, dict) else {}
+    their_props = theirs if isinstance(theirs, dict) else {}
+    for key in dict.fromkeys([*their_props, *ours_props]):
+        yield from _lagging_paths(
+            ours_props.get(key, _MISSING),
+            their_props.get(key, _MISSING),
+            [v.get(key, _MISSING) if isinstance(v, dict) else _MISSING for v in earlier],
+            f"{pointer}/{key.replace('~', '~0').replace('/', '~1')}",
+        )
+
+
+def _snapshot_lag(previous: JsonObject, published: JsonObject) -> str | None:
+    """Explain where the published schema still serves a historical, non-refresh value."""
+    history = list(_snapshot_history())
+    if not history:
+        return None
+    target = comparison_json(published)
+    for commit, before in history:
+        if comparison_json(before) == target:
+            return f"from before {commit}"
+
+    stamp_api_version(previous, api_version())
+    paths = list(
+        _lagging_paths(cast(JsonValue, previous), cast(JsonValue, published), [cast(JsonValue, s) for _, s in history])
+    )
+    if paths:
+        return "from before a later change at " + ", ".join(paths)
+    return None
+
+
 def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
     # FastAPI splits a model used both ways into `-Input` / `-Output` schemas.
     for candidate in (SCHEMA_NAMES.get(name, name), f"{name}-Output", f"{name}-Input"):
@@ -96,6 +217,11 @@ def _schema(schemas: JsonObject, name: str) -> JsonObject | None:
 
 
 def _nullable(prop: JsonObject) -> bool:
+    # OpenAPI 3.1 writes a nullable field either as an `anyOf` with a null branch
+    # (FastAPI) or as a type list such as ["string", "null"] (the Go API).
+    types_ = prop.get("type")
+    if isinstance(types_, list) and "null" in types_:
+        return True
     branches = cast(list[JsonObject], prop.get("anyOf", []))
     return any(branch.get("type") == "null" for branch in branches)
 
@@ -154,7 +280,7 @@ def drift(spec: JsonObject) -> list[str]:
     return lines
 
 
-def _baseline() -> set[str]:
+def known_drift() -> set[str]:
     if not BASELINE.exists():
         return set()
     return {line for line in BASELINE.read_text().splitlines() if line and not line.startswith("#")}
@@ -164,21 +290,51 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _ = parser.add_argument("--fetch", action="store_true", help="refresh the committed snapshot from --url")
     _ = parser.add_argument("--url", default=DEFAULT_URL, help=f"API base URL for --fetch (default: {DEFAULT_URL})")
+    _ = parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=f"with --fetch, write nothing and exit {OUTDATED} if the snapshot would change",
+    )
+    _ = parser.add_argument(
+        "--stamp-version", action="store_true", help="write this workspace's API version into the committed snapshot"
+    )
     _ = parser.add_argument("--check", action="store_true", help="fail on drift that is not in the baseline")
     _ = parser.add_argument("--against", metavar="URL", help="check a live API instead of the snapshot")
     _ = parser.add_argument("--update-baseline", action="store_true", help="record the current drift as known")
     args = parser.parse_args()
+    if args.dry_run and not args.fetch:
+        parser.error("--dry-run requires --fetch")
 
     if args.fetch:
         spec = download(args.url)
-        SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        stamp_api_version(spec, api_version())
         previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else None
-        if comparison_json(previous) == comparison_json(spec):
+        unchanged = comparison_json(previous) == comparison_json(spec)
+        lag = None if unchanged or previous is None else _snapshot_lag(cast(JsonObject, previous), spec)
+        # An annotation on the run in GitHub Actions, so a kept snapshot is visible without the log.
+        prefix = "::warning::" if os.getenv("GITHUB_ACTIONS") == "true" else ""
+        if unchanged:
             print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is unchanged (ignoring object-key order)")
+        elif lag:
+            print(
+                f"{prefix}{args.url} serves {SNAPSHOT.relative_to(REPO_ROOT)} {lag}; "
+                + "main is ahead of the API, so the refresh is deferred"
+            )
+        elif args.dry_run:
+            print(f"{SNAPSHOT.relative_to(REPO_ROOT)} is out of date with {args.url}")
         else:
             # Keep the API's declared order. Sorting is only for the comparison.
+            SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
             _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
             print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}")
+        if args.dry_run:
+            return 0 if unchanged or lag else OUTDATED
+
+    if args.stamp_version:
+        spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))
+        stamp_api_version(spec, api_version())
+        _ = SNAPSHOT.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
+        print(f"stamped {SNAPSHOT.relative_to(REPO_ROOT)} with version {api_version()}")
 
     if args.update_baseline:
         lines = drift(cast(JsonObject, json.loads(SNAPSHOT.read_text())))
@@ -192,7 +348,7 @@ def main() -> int:
 
     source = args.against or str(SNAPSHOT.relative_to(REPO_ROOT))
     spec = download(args.against) if args.against else cast(JsonObject, json.loads(SNAPSHOT.read_text()))
-    current, known = set(drift(spec)), _baseline()
+    current, known = set(drift(spec)), known_drift()
     for line in sorted(known - current):
         print(f"resolved (remove from the baseline): {line}")
     if new := sorted(current - known):

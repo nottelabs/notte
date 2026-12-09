@@ -26,7 +26,16 @@ async def main() -> dict[str, str]:
             max_turns=8,
             output_format={
                 "type": "json_schema",
-                "schema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]},
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "title": {
+                            "type": "string",
+                            "description": "The page title exactly as written, with no other text",
+                        }
+                    },
+                    "required": ["title"],
+                },
             },
         )
         title: str | None = None

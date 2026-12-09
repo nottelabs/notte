@@ -34,10 +34,19 @@ import {
   type ZodLikeSchema,
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
+import { clientUserAgent } from '@/client-info';
 import { RemoteFileStorage, SessionFiles } from '@/files';
 import type { SearchOptions, SearchResponse, SearchResultsResponse, SearchSourcedAnswerResponse, SearchStructuredResponse } from '@/search';
 import { NotteAnything } from '@/anything';
 import { NotteSecrets } from '@/secrets';
+import {
+  getSessionSteps,
+  iterSessionSteps,
+  type SessionStep,
+  type SessionStepsIterOptions,
+  type SessionStepsOptions,
+  type SessionStepsResponse,
+} from '@/session-steps';
 import { NotteUsage } from '@/usage';
 import {
   AuthenticationError,
@@ -88,7 +97,9 @@ export interface NotteClientConfig {
    * errors), with exponential backoff and full jitter. `Retry-After` is
    * honored. POST and PATCH requests are only retried when the API cannot
    * have processed them (503, 529, connection refused), so they are never
-   * applied twice. All attempts share the request timeout. Defaults to 3;
+   * applied twice. A 529 marked `X-Error-Class: WorkerRequestTimeout` (an API
+   * worker did not answer in time) is treated like a 504. All attempts share
+   * the request timeout. Defaults to 6;
    * `0` disables retries.
    */
   maxRetries?: number;
@@ -204,6 +215,8 @@ export class NotteClient {
       if (this.config.apiKey) headers.set('Authorization', `Bearer ${this.config.apiKey}`);
       headers.set('x-notte-request-origin', REQUEST_ORIGIN);
       headers.set('x-notte-sdk-version', SDK_VERSION);
+      const userAgent = clientUserAgent();
+      if (userAgent) headers.set('user-agent', userAgent);
       if (this.config.dbPreview) headers.set(DB_PREVIEW_HEADER, this.config.dbPreview);
       // A caller's own value wins, so a request can still ask for the legacy statuses.
       if (!headers.has(ACCEPT_RUN_STATUSES_HEADER) && isFunctionsRequest(request.url, this.config.baseUrl)) {
@@ -477,6 +490,28 @@ export class NotteClient {
         const response = await listSessions({ client: this.getClient(), query: options });
         return response.data?.items ?? [];
       },
+      /**
+       * One page of the session's steps (`{ steps, next_cursor }`), from
+       * `GET /sessions/{session_id}/steps`. Each step has the shape of an item of
+       * `status().steps`. Pass `next_cursor` back as `cursor`, as is, for the next
+       * page; it is `null` on the last page. A `NotteAPIError` with status 400 means
+       * the cursor is no longer valid: restart from the first page (no `cursor`).
+       */
+      steps: (sessionId: string, options: SessionStepsOptions = {}): Promise<SessionStepsResponse> =>
+        getSessionSteps(this, sessionId, options),
+      /**
+       * Every step of the session, following `next_cursor` page by page. A cursor
+       * that is no longer valid stops the iteration with the 400 `NotteAPIError`,
+       * after the steps already yielded; start a new iteration to read them again.
+       *
+       * ```ts
+       * for await (const step of client.sessions.iterSteps(sessionId, { limit: 50 })) {
+       *   console.log(step);
+       * }
+       * ```
+       */
+      iterSteps: (sessionId: string, options: SessionStepsIterOptions = {}): AsyncGenerator<SessionStep, void, undefined> =>
+        iterSessionSteps(this, sessionId, options),
     };
   }
 

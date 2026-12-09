@@ -5,7 +5,9 @@ The Node SDK implements the same policy in ``node-sdk/src/retry.ts``.
 What is retried:
 
 - 503 and 529: the API declined the request before doing any work, so every
-  method is retried.
+  method is retried. The exception is the gateway's 529 marked
+  ``X-Error-Class: WorkerRequestTimeout``: an API worker did not answer in time
+  and may already have processed the request, so it is treated like a 504.
 - 502 and 504: a gateway lost or timed out on the upstream response, which may
   already have been processed. Only idempotent methods (GET, HEAD, OPTIONS,
   PUT, DELETE) are retried, so a POST such as starting a session or an agent is
@@ -48,7 +50,7 @@ _WRAPPERS = (
     anyio.BrokenResourceError,
 )
 
-DEFAULT_MAX_RETRIES = 3
+DEFAULT_MAX_RETRIES = 6
 """Retries after the first attempt, unless ``NotteClient(max_retries=...)`` says otherwise."""
 RETRY_BASE_DELAY_SECONDS = 1.0
 """Backoff before the first retry. Doubles with every retry, capped at ``RETRY_MAX_DELAY_SECONDS``."""
@@ -61,14 +63,18 @@ _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE"})
 _REFUSED_STATUSES = frozenset({503, 529})
 # Gateway statuses: the upstream may already have processed the request.
 _GATEWAY_STATUSES = frozenset({502, 504})
+WORKER_TIMEOUT_ERROR_CLASS = "WorkerRequestTimeout"
+"""``X-Error-Class`` of the gateway's 529 when an API worker did not answer in time."""
 
 
 def is_idempotent_method(method: str) -> bool:
     return method.upper() in _IDEMPOTENT_METHODS
 
 
-def is_retryable_status(status: int, method: str) -> bool:
-    """Whether a response with this status is retried for this method."""
+def is_retryable_status(status: int, method: str, error_class: str | None = None) -> bool:
+    """Whether a response with this status (and ``X-Error-Class``) is retried for this method."""
+    if status == 529 and error_class == WORKER_TIMEOUT_ERROR_CLASS:
+        return is_idempotent_method(method)
     return status in _REFUSED_STATUSES or (status in _GATEWAY_STATUSES and is_idempotent_method(method))
 
 

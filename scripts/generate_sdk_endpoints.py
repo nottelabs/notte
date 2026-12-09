@@ -609,13 +609,21 @@ KEYWORD_ANNOTATIONS = {
         "viewport_height": "int | None",
         "profile": "SessionProfileDict | core.SessionProfile | None",
         "auth_ids": "list[str]",
+        # The keyword offers the systems notte_core supports; a value the API adds first waits for core.
+        "os": "core.SessionOs | None",
     },
     "NotteProxy": {"country": "core.ProxyGeolocationCountry | None"},
-    "ProfileStateImportRequest": {"domains": "list[str] | None"},
-    "ListSessionsParametersQuery": {"include_system": "bool | None"},
+    # Accept the `origins` list of Playwright's storage_state() as it is (see PLAYWRIGHT_STORAGE_DICTS).
+    "ProfileStateImportRequest": {
+        "domains": "list[str] | None",
+        "origins": "Sequence[models.PlaywrightStorageOrigin | PlaywrightStorageOriginDict] | None",
+    },
+    "ListSessionsParametersQuery": {"include_system": "bool | None", "tags": "dict[str, str] | None"},
     "SessionStopParametersQuery": {"close_reason": 'Literal["manual", "error"]'},
     "BodySessionCookiesSetSessionsSessionIdCookiesPost": {"cookies": "list[core.Cookie] | list[config.CookieDict]"},
     "FunctionRunGetMetadataParametersQuery": {"payload_mode": "str"},
+    # `ExpectedErrors` is a RootModel of RootModel[str] items: callers pass a plain list of class names.
+    "FunctionMetadataUpdateRequest": {"expected_errors": "list[str] | None"},
     "FunctionRunUpdateRequest": {
         "logs": "list[str] | None",
         "result": "Any | None",
@@ -623,10 +631,21 @@ KEYWORD_ANNOTATIONS = {
     },
     "ListSessionFilesParametersQuery": {"source": "str | None"},
 }
+# Playwright's storage_state() returns TypedDicts. Read-only fields let a type checker accept them here
+# (mutable TypedDict fields and lists are invariant); IndexedDB, which profiles do not import, is left out
+# so an export without it matches.
+PLAYWRIGHT_STORAGE_DICTS = {
+    "PlaywrightStorageItemDict": "class PlaywrightStorageItemDict(TypedDict):\n    name: ReadOnly[str]\n    value: ReadOnly[str]\n",
+    "PlaywrightStorageOriginDict": (
+        "class PlaywrightStorageOriginDict(TypedDict):\n"
+        "    origin: ReadOnly[str]\n"
+        "    localStorage: ReadOnly[Sequence[models.PlaywrightStorageItem | PlaywrightStorageItemDict]]\n"
+    ),
+}
 KEYWORD_DOCSTRINGS = {
-    "SessionStartRequestDict": 'Request dictionary for starting a session.\n\nArgs:\n    record_session: Defaults to true. Set to false at session creation to disable saved replay for the entire session. Live View remains available.\n    log_session: Defaults to true. Set to false at session creation to disable saved browser activity and network logs for the entire session. Usage metering remains available.\n    solve_captchas: Whether to try to automatically solve captchas\n    max_duration_minutes: Maximum session lifetime in minutes (absolute maximum).\n    idle_timeout_minutes: Idle timeout in minutes. Session closes after this period of inactivity.\n    proxies: List of custom proxies to use for the session. If True, the default proxies will be used.\n    browser_type: The browser type to use. chrome-nitro starts a managed Chrome Nitro session.\n    user_agent: The user agent to use for the session\n    chrome_args: Overwrite the chrome instance arguments\n    viewport_width: The width of the viewport\n    viewport_height: The height of the viewport\n    aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.\n    cdp_url: The CDP URL of another remote session provider.\n    profile: Browser profile configuration for state persistence.\n    auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.\n    wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.\n    auth_retry: Number of additional retries for transient managed-auth login failures, from 0 to 2. Each retry verifies the session again before submitting credentials. A blocked connection permits one explicit login attempt.\n    dialog_policy: Who answers JavaScript dialogs. "auto" (default): Notte dismisses alert, confirm and prompt and accepts beforeunload. "client": your CDP client accepts or dismisses them; Notte dismisses one nobody answers within 10 seconds.',
-    "CreateFunctionRequestDict": "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.",
-    "UpdateFunctionRequestDict": "Request dictionary for updating a function.\n\nArgs:\n    path: The path to the function to upload.\n    function_id: The ID of the function to update.\n    version: The version of the function to update.",
+    "SessionStartRequestDict": 'Request dictionary for starting a session.\n\nArgs:\n    record_session: Defaults to true. Set to false at session creation to disable saved replay for the entire session. Live View remains available.\n    log_session: Defaults to true. Set to false at session creation to disable saved browser activity and network logs for the entire session. Usage metering remains available.\n    solve_captchas: Whether to try to automatically solve captchas\n    max_duration_minutes: Maximum session lifetime in minutes (absolute maximum).\n    idle_timeout_minutes: Idle timeout in minutes. Session closes after this period of inactivity.\n    proxies: List of custom proxies to use for the session. If True, the default proxies will be used.\n    browser_type: The browser type to use. chrome-nitro starts a managed Chrome Nitro session.\n    user_agent: The user agent to use for the session\n    chrome_args: Overwrite the chrome instance arguments\n    viewport_width: The width of the viewport\n    viewport_height: The height of the viewport\n    aspect_ratio: Viewport shape preset ("5:4" or "16:9"). Cannot be combined with viewport_width/viewport_height.\n    cdp_url: The CDP URL of another remote session provider.\n    profile: Browser profile configuration for state persistence.\n    auth_ids: Up to 10 unique Managed Auth connection IDs. The API verifies them inline and can return an authenticating session while login continues.\n    wait_for_authentication: Defaults to True. The SDK waits for authentication readiness through short API calls before returning from start or entering a context manager. When False, start returns after inline verification; call wait_for_auth() before browser actions if login is pending.\n    auth_retry: Number of additional retries for transient managed-auth login failures, from 0 to 2. Each retry verifies the session again before submitting credentials. A blocked connection permits one explicit login attempt.\n    dialog_policy: Who answers JavaScript dialogs. "auto" (default): Notte dismisses alert, confirm and prompt and accepts beforeunload. "client": your CDP client accepts or dismisses them; Notte dismisses one nobody answers within 10 seconds.\n    os: The operating system the session\'s browser presents: windows, macos or android. When unset, each session gets one at random among those the environment offers. An android session is a phone with a mobile viewport and touch input; its viewport comes from the device, so it cannot be combined with viewport_width, viewport_height or aspect_ratio.',
+    "CreateFunctionRequestDict": "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.",
+    "UpdateFunctionRequestDict": "Request dictionary for updating a function.\n\nArgs:\n    path: The path to the function to upload.\n    function_id: The ID of the function to update.\n    version: The version of the function to update.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.",
     "GetFunctionRequestDict": "Request dictionary for getting a function.\n\nArgs:\n    function_id: The ID of the function to get.\n    version: The version of the function to get.",
     "ListFunctionsRequestDict": "Request dictionary for listing functions.\n\nArgs:\n    only_active: Whether to only list active functions.\n    page: The page number to list functions for.\n    page_size: The number of functions to list per page.",
     "PersonaCreateRequestDict": "Request dictionary for creating a new persona.",
@@ -641,9 +660,11 @@ KEYWORD_DOCSTRINGS = {
 }
 # Existing public keyword surface; runtime exceptions live in _compat/profiles.py.
 HIDDEN_KEYWORDS = {
-    "ApiSessionStartRequest": {"screenshot_type", "demonstrate"},
+    # `tags` waits until notte_core can own it: see openapi/known_drift.txt.
+    "ApiSessionStartRequest": {"screenshot_type", "demonstrate", "preset_id", "tags"},
     "ListSessionsParametersQuery": {"only_current_token"},
     "BodyFunctionCreateFunctionsPost": {"response_format"},
+    "BodyFunctionUpdateFunctionsFunctionIdPost": {"file", "response_format"},
     "FunctionUpdateParametersQuery": {"restricted"},
     "ListFunctionsParametersQuery": {"only_current_token", "include_system"},
     "ListFunctionRunsByFunctionIdParametersQuery": {"only_current_token", "include_system", "source"},
@@ -711,6 +732,7 @@ def _bound(index: dict[str, str], op: Operation, spec: JsonObject, *, method: bo
     if (method and set(op.header_params) != set(entry.get("pythonHeaders", []))) or op.method not in {
         "GET",
         "POST",
+        "PUT",
         "PATCH",
         "DELETE",
     }:
@@ -760,7 +782,58 @@ def _bound(index: dict[str, str], op: Operation, spec: JsonObject, *, method: bo
     return Bound(op, body, response, query, files, page)
 
 
-def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
+def _request_models(index: dict[str, str], op: Operation, spec: JsonObject, entry: JsonObject) -> list[str]:
+    """The generated models of an operation's body and query, whose fields its keywords offer."""
+    bound = _bound(index, op, spec, method=not entry.get("pythonImplementation"))
+    return [request.model.__name__ for request in (bound.body, bound.query) if request]
+
+
+def _skipped_keywords(index: dict[str, str], operations: dict[str, Operation], spec: JsonObject) -> dict[str, set[str]]:
+    """Request fields each entry's `pythonHiddenKeywords` leaves out of the keywords, by request model.
+
+    The OpenAPI refresh (scripts/openapi_auto_skip.py) lists there the optional request fields the API
+    adds to a mapped operation that `unsupported_keywords` reports, so generation does not fail on them.
+    """
+    skipped: dict[str, set[str]] = {}
+    hidden_by: dict[str, str] = {}
+    for name, entry in NAMING.items():
+        if entry.get("exclude") or not (fields := set(entry.get("pythonHiddenKeywords", []))):
+            continue
+        op = operations[name]
+        wire = set(op.query_params)
+        if op.body_schema:
+            wire |= cast(JsonObject, spec["components"]["schemas"][op.body_schema]).get("properties", {}).keys()
+        if stale := fields - wire:
+            raise GenerationError(f"{name}: pythonHiddenKeywords lists fields its request lacks: {sorted(stale)}")
+        for model in _request_models(index, op, spec, entry):
+            skipped.setdefault(model, set()).update(fields)
+            _ = hidden_by.setdefault(model, name)
+    if not skipped:
+        return skipped
+    # Keywords are rendered per request model, so a field hidden for one operation is hidden for
+    # every operation whose keywords use that model. Each of them must list it too.
+    for name, entry in NAMING.items():
+        if entry.get("exclude"):
+            continue
+        own = set(entry.get("pythonHiddenKeywords", []))
+        for model in _request_models(index, operations[name], spec, entry):
+            if missing := skipped.get(model, set()) - own:
+                raise GenerationError(
+                    f"{name}: shares request model {model} with {hidden_by[model]}, whose pythonHiddenKeywords "
+                    + f"hides {sorted(missing)}; list them for {name} too"
+                )
+    return skipped
+
+
+def _keywords(
+    binding: Binding,
+    classes: dict[str, ast.ClassDef],
+    skipped: dict[str, set[str]],
+    unsupported: set[tuple[str, str]] | None = None,
+) -> str:
+    """The keyword TypedDict of a request model. `skipped` and `unsupported` hold wire names (a field's
+    alias, as `pythonHiddenKeywords` lists it). With `unsupported`, a field whose annotation the
+    keywords cannot express is added there as (model, wire name) and left out instead of failing."""
     name = binding.model.__name__
     keyword_name = KEYWORD_NAMES.get(name, f"{name}Dict")
     lines = [f"class {keyword_name}(TypedDict):"]
@@ -772,9 +845,12 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
         field = node.target.id
         if field not in binding.model.model_fields or field in HIDDEN_KEYWORDS.get(name, set()):
             continue
+        wire = binding.model.model_fields[field].alias or field
+        if wire in skipped.get(name, set()):
+            continue
         if nested := FLATTENED_KEYWORDS.get(name, {}).get(field):
             model = cast(type[BaseModel], getattr(_generated_models(), nested))
-            lines.extend(_keywords(Binding("models", nested, model), classes).splitlines()[1:])
+            lines.extend(_keywords(Binding("models", nested, model), classes, skipped, unsupported).splitlines()[1:])
             continue
         annotation = node.annotation
         if isinstance(annotation, ast.Subscript) and ast.unparse(annotation.value) == "Annotated":
@@ -820,12 +896,17 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
                 "models",
                 "ProxySettingsDict",
                 "SessionProfileDict",
+                "PlaywrightStorageOriginDict",
+                "Sequence",
                 "Any",
                 "Literal",
             }
             for n in ast.walk(annotation)
         ):
-            raise GenerationError(f"{name}.{field}: unsupported keyword annotation {ast.unparse(annotation)}")
+            if unsupported is None:
+                raise GenerationError(f"{name}.{field}: unsupported keyword annotation {ast.unparse(annotation)}")
+            unsupported.add((name, wire))
+            continue
         required = (
             "Required"
             if binding.model.model_fields[field].is_required() and field not in OPTIONAL_KEYWORDS.get(name, set())
@@ -835,6 +916,9 @@ def _keywords(binding: Binding, classes: dict[str, ast.ClassDef]) -> str:
         lines.append(f"    {public_field}: {required}[{ast.unparse(annotation)}]")
     if name == "FunctionUpdateParametersQuery":
         lines.append("    path: Required[str]")
+        # The multipart form fields of the update body are keywords too; its file is `path`.
+        body = cast(type[BaseModel], getattr(_generated_models(), "BodyFunctionUpdateFunctionsFunctionIdPost"))
+        lines.extend(_keywords(Binding("models", body.__name__, body), classes, skipped, unsupported).splitlines()[1:])
     return "\n".join(lines) + "\n"
 
 
@@ -944,7 +1028,8 @@ def _method(bound: Bound, name: str, *, asynchronous: bool = False) -> str:
     return decorator + f"    {definition} {name}({', '.join(args)}) -> {returns}:\n" + "\n".join(lines) + "\n"
 
 
-def render_resources(spec: JsonObject) -> dict[str, str]:
+def render_resources(spec: JsonObject, unsupported: set[tuple[str, str]] | None = None) -> dict[str, str]:
+    """The generated resource modules. `unsupported` collects the keyword fields `_keywords` cannot express."""
     check_naming(spec)
     index = cast(dict[str, str], json.loads((SDK_SRC / "_generated/schema_index.json").read_text()))
     tree = ast.parse((SDK_SRC / "_generated/models.py").read_text())
@@ -995,6 +1080,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
         "SessionFile": "models.SessionFile",
         "FileSource": "models.FileSource",
     }
+    skipped = _skipped_keywords(index, operations, spec)
     methods = {resource.name: {method for _, method in resource.methods} for resource in RESOURCES}
     for name, pending in ASYNC_PENDING.items():
         if unknown := set(pending) - methods.get(name, set()):
@@ -1055,7 +1141,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
                 async_class += "\n" + _method(bound, method, asynchronous=True)
             for request in (bound.body, bound.query):
                 if request and not (bound.page and request is bound.body):
-                    keywords[_keyword_name(request)] = _keywords(request, classes)
+                    keywords[_keyword_name(request)] = _keywords(request, classes, skipped, unsupported)
         clients += sync_class + async_class
     for nested in (
         "CredentialsDictInput",
@@ -1069,10 +1155,13 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
         "SessionProfile",
     ):
         model = cast(type[BaseModel], getattr(_generated_models(), nested))
-        keywords[KEYWORD_NAMES.get(nested, f"{nested}Dict")] = _keywords(Binding("models", nested, model), classes)
+        keywords[KEYWORD_NAMES.get(nested, f"{nested}Dict")] = _keywords(
+            Binding("models", nested, model), classes, skipped, unsupported
+        )
     nested_names = ["NotteProxyDict", "ExternalProxyDict", "TailnetProxyDict", "SecretProxyDict", "SessionProfileDict"]
     keywords = {
         **{name: keywords.pop(name) for name in nested_names},
+        **PLAYWRIGHT_STORAGE_DICTS,
         "ProxySettingsDict": 'ProxySettingsDict = Annotated[NotteProxyDict | ExternalProxyDict | TailnetProxyDict | SecretProxyDict, Field(discriminator="type")]\n',
         **keywords,
     }
@@ -1086,7 +1175,7 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     )
     typing = (
         RESOURCE_HEADER
-        + "from datetime import timedelta as timedelta_aliased\nfrom typing import Annotated, Any, Literal, NotRequired, Required\nfrom pydantic import Field\nfrom notte_core import types as core\nfrom notte_core import config\nfrom notte_sdk._generated import models\nfrom typing_extensions import TypedDict\n\n\n"
+        + "from collections.abc import Sequence\nfrom datetime import timedelta as timedelta_aliased\nfrom typing import Annotated, Any, Literal, NotRequired, Required\nfrom pydantic import Field\nfrom notte_core import types as core\nfrom notte_core import config\nfrom notte_sdk._generated import models\nfrom typing_extensions import ReadOnly, TypedDict\n\n\n"
         + "\n\n".join(keywords.values())
     )
     public.update({name: f"typing.{name}" for name in keyword_names})
@@ -1156,6 +1245,44 @@ def render_resources(spec: JsonObject) -> dict[str, str]:
     return outputs
 
 
+def unsupported_keywords(spec: JsonObject) -> dict[str, list[str]]:
+    """The request fields (wire names) of each mapped operation that the Python keywords cannot express.
+
+    Renders the resources as `main` does, but lists every keyword field with an unsupported annotation
+    instead of failing on the first one. A field of a request model several operations share is listed
+    for each of them. Any other generation error still raises. The OpenAPI refresh
+    (scripts/openapi_auto_skip.py) adds the new optional ones to `pythonHiddenKeywords`.
+    """
+    found: set[tuple[str, str]] = set()
+    _ = render_resources(spec, unsupported=found)
+    by_model: dict[str, set[str]] = {}
+    for model, name in found:
+        by_model.setdefault(model, set()).add(name)
+    if not by_model:
+        return {}
+    index = cast(dict[str, str], json.loads((SDK_SRC / "_generated/schema_index.json").read_text()))
+    operations = {op.name: op for op in _parse(spec)}
+    listed: dict[str, list[str]] = {}
+    for name, entry in NAMING.items():
+        if entry.get("exclude"):
+            continue
+        models = _request_models(index, operations[name], spec, entry)
+        if fields := set[str]().union(*(by_model.get(model, set()) for model in models)):
+            listed[name] = sorted(fields)
+    return listed
+
+
+def _plain_numbers(value: object) -> object:
+    """JSON has one number type: a schema serialized as 0 and one serialized as 0.0 are the same."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, list):
+        return [_plain_numbers(item) for item in cast(list[object], value)]
+    if isinstance(value, dict):
+        return {key: _plain_numbers(item) for key, item in cast(JsonObject, value).items()}
+    return value
+
+
 def migrated_contracts(spec: JsonObject) -> dict[str, str]:
     """Include referenced schemas in the production gate, not just factory names."""
     wanted = {name for resource in RESOURCES for name in (*resource.operations, *_factories(resource.name))}
@@ -1216,7 +1343,7 @@ def migrated_contracts(spec: JsonObject) -> dict[str, str]:
 
             operation_contract = wire(operation)
             contracts[operation["operationId"]] = json.dumps(
-                [path, method, operation_contract, schemas], sort_keys=True
+                _plain_numbers([path, method, operation_contract, schemas]), sort_keys=True
             )
     return contracts
 
@@ -1226,9 +1353,21 @@ def main() -> int:
     _ = parser.add_argument("--check", action="store_true", help="fail if the generated module is stale")
     _ = parser.add_argument("--against", metavar="URL", help="with --check: compare the operations the SDK calls")
     _ = parser.add_argument("--report", action="store_true", help="list the operations the SDK calls and does not")
+    _ = parser.add_argument(
+        "--unsupported-keywords",
+        action="store_true",
+        help="print, as JSON by operation, the request fields the Python keywords cannot express; write nothing",
+    )
     args = parser.parse_args()
 
     spec = cast(JsonObject, json.loads(SNAPSHOT.read_text()))
+    if args.unsupported_keywords:
+        try:
+            print(json.dumps(unsupported_keywords(spec), sort_keys=True))
+        except ValueError as e:
+            print(f"Cannot generate SDK resources: {e}", file=sys.stderr)
+            return 1
+        return 0
     try:
         text, blocks = render(spec)
     except GenerationError as e:

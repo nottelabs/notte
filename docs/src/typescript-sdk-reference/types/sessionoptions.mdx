@@ -10,7 +10,7 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 [Source: node-sdk/src/session.ts](https://github.com/nottelabs/notte/blob/main/node-sdk/src/session.ts)
 
 ```typescript
-export interface SessionOptions extends ApiSessionStartRequest {
+export interface SessionOptions extends Omit<ApiSessionStartRequest, 'cdp_url'> {
   /** Wait in the SDK for managed authentication on start(). Defaults to true; use() always waits. */
   wait_for_authentication?: boolean;
   /** Additional server-side login attempts, from 0 to 2. Only sent with auth_ids. */
@@ -90,20 +90,24 @@ appended with the session cookies on `stop()`.
 File storage to attach to the session for uploads and downloads.
 </ParamField>
 
-<ParamField body="solve_captchas" type={"boolean | undefined"}>
-Whether to try to automatically solve captchas
+<ParamField body="record_session" type={"boolean | undefined"}>
+Save session replay. False permanently disables saved replay; Live View remains available.
 </ParamField>
 
-<ParamField body="max_duration_minutes" type={"number | undefined"}>
-Maximum session lifetime in minutes (absolute maximum, not affected by activity).
+<ParamField body="log_session" type={"boolean | undefined"}>
+Save browser session logs. False permanently disables saved logs, without disabling metering.
 </ParamField>
 
 <ParamField body="idle_timeout_minutes" type={"number | undefined"}>
 Idle timeout in minutes. Session closes after this period of inactivity (resets on each operation).
 </ParamField>
 
+<ParamField body="max_duration_minutes" type={"number | undefined"}>
+Maximum session lifetime in minutes (absolute maximum, not affected by activity).
+</ParamField>
+
 <ParamField body="proxies" type={"boolean | (NotteProxy | ExternalProxy | TailnetProxy | SecretProxy)[] | undefined"}>
-List of custom proxies to use for the session. If True, the default proxies will be used. At most one `secret` entry routes its hosts through the caller's secret proxy; the other entry, if any, is the session's exit.
+List of custom proxies to use for the session. If True, the default proxies will be used. The exit entries are an order. `true`, and a `notte` entry without an `id`, stand for the workspace's proxy priority list (Settings &gt; Proxies) at that position, with that entry's country, city and sticky session, then Notte's default pool; without a list, for Notte's default pool. The session starts on the first entry that can be used (the response carries a `PROXY_FALLBACK_USED` warning when it is not the first entry). Where proxy failover is enabled for the workspace, the proxy gateway also moves each connection down the later Notte entries that ask for the same country, city and sticky session when the one it uses fails, at the start and mid-session; it never moves to an `external` or tailnet entry. When the session runs on a Notte entry without a sticky session, each later entry it cannot move to (an unknown or disabled proxy, an `external` entry, other targeting) gets a `PROXY_FALLBACK_ENTRY_DROPPED` warning naming the entry and why. A tailnet exit can only be the first entry and has no mid-session failover: when its exit node is offline at the start, the session starts on the entries after it. At most one `secret` entry routes its hosts through the caller's secret proxy; it is not part of the order.
 </ParamField>
 
 <ParamField body="browser_type" type={"\"chromium\" | \"chrome\" | \"chrome-nitro\" | \"chrome-nightly\" | \"chrome-turbo\" | undefined"}>
@@ -114,52 +118,48 @@ The browser type to use. Supported values are chromium, chrome and chrome-nitro.
 The user agent to use for the session
 </ParamField>
 
-<ParamField body="chrome_args" type={"string[] | null | undefined"}>
-Overwrite the chrome instance arguments
-</ParamField>
-
 <ParamField body="viewport_width" type={"number | null | undefined"}>
-Viewport width in pixels (minimum 500). Set together with viewport_height.
+Viewport width in pixels (minimum 320). Set together with viewport_height.
 </ParamField>
 
 <ParamField body="viewport_height" type={"number | null | undefined"}>
 Viewport height in pixels (minimum 500). Set together with viewport_width.
 </ParamField>
 
-<ParamField body="aspect_ratio" type={"\"5:4\" | \"16:9\" | null | undefined"}>
-Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.
-</ParamField>
-
-<ParamField body="cdp_url" type={"string | null | undefined"}>
-The CDP URL of another remote session provider.
-</ParamField>
-
-<ParamField body="profile" type={"SessionProfile | null | undefined"}>
-Browser profile configuration for state persistence
+<ParamField body="solve_captchas" type={"boolean | undefined"}>
+Whether to try to automatically solve captchas
 </ParamField>
 
 <ParamField body="web_bot_auth" type={"boolean | undefined"}>
 Whether to use web bot authentication.
 </ParamField>
 
-<ParamField body="extra_http_headers" type={"{ [key: string]: string; } | null | undefined"}>
-Extra HTTP headers to be sent with every request.
+<ParamField body="auth_ids" type={"string[] | undefined"}>
+Managed Auth connection IDs to verify and, when necessary, authenticate inside this session. Initial verification runs before returning; when login is needed, the session returns as authenticating. Poll /sessions/&#123;id&#125;/auth for readiness.
+</ParamField>
+
+<ParamField body="tags" type={"{ [key: string]: string; } | undefined"}>
+Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
 </ParamField>
 
 <ParamField body="vault_id" type={"string | null | undefined"}>
 The vault to use for the session
 </ParamField>
 
-<ParamField body="auth_ids" type={"string[] | undefined"}>
-Managed Auth connection IDs to verify and, when necessary, authenticate inside this session. Initial verification runs before returning; when login is needed, the session returns as authenticating. Poll /sessions/&#123;id&#125;/auth for readiness.
+<ParamField body="chrome_args" type={"string[] | null | undefined"}>
+Overwrite the chrome instance arguments
 </ParamField>
 
-<ParamField body="record_session" type={"boolean | undefined"}>
-Save session replay. False permanently disables saved replay; Live View remains available.
+<ParamField body="aspect_ratio" type={"\"5:4\" | \"16:9\" | null | undefined"}>
+Viewport shape preset. When set, the backend fits the largest rectangle of this aspect ratio inside the sampled available screen area. Cannot be combined with explicit viewport_width/viewport_height.
 </ParamField>
 
-<ParamField body="log_session" type={"boolean | undefined"}>
-Save browser session logs. False permanently disables saved logs, without disabling metering.
+<ParamField body="profile" type={"SessionProfile | null | undefined"}>
+Browser profile configuration for state persistence
+</ParamField>
+
+<ParamField body="extra_http_headers" type={"{ [key: string]: string; } | null | undefined"}>
+Extra HTTP headers to be sent with every request.
 </ParamField>
 
 <ParamField body="block_ads" type={"boolean | undefined"}>
@@ -174,12 +174,20 @@ Who answers JavaScript dialogs (alert, confirm, prompt, beforeunload). `auto` (d
 Enable Notte's highest-fidelity browser environment for sites with sophisticated bot detection. Available to approved workspaces.
 </ParamField>
 
+<ParamField body="os" type={"\"windows\" | \"macos\" | \"android\" | null | undefined"}>
+The operating system the session's browser presents: windows, macos or android. `android` starts an Android phone session: mobile viewport, touch and Android user agent, with the viewport taken from the device. When unset, each session gets windows or macos at random among those the environment offers.
+</ParamField>
+
 <ParamField body="screenshot_type" type={"\"raw\" | \"full\" | \"last_action\" | undefined"}>
 Ignored since notte 1.10: screenshots are returned without highlighting.
 
 **deprecated:**
 
 
+</ParamField>
+
+<ParamField body="preset_id" type={"string | null | undefined"}>
+Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
 </ParamField>
 
 <ParamField body="demonstrate" type={"boolean | undefined"}>

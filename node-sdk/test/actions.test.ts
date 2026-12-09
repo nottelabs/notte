@@ -5,13 +5,13 @@ import { actions, isCaptchaSolveAction, type ActionOfType, type ExecuteAction } 
 
 const EXPECTED_BUILDERS = [
   'click', 'fill', 'goto', 'gotoNewTab', 'closeTab', 'switchTab', 'goBack', 'goForward', 'reload', 'wait',
-  'pressKey', 'scrollUp', 'scrollDown', 'check', 'selectDropdownOption', 'uploadFile', 'downloadFile', 'formFill',
+  'pressKey', 'scrollUp', 'scrollDown', 'mouseClick', 'mouseMove', 'mouseDrag', 'check', 'selectDropdownOption', 'uploadFile', 'downloadFile', 'formFill',
   'multiFactorFill', 'fallbackFill', 'captchaSolve', 'emailRead', 'emailVerificationRead', 'smsRead', 'evaluateJs',
   'scrape', 'help', 'completion',
 ] as const;
 
 describe('actions', () => {
-  it('exposes the same 28 builders as notte_sdk.actions, as a namespace and individually', () => {
+  it('exposes the same 31 builders as notte_sdk.actions, as a namespace and individually', () => {
     expect(Object.keys(actions).sort()).toEqual([...EXPECTED_BUILDERS].sort());
     for (const name of EXPECTED_BUILDERS) {
       expect(builders[name]).toBe(actions[name]);
@@ -50,6 +50,18 @@ describe('actions', () => {
     expectTypeOf(actions.scrollUp({ selector: '#panel' })).toMatchTypeOf<ExecuteAction>();
     // @ts-expect-error selectors must be strings or null
     void actions.scrollDown({ selector: 123 });
+  });
+
+  it('builds pointer gestures at viewport coordinates', () => {
+    expect(actions.mouseClick({ x: 640, y: 360 })).toEqual({ type: 'mouse_click', x: 640, y: 360 });
+    expect(actions.mouseMove({ x: 900, y: 360, from_x: 300, from_y: 360, steps: 40 })).toEqual({
+      type: 'mouse_move', x: 900, y: 360, from_x: 300, from_y: 360, steps: 40,
+    });
+    expect(actions.mouseDrag({ from_x: 200, from_y: 400, to_x: 900, to_y: 400 })).toEqual({
+      type: 'mouse_drag', from_x: 200, from_y: 400, to_x: 900, to_y: 400,
+    });
+    // @ts-expect-error a drag needs its end point
+    void actions.mouseDrag({ from_x: 200, from_y: 400 });
   });
 
   it('does not let the input override the type', () => {

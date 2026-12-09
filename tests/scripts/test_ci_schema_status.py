@@ -1,5 +1,6 @@
 """Only the trusted publisher may complete this commit's contract request."""
 
+import http.client
 import importlib.util
 import io
 import urllib.error
@@ -58,6 +59,21 @@ def test_public_token_cannot_forge_a_result_and_old_requests_do_not_count(status
         pytest.raises(TimeoutError),
     ):
         ci.check(github, "example/sdk", SHA, "123")
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.RemoteDisconnected("closed"), urllib.error.URLError("reset"), TimeoutError("read")]
+)
+def test_a_dropped_poll_is_read_again_within_the_deadline(error):
+    github = Mock()
+    github.request.side_effect = [None, error, [result()]]
+    with (
+        patch.object(ci.uuid, "uuid4", return_value=Mock(hex=NONCE)),
+        patch.object(ci.time, "sleep") as sleep,
+    ):
+        ci.check(github, "example/sdk", SHA, "123")
+    assert github.request.call_count == 3
+    sleep.assert_called_once()
 
 
 @pytest.mark.parametrize("state", ["failure", "error"])

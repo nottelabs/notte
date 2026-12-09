@@ -45,16 +45,16 @@ The logs of the function run
 The variables of the function run
 </ParamField>
 
-<ParamField body="sdk_generation" type={"FunctionSdkGeneration | undefined"}>
-
-</ParamField>
-
 <ParamField body="function_id" type={"string"} required>
 The ID of the function
 </ParamField>
 
 <ParamField body="function_run_id" type={"string"} required>
 The ID of the function run
+</ParamField>
+
+<ParamField body="sdk_generation" type={"FunctionSdkGeneration | undefined"}>
+
 </ParamField>
 
 <ParamField body="artifact_sdk_generation" type={"FunctionSdkGeneration | undefined"}>
@@ -78,10 +78,18 @@ Whether the function has been run locally or on the cloud
 </ParamField>
 
 <ParamField body="workflow_id" type={"string"} required>
+Deprecated: use function_id. Removed on 2026-12-28.
+
+**deprecated:**
+
 
 </ParamField>
 
 <ParamField body="workflow_run_id" type={"string"} required>
+Deprecated: use function_run_id. Removed on 2026-12-28.
+
+**deprecated:**
+
 
 </ParamField>
 

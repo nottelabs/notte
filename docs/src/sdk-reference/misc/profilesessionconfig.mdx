@@ -1,0 +1,53 @@
+---
+title: "ProfileSessionConfig"
+description: ""
+---
+
+
+
+## Fields
+
+<ParamField path="proxies" type="Proxies3 | bool | None">
+  The Notte proxy to use, or true/false to enable or disable the default proxies. External proxies cannot be saved on a profile.
+</ParamField>
+
+<ParamField path="browser_type" type="Literal['chromium', 'chrome'] | None">
+  The browser type to use.
+</ParamField>
+
+<ParamField path="solve_captchas" type="bool | None">
+  Whether to try to automatically solve captchas
+</ParamField>
+
+<ParamField path="block_ads" type="bool | None">
+  Whether to block ads and trackers
+</ParamField>
+
+<ParamField path="user_agent" type="str | None">
+  The user agent to use for the session
+</ParamField>
+
+<ParamField path="viewport_width" type="int | None">
+  The width of the viewport
+</ParamField>
+
+<ParamField path="viewport_height" type="int | None">
+  The height of the viewport
+</ParamField>
+
+<ParamField path="idle_timeout_minutes" type="int | None">
+  Idle timeout in minutes (resets on each operation).
+</ParamField>
+
+<ParamField path="max_duration_minutes" type="int | None">
+  Maximum session lifetime in minutes.
+</ParamField>
+
+<ParamField path="start_url" type="str | None">
+  An http(s) URL the session opens in its first tab before the start returns.
+</ParamField>
+
+
+## Module
+
+`notte_sdk._generated.models`

@@ -74,7 +74,7 @@ Browser state is read from a private copy of the browser's files on this machine
 
 With `--cdp-url`, read a running Chromium browser, including sessionStorage.
 
-IndexedDB, partitioned storage and device-bound credentials are not transferred.
+From Chromium browsers, X Chat's key file is included, so cloud sessions open X Chat without its PIN. IndexedDB, other site files, partitioned storage and device-bound credentials are not transferred.
 
 With `--profile-id`, state goes into an existing profile; without it a new profile is created and its id is printed for you to reuse next time.
 

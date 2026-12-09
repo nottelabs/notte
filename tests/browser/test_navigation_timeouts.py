@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from notte_browser.driver import Error as DriverError
 from notte_browser.driver import TimeoutError as PlaywrightTimeoutError
 from notte_browser.errors import PageLoadingError
 from notte_browser.window import BrowserWindow, BrowserWindowOptions
@@ -8,6 +9,10 @@ from notte_core.types import LocalSessionStartRequest
 
 
 def make_window(page: MagicMock) -> BrowserWindow:
+    # Page.evaluate is a coroutine: a stalled load's log line reads `document.readyState`
+    page.evaluate = AsyncMock(return_value="interactive")
+    # a navigation that never committed is stopped through CDP
+    page.context.new_cdp_session = AsyncMock(return_value=AsyncMock())
     return BrowserWindow(page, BrowserWindowOptions.from_request(LocalSessionStartRequest()))
 
 
@@ -71,6 +76,25 @@ async def test_goto_timeout_without_response_is_not_reported_as_success() -> Non
 
     long_wait.assert_not_awaited()
     short_wait.assert_not_awaited()
+    # the browser would keep the navigation going, and every later evaluation of the page would wait for it
+    cdp = await page.context.new_cdp_session(page)
+    cdp.send.assert_awaited_once_with("Page.stopLoading")
+
+
+@pytest.mark.asyncio
+async def test_goto_timeout_still_fails_with_a_page_loading_error_when_the_navigation_cannot_be_stopped() -> None:
+    page = MagicMock()
+    page.url = "https://example.com"
+    page.goto = AsyncMock(side_effect=PlaywrightTimeoutError("navigation timed out"))
+    window = make_window(page)
+    cdp = AsyncMock()
+    cdp.send = AsyncMock(side_effect=DriverError("Target closed"))
+    page.context.new_cdp_session = AsyncMock(return_value=cdp)
+
+    with pytest.raises(PageLoadingError):
+        await window.goto_and_wait("https://example.com/next")
+
+    cdp.send.assert_awaited_once_with("Page.stopLoading")
 
 
 @pytest.mark.asyncio
@@ -141,6 +165,7 @@ async def test_replacement_page_receives_persistent_and_attempt_response_callbac
     response = make_response(replacement_page)
     replacement_page.goto = AsyncMock(return_value=response)
     replacement_page.wait_for_load_state = AsyncMock(side_effect=PlaywrightTimeoutError("load timed out"))
+    replacement_page.evaluate = AsyncMock(return_value="interactive")
 
     with (
         patch.object(BrowserWindow, "long_wait", new_callable=AsyncMock) as long_wait,

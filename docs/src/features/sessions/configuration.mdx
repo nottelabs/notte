@@ -8,7 +8,6 @@ import AdvancedStealth from '/snippets/sessions/configuration/headless_mode.mdx'
 import CaptchaSolving from '/snippets/sessions/configuration/captcha_solving.mdx';
 import Timeout from '/snippets/sessions/configuration/timeout.mdx';
 import Viewport from '/snippets/sessions/configuration/viewport.mdx';
-import ExternalCdp from '/snippets/sessions/configuration/external_cdp.mdx';
 import SessionResponse from '/snippets/sessions/configuration/session_response.mdx';
 import ProxiesSimple from '/snippets/sessions/configuration/proxies_simple.mdx';
 import CookieFile from '/snippets/sessions/configuration/cookie_file.mdx';
@@ -79,7 +78,7 @@ Customize your session with these options:
   With `client`, Notte leaves them for your own CDP client (Playwright, Puppeteer or raw CDP) to accept or dismiss, and dismisses one nobody answers within 10 seconds (beforeunload is accepted).
   Use `client.Session(dialog_policy="client")` in Python or `client.Session({ dialog_policy: 'client' })` in TypeScript.
   When omitted, the SDK leaves the setting to the API default. Explicit values require an API that supports `dialog_policy`.
-  Applies to Notte-hosted browsers and to external browsers connected with `cdp_url`. See [Handle JavaScript dialogs](/features/sessions/playwright#handle-javascript-dialogs).
+  See [Handle JavaScript dialogs](/features/sessions/playwright#handle-javascript-dialogs).
 </ParamField>
 
 <ParamField path="proxies" type="boolean | string | list[ProxySettings]" default={true}>
@@ -95,8 +94,13 @@ Customize your session with these options:
   Maximum session lifetime in minutes (max: 1440), regardless of activity.
 </ParamField>
 
+<ParamField path="os" type="string">
+  Operating system the session's browser presents: `"windows"`, `"macos"` or `"android"`. When unset, each session gets one at random among those the environment offers.
+  An `"android"` session is a phone with a mobile viewport and touch input. Its viewport comes from the device, so `os="android"` cannot be combined with `viewport_width`, `viewport_height` or `aspect_ratio`; the SDK raises a validation error.
+</ParamField>
+
 <ParamField path="viewport_width" type="integer">
-  Browser viewport width in pixels (minimum 500). Set together with `viewport_height`. When neither is set, Notte picks a viewport around 1280x1080.
+  Browser viewport width in pixels (minimum 500). Set together with `viewport_height`. When neither is set, Notte picks a viewport around 1280x1080, except for Android sessions.
 </ParamField>
 
 <ParamField path="viewport_height" type="integer">
@@ -115,10 +119,6 @@ Customize your session with these options:
 
 <ParamField path="chrome_args" type="list[str]">
   Custom Chrome/Chromium launch arguments. Advanced use only.
-</ParamField>
-
-<ParamField path="cdp_url" type="string">
-  Connect to an external browser session via Chrome DevTools Protocol URL (e.g., from Kernel.sh or other providers). Proxies, `user_agent`, `chrome_args`, and the viewport must be configured with the external provider, so leave them unset (proxies default to off when `cdp_url` is set).
 </ParamField>
 
 <ParamField path="extra_http_headers" type="dict[str, str]">
@@ -225,16 +225,6 @@ Automatically load and save cookies across sessions using the `cookie_file` para
 
 <Note>
   See the [Cookies Guide](/features/sessions/cookies) for manual cookie management and best practices.
-</Note>
-
-## External Providers (CDP)
-
-Use Notte with external browser providers like Kernel.sh:
-
-<ExternalCdp />
-
-<Note>
-  See the [Kernel.sh Integration](/integrations/kernel) guide for complete setup instructions.
 </Note>
 
 ## Next Steps

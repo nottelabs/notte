@@ -144,6 +144,10 @@ from notte_sdk._generated.models import ProfileCreateRequest as ProfileCreateReq
 from notte_sdk._generated.models import (
     ProfileDuplicateRequest as ProfileDuplicateRequest,
 )
+from notte_sdk._generated.models import ProfileSessionConfig as ProfileSessionConfig
+from notte_sdk._generated.models import (
+    ProfileSessionConfigResponse as ProfileSessionConfigResponse,
+)
 from notte_sdk._generated.models import (
     ProfileStateImportRequest as ProfileStateImportRequest,
 )
@@ -298,6 +302,12 @@ from notte_sdk._generated.typing import (
     PersonaUpdateRequestDict as PersonaUpdateRequestDict,
 )
 from notte_sdk._generated.typing import (
+    PlaywrightStorageItemDict as PlaywrightStorageItemDict,
+)
+from notte_sdk._generated.typing import (
+    PlaywrightStorageOriginDict as PlaywrightStorageOriginDict,
+)
+from notte_sdk._generated.typing import (
     ProfileCookiesImportRequestDict as ProfileCookiesImportRequestDict,
 )
 from notte_sdk._generated.typing import (
@@ -307,6 +317,9 @@ from notte_sdk._generated.typing import (
     ProfileDuplicateRequestDict as ProfileDuplicateRequestDict,
 )
 from notte_sdk._generated.typing import ProfileListRequestDict as ProfileListRequestDict
+from notte_sdk._generated.typing import (
+    ProfileSessionConfigDict as ProfileSessionConfigDict,
+)
 from notte_sdk._generated.typing import (
     ProfileStateImportRequestDict as ProfileStateImportRequestDict,
 )
@@ -457,6 +470,8 @@ __all__ = [
     "PersonaResponse",
     "PersonaUpdateRequest",
     "PersonaUpdateRequestDict",
+    "PlaywrightStorageItemDict",
+    "PlaywrightStorageOriginDict",
     "ProfileCookiesImportRequest",
     "ProfileCookiesImportRequestDict",
     "ProfileCookiesImportResponse",
@@ -467,6 +482,9 @@ __all__ = [
     "ProfileListRequest",
     "ProfileListRequestDict",
     "ProfileResponse",
+    "ProfileSessionConfig",
+    "ProfileSessionConfigDict",
+    "ProfileSessionConfigResponse",
     "ProfileStateImportRequest",
     "ProfileStateImportRequestDict",
     "ProfileStateImportResponse",

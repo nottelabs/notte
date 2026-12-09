@@ -48,6 +48,8 @@ from notte_core.actions import (
     FallbackFillAction,
     FillAction,
     FormFillAction,
+    GotoAction,
+    GotoNewTabAction,
     InteractionAction,
     MultiFactorFillAction,
     # ReadFileAction,
@@ -69,6 +71,9 @@ from notte_core.actions.typedicts import (
     GoForwardActionDict,
     GotoActionDict,
     GotoNewTabActionDict,
+    MouseClickActionDict,
+    MouseDragActionDict,
+    MouseMoveActionDict,
     MultiFactorFillActionDict,
     PressKeyActionDict,
     ReloadActionDict,
@@ -81,7 +86,8 @@ from notte_core.actions.typedicts import (
     parse_action,
 )
 from notte_core.config import CookieDict, RaiseCondition, config, create_or_append_cookies_to_file
-from notte_core.credentials.base import BaseVault
+from notte_core.credentials.base import BaseVault, fill_values
+from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.data import DataSpace, StructuredData, TBaseModel
 from notte_core.errors import (
     ActionExecutionError,
@@ -790,6 +796,18 @@ class NotteSession(AsyncResource, SyncResource):
     ) -> ExecutionResult: ...
     @overload
     async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    async def aexecute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[CaptchaSolveActionDict]
     ) -> ExecutionResult: ...
     @overload
@@ -898,6 +916,18 @@ class NotteSession(AsyncResource, SyncResource):
                         raise InboxActionNotSupportedLocallyError(resolved_action)
                     case _:
                         resolved_action = await self._action_with_vault(resolved_action)
+                        # Remember before typing: even a failed fill may put a credential on the page. Retain it
+                        # after the vault is replaced or detached, using the session's existing privacy state.
+                        privacy = self._act_history.privacy
+                        if self.vault is not None:
+                            privacy.remember_secrets(self.vault.get_replacement_map())
+                        privacy.remember_secrets(
+                            {
+                                value.get_secret_value(): value.placeholder_value
+                                for value in fill_values(resolved_action)
+                                if isinstance(value, ValueWithPlaceholder)
+                            }
+                        )
                         # interactions bound themselves by `action.timeout` (see execution.py)
                         success = await execution.execute(
                             self.window,
@@ -905,10 +935,16 @@ class NotteSession(AsyncResource, SyncResource):
                             storage=self.storage,
                             prev_snapshot=self._snapshot,
                             verbose=self._verbose,
+                            secrets=privacy.replacements,
                         )
                         if not success:
                             # `message` still holds the success-phrased execution_message.
                             message = f"Action '{resolved_action.type}' failed during browser execution"
+                        elif isinstance(resolved_action, (GotoAction, GotoNewTabAction)):
+                            # a deny, rate-limit or challenge page loads like any other: say what it answered
+                            answer = await self.window.main_document_answer()
+                            if answer is not None:
+                                message = f"{message}. {answer}"
 
             except (
                 NoSnapshotObservedError,
@@ -1043,6 +1079,18 @@ class NotteSession(AsyncResource, SyncResource):
     @overload
     def execute(
         self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[ScrollDownActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseClickActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseMoveActionDict]
+    ) -> ExecutionResult: ...
+    @overload
+    def execute(
+        self, *, raise_on_failure: bool | None = None, **kwargs: Unpack[MouseDragActionDict]
     ) -> ExecutionResult: ...
     @overload
     def execute(

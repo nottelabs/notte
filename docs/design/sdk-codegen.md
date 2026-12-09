@@ -20,6 +20,13 @@ Python generates multipart bodies (file fields are local paths, sent with
 `execute`, which keep their core request and response types and reuse the core-bound
 factories of `endpoints.py`.
 
+`pythonHiddenKeywords` lists request fields (query parameters or body properties) the
+Python keywords leave out. The OpenAPI refresh adds an optional field the API adds to a
+mapped operation only when the generator cannot express its annotation, as listed by
+`generate_sdk_endpoints.py --unsupported-keywords`; other new fields become keywords. A
+pull request that adds a `KEYWORD_ANNOTATIONS` entry can remove the name. The generator
+rejects a name the operation's request no longer has.
+
 Python's generated methods own API summary/description docstrings, telemetry event
 names and list-item unwrapping. `pythonUnwrapItems` preserves the existing Python
 list results; function listings keep their page envelopes. Node retains its existing
@@ -162,6 +169,8 @@ Backend should publish these routes; none is added to the committed spec here:
 - `POST /functions/{id}/runs/create` and `POST /functions/{id}/runs/{run_id}`.
 - `POST /managed-auth/connections/{id}/check`, `/refresh`, `/reauthenticate`.
 - `GET /managed-auth/operations/{id}`.
+- `GET /sessions/{id}/steps` (`sessions.steps`, `sessions.iter_steps`; Node `sessions.steps`,
+  `sessions.iterSteps`); the API is adding it.
 
 ## Generation and gates
 

@@ -19,9 +19,13 @@ publishing. The existing manual Node recovery release remains independent.
 
 After Python publishing and its installation check succeed, the release workflow
 opens a PR against the default branch for the next patch development version,
-including internal pins and the refreshed `uv.lock`. It uses the existing
-`SUBMODULE_BUMP_PAT` secret so PR checks run. The PR is left open for review;
-merge it before preparing the next patch release. For a minor or major release,
+including internal pins and the refreshed `uv.lock`. It opens the PR as the
+Diffrey GitHub App, with a token created from the `REVIEW_CARRYOVER_APP_PRIVATE_KEY` secret
+of the `review-carryover` environment, so PR checks run. Once they pass, `complete-bot-pr.yml`
+approves it with the `BOT_PR_APPROVER_TOKEN` secret of that environment, when set, and merges it;
+without that secret it waits for Greptile or a writer to approve. If someone pushes a fix to the
+branch, the token never approves it: it merges once Greptile or a writer approves that head. It must merge before you prepare
+the next patch release. For a minor or major release,
 update all workspace versions and internal pins to that release's development
 version and run `uv lock` before tagging.
 

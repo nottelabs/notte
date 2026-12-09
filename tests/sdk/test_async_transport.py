@@ -327,6 +327,30 @@ async def test_status_retries(monkeypatch: pytest.MonkeyPatch, method: str, code
     assert len(result.requests) in (1, 2, 3)
 
 
+def worker_timeout() -> httpx.Response:
+    """The gateway's 529 when an API worker did not answer in time: the worker may have done the work."""
+    return httpx.Response(
+        529,
+        json={"error": "Worker request timeout", "detail": "Worker at 10.0.0.1:8000 did not respond in time"},
+        headers={"X-Error-Class": "WorkerRequestTimeout"},
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method,retried", [("GET", True), ("DELETE", True), ("POST", False), ("PATCH", False)])
+@pytest.mark.parametrize("max_retries", [0, 2])
+async def test_worker_timeout_529_retries(
+    monkeypatch: pytest.MonkeyPatch, method: str, retried: bool, max_retries: int
+) -> None:
+    result = await same(
+        monkeypatch,
+        sequence(worker_timeout, worker_timeout, ok()),
+        lambda api: api._request(endpoint(method)),
+        max_retries=max_retries,
+    )
+    assert len(result.requests) == (3 if retried and max_retries else 1)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("header", ["0", "4", "20", "21", "Wed, 14 Oct 2026 12:00:04 GMT", "invalid"])
 async def test_retry_after(monkeypatch: pytest.MonkeyPatch, header: str) -> None:
@@ -1047,26 +1071,41 @@ def test_loops_in_two_threads_cannot_both_take_the_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_a_closed_loops_connections_are_replaced(keep_alive_server: tuple[str, dict[str, int]]) -> None:  # noqa: F811
+    # Do not attribute garbage left by earlier tests to this test's cleanup.
+    gc.collect()
     url, state = keep_alive_server
     client = notte(url)
 
-    def use_then_close_loop() -> None:
+    def use_then_close_loop() -> asyncio.AbstractEventLoop:
         loop = asyncio.new_event_loop()
         try:
             assert loop.run_until_complete(client.sessions._request(endpoint())) == {}
         finally:
-            loop.close()
+            stale = client._http._client
+            try:
+                if stale is not None:
+                    # Drain its sockets on the owning loop, but leave the client
+                    # registered so recovery still has to replace a closed-loop pool.
+                    loop.run_until_complete(stale._transport.aclose())
+            finally:
+                loop.close()
+        return loop
 
     # Independent loops cannot run on the test's already-running loop thread.
-    await asyncio.to_thread(use_then_close_loop)
+    closed_loop = await asyncio.to_thread(use_then_close_loop)
+    assert closed_loop.is_closed()
     stale = client._http._client
-    with warnings.catch_warnings():
-        # The stale loop's sockets were never closed; collecting them may warn.
-        warnings.simplefilter("ignore", ResourceWarning)
-        assert await client.sessions._request(endpoint()) == {}
+    assert await client.sessions._request(endpoint()) == {}
+    assert stale is not None and not stale.is_closed
     assert client._http._client is not stale
     assert state["connections"] == 2
     await client.aclose()
+
+    with warnings.catch_warnings(record=True) as collected:
+        warnings.simplefilter("always", ResourceWarning)
+        del stale
+        gc.collect()
+    assert not [warning for warning in collected if issubclass(warning.category, ResourceWarning)]
 
 
 @pytest.mark.asyncio
