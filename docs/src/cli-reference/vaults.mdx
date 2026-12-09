@@ -10,6 +10,32 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 
 List, create, and operate on vaults for storing credentials.
 
+## `notte vaults connect`
+
+Connect your Bitwarden Password Manager to your Notte account, through Agent Access (aac, https://github.com/bitwarden/agent-access). Experimental: Agent Access is in alpha.
+
+Sessions you start with "notte sessions start `--aac-vault`" then fill login placeholders from your vault first (then from the session's Notte vault, if it has one). aac asks you to approve each request within 30 seconds; "[a]" approves that site for 10 minutes. The login goes from your vault to the session's browser and is masked there. Notte never stores a password.
+
+This command runs "aac listen `--reusable-psk`" in this terminal and connects it: unlock your vault with /unlock and approve requests there. You connect once. Keep "aac listen `--reusable-psk`" running whenever sessions fill logins; quitting aac (Esc or Ctrl+C) keeps the connection. The first fill pairs Notte with your listener; later fills reconnect without pairing.
+
+To run the listener yourself (in another terminal or on another machine), start "aac listen `--reusable-psk`" and pass its token in AAC_TOKEN (or `--token`): the command connects it and returns. Prefer AAC_TOKEN: a `--token` value is in argv, where other processes on this machine can read it while the command runs.
+
+"notte vaults disconnect `--provider` bitwarden" deletes the connection.
+
+Requires aac v0.11.0 and the Bitwarden CLI (bw), logged in.
+
+| Flag | Description |
+| - | - |
+| `--provider <string>` | Password manager to connect (bitwarden) (default: `bitwarden`) |
+| `--token <string>` | Token of an "aac listen `--reusable-psk`" you run yourself (prefer AAC_TOKEN: flag values are visible in ps) |
+
+```bash
+notte vaults connect --provider bitwarden
+AAC_TOKEN=<token> notte vaults connect --provider bitwarden
+notte sessions start --aac-vault
+notte page fill 'input[name=password]' --vault-field password
+```
+
 ## `notte vaults create`
 
 Create a new vault
@@ -73,6 +99,18 @@ Delete the vault
 | Flag | Description |
 | - | - |
 | `--vault-id <string>` | Vault ID (required) |
+
+## `notte vaults disconnect`
+
+Delete the connection "notte vaults connect" made: later fills of `--aac-vault` sessions no longer ask your vault. Values it already typed stay masked in their sessions.
+
+| Flag | Description |
+| - | - |
+| `--provider <string>` | Password manager to disconnect (bitwarden) (default: `bitwarden`) |
+
+```bash
+notte vaults disconnect --provider bitwarden
+```
 
 ## `notte vaults list`
 

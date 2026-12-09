@@ -1028,6 +1028,10 @@ class SessionStartRequestDict(_SessionStartRequestDict, total=False):
     gets one at random among those the environment offers. An android session is a phone with a mobile viewport
     and touch input; its viewport comes from the device, so it cannot be combined with viewport_width,
     viewport_height or aspect_ratio."""
+    preset_id: str | None
+    """A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: launch
+    settings tuned for one site. Settings you pass yourself, and a saved profile's, take precedence. It does not
+    navigate or restrict the session. Requires an API environment with launch presets enabled."""
 
 
 class LocalSessionStartRequestDict(_SessionStartRequestDict, total=False):
@@ -1391,6 +1395,18 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         ),
     ] = None
 
+    preset_id: Annotated[
+        str | None,
+        Field(
+            description=(
+                "A launch preset ID (lp_...) from the console's Launch presets page or POST /launch-presets/recommend: "
+                "launch settings tuned for one site. Settings you pass yourself, and a saved profile's, take "
+                "precedence. It does not navigate or restrict the session."
+            ),
+            max_length=64,
+        ),
+    ] = None
+
     @model_serializer(mode="wrap")
     def omit_disabled_advanced_stealth(
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
@@ -1408,6 +1424,8 @@ class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nit
         # Older APIs reject the field, so a start without one leaves it out.
         if self.os is None:
             data.pop("os", None)
+        if self.preset_id is None:
+            data.pop("preset_id", None)
         if not self.auth_ids:
             data.pop("auth_retry", None)
         # Let the API apply its default so ordinary starts also work with older APIs.
