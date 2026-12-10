@@ -239,3 +239,60 @@ document.getElementById("f").addEventListener("input", (event) => {
         "focus::trusted",
         "focusin::trusted",
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_field_whose_last_key_opens_suggestions_keeps_the_focus(session: NotteSession) -> None:
+    # an autocomplete that becomes a combobox, with its list open, from its `keyup` handler
+    page = """<input id="f" data-watch><ul id="list" hidden><li>Paris</li></ul>
+<script>
+document.getElementById("f").addEventListener("keyup", (event) => {
+    event.target.setAttribute("aria-expanded", "true");
+    document.getElementById("list").hidden = false;
+});
+document.getElementById("f").addEventListener("blur", () => { document.getElementById("list").hidden = true; });
+</script>"""
+    await _open(session, page)
+    _ = await session.aexecute(FillAction(selector="#f", value="Paris"), raise_on_failure=True)
+    seen = await _seen(session)
+    assert "keyup:s:trusted" in seen
+    assert "blur::trusted" not in seen
+    assert await session.window.page.locator("#list").is_visible()
+    assert await _focused(session) == "f"
+
+
+@pytest.mark.asyncio
+async def test_appended_text_leaves_the_field_the_page_replaces(session: NotteSession) -> None:
+    page = """<input id="f" name="email" value="ab" data-watch>
+<script>
+document.getElementById("f").addEventListener("input", (event) => {
+    const next = event.target.cloneNode();
+    next.value = event.target.value;
+    event.target.replaceWith(next);
+    next.focus();
+}, { once: true });
+</script>"""
+    await _open(session, page)
+    _ = await session.aexecute(FillAction(selector="#f", value="c", clear_before_fill=False), raise_on_failure=True)
+    assert await session.window.page.locator("#f").input_value() == "abc"
+    seen = await _seen(session)
+    assert seen[-5:] == [
+        "keyup:c:trusted",
+        "blur::trusted",
+        "focusout::trusted",
+        "focus::trusted",
+        "focusin::trusted",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_blur_handler_in_a_frame_that_moves_the_focus_out_of_it_keeps_it_there(session: NotteSession) -> None:
+    # the frame's source is an attribute of the page: its own attribute's quotes are escaped twice
+    field = '<input id="email" onblur="parent.document.getElementById(&amp;quot;next&amp;quot;).focus()" data-watch>'
+    await _open(session, f'<iframe id="frame" srcdoc=\'{field}{RECORDER}\'></iframe><input id="next">')
+    frame = session.window.page.frame_locator("#frame")
+    await frame.locator("#email").wait_for()
+    selector = {"css_selector": "#email", "in_iframe": True, "iframe_parent_css_selectors": ["#frame"]}
+    _ = await session.aexecute(FillAction(selector=selector, value="abc"), raise_on_failure=True)
+    assert await _focused(session) == "next"
+    assert not await frame.locator("#email").evaluate("el => el.ownerDocument.activeElement === el")

@@ -407,12 +407,16 @@ async def _append_text(window: BrowserWindow, locator: Locator, text: str, timeo
     if await locator.evaluate(_IS_TEXT_FORM_CONTROL, timeout=timeout):
         existing = await locator.input_value(timeout=timeout)
         field = await locator.element_handle(timeout=timeout)
+        handles = [field]
         try:
             await field.fill(existing + text, timeout=timeout, force=True)
+            # the page may have replaced the field as it got the text: that one is left
+            _, field = await _read_back(field, locator, handles)
             await _finish_typing(window, field, text, last_key=True)
         finally:
-            with suppress(Error):  # the fill may have navigated away
-                await field.dispose()
+            for handle in handles:
+                with suppress(Error):  # the fill may have navigated away
+                    await handle.dispose()
         return
     # contenteditable and other editable elements
     await locator.focus(timeout=timeout)
@@ -646,6 +650,14 @@ async def _finish_typing(window: BrowserWindow, field: ElementHandle, text: str,
     if last_key and text[-1:] in _KEY_UP_CHARACTERS:
         # the key's down and its input are the inserted text: the page reads its `keyup` only
         await window.page.keyboard.up(text[-1])
+        try:
+            # its `keyup` handler can open suggestions, or move the focus on
+            state = await field.evaluate(_TYPED_FIELD)
+        except Error:
+            # the key navigated: the field is gone with its document
+            return
+        if not state["focused"]:
+            return
     if state["suggests"]:
         return
     try:
