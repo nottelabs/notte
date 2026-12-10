@@ -263,6 +263,13 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [GET Managed Checkout Run Read](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-read.md): Read a managed checkout run of your workspace: its status, and the checkout outcome once it completed.
 - [POST Managed Checkout Run Start](https://docs.notte.cc/api-reference/managed-checkout/managed-checkout-run-start.md): Start a guest checkout on one of Notte's merchant functions, up to the store's payment choice. Nothing is paid
 
+## Sessions
+
+- [POST Create a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-create.md)
+- [DELETE Delete a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-delete.md)
+- [GET List session tag limits](https://docs.notte.cc/api-reference/sessions/session-tag-limits-list.md)
+- [PATCH Update a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-update.md)
+
 ## Anything
 
 - [POST Anything Start](https://docs.notte.cc/api-reference/anything/anything-start.md): Anything proxy: starts an Anything turn and streams anything-api's answer (an AI SDK UI message stream over server-sent events) byte for byte, without translation. The stream is not bounded by the 60 s request timeout; it ends when anything-api ends it, and an upstream failure after the headers ends the body where it stopped.
