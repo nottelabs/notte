@@ -492,6 +492,12 @@ export type ApiSessionStartRequest = {
      */
     os?: 'windows' | 'macos' | 'android' | null;
     /**
+     * Preset Id
+     *
+     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
+     */
+    preset_id?: string | null;
+    /**
      * Screenshot Type
      *
      * Ignored since notte 1.10: screenshots are returned without highlighting.
@@ -499,12 +505,6 @@ export type ApiSessionStartRequest = {
      * @deprecated
      */
     screenshot_type?: 'raw' | 'full' | 'last_action';
-    /**
-     * Preset Id
-     *
-     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
-     */
-    preset_id?: string | null;
     /**
      * Demonstrate
      *
@@ -2092,24 +2092,6 @@ export type DataSpace = {
 };
 
 /**
- * DeleteFunctionResponse
- */
-export type DeleteFunctionResponse = {
-    /**
-     * Status
-     *
-     * The status of the deletion
-     */
-    status: 'success' | 'failure';
-    /**
-     * Message
-     *
-     * The message of the deletion
-     */
-    message: string;
-};
-
-/**
  * DeliveryList
  */
 export type DeliveryList = {
@@ -2910,411 +2892,6 @@ export type FrameData = {
      * DOM Content of the frame
      */
     frameData: string;
-};
-
-/**
- * FunctionRunError
- */
-export type FunctionRunError = {
-    /**
-     * Kind
-     *
-     * expected: the run was rejected on purpose; retryable: a new run may succeed
-     */
-    kind: 'expected' | 'retryable' | 'unexpected';
-    /**
-     * Type
-     *
-     * The exception class name
-     */
-    type: string;
-    /**
-     * Mro
-     *
-     * The exception's class names, most derived first
-     */
-    mro: Array<string>;
-    /**
-     * Code
-     *
-     * A stable code, by default the class name in snake_case
-     */
-    code: string;
-    /**
-     * Message
-     *
-     * The exception message
-     */
-    message: string;
-    /**
-     * Heal
-     *
-     * Whether self-healing may rewrite the function for this error
-     */
-    heal: boolean;
-    /**
-     * Retry
-     *
-     * Whether the caller may retry with a new run
-     */
-    retry: boolean;
-    /**
-     * Status Code
-     *
-     * Informational HTTP status for the error
-     */
-    status_code: number;
-    /**
-     * Source
-     *
-     * class: from the exception class; config: the function's expected_errors; default: neither
-     */
-    source: 'class' | 'config' | 'default';
-};
-
-/**
- * FunctionRunUpdateRequest
- */
-export type FunctionRunUpdateRequest = {
-    /**
-     * Session Id
-     *
-     * The ID of the session
-     */
-    session_id?: string | null;
-    /**
-     * Logs
-     *
-     * The logs of the function run
-     */
-    logs?: Array<string> | null;
-    /**
-     * Variables
-     *
-     * The variables of the function run
-     */
-    variables?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Result
-     *
-     * The result of the function run
-     */
-    result?: unknown | null;
-    /**
-     * Status
-     *
-     * The status of the function run
-     */
-    status: 'closed' | 'active' | 'failed' | 'rejected';
-    /**
-     * Payloads
-     */
-    payloads?: {
-        [key: string]: RunPayloadReference;
-    };
-    /**
-     * Result Preview
-     */
-    result_preview?: string | null;
-    /**
-     * The typed error of a failed or rejected run
-     */
-    error?: FunctionRunError | null;
-    /**
-     * Execution Claim Id
-     */
-    execution_claim_id?: string | null;
-};
-
-/**
- * FunctionSchedule
- */
-export type FunctionSchedule = {
-    /**
-     * Schedule Id
-     */
-    schedule_id: string;
-    /**
-     * Cron
-     */
-    cron: string;
-    /**
-     * Variables
-     */
-    variables?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-};
-
-/**
- * FunctionScheduleCreateRequest
- */
-export type FunctionScheduleCreateRequest = {
-    /**
-     * Cron
-     *
-     * AWS EventBridge schedule expression. Six space-separated fields, minutes first: `minutes hours day-of-month month day-of-week year`. This is neither five-field Unix crontab nor the seconds-first six-field dialect used by Quartz and cron-parser. Exactly one of day-of-month and day-of-week must be `?`, the other must be a real value. Schedules fire in UTC. Example: `0 12 ? * * *` runs daily at noon UTC. `rate(...)` expressions such as `rate(1 hour)` are accepted too.
-     */
-    cron: string;
-    /**
-     * Variables
-     *
-     * Values passed to the function on every scheduled run. Must supply every function variable that has no default, and no names the function does not declare.
-     */
-    variables: {
-        [key: string]: unknown;
-    } | null;
-};
-
-/**
- * FunctionScheduleListResponse
- */
-export type FunctionScheduleListResponse = {
-    /**
-     * Schedules
-     *
-     * The function's schedules, oldest first.
-     */
-    schedules: Array<FunctionSchedule>;
-    /**
-     * State
-     *
-     * Applies to every schedule. Null when the function has none.
-     */
-    state: 'enabled' | 'paused' | null;
-    /**
-     * Paused Reason
-     */
-    paused_reason?: 'credit_exhausted' | 'function_inactive' | 'managed_auth_failure' | null;
-};
-
-/**
- * FunctionVersionOrigin
- */
-export type FunctionVersionOrigin = 'self-heal' | 'anything' | 'rollback' | 'fork' | 'console' | 'cli' | 'python-sdk' | 'node-sdk' | 'rest-api' | 'github';
-
-/**
- * FunctionVersionOriginInfo
- */
-export type FunctionVersionOriginInfo = {
-    /**
-     * Version
-     *
-     * A version from the function's `versions` history
-     */
-    version: string;
-    /**
-     * What created the version: an upload's client (`console`, `cli`, `python-sdk`, `node-sdk`, `rest-api`, `anything`), `self-heal` for an upload from an Anything self-heal turn, `rollback` or `fork`. Null when unknown (versions deployed before origins were recorded).
-     */
-    origin?: FunctionVersionOrigin | null;
-    /**
-     * Heal Attempt Id
-     *
-     * The Anything self-heal attempt the version was deployed under, when it was one.
-     */
-    heal_attempt_id?: string | null;
-    /**
-     * Restored From
-     *
-     * For a rollback, the version whose code it redeployed.
-     */
-    restored_from?: string | null;
-};
-
-/**
- * FunctionWithLinkResponse
- */
-export type FunctionWithLinkResponse = {
-    /**
-     * Url
-     *
-     * URL to download file from
-     */
-    url: string;
-    /**
-     * Default Runtime
-     */
-    default_runtime?: 'standard' | 'extended';
-    /**
-     * Sdk Generation
-     */
-    sdk_generation?: 'v19' | 'v110' | 'node110';
-    /**
-     * Upload Sdk Version
-     */
-    upload_sdk_version?: string | null;
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Variables
-     *
-     * The variables to run the function with
-     */
-    variables?: Array<ParameterInfo> | null;
-    /**
-     * Created At
-     *
-     * The creation time of the function
-     */
-    created_at: string;
-    /**
-     * Updated At
-     *
-     * The last update time of the function
-     */
-    updated_at: string;
-    /**
-     * Latest Version
-     *
-     * The version of the function
-     */
-    latest_version: string;
-    /**
-     * Versions
-     *
-     * The versions of the function
-     */
-    versions: Array<string>;
-    /**
-     * Status
-     *
-     * The status of the function
-     */
-    status: string;
-    /**
-     * Name
-     *
-     * The name of the function
-     */
-    name?: string | null;
-    /**
-     * Description
-     *
-     * The description of the function
-     */
-    description?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
-    /**
-     * Shared
-     *
-     * Whether the function is public and can beshared with other users
-     */
-    shared?: boolean;
-    /**
-     * Reference Workflow Id
-     *
-     * Deprecated: use reference_function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    reference_workflow_id?: string | null;
-    /**
-     * Deletion Protected
-     *
-     * Whether the function is protected from deletion. It must be turned off before a delete.
-     */
-    deletion_protected?: boolean;
-    /**
-     * Expected Errors
-     *
-     * Exception class names whose runs end rejected (an expected error) instead of failed.
-     */
-    expected_errors?: Array<string>;
-    /**
-     * Published
-     */
-    published?: boolean;
-    /**
-     * Required Secrets
-     */
-    required_secrets?: Array<string>;
-    /**
-     * Source
-     *
-     * Where the function was created from, stamped at creation. Read-only.
-     */
-    source?: string | null;
-    /**
-     * Self Healing
-     *
-     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
-     */
-    self_healing?: boolean;
-    /**
-     * Domain
-     *
-     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
-     */
-    domain?: string | null;
-    /**
-     * Instructions
-     *
-     * Builder's operating notes: typical run duration, known failure modes, which parameters matter.
-     */
-    instructions?: string | null;
-    /**
-     * Response Format
-     *
-     * JSON Schema of the value run() returns, or null when the author never documented one.
-     */
-    response_format?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Schedule Cron
-     *
-     * Cron expression the function runs on, or null if it is not scheduled.
-     */
-    schedule_cron?: string | null;
-    /**
-     * Schedule Variables
-     *
-     * Variables passed to each scheduled run, or null if it is not scheduled.
-     */
-    schedule_variables?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Schedule State
-     *
-     * 'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.
-     */
-    schedule_state?: 'enabled' | 'paused' | null;
-    /**
-     * Version Origins
-     *
-     * Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
-     */
-    version_origins?: Array<FunctionVersionOriginInfo> | null;
-    /**
-     * Workflow Id
-     *
-     * Deprecated: use function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    readonly workflow_id: string;
-    /**
-     * Reference Function Id
-     *
-     * The ID of the function this one was copied from, such as a fork's source, or null
-     */
-    readonly reference_function_id: string | null;
 };
 
 /**
@@ -4954,24 +4531,6 @@ export type PageTarget = {
     actions?: Array<NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction> | null;
 };
 
-/**
- * ParameterInfo
- */
-export type ParameterInfo = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Type
-     */
-    type?: string | null;
-    /**
-     * Default
-     */
-    default?: string | null;
-};
-
 export type ParsedOutput = {
     [key: string]: unknown;
 };
@@ -5831,117 +5390,6 @@ export type RetryDelivery = {
  * RootModel[Any]
  */
 export type RootModelAny = unknown;
-
-/**
- * RunFunctionRequest
- */
-export type RunFunctionRequest = {
-    /**
-     * Workflow Id
-     *
-     * The ID of the function to run. Optional: the path already names it.
-     */
-    workflow_id?: string | null;
-    /**
-     * Variables
-     *
-     * The variables to run the function with
-     */
-    variables?: {
-        [key: string]: unknown;
-    };
-    /**
-     * Runtime
-     *
-     * Override the saved function runtime; omit to inherit its default
-     */
-    runtime?: 'standard' | 'extended' | null;
-    /**
-     * Stream
-     *
-     * Whether to stream logs, or only return final response
-     */
-    stream?: boolean;
-    /**
-     * Callback Url
-     */
-    callback_url?: string | null;
-    /**
-     * Version
-     *
-     * Run this saved version of the function instead of the latest. Only the function's owner can choose a version other than the latest.
-     */
-    version?: string | null;
-};
-
-/**
- * RunPayloadReference
- */
-export type RunPayloadReference = {
-    /**
-     * Size Bytes
-     */
-    size_bytes: number;
-    /**
-     * Sha256
-     */
-    sha256: string;
-    /**
-     * Upload Id
-     */
-    upload_id: string;
-};
-
-/**
- * RunPayloadUploadRequest
- */
-export type RunPayloadUploadRequest = {
-    /**
-     * Size Bytes
-     */
-    size_bytes: number;
-    /**
-     * Sha256
-     */
-    sha256: string;
-};
-
-/**
- * RunPayloadUploadResponse
- */
-export type RunPayloadUploadResponse = {
-    reference: RunPayloadReference;
-    /**
-     * Url
-     */
-    url: string;
-    /**
-     * Headers
-     */
-    headers: {
-        [key: string]: string;
-    };
-};
-
-/**
- * ScheduleDeleteResponse
- */
-export type ScheduleDeleteResponse = {
-    /**
-     * Status
-     */
-    status: string;
-};
-
-/**
- * ScheduleResponse
- */
-export type ScheduleResponse = {
-    /**
-     * Status
-     */
-    status: string;
-};
 
 /**
  * SchemaGenerationResponse
@@ -7459,49 +6907,6 @@ export type TypographyStyle = {
 };
 
 /**
- * UpdateFunctionRunResponse
- */
-export type UpdateFunctionRunResponse = {
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Function Run Id
-     *
-     * The ID of the function run
-     */
-    function_run_id: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
-    /**
-     * Status
-     */
-    status?: 'updated' | 'stopped';
-    error?: FunctionRunError | null;
-    /**
-     * Workflow Id
-     *
-     * Deprecated: use function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    readonly workflow_id: string;
-    /**
-     * Workflow Run Id
-     *
-     * Deprecated: use function_run_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    readonly workflow_run_id: string;
-};
-
-/**
  * UpdateMonitor
  */
 export type UpdateMonitor = {
@@ -8134,6 +7539,12 @@ export type BodyFunctionCreateFunctionsPost = {
      * The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
      */
     sdk_generation?: 'v19' | 'v110' | null;
+    /**
+     * Project
+     *
+     * The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project.
+     */
+    project?: string | null;
 };
 
 /**
@@ -8354,6 +7765,24 @@ export type DeleteCreditCardResponse = {
      * Message of the deletion
      */
     message?: string;
+};
+
+/**
+ * DeleteFunctionResponse
+ */
+export type DeleteFunctionResponse = {
+    /**
+     * Status
+     *
+     * The status of the deletion
+     */
+    status: 'success' | 'failure';
+    /**
+     * Message
+     *
+     * The message of the deletion
+     */
+    message: string;
 };
 
 /**
@@ -8686,6 +8115,12 @@ export type FunctionMetadataUpdateRequest = {
      * Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged.
      */
     expected_errors?: Array<string> | null;
+    /**
+     * Project
+     *
+     * Moves the function into the function project of this name, matched ignoring case, created when the workspace has none. An empty string takes it out of every project.
+     */
+    project?: string | null;
 };
 
 /**
@@ -8752,6 +8187,62 @@ export type FunctionRunListItemResponse = {
      * @deprecated
      */
     readonly workflow_run_id: string;
+};
+
+/**
+ * FunctionRunUpdateRequest
+ */
+export type FunctionRunUpdateRequest = {
+    /**
+     * Session Id
+     *
+     * The ID of the session
+     */
+    session_id?: string | null;
+    /**
+     * Logs
+     *
+     * The logs of the function run
+     */
+    logs?: Array<string> | null;
+    /**
+     * Variables
+     *
+     * The variables of the function run
+     */
+    variables?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Result
+     *
+     * The result of the function run
+     */
+    result?: unknown | null;
+    /**
+     * Status
+     *
+     * The status of the function run
+     */
+    status: 'closed' | 'active' | 'failed' | 'rejected';
+    /**
+     * Payloads
+     */
+    payloads?: {
+        [key: string]: RunPayloadReference;
+    };
+    /**
+     * Result Preview
+     */
+    result_preview?: string | null;
+    /**
+     * The typed error of a failed or rejected run
+     */
+    error?: FunctionRunError | null;
+    /**
+     * Execution Claim Id
+     */
+    execution_claim_id?: string | null;
 };
 
 /**
@@ -8830,6 +8321,249 @@ export type FunctionRuntimeHealthResponse = {
      * Why the probe failed, when it did.
      */
     error?: string | null;
+};
+
+/**
+ * FunctionScheduleCreateRequest
+ */
+export type FunctionScheduleCreateRequest = {
+    /**
+     * Cron
+     *
+     * AWS EventBridge schedule expression. Six space-separated fields, minutes first: `minutes hours day-of-month month day-of-week year`. This is neither five-field Unix crontab nor the seconds-first six-field dialect used by Quartz and cron-parser. Exactly one of day-of-month and day-of-week must be `?`, the other must be a real value. Schedules fire in UTC. Example: `0 12 ? * * *` runs daily at noon UTC. `rate(...)` expressions such as `rate(1 hour)` are accepted too.
+     */
+    cron: string;
+    /**
+     * Variables
+     *
+     * Values passed to the function on every scheduled run. Must supply every function variable that has no default, and no names the function does not declare.
+     */
+    variables: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * FunctionVersionOrigin
+ */
+export type FunctionVersionOrigin = 'self-heal' | 'anything' | 'rollback' | 'fork' | 'console' | 'cli' | 'python-sdk' | 'node-sdk' | 'rest-api' | 'github';
+
+/**
+ * FunctionVersionOriginInfo
+ */
+export type FunctionVersionOriginInfo = {
+    /**
+     * Version
+     *
+     * A version from the function's `versions` history
+     */
+    version: string;
+    /**
+     * What created the version: an upload's client (`console`, `cli`, `python-sdk`, `node-sdk`, `rest-api`, `anything`), `self-heal` for an upload from an Anything self-heal turn, `rollback` or `fork`. Null when unknown (versions deployed before origins were recorded).
+     */
+    origin?: FunctionVersionOrigin | null;
+    /**
+     * Heal Attempt Id
+     *
+     * The Anything self-heal attempt the version was deployed under, when it was one.
+     */
+    heal_attempt_id?: string | null;
+    /**
+     * Restored From
+     *
+     * For a rollback, the version whose code it redeployed.
+     */
+    restored_from?: string | null;
+};
+
+/**
+ * FunctionWithLinkResponse
+ */
+export type FunctionWithLinkResponse = {
+    /**
+     * Url
+     *
+     * URL to download file from
+     */
+    url: string;
+    /**
+     * Default Runtime
+     */
+    default_runtime?: 'standard' | 'extended';
+    /**
+     * Sdk Generation
+     */
+    sdk_generation?: 'v19' | 'v110' | 'node110';
+    /**
+     * Upload Sdk Version
+     */
+    upload_sdk_version?: string | null;
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Variables
+     *
+     * The variables to run the function with
+     */
+    variables?: Array<ParameterInfo> | null;
+    /**
+     * Created At
+     *
+     * The creation time of the function
+     */
+    created_at: string;
+    /**
+     * Updated At
+     *
+     * The last update time of the function
+     */
+    updated_at: string;
+    /**
+     * Latest Version
+     *
+     * The version of the function
+     */
+    latest_version: string;
+    /**
+     * Versions
+     *
+     * The versions of the function
+     */
+    versions: Array<string>;
+    /**
+     * Status
+     *
+     * The status of the function
+     */
+    status: string;
+    /**
+     * Name
+     *
+     * The name of the function
+     */
+    name?: string | null;
+    /**
+     * Description
+     *
+     * The description of the function
+     */
+    description?: string | null;
+    /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
+     * Shared
+     *
+     * Whether the function is public and can beshared with other users
+     */
+    shared?: boolean;
+    /**
+     * Reference Workflow Id
+     *
+     * Deprecated: use reference_function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    reference_workflow_id?: string | null;
+    /**
+     * Deletion Protected
+     *
+     * Whether the function is protected from deletion. It must be turned off before a delete.
+     */
+    deletion_protected?: boolean;
+    /**
+     * Expected Errors
+     *
+     * Exception class names whose runs end rejected (an expected error) instead of failed.
+     */
+    expected_errors?: Array<string>;
+    /**
+     * Published
+     */
+    published?: boolean;
+    /**
+     * Required Secrets
+     */
+    required_secrets?: Array<string>;
+    /**
+     * Source
+     *
+     * Where the function was created from, stamped at creation. Read-only.
+     */
+    source?: string | null;
+    /**
+     * Self Healing
+     *
+     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
+     */
+    self_healing?: boolean;
+    /**
+     * Domain
+     *
+     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
+     */
+    domain?: string | null;
+    /**
+     * Instructions
+     *
+     * Builder's operating notes: typical run duration, known failure modes, which parameters matter.
+     */
+    instructions?: string | null;
+    /**
+     * Response Format
+     *
+     * JSON Schema of the value run() returns, or null when the author never documented one.
+     */
+    response_format?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Schedule Cron
+     *
+     * Cron expression the function runs on, or null if it is not scheduled.
+     */
+    schedule_cron?: string | null;
+    /**
+     * Schedule Variables
+     *
+     * Variables passed to each scheduled run, or null if it is not scheduled.
+     */
+    schedule_variables?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Schedule State
+     *
+     * 'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.
+     */
+    schedule_state?: 'enabled' | 'paused' | null;
+    /**
+     * Version Origins
+     *
+     * Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
+     */
+    version_origins?: Array<FunctionVersionOriginInfo> | null;
+    /**
+     * Workflow Id
+     *
+     * Deprecated: use function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    readonly workflow_id: string;
+    /**
+     * Reference Function Id
+     *
+     * The ID of the function this one was copied from, such as a fork's source, or null
+     */
+    readonly reference_function_id: string | null;
 };
 
 /**
@@ -10017,6 +9751,97 @@ export type ReplayResponse = {
 };
 
 /**
+ * RunFunctionRequest
+ */
+export type RunFunctionRequest = {
+    /**
+     * Workflow Id
+     *
+     * The ID of the function to run. Optional: the path already names it.
+     */
+    workflow_id?: string | null;
+    /**
+     * Variables
+     *
+     * The variables to run the function with
+     */
+    variables?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Runtime
+     *
+     * Override the saved function runtime; omit to inherit its default
+     */
+    runtime?: 'standard' | 'extended' | null;
+    /**
+     * Stream
+     *
+     * Whether to stream logs, or only return final response
+     */
+    stream?: boolean;
+    /**
+     * Callback Url
+     */
+    callback_url?: string | null;
+    /**
+     * Version
+     *
+     * Run this saved version of the function instead of the latest. Only the function's owner can choose a version other than the latest.
+     */
+    version?: string | null;
+};
+
+/**
+ * RunPayloadReference
+ */
+export type RunPayloadReference = {
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Upload Id
+     */
+    upload_id: string;
+};
+
+/**
+ * RunPayloadUploadRequest
+ */
+export type RunPayloadUploadRequest = {
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Sha256
+     */
+    sha256: string;
+};
+
+/**
+ * RunPayloadUploadResponse
+ */
+export type RunPayloadUploadResponse = {
+    reference: RunPayloadReference;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Headers
+     */
+    headers: {
+        [key: string]: string;
+    };
+};
+
+/**
  * RuntimePackage
  */
 export type RuntimePackage = {
@@ -10086,6 +9911,26 @@ export type SmsResponse = {
      * Whether the message was read before this request
      */
     read: boolean;
+};
+
+/**
+ * ScheduleDeleteResponse
+ */
+export type ScheduleDeleteResponse = {
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * ScheduleResponse
+ */
+export type ScheduleResponse = {
+    /**
+     * Status
+     */
+    status: string;
 };
 
 /**
@@ -10237,6 +10082,49 @@ export type SessionProfilePreviewResponse = {
  * SubscriptionType
  */
 export type SubscriptionType = 'free' | 'pro' | 'growth' | 'playground' | 'admin' | 'minoan' | 'proofs' | 'interview';
+
+/**
+ * UpdateFunctionRunResponse
+ */
+export type UpdateFunctionRunResponse = {
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Function Run Id
+     *
+     * The ID of the function run
+     */
+    function_run_id: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Status
+     */
+    status?: 'updated' | 'stopped';
+    error?: FunctionRunError | null;
+    /**
+     * Workflow Id
+     *
+     * Deprecated: use function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    readonly workflow_id: string;
+    /**
+     * Workflow Run Id
+     *
+     * Deprecated: use function_run_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    readonly workflow_run_id: string;
+};
 
 /**
  * UsageLog
@@ -10545,6 +10433,112 @@ export type FunctionResponse = {
 };
 
 /**
+ * FunctionRunError
+ */
+export type FunctionRunError = {
+    /**
+     * Kind
+     *
+     * expected: the run was rejected on purpose; retryable: a new run may succeed
+     */
+    kind: 'expected' | 'retryable' | 'unexpected';
+    /**
+     * Type
+     *
+     * The exception class name
+     */
+    type: string;
+    /**
+     * Mro
+     *
+     * The exception's class names, most derived first
+     */
+    mro: Array<string>;
+    /**
+     * Code
+     *
+     * A stable code, by default the class name in snake_case
+     */
+    code: string;
+    /**
+     * Message
+     *
+     * The exception message
+     */
+    message: string;
+    /**
+     * Heal
+     *
+     * Whether self-healing may rewrite the function for this error
+     */
+    heal: boolean;
+    /**
+     * Retry
+     *
+     * Whether the caller may retry with a new run
+     */
+    retry: boolean;
+    /**
+     * Status Code
+     *
+     * Informational HTTP status for the error
+     */
+    status_code: number;
+    /**
+     * Source
+     *
+     * class: from the exception class; config: the function's expected_errors; default: neither
+     */
+    source: 'class' | 'config' | 'default';
+};
+
+/**
+ * FunctionSchedule
+ */
+export type FunctionSchedule = {
+    /**
+     * Schedule Id
+     */
+    schedule_id: string;
+    /**
+     * Cron
+     */
+    cron: string;
+    /**
+     * Variables
+     */
+    variables?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+};
+
+/**
+ * FunctionScheduleListResponse
+ */
+export type FunctionScheduleListResponse = {
+    /**
+     * Schedules
+     *
+     * The function's schedules, oldest first.
+     */
+    schedules: Array<FunctionSchedule>;
+    /**
+     * State
+     *
+     * Applies to every schedule. Null when the function has none.
+     */
+    state: 'enabled' | 'paused' | null;
+    /**
+     * Paused Reason
+     */
+    paused_reason?: 'credit_exhausted' | 'function_inactive' | 'managed_auth_failure' | null;
+};
+
+/**
  * FunctionSdkGeneration
  */
 export type FunctionSdkGeneration = 'v19' | 'v110' | 'node110';
@@ -10553,6 +10547,24 @@ export type FunctionSdkGeneration = 'v19' | 'v110' | 'node110';
  * FunctionSource
  */
 export type FunctionSource = 'console' | 'anything' | 'cli' | 'node-sdk' | 'python-sdk' | 'rest-api';
+
+/**
+ * ParameterInfo
+ */
+export type ParameterInfo = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type?: string | null;
+    /**
+     * Default
+     */
+    default?: string | null;
+};
 
 /**
  * AgentFunctionCodeResponse
@@ -11470,182 +11482,6 @@ export type FormFillActionWritable = {
 };
 
 /**
- * FunctionWithLinkResponse
- */
-export type FunctionWithLinkResponseWritable = {
-    /**
-     * Url
-     *
-     * URL to download file from
-     */
-    url: string;
-    /**
-     * Default Runtime
-     */
-    default_runtime?: 'standard' | 'extended';
-    /**
-     * Sdk Generation
-     */
-    sdk_generation?: 'v19' | 'v110' | 'node110';
-    /**
-     * Upload Sdk Version
-     */
-    upload_sdk_version?: string | null;
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Variables
-     *
-     * The variables to run the function with
-     */
-    variables?: Array<ParameterInfo> | null;
-    /**
-     * Created At
-     *
-     * The creation time of the function
-     */
-    created_at: string;
-    /**
-     * Updated At
-     *
-     * The last update time of the function
-     */
-    updated_at: string;
-    /**
-     * Latest Version
-     *
-     * The version of the function
-     */
-    latest_version: string;
-    /**
-     * Versions
-     *
-     * The versions of the function
-     */
-    versions: Array<string>;
-    /**
-     * Status
-     *
-     * The status of the function
-     */
-    status: string;
-    /**
-     * Name
-     *
-     * The name of the function
-     */
-    name?: string | null;
-    /**
-     * Description
-     *
-     * The description of the function
-     */
-    description?: string | null;
-    /**
-     * Slug
-     *
-     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
-     */
-    slug?: string | null;
-    /**
-     * Shared
-     *
-     * Whether the function is public and can beshared with other users
-     */
-    shared?: boolean;
-    /**
-     * Reference Workflow Id
-     *
-     * Deprecated: use reference_function_id. Removed on 2026-12-28.
-     *
-     * @deprecated
-     */
-    reference_workflow_id?: string | null;
-    /**
-     * Deletion Protected
-     *
-     * Whether the function is protected from deletion. It must be turned off before a delete.
-     */
-    deletion_protected?: boolean;
-    /**
-     * Expected Errors
-     *
-     * Exception class names whose runs end rejected (an expected error) instead of failed.
-     */
-    expected_errors?: Array<string>;
-    /**
-     * Published
-     */
-    published?: boolean;
-    /**
-     * Required Secrets
-     */
-    required_secrets?: Array<string>;
-    /**
-     * Source
-     *
-     * Where the function was created from, stamped at creation. Read-only.
-     */
-    source?: string | null;
-    /**
-     * Self Healing
-     *
-     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
-     */
-    self_healing?: boolean;
-    /**
-     * Domain
-     *
-     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
-     */
-    domain?: string | null;
-    /**
-     * Instructions
-     *
-     * Builder's operating notes: typical run duration, known failure modes, which parameters matter.
-     */
-    instructions?: string | null;
-    /**
-     * Response Format
-     *
-     * JSON Schema of the value run() returns, or null when the author never documented one.
-     */
-    response_format?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Schedule Cron
-     *
-     * Cron expression the function runs on, or null if it is not scheduled.
-     */
-    schedule_cron?: string | null;
-    /**
-     * Schedule Variables
-     *
-     * Variables passed to each scheduled run, or null if it is not scheduled.
-     */
-    schedule_variables?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Schedule State
-     *
-     * 'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.
-     */
-    schedule_state?: 'enabled' | 'paused' | null;
-    /**
-     * Version Origins
-     *
-     * Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
-     */
-    version_origins?: Array<FunctionVersionOriginInfo> | null;
-};
-
-/**
  * ManagedAuthCredentials
  */
 export type ManagedAuthCredentialsWritable = {
@@ -12107,33 +11943,6 @@ export type SessionResponseWritable = {
 };
 
 /**
- * UpdateFunctionRunResponse
- */
-export type UpdateFunctionRunResponseWritable = {
-    /**
-     * Function Id
-     *
-     * The ID of the function
-     */
-    function_id: string;
-    /**
-     * Function Run Id
-     *
-     * The ID of the function run
-     */
-    function_run_id: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
-    /**
-     * Status
-     */
-    status?: 'updated' | 'stopped';
-    error?: FunctionRunError | null;
-};
-
-/**
  * FunctionListItemResponse
  */
 export type FunctionListItemResponseWritable = {
@@ -12299,6 +12108,182 @@ export type FunctionRunListItemResponseWritable = {
      * Local
      */
     local?: boolean;
+};
+
+/**
+ * FunctionWithLinkResponse
+ */
+export type FunctionWithLinkResponseWritable = {
+    /**
+     * Url
+     *
+     * URL to download file from
+     */
+    url: string;
+    /**
+     * Default Runtime
+     */
+    default_runtime?: 'standard' | 'extended';
+    /**
+     * Sdk Generation
+     */
+    sdk_generation?: 'v19' | 'v110' | 'node110';
+    /**
+     * Upload Sdk Version
+     */
+    upload_sdk_version?: string | null;
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Variables
+     *
+     * The variables to run the function with
+     */
+    variables?: Array<ParameterInfo> | null;
+    /**
+     * Created At
+     *
+     * The creation time of the function
+     */
+    created_at: string;
+    /**
+     * Updated At
+     *
+     * The last update time of the function
+     */
+    updated_at: string;
+    /**
+     * Latest Version
+     *
+     * The version of the function
+     */
+    latest_version: string;
+    /**
+     * Versions
+     *
+     * The versions of the function
+     */
+    versions: Array<string>;
+    /**
+     * Status
+     *
+     * The status of the function
+     */
+    status: string;
+    /**
+     * Name
+     *
+     * The name of the function
+     */
+    name?: string | null;
+    /**
+     * Description
+     *
+     * The description of the function
+     */
+    description?: string | null;
+    /**
+     * Slug
+     *
+     * The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.
+     */
+    slug?: string | null;
+    /**
+     * Shared
+     *
+     * Whether the function is public and can beshared with other users
+     */
+    shared?: boolean;
+    /**
+     * Reference Workflow Id
+     *
+     * Deprecated: use reference_function_id. Removed on 2026-12-28.
+     *
+     * @deprecated
+     */
+    reference_workflow_id?: string | null;
+    /**
+     * Deletion Protected
+     *
+     * Whether the function is protected from deletion. It must be turned off before a delete.
+     */
+    deletion_protected?: boolean;
+    /**
+     * Expected Errors
+     *
+     * Exception class names whose runs end rejected (an expected error) instead of failed.
+     */
+    expected_errors?: Array<string>;
+    /**
+     * Published
+     */
+    published?: boolean;
+    /**
+     * Required Secrets
+     */
+    required_secrets?: Array<string>;
+    /**
+     * Source
+     *
+     * Where the function was created from, stamped at creation. Read-only.
+     */
+    source?: string | null;
+    /**
+     * Self Healing
+     *
+     * Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.
+     */
+    self_healing?: boolean;
+    /**
+     * Domain
+     *
+     * The site this function drives, used to group endpoints in the console. Null when the function never named a site.
+     */
+    domain?: string | null;
+    /**
+     * Instructions
+     *
+     * Builder's operating notes: typical run duration, known failure modes, which parameters matter.
+     */
+    instructions?: string | null;
+    /**
+     * Response Format
+     *
+     * JSON Schema of the value run() returns, or null when the author never documented one.
+     */
+    response_format?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Schedule Cron
+     *
+     * Cron expression the function runs on, or null if it is not scheduled.
+     */
+    schedule_cron?: string | null;
+    /**
+     * Schedule Variables
+     *
+     * Variables passed to each scheduled run, or null if it is not scheduled.
+     */
+    schedule_variables?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Schedule State
+     *
+     * 'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.
+     */
+    schedule_state?: 'enabled' | 'paused' | null;
+    /**
+     * Version Origins
+     *
+     * Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).
+     */
+    version_origins?: Array<FunctionVersionOriginInfo> | null;
 };
 
 /**
@@ -12563,6 +12548,33 @@ export type PaginatedResponseVaultWritable = {
      * Has Next
      */
     has_next: boolean;
+};
+
+/**
+ * UpdateFunctionRunResponse
+ */
+export type UpdateFunctionRunResponseWritable = {
+    /**
+     * Function Id
+     *
+     * The ID of the function
+     */
+    function_id: string;
+    /**
+     * Function Run Id
+     *
+     * The ID of the function run
+     */
+    function_run_id: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Status
+     */
+    status?: 'updated' | 'stopped';
+    error?: FunctionRunError | null;
 };
 
 /**
@@ -14125,759 +14137,6 @@ export type SharedSessionResponses = {
 };
 
 export type SharedSessionResponse = SharedSessionResponses[keyof SharedSessionResponses];
-
-export type FunctionDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}';
-};
-
-export type FunctionDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionDeleteError = FunctionDeleteErrors[keyof FunctionDeleteErrors];
-
-export type FunctionDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: DeleteFunctionResponse;
-};
-
-export type FunctionDeleteResponse = FunctionDeleteResponses[keyof FunctionDeleteResponses];
-
-export type FunctionDownloadUrlData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: {
-        /**
-         * Version
-         */
-        version?: string | null;
-        /**
-         * Function Run Id
-         */
-        function_run_id?: string | null;
-        /**
-         * Decryption Key
-         *
-         * The decryption key for the function
-         */
-        decryption_key?: string | null;
-    };
-    url: '/functions/{function_id}';
-};
-
-export type FunctionDownloadUrlErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionDownloadUrlError = FunctionDownloadUrlErrors[keyof FunctionDownloadUrlErrors];
-
-export type FunctionDownloadUrlResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionWithLinkResponse;
-};
-
-export type FunctionDownloadUrlResponse = FunctionDownloadUrlResponses[keyof FunctionDownloadUrlResponses];
-
-export type FunctionMetadataUpdateData = {
-    body: FunctionMetadataUpdateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}';
-};
-
-export type FunctionMetadataUpdateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionMetadataUpdateError = FunctionMetadataUpdateErrors[keyof FunctionMetadataUpdateErrors];
-
-export type FunctionMetadataUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionResponse;
-};
-
-export type FunctionMetadataUpdateResponse = FunctionMetadataUpdateResponses[keyof FunctionMetadataUpdateResponses];
-
-export type FunctionUpdateData = {
-    body: BodyFunctionUpdateFunctionsFunctionIdPost;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: {
-        /**
-         * Version
-         *
-         * The version of the function to upload
-         */
-        version?: string | null;
-        /**
-         * Restricted
-         *
-         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
-         */
-        restricted?: boolean;
-    };
-    url: '/functions/{function_id}';
-};
-
-export type FunctionUpdateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionUpdateError = FunctionUpdateErrors[keyof FunctionUpdateErrors];
-
-export type FunctionUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionResponse;
-};
-
-export type FunctionUpdateResponse = FunctionUpdateResponses[keyof FunctionUpdateResponses];
-
-export type FunctionScheduleDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedule';
-};
-
-export type FunctionScheduleDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionScheduleDeleteError = FunctionScheduleDeleteErrors[keyof FunctionScheduleDeleteErrors];
-
-export type FunctionScheduleDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: ScheduleDeleteResponse;
-};
-
-export type FunctionScheduleDeleteResponse = FunctionScheduleDeleteResponses[keyof FunctionScheduleDeleteResponses];
-
-export type FunctionScheduleSetData = {
-    body: FunctionScheduleCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedule';
-};
-
-export type FunctionScheduleSetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionScheduleSetError = FunctionScheduleSetErrors[keyof FunctionScheduleSetErrors];
-
-export type FunctionScheduleSetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ScheduleResponse;
-};
-
-export type FunctionScheduleSetResponse = FunctionScheduleSetResponses[keyof FunctionScheduleSetResponses];
-
-export type FunctionSchedulesListData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedules';
-};
-
-export type FunctionSchedulesListErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionSchedulesListError = FunctionSchedulesListErrors[keyof FunctionSchedulesListErrors];
-
-export type FunctionSchedulesListResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionScheduleListResponse;
-};
-
-export type FunctionSchedulesListResponse = FunctionSchedulesListResponses[keyof FunctionSchedulesListResponses];
-
-export type FunctionSchedulesAddData = {
-    body: FunctionScheduleCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedules';
-};
-
-export type FunctionSchedulesAddErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionSchedulesAddError = FunctionSchedulesAddErrors[keyof FunctionSchedulesAddErrors];
-
-export type FunctionSchedulesAddResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionSchedule;
-};
-
-export type FunctionSchedulesAddResponse = FunctionSchedulesAddResponses[keyof FunctionSchedulesAddResponses];
-
-export type FunctionSchedulesResumeData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedules/resume';
-};
-
-export type FunctionSchedulesResumeErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionSchedulesResumeError = FunctionSchedulesResumeErrors[keyof FunctionSchedulesResumeErrors];
-
-export type FunctionSchedulesResumeResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionScheduleListResponse;
-};
-
-export type FunctionSchedulesResumeResponse = FunctionSchedulesResumeResponses[keyof FunctionSchedulesResumeResponses];
-
-export type FunctionSchedulesRemoveData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-        /**
-         * Schedule Id
-         */
-        schedule_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedules/{schedule_id}';
-};
-
-export type FunctionSchedulesRemoveErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionSchedulesRemoveError = FunctionSchedulesRemoveErrors[keyof FunctionSchedulesRemoveErrors];
-
-export type FunctionSchedulesRemoveResponses = {
-    /**
-     * Successful Response
-     */
-    200: ScheduleDeleteResponse;
-};
-
-export type FunctionSchedulesRemoveResponse = FunctionSchedulesRemoveResponses[keyof FunctionSchedulesRemoveResponses];
-
-export type FunctionSchedulesUpdateData = {
-    body: FunctionScheduleCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-        /**
-         * Schedule Id
-         */
-        schedule_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/schedules/{schedule_id}';
-};
-
-export type FunctionSchedulesUpdateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionSchedulesUpdateError = FunctionSchedulesUpdateErrors[keyof FunctionSchedulesUpdateErrors];
-
-export type FunctionSchedulesUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: FunctionSchedule;
-};
-
-export type FunctionSchedulesUpdateResponse = FunctionSchedulesUpdateResponses[keyof FunctionSchedulesUpdateResponses];
-
-export type FunctionRunStartData = {
-    body: RunFunctionRequest;
-    headers?: {
-        /**
-         * X-Notte-Api-Key
-         */
-        'x-notte-api-key'?: string | null;
-        /**
-         * X-Db-Preview
-         */
-        'x-db-preview'?: string | null;
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/runs/start';
-};
-
-export type FunctionRunStartErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRunStartError = FunctionRunStartErrors[keyof FunctionRunStartErrors];
-
-export type FunctionRunStartResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type PrepareRunPayloadUploadData = {
-    body: RunPayloadUploadRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-        /**
-         * Function Id
-         */
-        function_id: string;
-        /**
-         * Field
-         */
-        field: 'result' | 'logs' | 'variables';
-    };
-    query?: never;
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload';
-};
-
-export type PrepareRunPayloadUploadErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type PrepareRunPayloadUploadError = PrepareRunPayloadUploadErrors[keyof PrepareRunPayloadUploadErrors];
-
-export type PrepareRunPayloadUploadResponses = {
-    /**
-     * Successful Response
-     */
-    200: RunPayloadUploadResponse;
-};
-
-export type PrepareRunPayloadUploadResponse = PrepareRunPayloadUploadResponses[keyof PrepareRunPayloadUploadResponses];
-
-export type DownloadRunPayloadData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-        /**
-         * Function Id
-         */
-        function_id: string;
-        /**
-         * Field
-         */
-        field: 'result' | 'logs' | 'variables';
-    };
-    query?: never;
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}';
-};
-
-export type DownloadRunPayloadErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DownloadRunPayloadError = DownloadRunPayloadErrors[keyof DownloadRunPayloadErrors];
-
-export type DownloadRunPayloadResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type FunctionRunStopData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/runs/{run_id}';
-};
-
-export type FunctionRunStopErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRunStopError = FunctionRunStopErrors[keyof FunctionRunStopErrors];
-
-export type FunctionRunStopResponses = {
-    /**
-     * Successful Response
-     */
-    200: UpdateFunctionRunResponse;
-};
-
-export type FunctionRunStopResponse = FunctionRunStopResponses[keyof FunctionRunStopResponses];
-
-export type FunctionRunGetMetadataData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: {
-        /**
-         * Payload Mode
-         */
-        payload_mode?: 'inline' | 'references';
-    };
-    url: '/functions/{function_id}/runs/{run_id}';
-};
-
-export type FunctionRunGetMetadataErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRunGetMetadataError = FunctionRunGetMetadataErrors[keyof FunctionRunGetMetadataErrors];
-
-export type FunctionRunGetMetadataResponses = {
-    /**
-     * Successful Response
-     */
-    200: GetFunctionRunResponse;
-};
-
-export type FunctionRunGetMetadataResponse = FunctionRunGetMetadataResponses[keyof FunctionRunGetMetadataResponses];
-
-export type FunctionRunUpdateMetadataData = {
-    body: FunctionRunUpdateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-        /**
-         * Function Id
-         */
-        function_id: string;
-    };
-    query?: never;
-    url: '/functions/{function_id}/runs/{run_id}';
-};
-
-export type FunctionRunUpdateMetadataErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type FunctionRunUpdateMetadataError = FunctionRunUpdateMetadataErrors[keyof FunctionRunUpdateMetadataErrors];
-
-export type FunctionRunUpdateMetadataResponses = {
-    /**
-     * Successful Response
-     */
-    200: UpdateFunctionRunResponse;
-};
-
-export type FunctionRunUpdateMetadataResponse = FunctionRunUpdateMetadataResponses[keyof FunctionRunUpdateMetadataResponses];
 
 export type ConnectPaymentWalletData = {
     body: PaymentConnectRequest;
@@ -17906,6 +17165,194 @@ export type FunctionRuntimeHealthResponses = {
 
 export type FunctionRuntimeHealthResponse2 = FunctionRuntimeHealthResponses[keyof FunctionRuntimeHealthResponses];
 
+export type FunctionDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}';
+};
+
+export type FunctionDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionDeleteError = FunctionDeleteErrors[keyof FunctionDeleteErrors];
+
+export type FunctionDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteFunctionResponse;
+};
+
+export type FunctionDeleteResponse = FunctionDeleteResponses[keyof FunctionDeleteResponses];
+
+export type FunctionDownloadUrlData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: {
+        /**
+         * Version
+         */
+        version?: string | null;
+        /**
+         * Function Run Id
+         */
+        function_run_id?: string | null;
+        /**
+         * Decryption Key
+         *
+         * The decryption key for the function
+         */
+        decryption_key?: string | null;
+    };
+    url: '/functions/{function_id}';
+};
+
+export type FunctionDownloadUrlErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionDownloadUrlError = FunctionDownloadUrlErrors[keyof FunctionDownloadUrlErrors];
+
+export type FunctionDownloadUrlResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionWithLinkResponse;
+};
+
+export type FunctionDownloadUrlResponse = FunctionDownloadUrlResponses[keyof FunctionDownloadUrlResponses];
+
+export type FunctionMetadataUpdateData = {
+    body: FunctionMetadataUpdateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}';
+};
+
+export type FunctionMetadataUpdateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionMetadataUpdateError = FunctionMetadataUpdateErrors[keyof FunctionMetadataUpdateErrors];
+
+export type FunctionMetadataUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionResponse;
+};
+
+export type FunctionMetadataUpdateResponse = FunctionMetadataUpdateResponses[keyof FunctionMetadataUpdateResponses];
+
+export type FunctionUpdateData = {
+    body: BodyFunctionUpdateFunctionsFunctionIdPost;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: {
+        /**
+         * Version
+         *
+         * The version of the function to upload
+         */
+        version?: string | null;
+        /**
+         * Restricted
+         *
+         * Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.
+         */
+        restricted?: boolean;
+    };
+    url: '/functions/{function_id}';
+};
+
+export type FunctionUpdateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionUpdateError = FunctionUpdateErrors[keyof FunctionUpdateErrors];
+
+export type FunctionUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionResponse;
+};
+
+export type FunctionUpdateResponse = FunctionUpdateResponses[keyof FunctionUpdateResponses];
+
 export type FunctionForkData = {
     body?: never;
     headers?: {
@@ -18116,6 +17563,571 @@ export type ListFunctionRunsByFunctionIdResponses = {
 };
 
 export type ListFunctionRunsByFunctionIdResponse = ListFunctionRunsByFunctionIdResponses[keyof ListFunctionRunsByFunctionIdResponses];
+
+export type FunctionRunStartData = {
+    body: RunFunctionRequest;
+    headers?: {
+        /**
+         * X-Notte-Api-Key
+         */
+        'x-notte-api-key'?: string | null;
+        /**
+         * X-Db-Preview
+         */
+        'x-db-preview'?: string | null;
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/runs/start';
+};
+
+export type FunctionRunStartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRunStartError = FunctionRunStartErrors[keyof FunctionRunStartErrors];
+
+export type FunctionRunStartResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type FunctionRunStopData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/runs/{run_id}';
+};
+
+export type FunctionRunStopErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRunStopError = FunctionRunStopErrors[keyof FunctionRunStopErrors];
+
+export type FunctionRunStopResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateFunctionRunResponse;
+};
+
+export type FunctionRunStopResponse = FunctionRunStopResponses[keyof FunctionRunStopResponses];
+
+export type FunctionRunGetMetadataData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: {
+        /**
+         * Payload Mode
+         */
+        payload_mode?: 'inline' | 'references';
+    };
+    url: '/functions/{function_id}/runs/{run_id}';
+};
+
+export type FunctionRunGetMetadataErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRunGetMetadataError = FunctionRunGetMetadataErrors[keyof FunctionRunGetMetadataErrors];
+
+export type FunctionRunGetMetadataResponses = {
+    /**
+     * Successful Response
+     */
+    200: GetFunctionRunResponse;
+};
+
+export type FunctionRunGetMetadataResponse = FunctionRunGetMetadataResponses[keyof FunctionRunGetMetadataResponses];
+
+export type FunctionRunUpdateMetadataData = {
+    body: FunctionRunUpdateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/runs/{run_id}';
+};
+
+export type FunctionRunUpdateMetadataErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionRunUpdateMetadataError = FunctionRunUpdateMetadataErrors[keyof FunctionRunUpdateMetadataErrors];
+
+export type FunctionRunUpdateMetadataResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateFunctionRunResponse;
+};
+
+export type FunctionRunUpdateMetadataResponse = FunctionRunUpdateMetadataResponses[keyof FunctionRunUpdateMetadataResponses];
+
+export type DownloadRunPayloadData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+        /**
+         * Function Id
+         */
+        function_id: string;
+        /**
+         * Field
+         */
+        field: 'result' | 'logs' | 'variables';
+    };
+    query?: never;
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}';
+};
+
+export type DownloadRunPayloadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadRunPayloadError = DownloadRunPayloadErrors[keyof DownloadRunPayloadErrors];
+
+export type DownloadRunPayloadResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type PrepareRunPayloadUploadData = {
+    body: RunPayloadUploadRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+        /**
+         * Function Id
+         */
+        function_id: string;
+        /**
+         * Field
+         */
+        field: 'result' | 'logs' | 'variables';
+    };
+    query?: never;
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload';
+};
+
+export type PrepareRunPayloadUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PrepareRunPayloadUploadError = PrepareRunPayloadUploadErrors[keyof PrepareRunPayloadUploadErrors];
+
+export type PrepareRunPayloadUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunPayloadUploadResponse;
+};
+
+export type PrepareRunPayloadUploadResponse = PrepareRunPayloadUploadResponses[keyof PrepareRunPayloadUploadResponses];
+
+export type FunctionScheduleDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedule';
+};
+
+export type FunctionScheduleDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionScheduleDeleteError = FunctionScheduleDeleteErrors[keyof FunctionScheduleDeleteErrors];
+
+export type FunctionScheduleDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScheduleDeleteResponse;
+};
+
+export type FunctionScheduleDeleteResponse = FunctionScheduleDeleteResponses[keyof FunctionScheduleDeleteResponses];
+
+export type FunctionScheduleSetData = {
+    body: FunctionScheduleCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedule';
+};
+
+export type FunctionScheduleSetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionScheduleSetError = FunctionScheduleSetErrors[keyof FunctionScheduleSetErrors];
+
+export type FunctionScheduleSetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScheduleResponse;
+};
+
+export type FunctionScheduleSetResponse = FunctionScheduleSetResponses[keyof FunctionScheduleSetResponses];
+
+export type FunctionSchedulesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedules';
+};
+
+export type FunctionSchedulesListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionSchedulesListError = FunctionSchedulesListErrors[keyof FunctionSchedulesListErrors];
+
+export type FunctionSchedulesListResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionScheduleListResponse;
+};
+
+export type FunctionSchedulesListResponse = FunctionSchedulesListResponses[keyof FunctionSchedulesListResponses];
+
+export type FunctionSchedulesAddData = {
+    body: FunctionScheduleCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedules';
+};
+
+export type FunctionSchedulesAddErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionSchedulesAddError = FunctionSchedulesAddErrors[keyof FunctionSchedulesAddErrors];
+
+export type FunctionSchedulesAddResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionSchedule;
+};
+
+export type FunctionSchedulesAddResponse = FunctionSchedulesAddResponses[keyof FunctionSchedulesAddResponses];
+
+export type FunctionSchedulesResumeData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedules/resume';
+};
+
+export type FunctionSchedulesResumeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionSchedulesResumeError = FunctionSchedulesResumeErrors[keyof FunctionSchedulesResumeErrors];
+
+export type FunctionSchedulesResumeResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionScheduleListResponse;
+};
+
+export type FunctionSchedulesResumeResponse = FunctionSchedulesResumeResponses[keyof FunctionSchedulesResumeResponses];
+
+export type FunctionSchedulesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+        /**
+         * Schedule Id
+         */
+        schedule_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedules/{schedule_id}';
+};
+
+export type FunctionSchedulesRemoveErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionSchedulesRemoveError = FunctionSchedulesRemoveErrors[keyof FunctionSchedulesRemoveErrors];
+
+export type FunctionSchedulesRemoveResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScheduleDeleteResponse;
+};
+
+export type FunctionSchedulesRemoveResponse = FunctionSchedulesRemoveResponses[keyof FunctionSchedulesRemoveResponses];
+
+export type FunctionSchedulesUpdateData = {
+    body: FunctionScheduleCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Function Id
+         */
+        function_id: string;
+        /**
+         * Schedule Id
+         */
+        schedule_id: string;
+    };
+    query?: never;
+    url: '/functions/{function_id}/schedules/{schedule_id}';
+};
+
+export type FunctionSchedulesUpdateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FunctionSchedulesUpdateError = FunctionSchedulesUpdateErrors[keyof FunctionSchedulesUpdateErrors];
+
+export type FunctionSchedulesUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionSchedule;
+};
+
+export type FunctionSchedulesUpdateResponse = FunctionSchedulesUpdateResponses[keyof FunctionSchedulesUpdateResponses];
 
 export type MailboxListData = {
     body?: never;

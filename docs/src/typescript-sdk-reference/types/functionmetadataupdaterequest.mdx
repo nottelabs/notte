@@ -67,6 +67,12 @@ export type FunctionMetadataUpdateRequest = {
      * Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged.
      */
     expected_errors?: Array<string> | null;
+    /**
+     * Project
+     *
+     * Moves the function into the function project of this name, matched ignoring case, created when the workspace has none. An empty string takes it out of every project.
+     */
+    project?: string | null;
 };
 ```
 
@@ -114,4 +120,8 @@ JSON Schema of run()'s return value, computed by the caller from its pydantic mo
 
 <ParamField body="expected_errors" type={"string[] | null | undefined"}>
 Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged.
+</ParamField>
+
+<ParamField body="project" type={"string | null | undefined"}>
+Moves the function into the function project of this name, matched ignoring case, created when the workspace has none. An empty string takes it out of every project.
 </ParamField>

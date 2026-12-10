@@ -3039,1773 +3039,6 @@
         "x-codeSamples": []
       }
     },
-    "/functions/{function_id}": {
-      "get": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Download Url",
-        "operationId": "function_download_url",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "version",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
-          },
-          {
-            "name": "function_run_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Function Run Id"
-            }
-          },
-          {
-            "name": "decryption_key",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The decryption key for the function",
-              "title": "Decryption Key"
-            },
-            "description": "The decryption key for the function"
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionWithLinkResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "delete": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Delete",
-        "operationId": "function_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteFunctionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "patch": {
-        "operationId": "function_metadata_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "function_id",
-            "required": true,
-            "schema": {
-              "title": "Function Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-request-origin",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-sdk-version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionMetadataUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Function Metadata Update",
-        "tags": [
-          "functions"
-        ],
-        "x-hidden": true
-      },
-      "post": {
-        "operationId": "function_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "function_id",
-            "required": true,
-            "schema": {
-              "title": "Function Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The version of the function to upload",
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The version of the function to upload",
-              "title": "Version"
-            }
-          },
-          {
-            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
-            "in": "query",
-            "name": "restricted",
-            "required": false,
-            "schema": {
-              "default": true,
-              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
-              "title": "Restricted",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-request-origin",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-sdk-version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_function_update_functions__function_id__post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Function Update",
-        "tags": [
-          "functions"
-        ],
-        "x-hidden": true
-      }
-    },
-    "/functions/{function_id}/schedule": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedule Set",
-        "operationId": "function_schedule_set",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\n# Call the scheduling HTTP API directly; no Python SDK scheduling helper is required.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedule\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 12 * * ? *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({ function_id: \"<function_id>\" });\nawait fn.setSchedule({\n  cron: \"0 12 * * ? *\", // Daily at noon UTC.\n  variables: { url: \"https://shop.notte.cc/\" },\n});",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedule\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 12 * * ? *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
-            "label": "curl"
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedule Delete",
-        "operationId": "function_schedule_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleDeleteResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\n# Call the scheduling HTTP API directly; no Python SDK scheduling helper is required.\nfunction_id = \"<function_id>\"\nresponse = requests.delete(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedule\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({ function_id: \"<function_id>\" });\nawait fn.deleteSchedule();",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X DELETE \"https://api.notte.cc/functions/$function_id/schedule\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/schedules": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedules Add",
-        "operationId": "function_schedules_add",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionSchedule"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\n# Each schedule runs the function with its own variables.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 17 ? * MON-FRI *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json()[\"schedule_id\"])",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "const functionId = \"<function_id>\";\n// Each schedule runs the function with its own variables.\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules`, {\n  method: \"POST\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  body: JSON.stringify({\n    cron: \"0 17 ? * MON-FRI *\",\n    variables: { url: \"https://shop.notte.cc/\" },\n  }),\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedules\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 17 ? * MON-FRI *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
-            "label": "curl"
-          }
-        ]
-      },
-      "get": {
-        "operationId": "function_schedules_list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "function_id",
-            "required": true,
-            "schema": {
-              "title": "Function Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-request-origin",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-sdk-version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionScheduleListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Function Schedules List",
-        "tags": [
-          "functions"
-        ],
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nresponse = requests.get(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nfor schedule in response.json()[\"schedules\"]:\n    print(schedule[\"schedule_id\"], schedule[\"cron\"], schedule[\"variables\"])",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "const functionId = \"<function_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules`, {\n  method: \"GET\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X GET \"https://api.notte.cc/functions/$function_id/schedules\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/schedules/resume": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedules Resume",
-        "operationId": "function_schedules_resume",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionScheduleListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\n# Resumes every schedule of a paused function and keeps each one as it is.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/resume\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json()[\"state\"])",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "const functionId = \"<function_id>\";\n// Resumes every schedule of a paused function and keeps each one as it is.\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/resume`, {\n  method: \"POST\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedules/resume\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/schedules/{schedule_id}": {
-      "patch": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedules Update",
-        "operationId": "function_schedules_update",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Schedule Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FunctionSchedule"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nschedule_id = \"<schedule_id>\"\nresponse = requests.patch(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/{schedule_id}\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 18 ? * MON-FRI *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "const functionId = \"<function_id>\";\nconst scheduleId = \"<schedule_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/${scheduleId}`, {\n  method: \"PATCH\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  body: JSON.stringify({\n    cron: \"0 18 ? * MON-FRI *\",\n    variables: { url: \"https://shop.notte.cc/\" },\n  }),\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X PATCH \"https://api.notte.cc/functions/$function_id/schedules/$schedule_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 18 ? * MON-FRI *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
-            "label": "curl"
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Schedules Remove",
-        "operationId": "function_schedules_remove",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Schedule Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleDeleteResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nschedule_id = \"<schedule_id>\"\nresponse = requests.delete(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/{schedule_id}\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "const functionId = \"<function_id>\";\nconst scheduleId = \"<schedule_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/${scheduleId}`, {\n  method: \"DELETE\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X DELETE \"https://api.notte.cc/functions/$function_id/schedules/$schedule_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/runs/start": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Run Start",
-        "description": "Run a function with a blocking call (without run_id).\n\nThe caller may run a function they own or one that is published; either way\nit executes under this key, so the caller's workspace pays and the caller's\ntenant scope resolves secrets.\n\nPass a `callback_url` to be told when the run is over instead of waiting on\nthe response: once the run reaches a terminal status, its final metadata\n(the same body `GET /functions/{function_id}/runs/{run_id}` returns, plus\n`\"event\": \"run.finished\"`) is POSTed there.\n\nPass a `version` from the function's `versions` to run that saved version\ninstead of the latest one. Only the function's owner can choose a version\nother than the latest; an unknown version is a 404.\n\n`Authorization: Bearer <NOTTE_API_KEY>` is the only header a run needs, and\nthe path names the function. Such a run starts here and answers 202 with its\n`function_run_id`; poll `GET /functions/{function_id}/runs/{run_id}` for its\nresult. A request that also repeats the key in `x-notte-api-key` and names\nthe function in the body is redirected (307) to the runner, which answers\nwith the result once the run is over.\n\nFollow that redirect with the same request: a POST with the same JSON body\nand the `x-notte-api-key` header, sent to the `Location` URL (a 307 keeps\nthe method and body). The runner reads the key from `x-notte-api-key`, so a\nclient may drop `Authorization` on the redirect to the runner's host. A\nclient that does not follow it, or follows it with a GET, never starts the\nrun: it is marked failed about 2 minutes after it was created, with\n\"Run was never started: the function runner was not reached\".",
-        "operationId": "function_run_start",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Api-Key"
-            }
-          },
-          {
-            "name": "x-db-preview",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Db-Preview"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunFunctionRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Python",
-            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# retrieve the function\nfn = notte.Function(\"<function_id>\")\n# Run the function, providing variables\nresponse = fn.run(url=\"https://shop.notte.cc/\")\nprint(f\"Function completed with result: {response.result}\")",
-            "label": "python"
-          },
-          {
-            "lang": "TypeScript",
-            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({\n  function_id: \"<function_id>\",\n});\nconst result = await fn.run({ url: \"https://shop.notte.cc/\" });\nconsole.log(\"Function run result:\", result);",
-            "label": "node"
-          },
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/runs/start\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  --data '{\n    \"variables\": {\n      \"url\": \"https://www.google.com\"\n    }\n  }'",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/functions/{function_id}/runs/{run_id}/payloads/{field}/upload": {
-      "post": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Prepare Run Payload Upload",
-        "operationId": "prepare_run_payload_upload",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          },
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "field",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "result",
-                "logs",
-                "variables"
-              ],
-              "type": "string",
-              "title": "Field"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunPayloadUploadRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunPayloadUploadResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/functions/{function_id}/runs/{run_id}/payloads/{field}": {
-      "get": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Download Run Payload",
-        "operationId": "download_run_payload",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          },
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "field",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "result",
-                "logs",
-                "variables"
-              ],
-              "type": "string",
-              "title": "Field"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      }
-    },
-    "/functions/{function_id}/runs/{run_id}": {
-      "patch": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Run Update Metadata",
-        "operationId": "function_run_update_metadata",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          },
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FunctionRunUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateFunctionRunResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "delete": {
-        "tags": [
-          "functions"
-        ],
-        "summary": "Function Run Stop",
-        "operationId": "function_run_stop",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          },
-          {
-            "name": "function_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Function Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateFunctionRunResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-hidden": true
-      },
-      "get": {
-        "operationId": "function_run_get_metadata",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "run_id",
-            "required": true,
-            "schema": {
-              "title": "Run Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "function_id",
-            "required": true,
-            "schema": {
-              "title": "Function Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "payload_mode",
-            "required": false,
-            "schema": {
-              "default": "inline",
-              "enum": [
-                "inline",
-                "references"
-              ],
-              "title": "Payload Mode",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-request-origin",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-notte-sdk-version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GetFunctionRunResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Function Run Get Metadata",
-        "tags": [
-          "functions"
-        ],
-        "x-hidden": true,
-        "x-mcp": true
-      }
-    },
     "/payments/connect": {
       "post": {
         "tags": [
@@ -12444,6 +10677,420 @@
         "x-codeSamples": []
       }
     },
+    "/functions/{function_id}": {
+      "delete": {
+        "operationId": "function_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteFunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Delete",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      },
+      "get": {
+        "operationId": "function_download_url",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "function_run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Function Run Id"
+            }
+          },
+          {
+            "description": "The decryption key for the function",
+            "in": "query",
+            "name": "decryption_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The decryption key for the function",
+              "title": "Decryption Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionWithLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Download Url",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      },
+      "patch": {
+        "operationId": "function_metadata_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionMetadataUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Metadata Update",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      },
+      "post": {
+        "operationId": "function_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version of the function to upload",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the function to upload",
+              "title": "Version"
+            }
+          },
+          {
+            "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+            "in": "query",
+            "name": "restricted",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Ignored: every upload, update and rollback is checked with the strict code policy. Kept for compatibility.",
+              "title": "Restricted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_function_update_functions__function_id__post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Update",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
     "/functions/{function_id}/fork": {
       "post": {
         "operationId": "function_fork",
@@ -12911,6 +11558,1359 @@
         ],
         "x-hidden": true,
         "x-mcp": true
+      }
+    },
+    "/functions/{function_id}/runs/start": {
+      "post": {
+        "description": "Run a function with a blocking call (without run_id).\n\nThe caller may run a function they own or one that is published; either way\nit executes under this key, so the caller's workspace pays and the caller's\ntenant scope resolves secrets.\n\nPass a `callback_url` to be told when the run is over instead of waiting on\nthe response: once the run reaches a terminal status, its final metadata\n(the same body `GET /functions/{function_id}/runs/{run_id}` returns, plus\n`\"event\": \"run.finished\"`) is POSTed there.\n\nPass a `version` from the function's `versions` to run that saved version\ninstead of the latest one. Only the function's owner can choose a version\nother than the latest; an unknown version is a 404.\n\n`Authorization: Bearer <NOTTE_API_KEY>` is the only header a run needs, and\nthe path names the function. Such a run starts here and answers 202 with its\n`function_run_id`; poll `GET /functions/{function_id}/runs/{run_id}` for its\nresult. A request that also repeats the key in `x-notte-api-key` and names\nthe function in the body is redirected (307) to the runner, which answers\nwith the result once the run is over.\n\nFollow that redirect with the same request: a POST with the same JSON body\nand the `x-notte-api-key` header, sent to the `Location` URL (a 307 keeps\nthe method and body). The runner reads the key from `x-notte-api-key`, so a\nclient may drop `Authorization` on the redirect to the runner's host. A\nclient that does not follow it, or follows it with a GET, never starts the\nrun: it is marked failed about 2 minutes after it was created, with\n\"Run was never started: the function runner was not reached\".",
+        "operationId": "function_run_start",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-db-preview",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Db-Preview"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunFunctionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Run Start",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "from notte_sdk import NotteClient\n\nnotte = NotteClient()\n# retrieve the function\nfn = notte.Function(\"<function_id>\")\n# Run the function, providing variables\nresponse = fn.run(url=\"https://shop.notte.cc/\")\nprint(f\"Function completed with result: {response.result}\")",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({\n  function_id: \"<function_id>\",\n});\nconst result = await fn.run({ url: \"https://shop.notte.cc/\" });\nconsole.log(\"Function run result:\", result);",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/runs/start\" \\\n  -H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  --data '{\n    \"variables\": {\n      \"url\": \"https://www.google.com\"\n    }\n  }'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/functions/{function_id}/runs/{run_id}": {
+      "delete": {
+        "operationId": "function_run_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateFunctionRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Run Stop",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      },
+      "get": {
+        "operationId": "function_run_get_metadata",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payload_mode",
+            "required": false,
+            "schema": {
+              "default": "inline",
+              "enum": [
+                "inline",
+                "references"
+              ],
+              "title": "Payload Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetFunctionRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Run Get Metadata",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true,
+        "x-mcp": true
+      },
+      "patch": {
+        "operationId": "function_run_update_metadata",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionRunUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateFunctionRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Run Update Metadata",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/functions/{function_id}/runs/{run_id}/payloads/{field}": {
+      "get": {
+        "operationId": "download_run_payload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "result",
+                "logs",
+                "variables"
+              ],
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download Run Payload",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/functions/{function_id}/runs/{run_id}/payloads/{field}/upload": {
+      "post": {
+        "operationId": "prepare_run_payload_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "result",
+                "logs",
+                "variables"
+              ],
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPayloadUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPayloadUploadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Prepare Run Payload Upload",
+        "tags": [
+          "functions"
+        ],
+        "x-hidden": true
+      }
+    },
+    "/functions/{function_id}/schedule": {
+      "delete": {
+        "operationId": "function_schedule_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedule Delete",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\n# Call the scheduling HTTP API directly; no Python SDK scheduling helper is required.\nfunction_id = \"<function_id>\"\nresponse = requests.delete(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedule\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({ function_id: \"<function_id>\" });\nawait fn.deleteSchedule();",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X DELETE \"https://api.notte.cc/functions/$function_id/schedule\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\"",
+            "label": "curl"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "function_schedule_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedule Set",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\n# Call the scheduling HTTP API directly; no Python SDK scheduling helper is required.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedule\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 12 * * ? *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "import { NotteClient } from \"notte-sdk\";\n\nconst notte = new NotteClient();\nconst fn = notte.NotteFunction({ function_id: \"<function_id>\" });\nawait fn.setSchedule({\n  cron: \"0 12 * * ? *\", // Daily at noon UTC.\n  variables: { url: \"https://shop.notte.cc/\" },\n});",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedule\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 12 * * ? *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/functions/{function_id}/schedules": {
+      "get": {
+        "operationId": "function_schedules_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionScheduleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedules List",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nresponse = requests.get(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nfor schedule in response.json()[\"schedules\"]:\n    print(schedule[\"schedule_id\"], schedule[\"cron\"], schedule[\"variables\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const functionId = \"<function_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules`, {\n  method: \"GET\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X GET \"https://api.notte.cc/functions/$function_id/schedules\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
+            "label": "curl"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "function_schedules_add",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedules Add",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\n# Each schedule runs the function with its own variables.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 17 ? * MON-FRI *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json()[\"schedule_id\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const functionId = \"<function_id>\";\n// Each schedule runs the function with its own variables.\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules`, {\n  method: \"POST\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  body: JSON.stringify({\n    cron: \"0 17 ? * MON-FRI *\",\n    variables: { url: \"https://shop.notte.cc/\" },\n  }),\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedules\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 17 ? * MON-FRI *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/functions/{function_id}/schedules/resume": {
+      "post": {
+        "operationId": "function_schedules_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionScheduleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedules Resume",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\n# Resumes every schedule of a paused function and keeps each one as it is.\nfunction_id = \"<function_id>\"\nresponse = requests.post(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/resume\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json()[\"state\"])",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const functionId = \"<function_id>\";\n// Resumes every schedule of a paused function and keeps each one as it is.\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/resume`, {\n  method: \"POST\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/functions/$function_id/schedules/resume\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/functions/{function_id}/schedules/{schedule_id}": {
+      "delete": {
+        "operationId": "function_schedules_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedules Remove",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nschedule_id = \"<schedule_id>\"\nresponse = requests.delete(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/{schedule_id}\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const functionId = \"<function_id>\";\nconst scheduleId = \"<schedule_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/${scheduleId}`, {\n  method: \"DELETE\",\n  headers: { Authorization: `Bearer ${process.env.NOTTE_API_KEY}` },\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X DELETE \"https://api.notte.cc/functions/$function_id/schedules/$schedule_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\"",
+            "label": "curl"
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "function_schedules_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "function_id",
+            "required": true,
+            "schema": {
+              "title": "Function Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionScheduleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Function Schedules Update",
+        "tags": [
+          "functions"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Python",
+            "source": "import os\n\nimport requests\n\nfunction_id = \"<function_id>\"\nschedule_id = \"<schedule_id>\"\nresponse = requests.patch(\n    f\"{os.environ.get('NOTTE_API_URL', 'https://api.notte.cc')}/functions/{function_id}/schedules/{schedule_id}\",\n    headers={\"Authorization\": f\"Bearer {os.environ['NOTTE_API_KEY']}\"},\n    json={\"cron\": \"0 18 ? * MON-FRI *\", \"variables\": {\"url\": \"https://shop.notte.cc/\"}},\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.json())",
+            "label": "python"
+          },
+          {
+            "lang": "TypeScript",
+            "source": "const functionId = \"<function_id>\";\nconst scheduleId = \"<schedule_id>\";\nconst response = await fetch(`https://api.notte.cc/functions/${functionId}/schedules/${scheduleId}`, {\n  method: \"PATCH\",\n  headers: {\n    Authorization: `Bearer ${process.env.NOTTE_API_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  body: JSON.stringify({\n    cron: \"0 18 ? * MON-FRI *\",\n    variables: { url: \"https://shop.notte.cc/\" },\n  }),\n  signal: AbortSignal.timeout(30_000),\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());",
+            "label": "node"
+          },
+          {
+            "lang": "Curl",
+            "source": "curl -X PATCH \"https://api.notte.cc/functions/$function_id/schedules/$schedule_id\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"cron\": \"0 18 ? * MON-FRI *\",\n\"variables\": {\"url\": \"https://shop.notte.cc/\"}\n}'",
+            "label": "curl"
+          }
+        ]
       }
     },
     "/mailboxes": {
@@ -19580,18 +19580,6 @@
             "title": "Os",
             "description": "The operating system the session's browser presents: windows, macos or android. `android` starts an Android phone session: mobile viewport, touch and Android user agent, with the viewport taken from the device. When unset, each session gets windows or macos at random among those the environment offers."
           },
-          "screenshot_type": {
-            "type": "string",
-            "enum": [
-              "raw",
-              "full",
-              "last_action"
-            ],
-            "title": "Screenshot Type",
-            "description": "Ignored since notte 1.10: screenshots are returned without highlighting.",
-            "default": "last_action",
-            "deprecated": true
-          },
           "preset_id": {
             "anyOf": [
               {
@@ -19604,6 +19592,18 @@
             ],
             "title": "Preset Id",
             "description": "Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production."
+          },
+          "screenshot_type": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "full",
+              "last_action"
+            ],
+            "title": "Screenshot Type",
+            "description": "Ignored since notte 1.10: screenshots are returned without highlighting.",
+            "default": "last_action",
+            "deprecated": true
           },
           "demonstrate": {
             "type": "boolean",
@@ -24237,30 +24237,6 @@
         ],
         "title": "DataSpace"
       },
-      "DeleteFunctionResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "success",
-              "failure"
-            ],
-            "title": "Status",
-            "description": "The status of the deletion"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "The message of the deletion"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status",
-          "message"
-        ],
-        "title": "DeleteFunctionResponse"
-      },
       "DeliveryList": {
         "properties": {
           "type": {
@@ -25865,711 +25841,6 @@
           "frameData"
         ],
         "title": "FrameData"
-      },
-      "FunctionRunError": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "expected",
-              "retryable",
-              "unexpected"
-            ],
-            "title": "Kind",
-            "description": "expected: the run was rejected on purpose; retryable: a new run may succeed"
-          },
-          "type": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Type",
-            "description": "The exception class name"
-          },
-          "mro": {
-            "items": {
-              "type": "string",
-              "maxLength": 200,
-              "minLength": 1
-            },
-            "type": "array",
-            "maxItems": 64,
-            "minItems": 1,
-            "title": "Mro",
-            "description": "The exception's class names, most derived first"
-          },
-          "code": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Code",
-            "description": "A stable code, by default the class name in snake_case"
-          },
-          "message": {
-            "type": "string",
-            "maxLength": 4000,
-            "title": "Message",
-            "description": "The exception message"
-          },
-          "heal": {
-            "type": "boolean",
-            "title": "Heal",
-            "description": "Whether self-healing may rewrite the function for this error"
-          },
-          "retry": {
-            "type": "boolean",
-            "title": "Retry",
-            "description": "Whether the caller may retry with a new run"
-          },
-          "status_code": {
-            "type": "integer",
-            "maximum": 599,
-            "minimum": 100,
-            "title": "Status Code",
-            "description": "Informational HTTP status for the error"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "class",
-              "config",
-              "default"
-            ],
-            "title": "Source",
-            "description": "class: from the exception class; config: the function's expected_errors; default: neither"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "type",
-          "mro",
-          "code",
-          "message",
-          "heal",
-          "retry",
-          "status_code",
-          "source"
-        ],
-        "title": "FunctionRunError"
-      },
-      "FunctionRunUpdateRequest": {
-        "properties": {
-          "session_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Session Id",
-            "description": "The ID of the session"
-          },
-          "logs": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Logs",
-            "description": "The logs of the function run"
-          },
-          "variables": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variables",
-            "description": "The variables of the function run"
-          },
-          "result": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result",
-            "description": "The result of the function run"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "closed",
-              "active",
-              "failed",
-              "rejected"
-            ],
-            "title": "Status",
-            "description": "The status of the function run"
-          },
-          "payloads": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/RunPayloadReference"
-            },
-            "propertyNames": {
-              "enum": [
-                "result",
-                "logs",
-                "variables"
-              ]
-            },
-            "type": "object",
-            "title": "Payloads"
-          },
-          "result_preview": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 16000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Preview"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FunctionRunError"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The typed error of a failed or rejected run"
-          },
-          "execution_claim_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Execution Claim Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "FunctionRunUpdateRequest"
-      },
-      "FunctionSchedule": {
-        "properties": {
-          "schedule_id": {
-            "type": "string",
-            "title": "Schedule Id"
-          },
-          "cron": {
-            "type": "string",
-            "title": "Cron"
-          },
-          "variables": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variables"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "schedule_id",
-          "cron"
-        ],
-        "title": "FunctionSchedule"
-      },
-      "FunctionScheduleCreateRequest": {
-        "properties": {
-          "cron": {
-            "type": "string",
-            "title": "Cron",
-            "description": "AWS EventBridge schedule expression. Six space-separated fields, minutes first: `minutes hours day-of-month month day-of-week year`. This is neither five-field Unix crontab nor the seconds-first six-field dialect used by Quartz and cron-parser. Exactly one of day-of-month and day-of-week must be `?`, the other must be a real value. Schedules fire in UTC. Example: `0 12 ? * * *` runs daily at noon UTC. `rate(...)` expressions such as `rate(1 hour)` are accepted too."
-          },
-          "variables": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variables",
-            "description": "Values passed to the function on every scheduled run. Must supply every function variable that has no default, and no names the function does not declare."
-          }
-        },
-        "type": "object",
-        "required": [
-          "cron",
-          "variables"
-        ],
-        "title": "FunctionScheduleCreateRequest"
-      },
-      "FunctionScheduleListResponse": {
-        "properties": {
-          "schedules": {
-            "items": {
-              "$ref": "#/components/schemas/FunctionSchedule"
-            },
-            "type": "array",
-            "title": "Schedules",
-            "description": "The function's schedules, oldest first."
-          },
-          "state": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "paused"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "State",
-            "description": "Applies to every schedule. Null when the function has none."
-          },
-          "paused_reason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "credit_exhausted",
-                  "function_inactive",
-                  "managed_auth_failure"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paused Reason"
-          }
-        },
-        "type": "object",
-        "required": [
-          "schedules",
-          "state"
-        ],
-        "title": "FunctionScheduleListResponse"
-      },
-      "FunctionVersionOrigin": {
-        "type": "string",
-        "enum": [
-          "self-heal",
-          "anything",
-          "rollback",
-          "fork",
-          "console",
-          "cli",
-          "python-sdk",
-          "node-sdk",
-          "rest-api",
-          "github"
-        ],
-        "title": "FunctionVersionOrigin"
-      },
-      "FunctionVersionOriginInfo": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version",
-            "description": "A version from the function's `versions` history"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FunctionVersionOrigin"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What created the version: an upload's client (`console`, `cli`, `python-sdk`, `node-sdk`, `rest-api`, `anything`), `self-heal` for an upload from an Anything self-heal turn, `rollback` or `fork`. Null when unknown (versions deployed before origins were recorded)."
-          },
-          "heal_attempt_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Heal Attempt Id",
-            "description": "The Anything self-heal attempt the version was deployed under, when it was one."
-          },
-          "restored_from": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Restored From",
-            "description": "For a rollback, the version whose code it redeployed."
-          }
-        },
-        "type": "object",
-        "required": [
-          "version"
-        ],
-        "title": "FunctionVersionOriginInfo"
-      },
-      "FunctionWithLinkResponse": {
-        "properties": {
-          "url": {
-            "type": "string",
-            "title": "Url",
-            "description": "URL to download file from"
-          },
-          "default_runtime": {
-            "type": "string",
-            "enum": [
-              "standard",
-              "extended"
-            ],
-            "title": "Default Runtime",
-            "default": "standard"
-          },
-          "sdk_generation": {
-            "type": "string",
-            "enum": [
-              "v19",
-              "v110",
-              "node110"
-            ],
-            "title": "Sdk Generation",
-            "default": "v19"
-          },
-          "upload_sdk_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Upload Sdk Version"
-          },
-          "function_id": {
-            "type": "string",
-            "title": "Function Id",
-            "description": "The ID of the function"
-          },
-          "variables": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ParameterInfo"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variables",
-            "description": "The variables to run the function with"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At",
-            "description": "The creation time of the function"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At",
-            "description": "The last update time of the function"
-          },
-          "latest_version": {
-            "type": "string",
-            "title": "Latest Version",
-            "description": "The version of the function"
-          },
-          "versions": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Versions",
-            "description": "The versions of the function"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "The status of the function"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "The name of the function"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description",
-            "description": "The description of the function"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug",
-            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none."
-          },
-          "shared": {
-            "type": "boolean",
-            "title": "Shared",
-            "description": "Whether the function is public and can beshared with other users",
-            "default": false
-          },
-          "reference_workflow_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reference Workflow Id",
-            "description": "Deprecated: use reference_function_id. Removed on 2026-12-28.",
-            "deprecated": true
-          },
-          "deletion_protected": {
-            "type": "boolean",
-            "title": "Deletion Protected",
-            "description": "Whether the function is protected from deletion. It must be turned off before a delete.",
-            "default": false
-          },
-          "expected_errors": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Expected Errors",
-            "description": "Exception class names whose runs end rejected (an expected error) instead of failed."
-          },
-          "published": {
-            "type": "boolean",
-            "title": "Published",
-            "default": false
-          },
-          "required_secrets": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Required Secrets"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source",
-            "description": "Where the function was created from, stamped at creation. Read-only."
-          },
-          "self_healing": {
-            "type": "boolean",
-            "title": "Self Healing",
-            "description": "Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.",
-            "default": false
-          },
-          "domain": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Domain",
-            "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site."
-          },
-          "instructions": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instructions",
-            "description": "Builder's operating notes: typical run duration, known failure modes, which parameters matter."
-          },
-          "response_format": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Response Format",
-            "description": "JSON Schema of the value run() returns, or null when the author never documented one."
-          },
-          "schedule_cron": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schedule Cron",
-            "description": "Cron expression the function runs on, or null if it is not scheduled."
-          },
-          "schedule_variables": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schedule Variables",
-            "description": "Variables passed to each scheduled run, or null if it is not scheduled."
-          },
-          "schedule_state": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "paused"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schedule State",
-            "description": "'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule."
-          },
-          "version_origins": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FunctionVersionOriginInfo"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version Origins",
-            "description": "Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`)."
-          },
-          "workflow_id": {
-            "type": "string",
-            "title": "Workflow Id",
-            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
-            "deprecated": true,
-            "readOnly": true
-          },
-          "reference_function_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reference Function Id",
-            "description": "The ID of the function this one was copied from, such as a fork's source, or null",
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "url",
-          "function_id",
-          "created_at",
-          "updated_at",
-          "latest_version",
-          "versions",
-          "status",
-          "workflow_id",
-          "reference_function_id"
-        ],
-        "title": "FunctionWithLinkResponse"
       },
       "GetCookiesResponse": {
         "properties": {
@@ -29720,41 +28991,6 @@
         ],
         "title": "PageTarget"
       },
-      "ParameterInfo": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type"
-          },
-          "default": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "ParameterInfo"
-      },
       "ParsedOutput": {
         "additionalProperties": true,
         "type": "object"
@@ -31793,177 +31029,6 @@
       },
       "RootModel_Any_": {
         "title": "RootModel[Any]"
-      },
-      "RunFunctionRequest": {
-        "properties": {
-          "workflow_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workflow Id",
-            "description": "The ID of the function to run. Optional: the path already names it."
-          },
-          "variables": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Variables",
-            "description": "The variables to run the function with"
-          },
-          "runtime": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "standard",
-                  "extended"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime",
-            "description": "Override the saved function runtime; omit to inherit its default"
-          },
-          "stream": {
-            "type": "boolean",
-            "title": "Stream",
-            "description": "Whether to stream logs, or only return final response",
-            "default": true
-          },
-          "callback_url": {
-            "anyOf": [
-              {
-                "type": "string",
-                "description": "Optional https URL to POST the final status to once this reaches a terminal state, instead of polling for it. The body is the status endpoint's response plus an `event` field."
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Callback Url"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version",
-            "description": "Run this saved version of the function instead of the latest. Only the function's owner can choose a version other than the latest."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RunFunctionRequest"
-      },
-      "RunPayloadReference": {
-        "properties": {
-          "size_bytes": {
-            "exclusiveMinimum": 0,
-            "maximum": 268435456,
-            "title": "Size Bytes",
-            "type": "integer"
-          },
-          "sha256": {
-            "pattern": "^[A-Za-z0-9+/]{43}=$",
-            "title": "Sha256",
-            "type": "string"
-          },
-          "upload_id": {
-            "format": "uuid",
-            "title": "Upload Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "size_bytes",
-          "sha256",
-          "upload_id"
-        ],
-        "title": "RunPayloadReference",
-        "type": "object"
-      },
-      "RunPayloadUploadRequest": {
-        "properties": {
-          "size_bytes": {
-            "type": "integer",
-            "maximum": 268435456,
-            "exclusiveMinimum": 0,
-            "title": "Size Bytes"
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9+/]{43}=$",
-            "title": "Sha256"
-          }
-        },
-        "type": "object",
-        "required": [
-          "size_bytes",
-          "sha256"
-        ],
-        "title": "RunPayloadUploadRequest"
-      },
-      "RunPayloadUploadResponse": {
-        "properties": {
-          "reference": {
-            "$ref": "#/components/schemas/RunPayloadReference"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          },
-          "headers": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Headers"
-          }
-        },
-        "type": "object",
-        "required": [
-          "reference",
-          "url",
-          "headers"
-        ],
-        "title": "RunPayloadUploadResponse"
-      },
-      "ScheduleDeleteResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "ScheduleDeleteResponse"
-      },
-      "ScheduleResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "ScheduleResponse"
       },
       "SchemaGenerationResponse": {
         "properties": {
@@ -34385,67 +33450,6 @@
         ],
         "title": "TypographyStyle"
       },
-      "UpdateFunctionRunResponse": {
-        "properties": {
-          "function_id": {
-            "type": "string",
-            "title": "Function Id",
-            "description": "The ID of the function"
-          },
-          "function_run_id": {
-            "type": "string",
-            "title": "Function Run Id",
-            "description": "The ID of the function run"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "updated",
-              "stopped"
-            ],
-            "title": "Status",
-            "default": "updated"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FunctionRunError"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "workflow_id": {
-            "type": "string",
-            "title": "Workflow Id",
-            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
-            "deprecated": true,
-            "readOnly": true
-          },
-          "workflow_run_id": {
-            "type": "string",
-            "title": "Workflow Run Id",
-            "description": "Deprecated: use function_run_id. Removed on 2026-12-28.",
-            "deprecated": true,
-            "readOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "function_id",
-          "function_run_id",
-          "updated_at",
-          "workflow_id",
-          "workflow_run_id"
-        ],
-        "title": "UpdateFunctionRunResponse"
-      },
       "UpdateMonitor": {
         "properties": {
           "name": {
@@ -35631,6 +34635,18 @@
             ],
             "description": "The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.",
             "title": "Sdk Generation"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project.",
+            "title": "Project"
           }
         },
         "required": [
@@ -35889,6 +34905,30 @@
           "status"
         ],
         "title": "DeleteCreditCardResponse",
+        "type": "object"
+      },
+      "DeleteFunctionResponse": {
+        "properties": {
+          "status": {
+            "description": "The status of the deletion",
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the deletion",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "DeleteFunctionResponse",
         "type": "object"
       },
       "DeletePersonaResponse": {
@@ -36413,6 +35453,18 @@
             ],
             "description": "Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged.",
             "title": "Expected Errors"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Moves the function into the function project of this name, matched ignoring case, created when the workspace has none. An empty string takes it out of every project.",
+            "title": "Project"
           }
         },
         "title": "FunctionMetadataUpdateRequest",
@@ -36505,6 +35557,126 @@
           "workflow_run_id"
         ],
         "title": "FunctionRunListItemResponse",
+        "type": "object"
+      },
+      "FunctionRunUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ID of the session",
+            "title": "Session Id"
+          },
+          "logs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logs of the function run",
+            "title": "Logs"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The variables of the function run",
+            "title": "Variables"
+          },
+          "result": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The result of the function run",
+            "title": "Result"
+          },
+          "status": {
+            "description": "The status of the function run",
+            "enum": [
+              "closed",
+              "active",
+              "failed",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "payloads": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RunPayloadReference"
+            },
+            "propertyNames": {
+              "enum": [
+                "result",
+                "logs",
+                "variables"
+              ]
+            },
+            "title": "Payloads",
+            "type": "object"
+          },
+          "result_preview": {
+            "anyOf": [
+              {
+                "maxLength": 16000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Preview"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionRunError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The typed error of a failed or rejected run"
+          },
+          "execution_claim_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Claim Id"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FunctionRunUpdateRequest",
         "type": "object"
       },
       "FunctionRuntimeHealthResponse": {
@@ -36646,6 +35818,413 @@
           "reachable"
         ],
         "title": "FunctionRuntimeHealthResponse",
+        "type": "object"
+      },
+      "FunctionScheduleCreateRequest": {
+        "properties": {
+          "cron": {
+            "description": "AWS EventBridge schedule expression. Six space-separated fields, minutes first: `minutes hours day-of-month month day-of-week year`. This is neither five-field Unix crontab nor the seconds-first six-field dialect used by Quartz and cron-parser. Exactly one of day-of-month and day-of-week must be `?`, the other must be a real value. Schedules fire in UTC. Example: `0 12 ? * * *` runs daily at noon UTC. `rate(...)` expressions such as `rate(1 hour)` are accepted too.",
+            "title": "Cron",
+            "type": "string"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Values passed to the function on every scheduled run. Must supply every function variable that has no default, and no names the function does not declare.",
+            "title": "Variables"
+          }
+        },
+        "required": [
+          "cron",
+          "variables"
+        ],
+        "title": "FunctionScheduleCreateRequest",
+        "type": "object"
+      },
+      "FunctionVersionOrigin": {
+        "enum": [
+          "self-heal",
+          "anything",
+          "rollback",
+          "fork",
+          "console",
+          "cli",
+          "python-sdk",
+          "node-sdk",
+          "rest-api",
+          "github"
+        ],
+        "title": "FunctionVersionOrigin",
+        "type": "string"
+      },
+      "FunctionVersionOriginInfo": {
+        "properties": {
+          "version": {
+            "description": "A version from the function's `versions` history",
+            "title": "Version",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionVersionOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What created the version: an upload's client (`console`, `cli`, `python-sdk`, `node-sdk`, `rest-api`, `anything`), `self-heal` for an upload from an Anything self-heal turn, `rollback` or `fork`. Null when unknown (versions deployed before origins were recorded)."
+          },
+          "heal_attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Anything self-heal attempt the version was deployed under, when it was one.",
+            "title": "Heal Attempt Id"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a rollback, the version whose code it redeployed.",
+            "title": "Restored From"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "FunctionVersionOriginInfo",
+        "type": "object"
+      },
+      "FunctionWithLinkResponse": {
+        "properties": {
+          "url": {
+            "description": "URL to download file from",
+            "title": "Url",
+            "type": "string"
+          },
+          "default_runtime": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "extended"
+            ],
+            "title": "Default Runtime",
+            "type": "string"
+          },
+          "sdk_generation": {
+            "default": "v19",
+            "enum": [
+              "v19",
+              "v110",
+              "node110"
+            ],
+            "title": "Sdk Generation",
+            "type": "string"
+          },
+          "upload_sdk_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Sdk Version"
+          },
+          "function_id": {
+            "description": "The ID of the function",
+            "title": "Function Id",
+            "type": "string"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ParameterInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The variables to run the function with",
+            "title": "Variables"
+          },
+          "created_at": {
+            "description": "The creation time of the function",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "The last update time of the function",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "latest_version": {
+            "description": "The version of the function",
+            "title": "Latest Version",
+            "type": "string"
+          },
+          "versions": {
+            "description": "The versions of the function",
+            "items": {
+              "type": "string"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "status": {
+            "description": "The status of the function",
+            "title": "Status",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the function",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description of the function",
+            "title": "Description"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none.",
+            "title": "Slug"
+          },
+          "shared": {
+            "default": false,
+            "description": "Whether the function is public and can beshared with other users",
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "reference_workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "deprecated": true,
+            "description": "Deprecated: use reference_function_id. Removed on 2026-12-28.",
+            "title": "Reference Workflow Id"
+          },
+          "deletion_protected": {
+            "default": false,
+            "description": "Whether the function is protected from deletion. It must be turned off before a delete.",
+            "title": "Deletion Protected",
+            "type": "boolean"
+          },
+          "expected_errors": {
+            "description": "Exception class names whose runs end rejected (an expected error) instead of failed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected Errors",
+            "type": "array"
+          },
+          "published": {
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
+          },
+          "required_secrets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Secrets",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the function was created from, stamped at creation. Read-only.",
+            "title": "Source"
+          },
+          "self_healing": {
+            "default": false,
+            "description": "Whether the build is finished and the function may be healed automatically. Can only be enabled on a function that has a thread for self-heal to resume.",
+            "title": "Self Healing",
+            "type": "boolean"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The site this function drives, used to group endpoints in the console. Null when the function never named a site.",
+            "title": "Domain"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Builder's operating notes: typical run duration, known failure modes, which parameters matter.",
+            "title": "Instructions"
+          },
+          "response_format": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "JSON Schema of the value run() returns, or null when the author never documented one.",
+            "title": "Response Format"
+          },
+          "schedule_cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cron expression the function runs on, or null if it is not scheduled.",
+            "title": "Schedule Cron"
+          },
+          "schedule_variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Variables passed to each scheduled run, or null if it is not scheduled.",
+            "title": "Schedule Variables"
+          },
+          "schedule_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "enabled",
+                  "paused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'enabled' while the schedule fires, 'paused' once the backend disabled it after a deterministic failure (exhausted credit, or an inactive function), null when there is no schedule.",
+            "title": "Schedule State"
+          },
+          "version_origins": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FunctionVersionOriginInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where each version in `versions` came from, in the same order. Owner reads only: null for a published function read by someone else and on a run's code fetch (`function_run_id`).",
+            "title": "Version Origins"
+          },
+          "workflow_id": {
+            "deprecated": true,
+            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
+            "readOnly": true,
+            "title": "Workflow Id",
+            "type": "string"
+          },
+          "reference_function_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ID of the function this one was copied from, such as a fork's source, or null",
+            "readOnly": true,
+            "title": "Reference Function Id"
+          }
+        },
+        "required": [
+          "url",
+          "function_id",
+          "created_at",
+          "updated_at",
+          "latest_version",
+          "versions",
+          "status",
+          "workflow_id",
+          "reference_function_id"
+        ],
+        "title": "FunctionWithLinkResponse",
         "type": "object"
       },
       "GetCredentialsResponse": {
@@ -38391,6 +37970,151 @@
         "title": "ReplayResponse",
         "type": "object"
       },
+      "RunFunctionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ID of the function to run. Optional: the path already names it.",
+            "title": "Workflow Id"
+          },
+          "variables": {
+            "additionalProperties": true,
+            "description": "The variables to run the function with",
+            "title": "Variables",
+            "type": "object"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "extended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Override the saved function runtime; omit to inherit its default",
+            "title": "Runtime"
+          },
+          "stream": {
+            "default": true,
+            "description": "Whether to stream logs, or only return final response",
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "callback_url": {
+            "anyOf": [
+              {
+                "description": "Optional https URL to POST the final status to once this reaches a terminal state, instead of polling for it. The body is the status endpoint's response plus an `event` field.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callback Url"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run this saved version of the function instead of the latest. Only the function's owner can choose a version other than the latest.",
+            "title": "Version"
+          }
+        },
+        "title": "RunFunctionRequest",
+        "type": "object"
+      },
+      "RunPayloadReference": {
+        "properties": {
+          "size_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 268435456,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "sha256": {
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size_bytes",
+          "sha256",
+          "upload_id"
+        ],
+        "title": "RunPayloadReference",
+        "type": "object"
+      },
+      "RunPayloadUploadRequest": {
+        "properties": {
+          "size_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 268435456,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "sha256": {
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size_bytes",
+          "sha256"
+        ],
+        "title": "RunPayloadUploadRequest",
+        "type": "object"
+      },
+      "RunPayloadUploadResponse": {
+        "properties": {
+          "reference": {
+            "$ref": "#/components/schemas/RunPayloadReference"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reference",
+          "url",
+          "headers"
+        ],
+        "title": "RunPayloadUploadResponse",
+        "type": "object"
+      },
       "RuntimePackage": {
         "properties": {
           "import_name": {
@@ -38487,6 +38211,32 @@
           "read"
         ],
         "title": "SMSResponse",
+        "type": "object"
+      },
+      "ScheduleDeleteResponse": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ScheduleDeleteResponse",
+        "type": "object"
+      },
+      "ScheduleResponse": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ScheduleResponse",
         "type": "object"
       },
       "SearchRequest": {
@@ -38724,6 +38474,67 @@
         ],
         "title": "SubscriptionType",
         "type": "string"
+      },
+      "UpdateFunctionRunResponse": {
+        "properties": {
+          "function_id": {
+            "description": "The ID of the function",
+            "title": "Function Id",
+            "type": "string"
+          },
+          "function_run_id": {
+            "description": "The ID of the function run",
+            "title": "Function Run Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "status": {
+            "default": "updated",
+            "enum": [
+              "updated",
+              "stopped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionRunError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workflow_id": {
+            "deprecated": true,
+            "description": "Deprecated: use function_id. Removed on 2026-12-28.",
+            "readOnly": true,
+            "title": "Workflow Id",
+            "type": "string"
+          },
+          "workflow_run_id": {
+            "deprecated": true,
+            "description": "Deprecated: use function_run_id. Removed on 2026-12-28.",
+            "readOnly": true,
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function_id",
+          "function_run_id",
+          "updated_at",
+          "workflow_id",
+          "workflow_run_id"
+        ],
+        "title": "UpdateFunctionRunResponse",
+        "type": "object"
       },
       "UsageLog": {
         "properties": {
@@ -39187,6 +38998,184 @@
         "title": "FunctionResponse",
         "type": "object"
       },
+      "FunctionRunError": {
+        "properties": {
+          "kind": {
+            "description": "expected: the run was rejected on purpose; retryable: a new run may succeed",
+            "enum": [
+              "expected",
+              "retryable",
+              "unexpected"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "type": {
+            "description": "The exception class name",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          },
+          "mro": {
+            "description": "The exception's class names, most derived first",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Mro",
+            "type": "array"
+          },
+          "code": {
+            "description": "A stable code, by default the class name in snake_case",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "The exception message",
+            "maxLength": 4000,
+            "title": "Message",
+            "type": "string"
+          },
+          "heal": {
+            "description": "Whether self-healing may rewrite the function for this error",
+            "title": "Heal",
+            "type": "boolean"
+          },
+          "retry": {
+            "description": "Whether the caller may retry with a new run",
+            "title": "Retry",
+            "type": "boolean"
+          },
+          "status_code": {
+            "description": "Informational HTTP status for the error",
+            "maximum": 599,
+            "minimum": 100,
+            "title": "Status Code",
+            "type": "integer"
+          },
+          "source": {
+            "description": "class: from the exception class; config: the function's expected_errors; default: neither",
+            "enum": [
+              "class",
+              "config",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "type",
+          "mro",
+          "code",
+          "message",
+          "heal",
+          "retry",
+          "status_code",
+          "source"
+        ],
+        "title": "FunctionRunError",
+        "type": "object"
+      },
+      "FunctionSchedule": {
+        "properties": {
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "string"
+          },
+          "cron": {
+            "title": "Cron",
+            "type": "string"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variables"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "cron"
+        ],
+        "title": "FunctionSchedule",
+        "type": "object"
+      },
+      "FunctionScheduleListResponse": {
+        "properties": {
+          "schedules": {
+            "description": "The function's schedules, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/FunctionSchedule"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "enabled",
+                  "paused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Applies to every schedule. Null when the function has none.",
+            "title": "State"
+          },
+          "paused_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "credit_exhausted",
+                  "function_inactive",
+                  "managed_auth_failure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Reason"
+          }
+        },
+        "required": [
+          "schedules",
+          "state"
+        ],
+        "title": "FunctionScheduleListResponse",
+        "type": "object"
+      },
       "FunctionSdkGeneration": {
         "enum": [
           "v19",
@@ -39207,6 +39196,41 @@
         ],
         "title": "FunctionSource",
         "type": "string"
+      },
+      "ParameterInfo": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ParameterInfo",
+        "type": "object"
       },
       "AgentFunctionCodeResponse": {
         "properties": {

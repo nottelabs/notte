@@ -31,6 +31,10 @@ See help(type(self)) for accurate signature
   The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
 </ParamField>
 
+<ParamField path="project" type="str | None">
+  The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project.
+</ParamField>
+
 ## Returns
 
 `None`

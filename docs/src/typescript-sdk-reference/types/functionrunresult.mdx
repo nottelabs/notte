@@ -48,7 +48,7 @@ export interface FunctionRunResult {
 The value returned by the script's `run` function, decoded from JSON.
 </ParamField>
 
-<ParamField body="status" type={"\"failed\" | \"rejected\" | \"closed\" | \"active\""} required>
+<ParamField body="status" type={"\"failed\" | \"rejected\" | \"active\" | \"closed\""} required>
 `rejected` when the function raised an `ExpectedFunctionError` (a deliberate
 refusal), `failed` for any other exception. Neither is a success. An API
 without `rejected` support reports deliberate refusals as `failed` too;

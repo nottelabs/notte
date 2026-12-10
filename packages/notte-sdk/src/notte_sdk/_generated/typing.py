@@ -70,13 +70,14 @@ class RunPayloadUploadRequestDict(TypedDict):
 
 
 class CreateFunctionRequestDict(TypedDict):
-    "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed."
+    "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.\n    project: The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project."
 
     path: Required[str]
     name: NotRequired[str | None]
     description: NotRequired[str | None]
     shared: NotRequired[bool]
     sdk_generation: NotRequired[Literal["v19", "v110"] | None]
+    project: NotRequired[str | None]
 
 
 class FunctionCreateParametersQueryDict(TypedDict):
@@ -102,6 +103,7 @@ class FunctionMetadataUpdateRequestDict(TypedDict):
     slug: NotRequired[str | None]
     response_format: NotRequired[dict[str, Any] | None]
     expected_errors: NotRequired[list[str] | None]
+    project: NotRequired[str | None]
 
 
 class FunctionRollbackRequestDict(TypedDict):
