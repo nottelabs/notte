@@ -379,222 +379,6 @@ export const revokeShare = <ThrowOnError extends boolean = false>(options: Optio
 export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
 
 /**
- * Function Delete
- */
-export const functionDelete = <ThrowOnError extends boolean = false>(options: Options<FunctionDeleteData, ThrowOnError>): RequestResult<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}',
-    ...options
-});
-
-/**
- * Function Download Url
- */
-export const functionDownloadUrl = <ThrowOnError extends boolean = false>(options: Options<FunctionDownloadUrlData, ThrowOnError>): RequestResult<FunctionDownloadUrlResponses, FunctionDownloadUrlErrors, ThrowOnError> => (options.client ?? client).get<FunctionDownloadUrlResponses, FunctionDownloadUrlErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}',
-    ...options
-});
-
-/**
- * Function Metadata Update
- */
-export const functionMetadataUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionMetadataUpdateData, ThrowOnError>): RequestResult<FunctionMetadataUpdateResponses, FunctionMetadataUpdateErrors, ThrowOnError> => (options.client ?? client).patch<FunctionMetadataUpdateResponses, FunctionMetadataUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Function Update
- */
-export const functionUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionUpdateData, ThrowOnError>): RequestResult<FunctionUpdateResponses, FunctionUpdateErrors, ThrowOnError> => (options.client ?? client).post<FunctionUpdateResponses, FunctionUpdateErrors, ThrowOnError>({
-    ...formDataBodySerializer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}',
-    ...options,
-    headers: {
-        'Content-Type': null,
-        ...options.headers
-    }
-});
-
-/**
- * Function Schedule Delete
- */
-export const functionScheduleDelete = <ThrowOnError extends boolean = false>(options: Options<FunctionScheduleDeleteData, ThrowOnError>): RequestResult<FunctionScheduleDeleteResponses, FunctionScheduleDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FunctionScheduleDeleteResponses, FunctionScheduleDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedule',
-    ...options
-});
-
-/**
- * Function Schedule Set
- */
-export const functionScheduleSet = <ThrowOnError extends boolean = false>(options: Options<FunctionScheduleSetData, ThrowOnError>): RequestResult<FunctionScheduleSetResponses, FunctionScheduleSetErrors, ThrowOnError> => (options.client ?? client).post<FunctionScheduleSetResponses, FunctionScheduleSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedule',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Function Schedules List
- */
-export const functionSchedulesList = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesListData, ThrowOnError>): RequestResult<FunctionSchedulesListResponses, FunctionSchedulesListErrors, ThrowOnError> => (options.client ?? client).get<FunctionSchedulesListResponses, FunctionSchedulesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedules',
-    ...options
-});
-
-/**
- * Function Schedules Add
- */
-export const functionSchedulesAdd = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesAddData, ThrowOnError>): RequestResult<FunctionSchedulesAddResponses, FunctionSchedulesAddErrors, ThrowOnError> => (options.client ?? client).post<FunctionSchedulesAddResponses, FunctionSchedulesAddErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedules',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Function Schedules Resume
- */
-export const functionSchedulesResume = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesResumeData, ThrowOnError>): RequestResult<FunctionSchedulesResumeResponses, FunctionSchedulesResumeErrors, ThrowOnError> => (options.client ?? client).post<FunctionSchedulesResumeResponses, FunctionSchedulesResumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedules/resume',
-    ...options
-});
-
-/**
- * Function Schedules Remove
- */
-export const functionSchedulesRemove = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesRemoveData, ThrowOnError>): RequestResult<FunctionSchedulesRemoveResponses, FunctionSchedulesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<FunctionSchedulesRemoveResponses, FunctionSchedulesRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedules/{schedule_id}',
-    ...options
-});
-
-/**
- * Function Schedules Update
- */
-export const functionSchedulesUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesUpdateData, ThrowOnError>): RequestResult<FunctionSchedulesUpdateResponses, FunctionSchedulesUpdateErrors, ThrowOnError> => (options.client ?? client).patch<FunctionSchedulesUpdateResponses, FunctionSchedulesUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/schedules/{schedule_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Function Run Start
- *
- * Run a function with a blocking call (without run_id).
- *
- * The caller may run a function they own or one that is published; either way
- * it executes under this key, so the caller's workspace pays and the caller's
- * tenant scope resolves secrets.
- *
- * Pass a `callback_url` to be told when the run is over instead of waiting on
- * the response: once the run reaches a terminal status, its final metadata
- * (the same body `GET /functions/{function_id}/runs/{run_id}` returns, plus
- * `"event": "run.finished"`) is POSTed there.
- *
- * Pass a `version` from the function's `versions` to run that saved version
- * instead of the latest one. Only the function's owner can choose a version
- * other than the latest; an unknown version is a 404.
- *
- * `Authorization: Bearer <NOTTE_API_KEY>` is the only header a run needs, and
- * the path names the function. Such a run starts here and answers 202 with its
- * `function_run_id`; poll `GET /functions/{function_id}/runs/{run_id}` for its
- * result. A request that also repeats the key in `x-notte-api-key` and names
- * the function in the body is redirected (307) to the runner, which answers
- * with the result once the run is over.
- *
- * Follow that redirect with the same request: a POST with the same JSON body
- * and the `x-notte-api-key` header, sent to the `Location` URL (a 307 keeps
- * the method and body). The runner reads the key from `x-notte-api-key`, so a
- * client may drop `Authorization` on the redirect to the runner's host. A
- * client that does not follow it, or follows it with a GET, never starts the
- * run: it is marked failed about 2 minutes after it was created, with
- * "Run was never started: the function runner was not reached".
- */
-export const functionRunStart = <ThrowOnError extends boolean = false>(options: Options<FunctionRunStartData, ThrowOnError>): RequestResult<FunctionRunStartResponses, FunctionRunStartErrors, ThrowOnError> => (options.client ?? client).post<FunctionRunStartResponses, FunctionRunStartErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/start',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Prepare Run Payload Upload
- */
-export const prepareRunPayloadUpload = <ThrowOnError extends boolean = false>(options: Options<PrepareRunPayloadUploadData, ThrowOnError>): RequestResult<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError> => (options.client ?? client).post<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Download Run Payload
- */
-export const downloadRunPayload = <ThrowOnError extends boolean = false>(options: Options<DownloadRunPayloadData, ThrowOnError>): RequestResult<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError> => (options.client ?? client).get<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}',
-    ...options
-});
-
-/**
- * Function Run Stop
- */
-export const functionRunStop = <ThrowOnError extends boolean = false>(options: Options<FunctionRunStopData, ThrowOnError>): RequestResult<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError> => (options.client ?? client).delete<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}',
-    ...options
-});
-
-/**
- * Function Run Get Metadata
- */
-export const functionRunGetMetadata = <ThrowOnError extends boolean = false>(options: Options<FunctionRunGetMetadataData, ThrowOnError>): RequestResult<FunctionRunGetMetadataResponses, FunctionRunGetMetadataErrors, ThrowOnError> => (options.client ?? client).get<FunctionRunGetMetadataResponses, FunctionRunGetMetadataErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}',
-    ...options
-});
-
-/**
- * Function Run Update Metadata
- */
-export const functionRunUpdateMetadata = <ThrowOnError extends boolean = false>(options: Options<FunctionRunUpdateMetadataData, ThrowOnError>): RequestResult<FunctionRunUpdateMetadataResponses, FunctionRunUpdateMetadataErrors, ThrowOnError> => (options.client ?? client).patch<FunctionRunUpdateMetadataResponses, FunctionRunUpdateMetadataErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Connect Payment Wallet
  */
 export const connectPaymentWallet = <ThrowOnError extends boolean = false>(options: Options<ConnectPaymentWalletData, ThrowOnError>): RequestResult<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError> => (options.client ?? client).post<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError>({
@@ -1189,6 +973,51 @@ export const functionRuntimeHealth = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
+ * Function Delete
+ */
+export const functionDelete = <ThrowOnError extends boolean = false>(options: Options<FunctionDeleteData, ThrowOnError>): RequestResult<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}',
+    ...options
+});
+
+/**
+ * Function Download Url
+ */
+export const functionDownloadUrl = <ThrowOnError extends boolean = false>(options: Options<FunctionDownloadUrlData, ThrowOnError>): RequestResult<FunctionDownloadUrlResponses, FunctionDownloadUrlErrors, ThrowOnError> => (options.client ?? client).get<FunctionDownloadUrlResponses, FunctionDownloadUrlErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}',
+    ...options
+});
+
+/**
+ * Function Metadata Update
+ */
+export const functionMetadataUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionMetadataUpdateData, ThrowOnError>): RequestResult<FunctionMetadataUpdateResponses, FunctionMetadataUpdateErrors, ThrowOnError> => (options.client ?? client).patch<FunctionMetadataUpdateResponses, FunctionMetadataUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Update
+ */
+export const functionUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionUpdateData, ThrowOnError>): RequestResult<FunctionUpdateResponses, FunctionUpdateErrors, ThrowOnError> => (options.client ?? client).post<FunctionUpdateResponses, FunctionUpdateErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}',
+    ...options,
+    headers: {
+        'Content-Type': null,
+        ...options.headers
+    }
+});
+
+/**
  * Function Fork
  */
 export const functionFork = <ThrowOnError extends boolean = false>(options: Options<FunctionForkData, ThrowOnError>): RequestResult<FunctionForkResponses, FunctionForkErrors, ThrowOnError> => (options.client ?? client).post<FunctionForkResponses, FunctionForkErrors, ThrowOnError>({
@@ -1230,6 +1059,177 @@ export const listFunctionRunsByFunctionId = <ThrowOnError extends boolean = fals
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/functions/{function_id}/runs',
     ...options
+});
+
+/**
+ * Function Run Start
+ *
+ * Run a function with a blocking call (without run_id).
+ *
+ * The caller may run a function they own or one that is published; either way
+ * it executes under this key, so the caller's workspace pays and the caller's
+ * tenant scope resolves secrets.
+ *
+ * Pass a `callback_url` to be told when the run is over instead of waiting on
+ * the response: once the run reaches a terminal status, its final metadata
+ * (the same body `GET /functions/{function_id}/runs/{run_id}` returns, plus
+ * `"event": "run.finished"`) is POSTed there.
+ *
+ * Pass a `version` from the function's `versions` to run that saved version
+ * instead of the latest one. Only the function's owner can choose a version
+ * other than the latest; an unknown version is a 404.
+ *
+ * `Authorization: Bearer <NOTTE_API_KEY>` is the only header a run needs, and
+ * the path names the function. Such a run starts here and answers 202 with its
+ * `function_run_id`; poll `GET /functions/{function_id}/runs/{run_id}` for its
+ * result. A request that also repeats the key in `x-notte-api-key` and names
+ * the function in the body is redirected (307) to the runner, which answers
+ * with the result once the run is over.
+ *
+ * Follow that redirect with the same request: a POST with the same JSON body
+ * and the `x-notte-api-key` header, sent to the `Location` URL (a 307 keeps
+ * the method and body). The runner reads the key from `x-notte-api-key`, so a
+ * client may drop `Authorization` on the redirect to the runner's host. A
+ * client that does not follow it, or follows it with a GET, never starts the
+ * run: it is marked failed about 2 minutes after it was created, with
+ * "Run was never started: the function runner was not reached".
+ */
+export const functionRunStart = <ThrowOnError extends boolean = false>(options: Options<FunctionRunStartData, ThrowOnError>): RequestResult<FunctionRunStartResponses, FunctionRunStartErrors, ThrowOnError> => (options.client ?? client).post<FunctionRunStartResponses, FunctionRunStartErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/start',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Run Stop
+ */
+export const functionRunStop = <ThrowOnError extends boolean = false>(options: Options<FunctionRunStopData, ThrowOnError>): RequestResult<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError> => (options.client ?? client).delete<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}',
+    ...options
+});
+
+/**
+ * Function Run Get Metadata
+ */
+export const functionRunGetMetadata = <ThrowOnError extends boolean = false>(options: Options<FunctionRunGetMetadataData, ThrowOnError>): RequestResult<FunctionRunGetMetadataResponses, FunctionRunGetMetadataErrors, ThrowOnError> => (options.client ?? client).get<FunctionRunGetMetadataResponses, FunctionRunGetMetadataErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}',
+    ...options
+});
+
+/**
+ * Function Run Update Metadata
+ */
+export const functionRunUpdateMetadata = <ThrowOnError extends boolean = false>(options: Options<FunctionRunUpdateMetadataData, ThrowOnError>): RequestResult<FunctionRunUpdateMetadataResponses, FunctionRunUpdateMetadataErrors, ThrowOnError> => (options.client ?? client).patch<FunctionRunUpdateMetadataResponses, FunctionRunUpdateMetadataErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Download Run Payload
+ */
+export const downloadRunPayload = <ThrowOnError extends boolean = false>(options: Options<DownloadRunPayloadData, ThrowOnError>): RequestResult<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError> => (options.client ?? client).get<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}',
+    ...options
+});
+
+/**
+ * Prepare Run Payload Upload
+ */
+export const prepareRunPayloadUpload = <ThrowOnError extends boolean = false>(options: Options<PrepareRunPayloadUploadData, ThrowOnError>): RequestResult<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError> => (options.client ?? client).post<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Schedule Delete
+ */
+export const functionScheduleDelete = <ThrowOnError extends boolean = false>(options: Options<FunctionScheduleDeleteData, ThrowOnError>): RequestResult<FunctionScheduleDeleteResponses, FunctionScheduleDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FunctionScheduleDeleteResponses, FunctionScheduleDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedule',
+    ...options
+});
+
+/**
+ * Function Schedule Set
+ */
+export const functionScheduleSet = <ThrowOnError extends boolean = false>(options: Options<FunctionScheduleSetData, ThrowOnError>): RequestResult<FunctionScheduleSetResponses, FunctionScheduleSetErrors, ThrowOnError> => (options.client ?? client).post<FunctionScheduleSetResponses, FunctionScheduleSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedule',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Schedules List
+ */
+export const functionSchedulesList = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesListData, ThrowOnError>): RequestResult<FunctionSchedulesListResponses, FunctionSchedulesListErrors, ThrowOnError> => (options.client ?? client).get<FunctionSchedulesListResponses, FunctionSchedulesListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedules',
+    ...options
+});
+
+/**
+ * Function Schedules Add
+ */
+export const functionSchedulesAdd = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesAddData, ThrowOnError>): RequestResult<FunctionSchedulesAddResponses, FunctionSchedulesAddErrors, ThrowOnError> => (options.client ?? client).post<FunctionSchedulesAddResponses, FunctionSchedulesAddErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedules',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Function Schedules Resume
+ */
+export const functionSchedulesResume = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesResumeData, ThrowOnError>): RequestResult<FunctionSchedulesResumeResponses, FunctionSchedulesResumeErrors, ThrowOnError> => (options.client ?? client).post<FunctionSchedulesResumeResponses, FunctionSchedulesResumeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedules/resume',
+    ...options
+});
+
+/**
+ * Function Schedules Remove
+ */
+export const functionSchedulesRemove = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesRemoveData, ThrowOnError>): RequestResult<FunctionSchedulesRemoveResponses, FunctionSchedulesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<FunctionSchedulesRemoveResponses, FunctionSchedulesRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedules/{schedule_id}',
+    ...options
+});
+
+/**
+ * Function Schedules Update
+ */
+export const functionSchedulesUpdate = <ThrowOnError extends boolean = false>(options: Options<FunctionSchedulesUpdateData, ThrowOnError>): RequestResult<FunctionSchedulesUpdateResponses, FunctionSchedulesUpdateErrors, ThrowOnError> => (options.client ?? client).patch<FunctionSchedulesUpdateResponses, FunctionSchedulesUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/schedules/{schedule_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

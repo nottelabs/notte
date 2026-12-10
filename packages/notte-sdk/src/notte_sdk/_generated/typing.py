@@ -77,6 +77,7 @@ class CreateFunctionRequestDict(TypedDict):
     description: NotRequired[str | None]
     shared: NotRequired[bool]
     sdk_generation: NotRequired[Literal["v19", "v110"] | None]
+    project: NotRequired[str | None]
 
 
 class FunctionCreateParametersQueryDict(TypedDict):
@@ -102,6 +103,7 @@ class FunctionMetadataUpdateRequestDict(TypedDict):
     slug: NotRequired[str | None]
     response_format: NotRequired[dict[str, Any] | None]
     expected_errors: NotRequired[list[str] | None]
+    project: NotRequired[str | None]
 
 
 class FunctionRollbackRequestDict(TypedDict):

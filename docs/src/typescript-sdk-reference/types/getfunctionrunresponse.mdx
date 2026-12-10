@@ -29,7 +29,7 @@ The ID of the session
 
 </ParamField>
 
-<ParamField body="status" type={"\"failed\" | \"rejected\" | \"closed\" | \"active\""} required>
+<ParamField body="status" type={"\"failed\" | \"rejected\" | \"active\" | \"closed\""} required>
 
 </ParamField>
 
@@ -45,16 +45,16 @@ The logs of the function run
 The variables of the function run
 </ParamField>
 
+<ParamField body="sdk_generation" type={"FunctionSdkGeneration | undefined"}>
+
+</ParamField>
+
 <ParamField body="function_id" type={"string"} required>
 The ID of the function
 </ParamField>
 
 <ParamField body="function_run_id" type={"string"} required>
 The ID of the function run
-</ParamField>
-
-<ParamField body="sdk_generation" type={"FunctionSdkGeneration | undefined"}>
-
 </ParamField>
 
 <ParamField body="artifact_sdk_generation" type={"FunctionSdkGeneration | undefined"}>
