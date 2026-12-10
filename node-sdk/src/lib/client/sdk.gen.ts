@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type ServerSentEventsResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountChangesData, AccountChangesErrors, AccountChangesResponses, AccountRunsData, AccountRunsErrors, AccountRunsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentStatusData, AgentStatusErrors, AgentStatusResponses, AgentStopData, AgentStopErrors, AgentStopResponses, AnythingStartData, AnythingStartErrors, AnythingStartResponse, AnythingStartResponses, AttemptsData, AttemptsErrors, AttemptsResponses, BrandRetrieveData, BrandRetrieveErrors, BrandRetrieveResponses, ChangesData, ChangesErrors, ChangesResponses, ConnectLinkContextData, ConnectLinkContextErrors, ConnectLinkContextResponses, ConnectLinkMailboxConnectData, ConnectLinkMailboxConnectErrors, ConnectLinkMailboxConnectResponses, ConnectLinkMailboxesData, ConnectLinkMailboxesErrors, ConnectLinkMailboxesResponses, ConnectLinkMailboxSyncData, ConnectLinkMailboxSyncErrors, ConnectLinkMailboxSyncResponses, ConnectLinkStatusData, ConnectLinkStatusErrors, ConnectLinkStatusResponses, ConnectLinkSubmitData, ConnectLinkSubmitErrors, ConnectLinkSubmitResponses, ConnectPaymentWalletData, ConnectPaymentWalletErrors, ConnectPaymentWalletResponses, CreateData, CreateErrors, CreatePaymentData, CreatePaymentErrors, CreatePaymentResponses, CreateResponses, CreateShareData, CreateShareErrors, CreateShareResponses, CreditUsageData, CreditUsageErrors, CreditUsageResponses, DeleteData, DeleteErrors, DeleteResponses, DeleteSecretData, DeleteSecretErrors, DeleteSecretResponses, DeleteSessionFileData, DeleteSessionFileErrors, DeleteSessionFileResponses, DeliveriesData, DeliveriesErrors, DeliveriesResponses, DetailData, DetailErrors, DetailResponses, DisconnectPaymentWalletData, DisconnectPaymentWalletErrors, DisconnectPaymentWalletResponses, DownloadRunPayloadData, DownloadRunPayloadErrors, DownloadRunPayloadResponses, DownloadSessionFileData, DownloadSessionFileErrors, DownloadSessionFileResponses, ExecuteSessionFileData, ExecuteSessionFileErrors, ExecuteSessionFileResponses, ExtractProductEndpointData, ExtractProductEndpointErrors, ExtractProductEndpointResponses, FetchSpecializedDataData, FetchSpecializedDataErrors, FetchSpecializedDataResponses, FunctionConditionalRollbackData, FunctionConditionalRollbackErrors, FunctionConditionalRollbackResponses, FunctionCreateData, FunctionCreateErrors, FunctionCreateResponses, FunctionDeleteData, FunctionDeleteErrors, FunctionDeleteResponses, FunctionDownloadUrlData, FunctionDownloadUrlErrors, FunctionDownloadUrlResponses, FunctionForkData, FunctionForkErrors, FunctionForkResponses, FunctionMetadataUpdateData, FunctionMetadataUpdateErrors, FunctionMetadataUpdateResponses, FunctionRollbackData, FunctionRollbackErrors, FunctionRollbackResponses, FunctionRunGetMetadataData, FunctionRunGetMetadataErrors, FunctionRunGetMetadataResponses, FunctionRunStartData, FunctionRunStartErrors, FunctionRunStartResponses, FunctionRunStopData, FunctionRunStopErrors, FunctionRunStopResponses, FunctionRuntimeHealthData, FunctionRuntimeHealthErrors, FunctionRuntimeHealthResponses, FunctionRunUpdateMetadataData, FunctionRunUpdateMetadataErrors, FunctionRunUpdateMetadataResponses, FunctionScheduleDeleteData, FunctionScheduleDeleteErrors, FunctionScheduleDeleteResponses, FunctionSchedulesAddData, FunctionSchedulesAddErrors, FunctionSchedulesAddResponses, FunctionScheduleSetData, FunctionScheduleSetErrors, FunctionScheduleSetResponses, FunctionSchedulesListData, FunctionSchedulesListErrors, FunctionSchedulesListResponses, FunctionSchedulesRemoveData, FunctionSchedulesRemoveErrors, FunctionSchedulesRemoveResponses, FunctionSchedulesResumeData, FunctionSchedulesResumeErrors, FunctionSchedulesResumeResponses, FunctionSchedulesUpdateData, FunctionSchedulesUpdateErrors, FunctionSchedulesUpdateResponses, FunctionUpdateData, FunctionUpdateErrors, FunctionUpdateResponses, GetPaymentData, GetPaymentErrors, GetPaymentResponses, GetPaymentWalletConnectionData, GetPaymentWalletConnectionErrors, GetPaymentWalletConnectionResponses, GetPolicyData, GetPolicyErrors, GetPolicyResponses, GetScriptData, GetScriptErrors, GetScriptResponses, GetSecretData, GetSecretErrors, GetSecretResponses, GetSessionScriptData, GetSessionScriptErrors, GetSessionScriptResponses, GetUsageData, GetUsageErrors, GetUsageLogsData, GetUsageLogsErrors, GetUsageLogsResponses, GetUsageResponses, HealthCheckData, HealthCheckResponses, HistoryData, HistoryErrors, HistoryResponses, InvalidateData, InvalidateErrors, InvalidateResponses, LimitsData, LimitsErrors, LimitsResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListDataApisData, ListDataApisErrors, ListDataApisResponses, ListFunctionRunsByFunctionIdData, ListFunctionRunsByFunctionIdErrors, ListFunctionRunsByFunctionIdResponses, ListFunctionsData, ListFunctionsErrors, ListFunctionsResponses, ListMonitorsData, ListMonitorsErrors, ListMonitorsResponses, ListPaymentRequestsData, ListPaymentRequestsErrors, ListPaymentRequestsResponses, ListPersonasData, ListPersonasErrors, ListPersonasResponses, ListSecretProxyHostPresetsData, ListSecretProxyHostPresetsErrors, ListSecretProxyHostPresetsResponses, ListSecretsData, ListSecretsErrors, ListSecretsResponses, ListSessionFilesData, ListSessionFilesErrors, ListSessionFilesResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListSharesData, ListSharesErrors, ListSharesResponses, ListVaultsData, ListVaultsErrors, ListVaultsResponses, MailboxConnectTokenData, MailboxConnectTokenErrors, MailboxConnectTokenResponses, MailboxDeleteData, MailboxDeleteErrors, MailboxDeleteResponses, MailboxGetData, MailboxGetErrors, MailboxGetResponses, MailboxListData, MailboxListErrors, MailboxListResponses, MailboxSyncData, MailboxSyncErrors, MailboxSyncResponses, MailboxUpdateData, MailboxUpdateErrors, MailboxUpdateResponses, ManagedAuthConnectLinkCreateData, ManagedAuthConnectLinkCreateErrors, ManagedAuthConnectLinkCreateResponses, ManagedCheckoutRunReadData, ManagedCheckoutRunReadErrors, ManagedCheckoutRunReadResponses, ManagedCheckoutRunStartData, ManagedCheckoutRunStartErrors, ManagedCheckoutRunStartResponses, MapsSearchData, MapsSearchErrors, MapsSearchResponses, NewsSearchData, NewsSearchErrors, NewsSearchResponses, PageActData, PageActErrors, PageActResponses, PageCheckData, PageCheckErrors, PageCheckResponses, PageChooseData, PageChooseErrors, PageChooseResponses, PageDocumentReadData, PageDocumentReadErrors, PageDocumentReadResponses, PageExecuteData, PageExecuteErrors, PageExecuteResponses, PageObserveData, PageObserveErrors, PageObserveResponses, PageScrapeData, PageScrapeErrors, PageScrapeResponses, PageScreenshotData, PageScreenshotErrors, PageScreenshotResponses, PeopleEnrichData, PeopleEnrichErrors, PeopleEnrichResponses, PersonaCreateData, PersonaCreateErrors, PersonaCreateResponses, PersonaDeleteData, PersonaDeleteErrors, PersonaDeleteResponses, PersonaEmailsListData, PersonaEmailsListErrors, PersonaEmailsListResponses, PersonaGetData, PersonaGetErrors, PersonaGetResponses, PersonaSmsListData, PersonaSmsListErrors, PersonaSmsListResponses, PersonaUpdateData, PersonaUpdateErrors, PersonaUpdateResponses, PrepareRunPayloadUploadData, PrepareRunPayloadUploadErrors, PrepareRunPayloadUploadResponses, ProfileCookiesGetData, ProfileCookiesGetErrors, ProfileCookiesGetResponses, ProfileCookiesSetData, ProfileCookiesSetErrors, ProfileCookiesSetResponses, ProfileCreateData, ProfileCreateErrors, ProfileCreateResponses, ProfileDeleteData, ProfileDeleteErrors, ProfileDeleteResponses, ProfileDuplicateData, ProfileDuplicateErrors, ProfileDuplicateResponses, ProfileGetData, ProfileGetErrors, ProfileGetResponses, ProfileListData, ProfileListErrors, ProfileListResponses, ProfileSessionConfigDeleteData, ProfileSessionConfigDeleteErrors, ProfileSessionConfigDeleteResponses, ProfileSessionConfigGetData, ProfileSessionConfigGetErrors, ProfileSessionConfigGetResponses, ProfileSessionConfigSetData, ProfileSessionConfigSetErrors, ProfileSessionConfigSetResponses, ProfileStateSetData, ProfileStateSetErrors, ProfileStateSetResponses, ReadyCheckData, ReadyCheckResponses, RecommendLaunchPresetData, RecommendLaunchPresetErrors, RecommendLaunchPresetResponses, RetrieveChangeData, RetrieveChangeErrors, RetrieveChangeResponses, RetrieveData, RetrieveDeliveryData, RetrieveDeliveryErrors, RetrieveDeliveryResponses, RetrieveErrors, RetrieveResponses, RetrieveRunData, RetrieveRunErrors, RetrieveRunResponses, RetryData, RetryErrors, RetryResponses, RevokeShareData, RevokeShareErrors, RevokeShareResponses, RotateSecretData, RotateSecretErrors, RotateSecretResponses, RunNowData, RunNowErrors, RunNowResponses, RunsData, RunsErrors, RunsResponses, ScrapeFromHtmlData, ScrapeFromHtmlErrors, ScrapeFromHtmlResponses, ScrapeWebpageData, ScrapeWebpageErrors, ScrapeWebpageResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SessionAuthReadinessData, SessionAuthReadinessErrors, SessionAuthReadinessResponses, SessionCookiesGetData, SessionCookiesGetErrors, SessionCookiesGetResponses, SessionCookiesSetData, SessionCookiesSetErrors, SessionCookiesSetResponses, SessionDebugInfoData, SessionDebugInfoErrors, SessionDebugInfoResponses, SessionMouseReplayData, SessionMouseReplayErrors, SessionMouseReplayResponses, SessionNetworkLogsData, SessionNetworkLogsErrors, SessionNetworkLogsResponses, SessionOffsetData, SessionOffsetErrors, SessionOffsetResponses, SessionPauseData, SessionPauseErrors, SessionPauseResponses, SessionProfilePreviewData, SessionProfilePreviewErrors, SessionProfilePreviewResponses, SessionProfileSaveData, SessionProfileSaveErrors, SessionProfileSaveResponses, SessionReplayData, SessionReplayErrors, SessionReplayResponses, SessionResumeData, SessionResumeErrors, SessionResumeResponses, SessionStartData, SessionStartErrors, SessionStartResponses, SessionStatusData, SessionStatusErrors, SessionStatusResponses, SessionStepsData, SessionStepsErrors, SessionStepsResponses, SessionStopData, SessionStopErrors, SessionStopResponses, SharedSessionData, SharedSessionErrors, SharedSessionResponses, StoreSecretData, StoreSecretErrors, StoreSecretResponses, StyleguideEndpointData, StyleguideEndpointErrors, StyleguideEndpointResponses, SummaryData, SummaryErrors, SummaryResponses, UpdateData, UpdateErrors, UpdateResponses, UploadSessionFileData, UploadSessionFileErrors, UploadSessionFileResponses, VaultCreateData, VaultCreateErrors, VaultCreateResponses, VaultCredentialsAddData, VaultCredentialsAddErrors, VaultCredentialsAddResponses, VaultCredentialsDeleteData, VaultCredentialsDeleteErrors, VaultCredentialsDeleteResponses, VaultCredentialsGetData, VaultCredentialsGetErrors, VaultCredentialsGetResponses, VaultCredentialsListData, VaultCredentialsListErrors, VaultCredentialsListResponses, VaultCreditCardDeleteData, VaultCreditCardDeleteErrors, VaultCreditCardDeleteResponses, VaultCreditCardGetData, VaultCreditCardGetErrors, VaultCreditCardGetResponses, VaultCreditCardSetData, VaultCreditCardSetErrors, VaultCreditCardSetResponses, VaultDeleteData, VaultDeleteErrors, VaultDeleteResponses, VaultUpdateData, VaultUpdateErrors, VaultUpdateResponses, YoutubeEndpointData, YoutubeEndpointErrors, YoutubeEndpointResponses } from './types.gen';
+import type { AccountChangesData, AccountChangesErrors, AccountChangesResponses, AccountRunsData, AccountRunsErrors, AccountRunsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentStatusData, AgentStatusErrors, AgentStatusResponses, AgentStopData, AgentStopErrors, AgentStopResponses, AnythingStartData, AnythingStartErrors, AnythingStartResponse, AnythingStartResponses, AttemptsData, AttemptsErrors, AttemptsResponses, BrandRetrieveData, BrandRetrieveErrors, BrandRetrieveResponses, ChangesData, ChangesErrors, ChangesResponses, ConnectLinkContextData, ConnectLinkContextErrors, ConnectLinkContextResponses, ConnectLinkMailboxConnectData, ConnectLinkMailboxConnectErrors, ConnectLinkMailboxConnectResponses, ConnectLinkMailboxesData, ConnectLinkMailboxesErrors, ConnectLinkMailboxesResponses, ConnectLinkMailboxSyncData, ConnectLinkMailboxSyncErrors, ConnectLinkMailboxSyncResponses, ConnectLinkStatusData, ConnectLinkStatusErrors, ConnectLinkStatusResponses, ConnectLinkSubmitData, ConnectLinkSubmitErrors, ConnectLinkSubmitResponses, ConnectPaymentWalletData, ConnectPaymentWalletErrors, ConnectPaymentWalletResponses, CreateData, CreateErrors, CreatePaymentData, CreatePaymentErrors, CreatePaymentResponses, CreateResponses, CreateShareData, CreateShareErrors, CreateShareResponses, CreditUsageData, CreditUsageErrors, CreditUsageResponses, DeleteData, DeleteErrors, DeleteResponses, DeleteSecretData, DeleteSecretErrors, DeleteSecretResponses, DeleteSessionFileData, DeleteSessionFileErrors, DeleteSessionFileResponses, DeliveriesData, DeliveriesErrors, DeliveriesResponses, DetailData, DetailErrors, DetailResponses, DisconnectPaymentWalletData, DisconnectPaymentWalletErrors, DisconnectPaymentWalletResponses, DownloadRunPayloadData, DownloadRunPayloadErrors, DownloadRunPayloadResponses, DownloadSessionFileData, DownloadSessionFileErrors, DownloadSessionFileResponses, ExecuteSessionFileData, ExecuteSessionFileErrors, ExecuteSessionFileResponses, ExtractProductEndpointData, ExtractProductEndpointErrors, ExtractProductEndpointResponses, FetchSpecializedDataData, FetchSpecializedDataErrors, FetchSpecializedDataResponses, FunctionConditionalRollbackData, FunctionConditionalRollbackErrors, FunctionConditionalRollbackResponses, FunctionCreateData, FunctionCreateErrors, FunctionCreateResponses, FunctionDeleteData, FunctionDeleteErrors, FunctionDeleteResponses, FunctionDownloadUrlData, FunctionDownloadUrlErrors, FunctionDownloadUrlResponses, FunctionForkData, FunctionForkErrors, FunctionForkResponses, FunctionMetadataUpdateData, FunctionMetadataUpdateErrors, FunctionMetadataUpdateResponses, FunctionRollbackData, FunctionRollbackErrors, FunctionRollbackResponses, FunctionRunGetMetadataData, FunctionRunGetMetadataErrors, FunctionRunGetMetadataResponses, FunctionRunStartData, FunctionRunStartErrors, FunctionRunStartResponses, FunctionRunStopData, FunctionRunStopErrors, FunctionRunStopResponses, FunctionRuntimeHealthData, FunctionRuntimeHealthErrors, FunctionRuntimeHealthResponses, FunctionRunUpdateMetadataData, FunctionRunUpdateMetadataErrors, FunctionRunUpdateMetadataResponses, FunctionScheduleDeleteData, FunctionScheduleDeleteErrors, FunctionScheduleDeleteResponses, FunctionSchedulesAddData, FunctionSchedulesAddErrors, FunctionSchedulesAddResponses, FunctionScheduleSetData, FunctionScheduleSetErrors, FunctionScheduleSetResponses, FunctionSchedulesListData, FunctionSchedulesListErrors, FunctionSchedulesListResponses, FunctionSchedulesRemoveData, FunctionSchedulesRemoveErrors, FunctionSchedulesRemoveResponses, FunctionSchedulesResumeData, FunctionSchedulesResumeErrors, FunctionSchedulesResumeResponses, FunctionSchedulesUpdateData, FunctionSchedulesUpdateErrors, FunctionSchedulesUpdateResponses, FunctionUpdateData, FunctionUpdateErrors, FunctionUpdateResponses, GetPaymentData, GetPaymentErrors, GetPaymentResponses, GetPaymentWalletConnectionData, GetPaymentWalletConnectionErrors, GetPaymentWalletConnectionResponses, GetPolicyData, GetPolicyErrors, GetPolicyResponses, GetScriptData, GetScriptErrors, GetScriptResponses, GetSecretData, GetSecretErrors, GetSecretResponses, GetSessionScriptData, GetSessionScriptErrors, GetSessionScriptResponses, GetUsageData, GetUsageErrors, GetUsageLogsData, GetUsageLogsErrors, GetUsageLogsResponses, GetUsageResponses, HealthCheckData, HealthCheckResponses, HistoryData, HistoryErrors, HistoryResponses, InvalidateData, InvalidateErrors, InvalidateResponses, LimitsData, LimitsErrors, LimitsResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListDataApisData, ListDataApisErrors, ListDataApisResponses, ListFunctionRunsByFunctionIdData, ListFunctionRunsByFunctionIdErrors, ListFunctionRunsByFunctionIdResponses, ListFunctionsData, ListFunctionsErrors, ListFunctionsResponses, ListMonitorsData, ListMonitorsErrors, ListMonitorsResponses, ListPaymentRequestsData, ListPaymentRequestsErrors, ListPaymentRequestsResponses, ListPersonasData, ListPersonasErrors, ListPersonasResponses, ListSecretProxyHostPresetsData, ListSecretProxyHostPresetsErrors, ListSecretProxyHostPresetsResponses, ListSecretsData, ListSecretsErrors, ListSecretsResponses, ListSessionFilesData, ListSessionFilesErrors, ListSessionFilesResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListSharesData, ListSharesErrors, ListSharesResponses, ListVaultsData, ListVaultsErrors, ListVaultsResponses, MailboxConnectTokenData, MailboxConnectTokenErrors, MailboxConnectTokenResponses, MailboxDeleteData, MailboxDeleteErrors, MailboxDeleteResponses, MailboxGetData, MailboxGetErrors, MailboxGetResponses, MailboxListData, MailboxListErrors, MailboxListResponses, MailboxSyncData, MailboxSyncErrors, MailboxSyncResponses, MailboxUpdateData, MailboxUpdateErrors, MailboxUpdateResponses, ManagedAuthConnectLinkCreateData, ManagedAuthConnectLinkCreateErrors, ManagedAuthConnectLinkCreateResponses, ManagedCheckoutRunReadData, ManagedCheckoutRunReadErrors, ManagedCheckoutRunReadResponses, ManagedCheckoutRunStartData, ManagedCheckoutRunStartErrors, ManagedCheckoutRunStartResponses, MapsSearchData, MapsSearchErrors, MapsSearchResponses, NewsSearchData, NewsSearchErrors, NewsSearchResponses, PageActData, PageActErrors, PageActResponses, PageCheckData, PageCheckErrors, PageCheckResponses, PageChooseData, PageChooseErrors, PageChooseResponses, PageDocumentReadData, PageDocumentReadErrors, PageDocumentReadResponses, PageExecuteData, PageExecuteErrors, PageExecuteResponses, PageObserveData, PageObserveErrors, PageObserveResponses, PageScrapeData, PageScrapeErrors, PageScrapeResponses, PageScreenshotData, PageScreenshotErrors, PageScreenshotResponses, PeopleEnrichData, PeopleEnrichErrors, PeopleEnrichResponses, PersonaCreateData, PersonaCreateErrors, PersonaCreateResponses, PersonaDeleteData, PersonaDeleteErrors, PersonaDeleteResponses, PersonaEmailsListData, PersonaEmailsListErrors, PersonaEmailsListResponses, PersonaGetData, PersonaGetErrors, PersonaGetResponses, PersonaSmsListData, PersonaSmsListErrors, PersonaSmsListResponses, PersonaUpdateData, PersonaUpdateErrors, PersonaUpdateResponses, PrepareRunPayloadUploadData, PrepareRunPayloadUploadErrors, PrepareRunPayloadUploadResponses, ProfileCookiesGetData, ProfileCookiesGetErrors, ProfileCookiesGetResponses, ProfileCookiesSetData, ProfileCookiesSetErrors, ProfileCookiesSetResponses, ProfileCreateData, ProfileCreateErrors, ProfileCreateResponses, ProfileDeleteData, ProfileDeleteErrors, ProfileDeleteResponses, ProfileDuplicateData, ProfileDuplicateErrors, ProfileDuplicateResponses, ProfileGetData, ProfileGetErrors, ProfileGetResponses, ProfileListData, ProfileListErrors, ProfileListResponses, ProfileSessionConfigDeleteData, ProfileSessionConfigDeleteErrors, ProfileSessionConfigDeleteResponses, ProfileSessionConfigGetData, ProfileSessionConfigGetErrors, ProfileSessionConfigGetResponses, ProfileSessionConfigSetData, ProfileSessionConfigSetErrors, ProfileSessionConfigSetResponses, ProfileStateSetData, ProfileStateSetErrors, ProfileStateSetResponses, ReadyCheckData, ReadyCheckResponses, RecommendLaunchPresetData, RecommendLaunchPresetErrors, RecommendLaunchPresetResponses, RetrieveChangeData, RetrieveChangeErrors, RetrieveChangeResponses, RetrieveData, RetrieveDeliveryData, RetrieveDeliveryErrors, RetrieveDeliveryResponses, RetrieveErrors, RetrieveResponses, RetrieveRunData, RetrieveRunErrors, RetrieveRunResponses, RetryData, RetryErrors, RetryResponses, RevokeShareData, RevokeShareErrors, RevokeShareResponses, RotateSecretData, RotateSecretErrors, RotateSecretResponses, RunNowData, RunNowErrors, RunNowResponses, RunsData, RunsErrors, RunsResponses, ScrapeFromHtmlData, ScrapeFromHtmlErrors, ScrapeFromHtmlResponses, ScrapeWebpageData, ScrapeWebpageErrors, ScrapeWebpageResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SessionAuthReadinessData, SessionAuthReadinessErrors, SessionAuthReadinessResponses, SessionCookiesGetData, SessionCookiesGetErrors, SessionCookiesGetResponses, SessionCookiesSetData, SessionCookiesSetErrors, SessionCookiesSetResponses, SessionDebugInfoData, SessionDebugInfoErrors, SessionDebugInfoResponses, SessionMouseReplayData, SessionMouseReplayErrors, SessionMouseReplayResponses, SessionNetworkLogsData, SessionNetworkLogsErrors, SessionNetworkLogsResponses, SessionOffsetData, SessionOffsetErrors, SessionOffsetResponses, SessionPauseData, SessionPauseErrors, SessionPauseResponses, SessionProfilePreviewData, SessionProfilePreviewErrors, SessionProfilePreviewResponses, SessionProfileSaveData, SessionProfileSaveErrors, SessionProfileSaveResponses, SessionReplayData, SessionReplayErrors, SessionReplayResponses, SessionResumeData, SessionResumeErrors, SessionResumeResponses, SessionStartData, SessionStartErrors, SessionStartResponses, SessionStatusData, SessionStatusErrors, SessionStatusResponses, SessionStepsData, SessionStepsErrors, SessionStepsResponses, SessionStopData, SessionStopErrors, SessionStopResponses, SessionTagLimitCreateData, SessionTagLimitCreateErrors, SessionTagLimitCreateResponses, SessionTagLimitDeleteData, SessionTagLimitDeleteErrors, SessionTagLimitDeleteResponses, SessionTagLimitsListData, SessionTagLimitsListErrors, SessionTagLimitsListResponses, SessionTagLimitUpdateData, SessionTagLimitUpdateErrors, SessionTagLimitUpdateResponses, SharedSessionData, SharedSessionErrors, SharedSessionResponses, StoreSecretData, StoreSecretErrors, StoreSecretResponses, StyleguideEndpointData, StyleguideEndpointErrors, StyleguideEndpointResponses, SummaryData, SummaryErrors, SummaryResponses, UpdateData, UpdateErrors, UpdateResponses, UploadSessionFileData, UploadSessionFileErrors, UploadSessionFileResponses, VaultCreateData, VaultCreateErrors, VaultCreateResponses, VaultCredentialsAddData, VaultCredentialsAddErrors, VaultCredentialsAddResponses, VaultCredentialsDeleteData, VaultCredentialsDeleteErrors, VaultCredentialsDeleteResponses, VaultCredentialsGetData, VaultCredentialsGetErrors, VaultCredentialsGetResponses, VaultCredentialsListData, VaultCredentialsListErrors, VaultCredentialsListResponses, VaultCreditCardDeleteData, VaultCreditCardDeleteErrors, VaultCreditCardDeleteResponses, VaultCreditCardGetData, VaultCreditCardGetErrors, VaultCreditCardGetResponses, VaultCreditCardSetData, VaultCreditCardSetErrors, VaultCreditCardSetResponses, VaultDeleteData, VaultDeleteErrors, VaultDeleteResponses, VaultUpdateData, VaultUpdateErrors, VaultUpdateResponses, YoutubeEndpointData, YoutubeEndpointErrors, YoutubeEndpointResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -26,6 +26,50 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const recommendLaunchPreset = <ThrowOnError extends boolean = false>(options: Options<RecommendLaunchPresetData, ThrowOnError>): RequestResult<RecommendLaunchPresetResponses, RecommendLaunchPresetErrors, ThrowOnError> => (options.client ?? client).post<RecommendLaunchPresetResponses, RecommendLaunchPresetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/launch-presets/recommend',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List session tag limits
+ */
+export const sessionTagLimitsList = <ThrowOnError extends boolean = false>(options?: Options<SessionTagLimitsListData, ThrowOnError>): RequestResult<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits',
+    ...options
+});
+
+/**
+ * Create a session tag limit
+ */
+export const sessionTagLimitCreate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitCreateData, ThrowOnError>): RequestResult<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError> => (options.client ?? client).post<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a session tag limit
+ */
+export const sessionTagLimitDelete = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitDeleteData, ThrowOnError>): RequestResult<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError> => (options.client ?? client).delete<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits/{rule_id}',
+    ...options
+});
+
+/**
+ * Update a session tag limit
+ */
+export const sessionTagLimitUpdate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitUpdateData, ThrowOnError>): RequestResult<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits/{rule_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -58,15 +102,6 @@ export const sessionSteps = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Session Profile Preview
- */
-export const sessionProfilePreview = <ThrowOnError extends boolean = false>(options: Options<SessionProfilePreviewData, ThrowOnError>): RequestResult<SessionProfilePreviewResponses, SessionProfilePreviewErrors, ThrowOnError> => (options.client ?? client).get<SessionProfilePreviewResponses, SessionProfilePreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/profile-preview',
-    ...options
-});
-
-/**
  * Session Profile Save
  */
 export const sessionProfileSave = <ThrowOnError extends boolean = false>(options: Options<SessionProfileSaveData, ThrowOnError>): RequestResult<SessionProfileSaveResponses, SessionProfileSaveErrors, ThrowOnError> => (options.client ?? client).post<SessionProfileSaveResponses, SessionProfileSaveErrors, ThrowOnError>({
@@ -85,24 +120,6 @@ export const sessionProfileSave = <ThrowOnError extends boolean = false>(options
 export const sessionStop = <ThrowOnError extends boolean = false>(options: Options<SessionStopData, ThrowOnError>): RequestResult<SessionStopResponses, SessionStopErrors, ThrowOnError> => (options.client ?? client).delete<SessionStopResponses, SessionStopErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/sessions/{session_id}/stop',
-    ...options
-});
-
-/**
- * Session Pause
- */
-export const sessionPause = <ThrowOnError extends boolean = false>(options: Options<SessionPauseData, ThrowOnError>): RequestResult<SessionPauseResponses, SessionPauseErrors, ThrowOnError> => (options.client ?? client).post<SessionPauseResponses, SessionPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/pause',
-    ...options
-});
-
-/**
- * Session Resume
- */
-export const sessionResume = <ThrowOnError extends boolean = false>(options: Options<SessionResumeData, ThrowOnError>): RequestResult<SessionResumeResponses, SessionResumeErrors, ThrowOnError> => (options.client ?? client).post<SessionResumeResponses, SessionResumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/resume',
     ...options
 });
 
@@ -362,29 +379,6 @@ export const revokeShare = <ThrowOnError extends boolean = false>(options: Optio
 export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
 
 /**
- * List Functions
- */
-export const listFunctions = <ThrowOnError extends boolean = false>(options?: Options<ListFunctionsData, ThrowOnError>): RequestResult<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError> => (options?.client ?? client).get<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions',
-    ...options
-});
-
-/**
- * Function Create
- */
-export const functionCreate = <ThrowOnError extends boolean = false>(options: Options<FunctionCreateData, ThrowOnError>): RequestResult<FunctionCreateResponses, FunctionCreateErrors, ThrowOnError> => (options.client ?? client).post<FunctionCreateResponses, FunctionCreateErrors, ThrowOnError>({
-    ...formDataBodySerializer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions',
-    ...options,
-    headers: {
-        'Content-Type': null,
-        ...options.headers
-    }
-});
-
-/**
  * Function Delete
  */
 export const functionDelete = <ThrowOnError extends boolean = false>(options: Options<FunctionDeleteData, ThrowOnError>): RequestResult<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FunctionDeleteResponses, FunctionDeleteErrors, ThrowOnError>({
@@ -548,6 +542,28 @@ export const functionRunStart = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Prepare Run Payload Upload
+ */
+export const prepareRunPayloadUpload = <ThrowOnError extends boolean = false>(options: Options<PrepareRunPayloadUploadData, ThrowOnError>): RequestResult<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError> => (options.client ?? client).post<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Download Run Payload
+ */
+export const downloadRunPayload = <ThrowOnError extends boolean = false>(options: Options<DownloadRunPayloadData, ThrowOnError>): RequestResult<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError> => (options.client ?? client).get<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}',
+    ...options
+});
+
+/**
  * Function Run Stop
  */
 export const functionRunStop = <ThrowOnError extends boolean = false>(options: Options<FunctionRunStopData, ThrowOnError>): RequestResult<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError> => (options.client ?? client).delete<FunctionRunStopResponses, FunctionRunStopErrors, ThrowOnError>({
@@ -576,37 +592,6 @@ export const functionRunUpdateMetadata = <ThrowOnError extends boolean = false>(
         'Content-Type': 'application/json',
         ...options.headers
     }
-});
-
-/**
- * Prepare Run Payload Upload
- */
-export const prepareRunPayloadUpload = <ThrowOnError extends boolean = false>(options: Options<PrepareRunPayloadUploadData, ThrowOnError>): RequestResult<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError> => (options.client ?? client).post<PrepareRunPayloadUploadResponses, PrepareRunPayloadUploadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}/upload',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Download Run Payload
- */
-export const downloadRunPayload = <ThrowOnError extends boolean = false>(options: Options<DownloadRunPayloadData, ThrowOnError>): RequestResult<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError> => (options.client ?? client).get<DownloadRunPayloadResponses, DownloadRunPayloadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs/{run_id}/payloads/{field}',
-    ...options
-});
-
-/**
- * List Function Runs By Function Id
- */
-export const listFunctionRunsByFunctionId = <ThrowOnError extends boolean = false>(options: Options<ListFunctionRunsByFunctionIdData, ThrowOnError>): RequestResult<ListFunctionRunsByFunctionIdResponses, ListFunctionRunsByFunctionIdErrors, ThrowOnError> => (options.client ?? client).get<ListFunctionRunsByFunctionIdResponses, ListFunctionRunsByFunctionIdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/functions/{function_id}/runs',
-    ...options
 });
 
 /**
@@ -1172,6 +1157,29 @@ export const listAuditEvents = <ThrowOnError extends boolean = false>(options?: 
 });
 
 /**
+ * List Functions
+ */
+export const listFunctions = <ThrowOnError extends boolean = false>(options?: Options<ListFunctionsData, ThrowOnError>): RequestResult<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError> => (options?.client ?? client).get<ListFunctionsResponses, ListFunctionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions',
+    ...options
+});
+
+/**
+ * Function Create
+ */
+export const functionCreate = <ThrowOnError extends boolean = false>(options: Options<FunctionCreateData, ThrowOnError>): RequestResult<FunctionCreateResponses, FunctionCreateErrors, ThrowOnError> => (options.client ?? client).post<FunctionCreateResponses, FunctionCreateErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions',
+    ...options,
+    headers: {
+        'Content-Type': null,
+        ...options.headers
+    }
+});
+
+/**
  * Function Runtime Health
  */
 export const functionRuntimeHealth = <ThrowOnError extends boolean = false>(options?: Options<FunctionRuntimeHealthData, ThrowOnError>): RequestResult<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError> => (options?.client ?? client).get<FunctionRuntimeHealthResponses, FunctionRuntimeHealthErrors, ThrowOnError>({
@@ -1213,6 +1221,15 @@ export const functionConditionalRollback = <ThrowOnError extends boolean = false
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * List Function Runs By Function Id
+ */
+export const listFunctionRunsByFunctionId = <ThrowOnError extends boolean = false>(options: Options<ListFunctionRunsByFunctionIdData, ThrowOnError>): RequestResult<ListFunctionRunsByFunctionIdResponses, ListFunctionRunsByFunctionIdErrors, ThrowOnError> => (options.client ?? client).get<ListFunctionRunsByFunctionIdResponses, ListFunctionRunsByFunctionIdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/functions/{function_id}/runs',
+    ...options
 });
 
 /**
@@ -1748,6 +1765,24 @@ export const sessionNetworkLogs = <ThrowOnError extends boolean = false>(options
 });
 
 /**
+ * Session Pause
+ */
+export const sessionPause = <ThrowOnError extends boolean = false>(options: Options<SessionPauseData, ThrowOnError>): RequestResult<SessionPauseResponses, SessionPauseErrors, ThrowOnError> => (options.client ?? client).post<SessionPauseResponses, SessionPauseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/pause',
+    ...options
+});
+
+/**
+ * Session Profile Preview
+ */
+export const sessionProfilePreview = <ThrowOnError extends boolean = false>(options: Options<SessionProfilePreviewData, ThrowOnError>): RequestResult<SessionProfilePreviewResponses, SessionProfilePreviewErrors, ThrowOnError> => (options.client ?? client).get<SessionProfilePreviewResponses, SessionProfilePreviewErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/profile-preview',
+    ...options
+});
+
+/**
  * Session Replay
  *
  * Get presigned URLs for session replay (HLS playlist with signed segment URLs).
@@ -1782,6 +1817,15 @@ export const sessionReplay = <ThrowOnError extends boolean = false>(options: Opt
 export const sessionMouseReplay = <ThrowOnError extends boolean = false>(options: Options<SessionMouseReplayData, ThrowOnError>): RequestResult<SessionMouseReplayResponses, SessionMouseReplayErrors, ThrowOnError> => (options.client ?? client).get<SessionMouseReplayResponses, SessionMouseReplayErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/sessions/{session_id}/replay/mouse',
+    ...options
+});
+
+/**
+ * Session Resume
+ */
+export const sessionResume = <ThrowOnError extends boolean = false>(options: Options<SessionResumeData, ThrowOnError>): RequestResult<SessionResumeResponses, SessionResumeErrors, ThrowOnError> => (options.client ?? client).post<SessionResumeResponses, SessionResumeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/resume',
     ...options
 });
 
