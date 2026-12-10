@@ -78,7 +78,7 @@ def test_configured_example_still_reports_execution_errors(monkeypatch: pytest.M
     evaluator.run.assert_called_once_with(example)
 
 
-def test_nike_category_limit(tmp_path: Path):
+def _load_nike_example():
     script = Path(__file__).resolve().parents[2] / "examples" / "scrape-nike-products" / "agent.py"
     with patch("notte_sdk.NotteClient") as client_type:
         namespace = runpy.run_path(str(script))
@@ -90,9 +90,15 @@ def test_nike_category_limit(tmp_path: Path):
         return Mock(spec=["download"])
 
     session.replay.side_effect = replay_after_close
+    return namespace, session
+
+
+def test_nike_category_limit(tmp_path: Path):
+    namespace, session = _load_nike_example()
     scrape = namespace["scrape_nike_products"]
     categories = namespace["ProductCategories"].example()
-    products = Mock(return_value=namespace["ShoppingList"](items=[]))
+    item = namespace["ShoppingItem"](name="Air Max", price=120.0, url="https://www.nike.com/t/air-max")
+    products = Mock(return_value=namespace["ShoppingList"](items=[item]))
 
     with patch.dict(
         scrape.__globals__,
@@ -104,3 +110,28 @@ def test_nike_category_limit(tmp_path: Path):
 
     assert products.call_count == 1
     assert len(list(tmp_path.glob("*/category_*.json"))) == 1
+    session.replay.assert_called_once()
+
+
+@pytest.mark.parametrize("outcome", ["empty", "error"])
+def test_nike_fails_when_no_category_yields_products(tmp_path: Path, outcome: str):
+    namespace, session = _load_nike_example()
+    scrape = namespace["scrape_nike_products"]
+    categories = namespace["ProductCategories"].example()
+    if outcome == "empty":
+        products = Mock(return_value=namespace["ShoppingList"](items=[]))
+    else:
+        products = Mock(side_effect=RuntimeError("422 from the scrape endpoint"))
+
+    with patch.dict(
+        scrape.__globals__,
+        RESULT_DIR=tmp_path,
+        scrape_categories=Mock(return_value=categories),
+        scrape_products=products,
+    ):
+        with pytest.raises(RuntimeError, match="No products were scraped"):
+            scrape()
+
+    assert products.call_count == len(categories.categories)
+    # The replay is still saved for debugging before the run fails.
+    session.replay.assert_called_once()

@@ -6,13 +6,11 @@ client = NotteClient()
 with client.Session() as page:
     url = "https://www.linkedin.com/"
 
-    # observe page and take a step
+    # observe the page, pick an action and run it, in one step
     page.execute(type="goto", url=url)
-    actions = page.observe(instructions="click 'jobs'")
-    res = page.execute(actions[0])
-    print(res.message)
+    res = page.act("click 'jobs'")
+    print(res.status, res.action)
 
     # another one
-    actions = page.observe(instructions="dismiss the sign in check")
-    res = page.execute(actions[0])
-    print(res.message)
+    res = page.act("dismiss the sign in check")
+    print(res.status, res.action)

@@ -127,9 +127,7 @@ client = NotteClient()  # reads NOTTE_API_KEY
 
 with client.Session(open_viewer=False) as session:
     _ = session.execute(type="goto", url="https://news.ycombinator.com")
-    actions = session.observe(instructions="open the comments of the first post")
-    if actions:
-        _ = session.execute(actions[0])
+    _ = session.act("open the comments of the first post")
     comments = session.scrape(only_main_content=True)
 ```
 

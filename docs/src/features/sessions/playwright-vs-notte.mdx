@@ -31,12 +31,12 @@ These methods use Notte's backend to execute actions, with built-in AI capabilit
 
 ## Key Differences
 
-| Feature | Playwright (`session.page`) | Notte SDK (`execute/observe/scrape`) |
-|---------|---------------------------|--------------------------------------|
+| Feature | Playwright (`session.page`) | Notte SDK (`execute/act/observe/scrape`) |
+|---------|---------------------------|------------------------------------------|
 | **API Surface** | Playwright APIs supported over Chromium CDP | Streamlined action-based API |
 | **Dependencies** | Requires `playwright` package | Just `notte-sdk` |
 | **Element Selection** | Manual CSS/XPath selectors | AI-powered natural language + selectors |
-| **Page Understanding** | Manual interpretation | AI describes page with `observe()` |
+| **Page Understanding** | Manual interpretation | `observe()` lists the page's actions for you to `execute()`; in Python, `act()` lets AI pick and run one |
 | **Data Extraction** | Manual parsing | Structured LLM-powered `scrape()` |
 | **Observability** | Manual logging | Session replay, action recording, live viewer |
 | **Error Handling** | Manual try/except | Automatic retries and validation |
@@ -58,7 +58,7 @@ Choose `session.page` when you need:
 
 ## Why Use Notte SDK?
 
-Choose `session.execute()`, `observe()`, and `scrape()` when you need:
+Choose `session.execute()`, `observe()`, and `scrape()` (and `act()` in Python) when you need:
 
 - **AI-powered automation** - Let AI find elements and understand pages
 - **Structured data extraction** - Extract data into Pydantic models automatically
