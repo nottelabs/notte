@@ -114,6 +114,27 @@ async def _touch(page: Page, kind: _TouchType, at: Point | None) -> None:
         raise
 
 
+# What a phone's soft keyboard reports for its keys: the text comes through the input method, and the key events
+# around it carry no key or code of their own
+SOFT_KEY = "Unidentified"
+SOFT_KEY_CODE = 229
+
+
+async def soft_key_up(page: Page) -> None:
+    """Release a key of a phone's soft keyboard on `page`'s focused element: the `keyup` that follows the text it
+    committed, with key "Unidentified", keyCode 229 and no code."""
+    session = await _session(page)
+    try:
+        _ = await session.send(  # pyright: ignore [reportUnknownMemberType, reportUnknownVariableType]
+            "Input.dispatchKeyEvent",
+            {"type": "keyUp", "key": SOFT_KEY, "windowsVirtualKeyCode": SOFT_KEY_CODE},
+        )
+    except Error:
+        # a session that went with its target is not used again
+        _ = _sessions.pop(page, None)
+        raise
+
+
 async def _with_finger_down(page: Page, at: Point, gesture: Callable[[], Awaitable[None]]) -> None:
     """Put a finger down at `at`, run `gesture` (which moves it and waits), then lift it. A gesture cut short (an
     error, a cancellation) ends with a touch cancel, even while the browser has not acknowledged the start or the end
