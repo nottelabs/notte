@@ -915,9 +915,12 @@ class BrowserWindow:
     async def goto(self, url: str, tries: int = 3, wait_until: WaitUntil | None = None) -> None:
         if url == self.page.url:
             return
-        prefixes = ("http://", "https://")
-
-        if not any(url.startswith(prefix) for prefix in prefixes):
+        # Prepend https only to scheme-less input (bare host[:port][/path]).
+        # urlsplit() reports "example.com" as the scheme of "example.com:8080",
+        # so a non-empty scheme alone is not sufficient: known schemes and
+        # any "://" URL pass through untouched.
+        scheme = urlsplit(url).scheme.lower()
+        if scheme not in ("http", "https", "file", "data", "about", "blob") and "://" not in url:
             logger.info(f"Provided URL doesnt have a scheme, adding https to {url}")
             url = "https://" + url
 
