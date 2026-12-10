@@ -243,6 +243,13 @@ _IS_TEXT_FORM_CONTROL = "(el) => el instanceof HTMLInputElement || el instanceof
 
 # Page-side implementation: js/typed_value.js
 _TYPED_VALUE = script("typed_value.js")
+# Page-side implementations: js/typed_field.js and js/leave_typed_field.js (`_finish_typing`)
+_TYPED_FIELD = script("typed_field.js")
+_LEAVE_TYPED_FIELD = script("leave_typed_field.js")
+# The characters whose key a fill releases after inserting a text that ends with one: the printable characters of the
+# US layout Playwright's keyboard knows. A text that ends with another character (a newline, an accented letter) gets
+# no key: its key differs by layout, or acts (Enter).
+_KEY_UP_CHARACTERS = frozenset(chr(code) for code in range(0x20, 0x7F))
 # The delay between the keys of the typing that follows a fill the field did not keep
 _FILL_FALLBACK_KEY_DELAY_MS = 50
 # How long the value read after a task is waited for. Chrome can hold back the timers of a hidden tab (up to a
@@ -412,7 +419,17 @@ async def _append_text(window: BrowserWindow, locator: Locator, text: str, timeo
     """Type `text` after the element's current content instead of replacing it."""
     if await locator.evaluate(_IS_TEXT_FORM_CONTROL, timeout=timeout):
         existing = await locator.input_value(timeout=timeout)
-        await locator.fill(existing + text, timeout=timeout, force=True)
+        field = await locator.element_handle(timeout=timeout)
+        handles = [field]
+        try:
+            await field.fill(existing + text, timeout=timeout, force=True)
+            # the page may have replaced the field as it got the text: that one is left
+            _, field = await _read_back(field, locator, handles)
+            await _finish_typing(window, locator, field, text, handles, last_key=True)
+        finally:
+            for handle in handles:
+                with suppress(Error):  # the fill may have navigated away
+                    await handle.dispose()
         return
     # contenteditable and other editable elements
     await locator.focus(timeout=timeout)
@@ -586,9 +603,10 @@ async def _retype(
     text: str,
     budget: _ActionBudget,
     handles: list[ElementHandle],
-) -> None:
+) -> ElementHandle:
     """Type `text` key by key into a text field that did not keep it when set at once, and fail when the field does
-    not keep it either."""
+    not keep it either. Returns the field that holds the text (the page's replacement of `field`, when it replaced
+    it)."""
     logger.info("The field did not keep the filled text: typing it key by key")
     try:
         # a forced fill does not wait for a field that is not shown yet: its text went nowhere
@@ -599,9 +617,10 @@ async def _retype(
     await field.select_text(force=True, timeout=budget.remaining_ms())
     await window.page.keyboard.press("Backspace")
     await field.type(text, delay=_FILL_FALLBACK_KEY_DELAY_MS, timeout=budget.remaining_ms())
-    value, _ = await _read_back(field, locator, handles)
+    value, field = await _read_back(field, locator, handles)
     if value is not None and not _field_keeps(text, value):
         raise _not_kept(window, value)
+    return field
 
 
 async def _check_kept(
@@ -611,15 +630,66 @@ async def _check_kept(
     text: str,
     budget: _ActionBudget,
     handles: list[ElementHandle],
-) -> None:
+) -> tuple[ElementHandle, bool]:
     """After `text` replaced the value of `field` at once (a fill or a paste): type it key by key when the field did
-    not keep it. A text with a tab is not typed (Tab would move the focus): the fill fails."""
+    not keep it. Returns the field that holds the text (the page's replacement of `field`, when it replaced it) and
+    whether it was typed into. A text with a tab is not typed (Tab would move the focus): the fill fails."""
     value, field = await _read_back(field, locator, handles)
     if value is None or _field_keeps(text, value):
-        return
+        return field, False
     if "\t" in text:
         raise _not_kept(window, value)
-    await _retype(window, locator, field, text, budget, handles)
+    return await _retype(window, locator, field, text, budget, handles), True
+
+
+async def _finish_typing(
+    window: BrowserWindow,
+    locator: Locator,
+    field: ElementHandle,
+    text: str,
+    handles: list[ElementHandle],
+    *,
+    last_key: bool,
+) -> None:
+    """Send the page what it sees of a person who typed `text` into `field` and that a fill does not send: the
+    release of the last key (`last_key`, for a text inserted at once), then the field's `change`, `blur` and
+    `focusout` as the field is left (`js/leave_typed_field.js`). The fill keeps the focus in the field, so a page
+    that enables its submit button from a `keyup`, `change` or `blur` handler kept it disabled.
+
+    Only for a text input or textarea the field still has the focus of (`js/typed_field.js`): an input whose value
+    Playwright sets (a date) got `input` and `change` from it, a contenteditable host has no `change`, and a page that
+    moved the focus left the field itself. A field that shows suggestions (a combobox, an autocomplete, a datalist)
+    gets the key but is not left: leaving it would close the list the next action picks from. Its `change` comes as
+    a person picks a suggestion or clicks on."""
+    try:
+        state: dict[str, bool] = await field.evaluate(_TYPED_FIELD)
+    except Error:
+        # the document is gone: the fill navigated (an OTP form that goes on at its last digit), and left the field
+        return
+    if not (state["focused"] and state["typed"]):
+        return
+    if last_key and text[-1:] in _KEY_UP_CHARACTERS:
+        # the key's down and its input are the inserted text: the page reads its `keyup` only
+        await window.page.keyboard.up(text[-1])
+        try:
+            # its `keyup` handler can open suggestions, move the focus on, or replace the field
+            state = await field.evaluate(_TYPED_FIELD)
+            if not state["connected"]:
+                # the replacement, followed as a fill follows it (`_read_back`), is the field left
+                _, field = await _read_back(field, locator, handles)
+                state = await field.evaluate(_TYPED_FIELD)
+        except Error:
+            # the key navigated: the field is gone with its document
+            return
+        if not state["focused"]:
+            return
+    if state["suggests"]:
+        return
+    try:
+        _ = await field.evaluate(_LEAVE_TYPED_FIELD)
+    except Error:
+        # the key navigated: the field is gone with its document
+        return
 
 
 async def _fill(window: BrowserWindow, locator: Locator, text: str, budget: _ActionBudget) -> None:
@@ -634,7 +704,9 @@ async def _fill(window: BrowserWindow, locator: Locator, text: str, budget: _Act
         # `force` (skip actionability checks) is what every default fill used before `clear_before_fill` stopped
         # being passed as `force`.
         await field.fill(text, timeout=budget.remaining_ms(), force=True)
-        await _check_kept(window, locator, field, text, budget, handles)
+        field, retyped = await _check_kept(window, locator, field, text, budget, handles)
+        # typed key by key, the field got every key
+        await _finish_typing(window, locator, field, text, handles, last_key=not retyped)
     finally:
         for handle in handles:
             with suppress(Error):  # the fill may have navigated away
@@ -1465,7 +1537,12 @@ async def _interact(
                     if action.clear_before_fill and not in_editing_host and not handled:
                         # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
                         # paste itself put the text where it wanted it, not necessarily in the field.
-                        await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                        field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                    else:
+                        # the page may have replaced the field as it got the text: that one is left
+                        _, field = await _read_back(field, locator, handles)
+                    # a paste is no typed key: the field is only left
+                    await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
                 finally:
                     for handle in handles:
                         with suppress(Error):
