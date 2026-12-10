@@ -332,3 +332,23 @@ async def test_a_field_in_a_frame_whose_input_moves_the_focus_out_of_it_gets_not
     assert await _focused(session) == "next"
     # the key the fill releases would have reached the page's field
     assert not [event for event in await _seen(session) if event.startswith("key")]
+
+
+@pytest.mark.asyncio
+async def test_pasted_appended_text_leaves_the_field_the_page_replaces(session: NotteSession) -> None:
+    # an indented text is pasted (`text_contains_tabs`); the page renders a new input as it gets it
+    page = """<input id="f" name="email" value="ab" data-watch><button id="submit" disabled>Next</button>
+<script>
+document.getElementById("f").addEventListener("input", (event) => {
+    const next = event.target.cloneNode();
+    next.value = event.target.value;
+    next.addEventListener("blur", () => { document.getElementById("submit").disabled = false; });
+    event.target.replaceWith(next);
+    next.focus();
+}, { once: true });
+</script>"""
+    await _open(session, page)
+    _ = await session.aexecute(FillAction(selector="#f", value=" c", clear_before_fill=False), raise_on_failure=True)
+    assert await session.window.page.locator("#f").input_value() == "ab c"
+    assert await session.window.page.locator("#submit").is_enabled()
+    assert await _focused(session) == "f"

@@ -1472,6 +1472,9 @@ async def _interact(
                         # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
                         # paste itself put the text where it wanted it, not necessarily in the field.
                         field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                    else:
+                        # the page may have replaced the field as it got the text: that one is left
+                        _, field = await _read_back(field, locator, handles)
                     # a paste is no typed key: the field is only left
                     await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
                 finally:
