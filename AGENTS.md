@@ -302,6 +302,13 @@ classification. Intersect only axes that clip, using the scaled inner bounds acr
 hosts, and respect positioned popup escapes; a full-box center can be outside while the
 editor still accepts a fill. `tests/browser/test_dom_contenteditable.py` covers this integration.
 
+Touch pages (a coarse primary pointer and `navigator.maxTouchPoints > 0`, read once per page by
+`notte_browser/touch.py`) get a phone's input: clicks are CDP taps (`Input.dispatchTouchEvent`, a short hold, no
+pointer move), scrolls are eased swipes whose finger travel includes the 15 DIP touch slop, hovers do nothing and
+fields are cleared without a select-all shortcut. Playwright's `tap` needs a `has_touch` context, which a browser
+connected over CDP lacks, and `click(trial=True)` still dispatches mouse input, so taps check actionability
+themselves (`js/tap_point.js`). Desktop pages keep the mouse. `tests/browser/test_touch_input.py` covers both.
+
 A replacing `FillAction` reads text inputs and textareas back: Playwright's `fill` inserts the whole text
 in one input event without key events, and masked inputs can revert it. A value the field did not keep
 (compared by letters and digits, so mask formatting counts as kept) is typed key by key, and a field that

@@ -26,6 +26,7 @@ from notte_browser.errors import (
     NoStorageObjectProvidedError,
 )
 from notte_browser.js import script
+from notte_browser.touch import click_or_tap, is_touch_page, tap
 
 if TYPE_CHECKING:
     from notte_browser.window import BrowserWindow
@@ -155,9 +156,7 @@ async def upload_file(
                 if verbose:
                     logger.info("Attempting file chooser detection")
                 async with window.page.expect_file_chooser(timeout=remaining_ms()) as fc:
-                    await locator.click(timeout=remaining_ms())
-                    # the click moved the pointer even when no chooser opens
-                    notify_pointer_moved(window.page, None)
+                    await click_or_tap(window.page, locator, remaining_ms())
                 file_chooser = await fc.value
                 await file_chooser.set_files(upload_file_path)
                 file_chooser_flag = True
@@ -209,8 +208,11 @@ async def upload_file(
                 try:
                     async with window.page.expect_file_chooser(timeout=remaining_ms()) as fc_info:
                         point = (bbox["x"] + bbox["width"] * 0.54, bbox["y"] + bbox["height"] * 0.35)
-                        await window.page.mouse.click(*point)
-                        notify_pointer_moved(window.page, point)
+                        if await is_touch_page(window.page):
+                            await tap(window.page, point)
+                        else:
+                            await window.page.mouse.click(*point)
+                            notify_pointer_moved(window.page, point)
                         fc = await fc_info.value
                         await fc.set_files(upload_file_path, timeout=remaining_ms())
                         return True
@@ -269,9 +271,7 @@ async def download_file(
             _ = await _evaluate_blob_expression(blob_frame, _BLOB_CAPTURE_HOOK, cdp=cdp)
 
             async with window.page.expect_download(timeout=remaining_ms()) as dw:
-                await locator.click(timeout=remaining_ms())
-                # the click moved the pointer even when no download comes
-                notify_pointer_moved(window.page, None)
+                await click_or_tap(window.page, locator, remaining_ms())
             download = await dw.value
 
             dl_url = download.url
