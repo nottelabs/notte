@@ -86,7 +86,7 @@ from notte_browser.form_filling import FormFiller
 from notte_browser.js import script
 from notte_browser.resolution import resolve_selectors
 from notte_browser.settle import LONG_GRACE_MS, PageSettle
-from notte_browser.touch import click_or_tap, drag, is_touch_page, swipe, swipe_point, tap, tap_element
+from notte_browser.touch import click_or_tap, drag, is_touch_page, soft_key_up, swipe, swipe_point, tap, tap_element
 from notte_browser.window import BrowserWindow
 
 _BLUR_ACTIVE_ELEMENT = script("blur_active_element.js")
@@ -669,8 +669,12 @@ async def _finish_typing(
     if not (state["focused"] and state["typed"]):
         return
     if last_key and text[-1:] in _KEY_UP_CHARACTERS:
-        # the key's down and its input are the inserted text: the page reads its `keyup` only
-        await window.page.keyboard.up(text[-1])
+        # the key's down and its input are the inserted text: the page reads its `keyup` only. A phone's soft keyboard
+        # names none of its keys
+        if await is_touch_page(window.page):
+            await soft_key_up(window.page)
+        else:
+            await window.page.keyboard.up(text[-1])
         try:
             # its `keyup` handler can open suggestions, move the focus on, or replace the field
             state = await field.evaluate(_TYPED_FIELD)

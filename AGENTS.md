@@ -304,8 +304,9 @@ editor still accepts a fill. `tests/browser/test_dom_contenteditable.py` covers 
 
 Touch pages (a coarse primary pointer and `navigator.maxTouchPoints > 0`, read once per page by
 `notte_browser/touch.py`) get a phone's input: clicks are CDP taps (`Input.dispatchTouchEvent`, a short hold, no
-pointer move), scrolls are eased swipes whose finger travel includes the 15 DIP touch slop, hovers do nothing and
-fields are cleared without a select-all shortcut. Playwright's `tap` needs a `has_touch` context, which a browser
+pointer move), scrolls are eased swipes whose finger travel includes the 15 DIP touch slop, hovers do nothing,
+fields are cleared without a select-all shortcut, and the key a fill releases is a soft keyboard's (key
+"Unidentified", keyCode 229, no code). Playwright's `tap` needs a `has_touch` context, which a browser
 connected over CDP lacks, and `click(trial=True)` still dispatches mouse input, so taps check actionability
 themselves (`js/tap_point.js`). Desktop pages keep the mouse. `tests/browser/test_touch_input.py` covers both.
 

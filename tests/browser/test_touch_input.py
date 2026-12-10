@@ -21,6 +21,7 @@ from notte_core.actions import (
     CheckAction,
     ClickAction,
     FallbackFillAction,
+    FillAction,
     MouseClickAction,
     MouseDragAction,
     MouseMoveAction,
@@ -540,3 +541,35 @@ async def test_form_filling_does_not_type_into_a_hidden_field_on_a_touch_page(ph
     )
     assert not filled
     assert await page.locator("#email").input_value() == ""
+
+
+# The key events a field gets, as "type:key:keyCode:code:trusted", recorded on the DOM
+KEY_RECORDER = """<script>
+const keys = [];
+for (const type of ["keydown", "keyup"]) {
+  document.addEventListener(type, (event) => {
+    keys.push([type, event.key, event.keyCode, event.code, event.isTrusted].join(":"));
+    document.documentElement.dataset.keys = JSON.stringify(keys);
+  }, true);
+}
+</script>"""
+
+
+async def keys_seen(session: NotteSession) -> list[str]:
+    return await session.window.page.evaluate("() => JSON.parse(document.documentElement.dataset.keys || '[]')")
+
+
+@pytest.mark.asyncio
+async def test_a_fill_ends_with_a_soft_keyboard_key_on_a_touch_page(phone: NotteSession) -> None:
+    await phone.window.page.set_content(f"{VIEWPORT_META}<input id='f'>{KEY_RECORDER}")
+    _ = await phone.aexecute(FillAction(selector="#f", value="probe"), raise_on_failure=True)
+    assert await phone.window.page.locator("#f").input_value() == "probe"
+    # a phone's soft keyboard names none of its keys: no "e", no "KeyE"
+    assert await keys_seen(phone) == ["keyup:Unidentified:229::true"]
+
+
+@pytest.mark.asyncio
+async def test_a_fill_ends_with_its_last_key_on_a_desktop_page(desktop: NotteSession) -> None:
+    await desktop.window.page.set_content(f"<input id='f'>{KEY_RECORDER}")
+    _ = await desktop.aexecute(FillAction(selector="#f", value="probe"), raise_on_failure=True)
+    assert await keys_seen(desktop) == ["keyup:e:69:KeyE:true"]
