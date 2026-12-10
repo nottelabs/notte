@@ -919,8 +919,13 @@ class BrowserWindow:
         # urlsplit() reports "example.com" as the scheme of "example.com:8080",
         # so a non-empty scheme alone is not sufficient: known schemes and
         # any "://" URL pass through untouched.
+        # `file` is deliberately not passed through: goto URLs are
+        # agent-steered by untrusted remote content, so loading a file: URL
+        # would read arbitrary files on the browser host. is_valid_url()
+        # rejects file: below (InvalidURLError); file:/path without "//"
+        # takes the bare-input path and is https-prefixed instead.
         scheme = urlsplit(url).scheme.lower()
-        if scheme not in ("http", "https", "file", "data", "about", "blob") and "://" not in url:
+        if scheme not in ("http", "https", "data", "about", "blob") and "://" not in url:
             logger.info(f"Provided URL doesnt have a scheme, adding https to {url}")
             url = "https://" + url
 

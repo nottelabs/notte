@@ -39,9 +39,14 @@ def is_valid_url(url: str, check_reachability: bool = True) -> bool:
         bool: True if the URL is valid and reachable, False otherwise.
     """
     try:
-        # Parse the URL to ensure it has a valid scheme
+        # Parse the URL to ensure it has a valid scheme.
+        # `file` is deliberately excluded: goto URLs are agent-steered by
+        # untrusted remote content and the browser may run on shared/cloud
+        # infrastructure, so a file: URL would read arbitrary host files.
+        # No local/standalone opt-in seam exists in the session config, so
+        # file: is rejected by default (as non-http schemes were pre-#1757).
         parsed_url = urlparse(url)
-        if parsed_url.scheme not in ["http", "https", "file", "data", "about"]:
+        if parsed_url.scheme not in ["http", "https", "data", "about", "blob"]:
             return False
 
         if not check_reachability:
