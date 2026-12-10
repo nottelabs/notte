@@ -2781,6 +2781,7 @@ class CreateFunctionRequestDict(TypedDict, total=True):
     Args:
         path: The path to the function to upload.
         sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
+        project: The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project.
     """
 
     path: Required[str]
@@ -2788,6 +2789,7 @@ class CreateFunctionRequestDict(TypedDict, total=True):
     description: NotRequired[str | None]
     shared: NotRequired[bool]
     sdk_generation: NotRequired[Literal["v19", "v110"] | None]
+    project: NotRequired[str | None]
 
 
 class UpdateFunctionRequestDict(TypedDict):
@@ -2876,6 +2878,12 @@ class CreateFunctionRequest(SdkRequest):
         Literal["v19", "v110"] | None,
         Field(
             description="The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed."
+        ),
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(
+            description="The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project."
         ),
     ] = None
 

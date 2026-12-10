@@ -70,7 +70,7 @@ class RunPayloadUploadRequestDict(TypedDict):
 
 
 class CreateFunctionRequestDict(TypedDict):
-    "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed."
+    "Request dictionary for creating a function.\n\nArgs:\n    path: The path to the function to upload.\n    sdk_generation: The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.\n    project: The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project."
 
     path: Required[str]
     name: NotRequired[str | None]
