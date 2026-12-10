@@ -1,6 +1,9 @@
 // What a fill left in the field it filled (`_finish_typing` in execution.py):
-// - focused: the field still has the focus. A page that moved it (a one-time code form that goes on to its next box)
-//   or replaced the field already left it, as a person would have.
+// - connected: the field is still in its document. A page that replaced it (a component rendering a new input) has
+//   another one in its place.
+// - focused: the field still has the focus. A page that moved it (a one-time code form that goes on to its next box,
+//   or a frame's handler focusing the page around it: the frame's document then has its body active) or replaced the
+//   field already left it, as a person would have.
 // - typed: Playwright typed the text into it as inserted text, without key events: a textarea or an input of a type
 //   it types into. The types it sets the value of (date, time, color, range, ...) already got `input` and `change`
 //   from it, and a contenteditable host has no `change`.
@@ -21,5 +24,5 @@
         el.hasAttribute("list") ||
         // the ARIA 1.1 pattern: a combobox that holds the text field
         (el.parentElement !== null && el.parentElement.closest('[role="combobox" i]') !== null);
-    return { focused, typed, suggests };
+    return { connected: el.isConnected, focused, typed, suggests };
 }

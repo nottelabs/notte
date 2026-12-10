@@ -296,3 +296,39 @@ async def test_a_blur_handler_in_a_frame_that_moves_the_focus_out_of_it_keeps_it
     _ = await session.aexecute(FillAction(selector=selector, value="abc"), raise_on_failure=True)
     assert await _focused(session) == "next"
     assert not await frame.locator("#email").evaluate("el => el.ownerDocument.activeElement === el")
+
+
+@pytest.mark.asyncio
+async def test_a_field_its_last_key_replaces_is_the_one_left(session: NotteSession) -> None:
+    # a component that renders a new input on its first key release, with the value and the focus
+    page = """<input id="f" name="email" data-watch><button id="submit" disabled>Sign In</button>
+<script>
+document.getElementById("f").addEventListener("keyup", (event) => {
+    const next = event.target.cloneNode();
+    next.value = event.target.value;
+    next.addEventListener("blur", () => { document.getElementById("submit").disabled = false; });
+    event.target.replaceWith(next);
+    next.focus();
+}, { once: true });
+</script>"""
+    await _open(session, page)
+    _ = await session.aexecute(FillAction(selector="#f", value="abc"), raise_on_failure=True)
+    assert await session.window.page.locator("#submit").is_enabled()
+    assert await _focused(session) == "f"
+
+
+@pytest.mark.asyncio
+async def test_a_field_in_a_frame_whose_input_moves_the_focus_out_of_it_gets_nothing_more(
+    session: NotteSession,
+) -> None:
+    # the frame's source is an attribute of the page: its own attribute's quotes are escaped twice
+    field = '<input id="email" oninput="parent.document.getElementById(&amp;quot;next&amp;quot;).focus()" data-watch>'
+    page = f'<iframe id="frame" srcdoc=\'{field}{RECORDER}\'></iframe><input id="next" data-watch>'
+    await _open(session, page)
+    frame = session.window.page.frame_locator("#frame")
+    await frame.locator("#email").wait_for()
+    selector = {"css_selector": "#email", "in_iframe": True, "iframe_parent_css_selectors": ["#frame"]}
+    _ = await session.aexecute(FillAction(selector=selector, value="abc"), raise_on_failure=True)
+    assert await _focused(session) == "next"
+    # the key the fill releases would have reached the page's field
+    assert not [event for event in await _seen(session) if event.startswith("key")]

@@ -418,7 +418,7 @@ async def _append_text(window: BrowserWindow, locator: Locator, text: str, timeo
             await field.fill(existing + text, timeout=timeout, force=True)
             # the page may have replaced the field as it got the text: that one is left
             _, field = await _read_back(field, locator, handles)
-            await _finish_typing(window, field, text, last_key=True)
+            await _finish_typing(window, locator, field, text, handles, last_key=True)
         finally:
             for handle in handles:
                 with suppress(Error):  # the fill may have navigated away
@@ -635,7 +635,15 @@ async def _check_kept(
     return await _retype(window, locator, field, text, budget, handles), True
 
 
-async def _finish_typing(window: BrowserWindow, field: ElementHandle, text: str, *, last_key: bool) -> None:
+async def _finish_typing(
+    window: BrowserWindow,
+    locator: Locator,
+    field: ElementHandle,
+    text: str,
+    handles: list[ElementHandle],
+    *,
+    last_key: bool,
+) -> None:
     """Send the page what it sees of a person who typed `text` into `field` and that a fill does not send: the
     release of the last key (`last_key`, for a text inserted at once), then the field's `change`, `blur` and
     `focusout` as the field is left (`js/leave_typed_field.js`). The fill keeps the focus in the field, so a page
@@ -657,8 +665,12 @@ async def _finish_typing(window: BrowserWindow, field: ElementHandle, text: str,
         # the key's down and its input are the inserted text: the page reads its `keyup` only
         await window.page.keyboard.up(text[-1])
         try:
-            # its `keyup` handler can open suggestions, or move the focus on
+            # its `keyup` handler can open suggestions, move the focus on, or replace the field
             state = await field.evaluate(_TYPED_FIELD)
+            if not state["connected"]:
+                # the replacement, followed as a fill follows it (`_read_back`), is the field left
+                _, field = await _read_back(field, locator, handles)
+                state = await field.evaluate(_TYPED_FIELD)
         except Error:
             # the key navigated: the field is gone with its document
             return
@@ -687,7 +699,7 @@ async def _fill(window: BrowserWindow, locator: Locator, text: str, budget: _Act
         await field.fill(text, timeout=budget.remaining_ms(), force=True)
         field, retyped = await _check_kept(window, locator, field, text, budget, handles)
         # typed key by key, the field got every key
-        await _finish_typing(window, field, text, last_key=not retyped)
+        await _finish_typing(window, locator, field, text, handles, last_key=not retyped)
     finally:
         for handle in handles:
             with suppress(Error):  # the fill may have navigated away
@@ -1461,7 +1473,7 @@ async def _interact(
                         # paste itself put the text where it wanted it, not necessarily in the field.
                         field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
                     # a paste is no typed key: the field is only left
-                    await _finish_typing(window, field, get_str_value(value), last_key=False)
+                    await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
                 finally:
                     for handle in handles:
                         with suppress(Error):
