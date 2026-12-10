@@ -86,6 +86,7 @@ from notte_browser.form_filling import FormFiller
 from notte_browser.js import script
 from notte_browser.resolution import resolve_selectors
 from notte_browser.settle import LONG_GRACE_MS, PageSettle
+from notte_browser.touch import click_or_tap, drag, is_touch_page, swipe, swipe_point, tap, tap_element
 from notte_browser.window import BrowserWindow
 
 _BLUR_ACTIVE_ELEMENT = script("blur_active_element.js")
@@ -235,6 +236,9 @@ _FOCUS_EDITING_HOST = script("focus_editing_host.js")
 # Page-side implementation: js/select_contents.js
 _SELECT_CONTENTS = script("select_contents.js")
 
+# Page-side implementation: js/select_focused_contents.js
+_SELECT_FOCUSED_CONTENTS = script("select_focused_contents.js")
+
 _IS_TEXT_FORM_CONTROL = "(el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement"
 
 # Page-side implementation: js/typed_value.js
@@ -350,8 +354,13 @@ class _ActionBudget:
         return max(1.0, remaining - keep_ms)
 
 
-async def _clear_focused_field(window: BrowserWindow) -> None:
-    await window.page.keyboard.press(key=f"{platform_control_key()}+A")
+async def _clear_focused_field(window: BrowserWindow, locator: Locator, budget: _ActionBudget) -> None:
+    """Clear the field that has the focus in the frame of `locator`: select its text, then Backspace."""
+    if await is_touch_page(window.page):
+        # a phone's keyboard has no select-all shortcut: the text is selected as the field's own menu would
+        await locator.evaluate(_SELECT_FOCUSED_CONTENTS, timeout=budget.remaining_ms())
+    else:
+        await window.page.keyboard.press(key=f"{platform_control_key()}+A")
     await window.short_wait()
     await window.page.keyboard.press(key="Backspace")
     await window.short_wait()
@@ -362,10 +371,9 @@ async def _select_custom_dropdown_option(
 ) -> None:
     """Open a non-`<select>` dropdown and click the option matching `value`."""
     try:
-        _ = await locator.click(timeout=budget.remaining_ms())
+        await click_or_tap(locator.page, locator, budget.remaining_ms())
     except Exception as e:
         raise ActionExecutionError("select_dropdown", window.page.url, reason="Invalid selector") from e
-    notify_pointer_moved(locator.page, None)
     # The options may render a little after the click (animation, lazy list).
     deadline = asyncio.get_running_loop().time() + min(budget.remaining_ms(), 2000) / 1000
     while True:
@@ -373,8 +381,7 @@ async def _select_custom_dropdown_option(
         try:
             option = handle.as_element()
             if option is not None:
-                await option.click(timeout=budget.remaining_ms())
-                notify_pointer_moved(locator.page, None)
+                await click_or_tap(locator.page, option, budget.remaining_ms())
                 return
         finally:
             with suppress(Error):  # the click may have navigated away
@@ -723,7 +730,9 @@ async def _move_slider(
         raise ActionExecutionError("fill", window.page.url, reason=reason)
 
 
-async def _scroll_target(window: BrowserWindow, action: ScrollUpAction | ScrollDownAction) -> None:
+async def _scroll_target(
+    window: BrowserWindow, action: ScrollUpAction | ScrollDownAction, *, touch: bool = False
+) -> None:
     assert action.selector is not None
     locator = window.page.locator(action.selector)
     target = await locator.evaluate_handle(
@@ -739,13 +748,18 @@ async def _scroll_target(window: BrowserWindow, action: ScrollUpAction | ScrollD
             logger.info("Scroll target is already at its boundary; no movement needed.")
             return
         before = await target.evaluate("element => element.scrollTop")
-        # Address the container directly: a wheel at its center can hit a nested
-        # scroller, and hovering an offscreen target can move its parents.
-        await target.evaluate("(element, delta) => element.scrollBy({top: delta, behavior: 'instant'})", delta)
 
         async def read() -> tuple[bool, list[list[float | None]]]:
             position: float = await target.evaluate("element => element.scrollTop")
             return position != before, [[position]]
+
+        # A touch page is swiped where the container itself takes the swipe (`swipe_point`).
+        element = target.as_element()
+        point = await swipe_point(window.page, element, delta) if element is not None and touch else None
+        if point is None or not (await swipe(window.page, delta, point) and await _scroll_ended(read)):
+            # Address the container directly: a wheel at its center can hit a nested
+            # scroller, and hovering an offscreen target can move its parents.
+            await target.evaluate("(element, delta) => element.scrollBy({top: delta, behavior: 'instant'})", delta)
 
         deadline = asyncio.get_running_loop().time() + SCROLL_CAP_MS / 1000
         if not await _scroll_ended(read, deadline=deadline):
@@ -784,8 +798,28 @@ async def _viewport_point(window: BrowserWindow, action: BaseAction, x: float, y
 
 async def _pointer_gesture(window: BrowserWindow, action: MouseClickAction | MouseMoveAction | MouseDragAction) -> None:
     """Pointer input at viewport coordinates, for what has no element to target: canvas, WebGL and 3D scenes,
-    sliders drawn by scripts. The pointer stays where the gesture ends, as a user's would."""
+    sliders drawn by scripts. The pointer stays where the gesture ends, as a user's would.
+
+    On a touch page, a left click is a tap and a left drag moves a finger; a move does nothing, as a finger that does
+    not touch the screen goes unseen."""
     mouse = window.page.mouse
+    if await is_touch_page(window.page):
+        match action:
+            case MouseClickAction(x=x, y=y, button="left", click_count=click_count):
+                await tap(window.page, await _viewport_point(window, action, x, y), count=click_count)
+                return
+            case MouseDragAction(from_x=from_x, from_y=from_y, to_x=to_x, to_y=to_y, steps=steps, button="left"):
+                start = await _viewport_point(window, action, from_x, from_y)
+                end = await _viewport_point(window, action, to_x, to_y)
+                await drag(window.page, start, end, steps=steps, hold_ms=action.hold_ms)
+                return
+            case MouseMoveAction(x=x, y=y):
+                _ = await _viewport_point(window, action, x, y)
+                logger.info("A touch page has no pointer to move: the move does nothing")
+                return
+            case _:
+                # the other buttons have no touch gesture
+                pass
     match action:
         case MouseClickAction(x=x, y=y, button=button, click_count=click_count):
             point = await _viewport_point(window, action, x, y)
@@ -994,15 +1028,17 @@ async def execute_browser_action(window: BrowserWindow, action: BaseAction, *, v
         case ScrollUpAction(amount=amount) | ScrollDownAction(amount=amount):
             # blur the active element to prevent scroll from being blocked by the element
             await window.page.evaluate(_BLUR_ACTIVE_ELEMENT)
+            # a touch page is scrolled with swipes, as a phone is: never with a wheel
+            touch = await is_touch_page(window.page)
             if action.selector is not None:
-                await _scroll_target(window, action)
+                await _scroll_target(window, action, touch=touch)
                 return True
             trackers: list[tuple[Frame, JSHandle]] = []
             try:
                 # Wheel events stay in their frame, so observe each document.
                 for frame in window.page.frames:
                     try:
-                        trackers.append((frame, await frame.evaluate_handle(_SCROLL_TRACKER)))
+                        trackers.append((frame, await frame.evaluate_handle(_SCROLL_TRACKER, touch)))
                     except Error as error:
                         if not _scroll_context_disappeared(frame, error):
                             raise
@@ -1010,7 +1046,10 @@ async def execute_browser_action(window: BrowserWindow, action: BaseAction, *, v
                     viewport_height = await window.page.evaluate("window.innerHeight")
                     amount = int(viewport_height * 0.7)
                 delta = -amount if isinstance(action, ScrollUpAction) else amount
-                await window.page.mouse.wheel(delta_x=0, delta_y=delta)
+                # a swipe starts in the middle of the viewport
+                swiped = await swipe(window.page, delta) if touch else True
+                if not touch:
+                    await window.page.mouse.wheel(delta_x=0, delta_y=delta)
 
                 async def read() -> tuple[bool, list[list[float | None]]]:
                     scrolled = False
@@ -1028,12 +1067,16 @@ async def execute_browser_action(window: BrowserWindow, action: BaseAction, *, v
                         positions.append(position)
                     return scrolled, positions
 
-                scrolled = await _scroll_ended(read)
+                scrolled = swiped and await _scroll_ended(read)
                 if not scrolled:
                     # The wheel goes where the mouse is: outside the page's scroll container (when the document does
-                    # not scroll itself), it moves nothing. It is then sent over the largest one in view.
+                    # not scroll itself), it moves nothing. It is then sent over the largest one in view. A swipe
+                    # from the middle of the viewport can miss it the same way.
                     point = await _scroll_container_point(window, delta)
-                    if point is not None:
+                    if point is not None and touch:
+                        if await swipe(window.page, delta, point):
+                            scrolled = await _scroll_ended(read)
+                    elif point is not None:
                         await window.page.mouse.move(*point)
                         notify_pointer_moved(window.page, point)
                         await window.page.mouse.wheel(delta_x=0, delta_y=delta)
@@ -1244,10 +1287,10 @@ def _click_was_delivered(error: Exception) -> bool:
 
 
 async def _pointer_click(
-    locator: Locator, action: InteractionAction, budget: _ActionBudget, idle: IdleCheck | None
+    locator: Locator, action: InteractionAction, budget: _ActionBudget, idle: IdleCheck | None, *, touch: bool = False
 ) -> bool:
-    """Clicks the element with the pointer, within the budget less the fifth kept for the script fallback. Raises
-    Playwright's timeout when the budget runs out, as one click with the whole budget did.
+    """Clicks the element with the pointer (taps it on a `touch` page), within the budget less the fifth kept for the
+    script fallback. Raises Playwright's timeout when the budget runs out, as one click with the whole budget did.
 
     False, without waiting for that, when the pointer click can never land: the element has stayed hidden, covered by
     another element or out of the viewport the same way for `_CLICK_BLOCKED_MS` (js/click_blocker.js) while nothing
@@ -1266,7 +1309,12 @@ async def _pointer_click(
         while True:
             left_ms = budget.remaining_ms(keep_ms=keep_ms)
             try:
-                await locator.click(timeout=min(left_ms, slice_ms), no_wait_after=True)
+                timeout_ms = min(left_ms, slice_ms)
+                await (
+                    tap_element(locator.page, locator, timeout_ms)
+                    if touch
+                    else locator.click(timeout=timeout_ms, no_wait_after=True)
+                )
                 return True
             except PlaywrightTimeoutError as error:
                 if _click_was_delivered(error):
@@ -1308,6 +1356,22 @@ async def _pointer_click(
         await _dispose_handle(probe)
 
 
+async def _tap_check(window: BrowserWindow, locator: Locator, value: bool, budget: _ActionBudget) -> None:
+    """Check or uncheck a checkbox or radio button of a touch page with a tap, as the driver's `check` does with a
+    click: nothing when it is in that state already, and a failure when the tap did not put it there."""
+    if await locator.is_checked(timeout=budget.remaining_ms()) == value:
+        return
+    if not value and await locator.evaluate(
+        "el => el.type === 'radio' || el.getAttribute('role') === 'radio'", timeout=budget.remaining_ms()
+    ):
+        raise ActionExecutionError("uncheck", window.page.url, reason="A radio button is unchecked by checking another")
+    await tap_element(locator.page, locator, budget.remaining_ms())
+    if await locator.is_checked(timeout=budget.remaining_ms()) != value:
+        raise ActionExecutionError(
+            "check" if value else "uncheck", window.page.url, reason="Tapping the element did not change its state"
+        )
+
+
 async def _dispose_handle(handle: JSHandle | None) -> None:
     if handle is not None:
         with suppress(Error):
@@ -1344,20 +1408,22 @@ async def _interact(
             js_click_with_input = None if before_click is None else await before_click(locator)
             # An image-map area has no box: its JS click follows the link without actionability waits.
             js_click = await locator.evaluate("(el) => el.localName === 'area'", timeout=budget.remaining_ms())
+            # on a touch page, the click is a tap: no pointer moves to the element first
+            touch = await is_touch_page(locator.page)
             if not js_click:
                 hooks = active_action_hooks()
-                if hooks is not None:
+                if hooks is not None and not touch:
                     time_left_s = budget.remaining_ms(keep_ms=action.timeout / 5 + _CLICK_AFTER_HOOK_MS) / 1000
                     await run_before_click(hooks, locator.page, locator, time_left_s)
                 try:
                     # a fifth of the budget is held back for the JS fallback
-                    js_click = not await _pointer_click(locator, action, budget, idle)
+                    js_click = not await _pointer_click(locator, action, budget, idle, touch=touch)
                 except PlaywrightTimeoutError as e:
                     logger.warning(f"Failed to click on element: {e}, fallback to js click")
                     js_click = True
             if js_click:
                 if js_click_with_input is None:
-                    await locator.evaluate(_SYNTHETIC_CLICK, timeout=budget.remaining_ms())
+                    await locator.evaluate(_SYNTHETIC_CLICK, touch, timeout=budget.remaining_ms())
                 else:
                     element = await locator.element_handle(timeout=budget.remaining_ms())
                     assert element is not None
@@ -1383,7 +1449,7 @@ async def _interact(
                     # select-all would select the whole host: the other blocks of the editor too
                     await locator.evaluate(_SELECT_CONTENTS, timeout=budget.remaining_ms())
                 elif action.clear_before_fill:
-                    await _clear_focused_field(window)
+                    await _clear_focused_field(window, locator, budget)
                 else:
                     await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
 
@@ -1410,23 +1476,23 @@ async def _interact(
                 await _append_text(window, locator, get_str_value(value), budget.remaining_ms())
         case MultiFactorFillAction(value=value):
             # click the locator, then fill in one number at a time
-            await locator.click(timeout=budget.remaining_ms())
-            notify_pointer_moved(locator.page, None)
+            await click_or_tap(locator.page, locator, budget.remaining_ms())
             if action.clear_before_fill:
-                await _clear_focused_field(window)
+                await _clear_focused_field(window, locator, budget)
 
             for num in get_str_value(value):
                 await window.page.keyboard.press(key=num)
                 await window.page.wait_for_timeout(100)
         case FallbackFillAction(value=value):
-            await locator.click(timeout=budget.remaining_ms())
-            notify_pointer_moved(locator.page, None)
+            await click_or_tap(locator.page, locator, budget.remaining_ms())
             if action.clear_before_fill:
-                await _clear_focused_field(window)
+                await _clear_focused_field(window, locator, budget)
             else:
                 await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
             await locator.press_sequentially(get_str_value(value), delay=100, timeout=budget.remaining_ms())
             await window.short_wait()
+        case CheckAction(value=value) if await is_touch_page(locator.page):
+            await _tap_check(window, locator, value, budget)
         case CheckAction(value=value):
             # an element already in the requested state is not clicked, so the pointer does not move;
             # read only for installed hooks, so the action costs nothing more without them
@@ -1636,9 +1702,10 @@ async def _execute(
                     raise Error("Click target is no longer attached to a frame")
                 reporter = await report_input(current)
             # The JS path emits no trusted pointer event: mark its input, and click once the report has arrived.
+            touch = await is_touch_page(page)
             await reporter.mark()
             _ = await click_input_received.wait()
-            await element.evaluate(_SYNTHETIC_CLICK)
+            await element.evaluate(_SYNTHETIC_CLICK, touch)
 
         return js_click_with_input
 

@@ -31,7 +31,8 @@ class ActionHooks:
         """Called before the pointer click of a click action is dispatched, once its element was located and
         found enabled. The click then moves the pointer to the element and presses it, as it would have without
         the hook: the driver does not report this move through `pointer_moved`. `time_left_s` is what the click
-        can spare of its timeout, and bounds this call."""
+        can spare of its timeout, and bounds this call. Not called on touch pages (`notte_browser.touch`), where
+        the click is a tap and no pointer moves to the element."""
         del page, locator, time_left_s
 
     async def after_navigation(self, page: Page, time_left_s: float) -> None:
@@ -44,7 +45,8 @@ class ActionHooks:
     def pointer_moved(self, page: Page, point: Point | None) -> None:
         """Called when an action moved the pointer of `page` itself, outside of `before_click`: `point` is where
         it went in viewport coordinates, None when that is not known (the driver moved it onto an element to
-        click, check or hover it). Called synchronously, right after the move."""
+        click, check or hover it). Called synchronously, right after the move. Touches on touch pages move no
+        pointer and are not reported."""
         del page, point
 
 
