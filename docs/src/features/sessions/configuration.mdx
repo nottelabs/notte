@@ -97,6 +97,7 @@ Customize your session with these options:
 <ParamField path="os" type="string">
   Operating system the session's browser presents: `"windows"`, `"macos"` or `"android"`. When unset, each session gets one at random among those the environment offers.
   An `"android"` session is a phone with a mobile viewport and touch input. Its viewport comes from the device, so `os="android"` cannot be combined with `viewport_width`, `viewport_height` or `aspect_ratio`; the SDK raises a validation error.
+  Notte's actions use touch input on Android pages: clicks are taps, scrolls are swipes and hovers do nothing. Coordinate-based left clicks tap, left drags move a finger, and pointer moves do nothing. Windows and macOS sessions keep mouse input.
 </ParamField>
 
 <ParamField path="viewport_width" type="integer">
