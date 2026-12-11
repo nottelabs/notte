@@ -234,6 +234,8 @@ A missing target or a blocked scroll before the boundary still fails.
 Without a selector, the action sends a wheel event at the current pointer position and fails
 if neither the page nor a container moves.
 
+On touch pages, such as Android sessions, scrolls are swipes instead of wheel events. A scroll without a selector swipes from the middle of the viewport. A scroll with a selector swipes at a point where the container takes the swipe, and calls `scrollBy` on the container when no such point exists or the swipe does not move it.
+
 ### ScrollUp
 
 Scroll up on the page.
