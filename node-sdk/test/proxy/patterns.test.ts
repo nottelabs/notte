@@ -20,6 +20,28 @@ describe('validatePath', () => {
       expect(result.isValid).toBe(false);
       expect(result.error).toContain('directory traversal');
     });
+
+    it.each([
+      ['encoded dot-dot segment', ['sessions', '%2e%2e', 'stop']],
+      ['mixed encoded dot-dot segment', ['sessions', '.%2e', 'stop']],
+      ['double-encoded traversal', ['sessions', '%252e%252e%252fmetrics']],
+      ['encoded slash in segment', ['sessions', 'abc%2f..%2fmetrics']],
+      ['embedded slash in segment', ['sessions', 'abc/stop']],
+      ['backslash traversal', ['sessions', '%2e%2e\\metrics']],
+      ['backslash separator', ['sessions', 'abc\\stop']],
+      ['single dot segment', ['sessions', '.']],
+      ['empty segment', ['sessions', '']],
+      ['query injection in segment', ['sessions', 'abc?injected=1']],
+      ['fragment injection in segment', ['functions', 'fn-1#', 'runs', 'start']],
+      ['URL-stripped control char in segment', ['sessions', '.\t.', 'stop']],
+      ['URL-stripped newline in segment', ['sessions', '.\n.', 'stop']],
+      ['NUL byte in segment', ['sessions', 'abc\x00']],
+      ['DEL byte in segment', ['sessions', 'abc\x7f']],
+      ['space in segment', ['sessions', 'abc def']],
+    ])('should reject %s', (_label, segments) => {
+      const result = validatePath(segments, DEFAULT_ALLOWED_PATTERNS);
+      expect(result.isValid).toBe(false);
+    });
   });
 
   describe('valid session paths', () => {

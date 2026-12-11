@@ -62,6 +62,19 @@ describe('handleProxyRequest', () => {
       expect(body.error).toBe('Invalid API endpoint');
     });
 
+    it.each([
+      ['encoded dot-dot segment', ['sessions', '%2e%2e', 'stop']],
+      ['backslash traversal', ['sessions', '%2e%2e\\metrics']],
+      ['URL-stripped tab traversal', ['sessions', '.\t.\\metrics']],
+      ['fragment truncation', ['functions', 'fn-1#', 'runs', 'start']],
+    ])('should return 400 and never fetch for %s', async (_label, segments) => {
+      const request = makeRequest(segments.map(encodeURIComponent).join('/'));
+      const response = await handleProxyRequest(request, segments, baseConfig());
+
+      expect(response.status).toBe(400);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
     it('should allow valid paths', async () => {
       vi.mocked(globalThis.fetch).mockResolvedValue(
         new Response(JSON.stringify({ ok: true }), {
