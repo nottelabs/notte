@@ -203,10 +203,19 @@ export function validatePath(
   const path = pathSegments.join('/');
 
   // Check for directory traversal attempts
-  if (path.includes('..') || path.includes('//') || path.startsWith('/')) {
+  if (path.includes('..') || path.includes('//') || path.includes('\\') || path.startsWith('/')) {
     return {
       isValid: false,
       error: 'Invalid path: directory traversal detected',
+    };
+  }
+
+  // Refuse empty, dot, or URL-significant/encoded bytes in any segment so
+  // URL parsing or another decoding pass cannot resolve to a different route.
+  if (pathSegments.some((segment) => !segment || segment === '.' || /[%/?#\\\x00-\x20\x7f]/.test(segment))) {
+    return {
+      isValid: false,
+      error: 'Invalid path: invalid path segment',
     };
   }
 
