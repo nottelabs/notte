@@ -35,6 +35,7 @@ Pass any of `--name`, `--description`, `--domain`, `--run-instructions`, `--defa
 | `--expected-errors <strings>` | Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged. (repeatable) |
 | `--function-id <string>` | Function ID (uses current function if not specified) |
 | `--name <string>` | name |
+| `--project <string>` | Moves the function into the function project of this name, matched ignoring case, created when the workspace has none. An empty string takes it out of every project. |
 | `--response-format <string>` | JSON Schema of run()'s return value, computed by the caller from its pydantic model, as inline JSON, @file, or - for stdin |
 | `--run-instructions <string>` | Notes for whoever calls this function: how long a run takes, what the variables mean, what it trips over |
 | `--self-healing` | Let an agent repair the function when a run fails |
@@ -50,6 +51,7 @@ Create a new function
 | `--description <string>` | Function description |
 | `--file <string>` | Path to function file (required) |
 | `--name <string>` | Function name |
+| `--project <string>` | The name of the function project to create the function in, matched ignoring case. The workspace's project of that name is created when it has none. Without it the function is in no project. |
 | `--response-format <string>` | JSON Schema of run()'s return value, computed by the caller from its pydantic model, as inline JSON, @file, or - for stdin |
 | `--sdk-generation <v19>` | The Notte SDK release the code runs with: v19 (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed. |
 | `--shared` | Make function public (API default: false) |
