@@ -118,6 +118,16 @@ describe('buildFetchScript', () => {
     expect(() => buildFetchScript('/slow', { timeoutMs: 0 })).toThrow('positive');
     expect(() => buildFetchScript('/slow', { timeoutMs: -1 })).toThrow('positive');
   });
+
+  it('takes the credentials mode', () => {
+    // a public cross-origin API with `Access-Control-Allow-Origin: *` needs an uncredentialed request
+    expect(buildFetchScript('https://api.test/jobs', { credentials: 'omit' })).toContain('"credentials":"omit"');
+    expect(buildFetchScript('/api', { credentials: 'same-origin' })).toContain('"credentials":"same-origin"');
+    expect(() => buildFetchScript('/api', { credentials: 'always' as never })).toThrow(InvalidRequestError);
+    expect(() => buildFetchScript('/api', { credentials: 'always' as never })).toThrow(
+      'credentials must be one of include, same-origin, omit',
+    );
+  });
 });
 
 // --- the response ----------------------------------------------------------------
@@ -153,10 +163,13 @@ describe('session.fetch', () => {
 
   it('forwards the request options to the script', async () => {
     const session = await remoteSession(overTheWire(evalResult(envelope())));
-    await session.fetch('/items', { method: 'post', json: { a: 1 }, params: { page: 2 }, timeoutMs: 1000 });
+    await session.fetch('/items', { method: 'post', json: { a: 1 }, params: { page: 2 }, timeoutMs: 1000, credentials: 'omit' });
     expect(pageExecute).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: { type: 'evaluate_js', code: buildFetchScript('/items', { method: 'post', json: { a: 1 }, params: { page: 2 }, timeoutMs: 1000 }) },
+        body: {
+          type: 'evaluate_js',
+          code: buildFetchScript('/items', { method: 'post', json: { a: 1 }, params: { page: 2 }, timeoutMs: 1000, credentials: 'omit' }),
+        },
       }),
     );
   });
