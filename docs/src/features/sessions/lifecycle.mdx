@@ -99,7 +99,7 @@ Sessions are automatically stopped when using the context manager, but you can a
 
 ## Complete Lifecycle Example
 
-Here's a complete example demonstrating best practices for session management:
+This example requests a 30-minute session. On the free plan, set `max_duration_minutes=15` instead.
 
 <CompleteExample />
 
@@ -130,7 +130,7 @@ Python's `with` statement and TypeScript's `use()` callback guarantee cleanup:
 Sessions have two limits:
 
 * **`idle_timeout_minutes`** (default 3, max 30) - closes the session after this long without any operation. Each operation resets it.
-* **`max_duration_minutes`** (default 15, max 1440) - closes the session after this long, regardless of activity.
+* **`max_duration_minutes`** (default 15) - closes the session after this long, regardless of activity. The free plan allows up to **15 minutes** per session. Other plans can allow up to 1,440 minutes.
 
 The idle timeout cannot exceed the maximum duration, so raise `max_duration_minutes` first for long workflows. Set the idle timeout to cover the longest pause between operations, for example while an agent thinks or a page loads.
 

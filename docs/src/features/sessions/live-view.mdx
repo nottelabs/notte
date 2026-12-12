@@ -36,7 +36,9 @@ Notte supports multiple viewer types:
 
 ### Browser Viewer (Default)
 
-Live screencast of the session in your browser:
+Open the session's `viewer_url` to click and type in the browser. Anyone with this link can interact with the session, so share it only with people you trust.
+
+To sign in once and reuse the login, start the session with a [browser profile](/features/sessions/browser-profiles) and enable persistence. Sign in through the interactive viewer, then stop the session to save the profile. Load the same profile in your next session. Profiles do not save IndexedDB, so you’ll need to sign in again on sites that store login state there.
 
 <ViewerBrowser />
 
