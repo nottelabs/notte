@@ -91,7 +91,7 @@ Customize your session with these options:
 </ParamField>
 
 <ParamField path="max_duration_minutes" type="integer" default={15}>
-  Maximum session lifetime in minutes (max: 1440), regardless of activity.
+  Maximum session lifetime in minutes, regardless of activity. On the free plan, the limit is **15 minutes**. Higher limits depend on your plan, up to 1,440 minutes. A request above your limit returns HTTP 422.
 </ParamField>
 
 <ParamField path="os" type="string">
@@ -210,7 +210,7 @@ Configure how long sessions stay active:
 
 <Timeout />
 
-The idle timeout ranges from 1 to 30 minutes and cannot exceed `max_duration_minutes` (default 15, max 1440). Sessions close when either limit is reached.
+The idle timeout ranges from 1 to 30 minutes and cannot exceed `max_duration_minutes` (default 15 minutes). Sessions close when either limit is reached.
 
 ## Custom Viewport Size
 
