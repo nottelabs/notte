@@ -12,7 +12,13 @@ const cliPackage = require.resolve('trigger.dev/package.json');
 const cliRequire = createRequire(cliPackage);
 const c12Require = createRequire(cliRequire.resolve('c12'));
 const gigetPath = c12Require.resolve('giget');
-const gigetRequire = createRequire(gigetPath);
+const gigetPackagePath = join(dirname(dirname(gigetPath)), 'package.json');
+
+// tar 7 is affected by GHSA-p96f-8xj2-g85p; 8.0.0 is the first patched release.
+function assertPatchedTar(range: string | undefined, owner: string): void {
+  const major = Number(/^[\^~]?(\d+)\.\d+\.\d+$/.exec(range ?? '')?.[1]);
+  assert.ok(major >= 8, `${owner} uses tar ${range}, expected 8.0.0 or later`);
+}
 
 test('the pinned CLI loads this project configuration', { timeout: 60_000 }, async () => {
   const previousProject = process.env.TRIGGER_PROJECT_REF;
@@ -36,8 +42,12 @@ test('the CLI template loader extracts an owned archive with patched tar', { tim
   process.env.XDG_CACHE_HOME = join(root, 'cache');
   const server = createServer();
   try {
-    const tar = gigetRequire('tar');
-    assert.equal(gigetRequire('tar/package.json').version, '7.5.22');
+    // giget bundles the tar it extracts with, so its own build range is what extraction runs.
+    const giget = JSON.parse(await readFile(gigetPackagePath, 'utf8'));
+    assert.equal(giget.dependencies?.tar, undefined);
+    assertPatchedTar(giget.devDependencies?.tar, `giget ${giget.version}`);
+    const tar = cliRequire('tar');
+    assertPatchedTar(cliRequire('tar/package.json').version, 'the trigger.dev CLI');
     const { downloadTemplate } = await import(pathToFileURL(gigetPath).href);
     await mkdir(join(root, 'archive', 'fixture-root', 'nested'), { recursive: true });
     await writeFile(join(root, 'archive', 'fixture-root', 'README.md'), 'owned fixture\n');

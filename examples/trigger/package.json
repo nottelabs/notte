@@ -21,10 +21,5 @@
     "@types/node": "24.10.0",
     "trigger.dev": "4.9.7",
     "typescript": "6.0.3"
-  },
-  "overrides": {
-    "giget": {
-      "tar": "7.5.22"
-    }
   }
 }
