@@ -14,7 +14,7 @@ import io
 import json
 from collections.abc import Mapping
 from http import HTTPStatus
-from typing import Any, cast
+from typing import Any, Literal, cast, get_args
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import requests
@@ -23,6 +23,11 @@ from requests.structures import CaseInsensitiveDict
 from notte_core.errors import FetchResponseDecodeError
 
 FetchData = str | Mapping[str, Any]
+# The browser `fetch()` credentials mode. "include" sends the page's cookies to any origin, but a
+# cross-origin API that answers `Access-Control-Allow-Origin: *` cannot accept a credentialed request:
+# the browser blocks the response and `fetch()` rejects with "TypeError: Failed to fetch". Call such
+# public APIs with "omit".
+FetchCredentials = Literal["include", "same-origin", "omit"]
 
 _CONTENT_TYPE = "content-type"
 
@@ -40,6 +45,7 @@ def build_fetch_script(
     json_body: Any = None,
     data: FetchData | None = None,
     timeout: float | None = None,
+    credentials: FetchCredentials = "include",
 ) -> str:
     """Return the JavaScript that performs the request and serialises the response.
 
@@ -50,6 +56,8 @@ def build_fetch_script(
         raise ValueError("pass either json or data, not both")
     if timeout is not None and timeout <= 0:
         raise ValueError("timeout must be positive")
+    if credentials not in get_args(FetchCredentials):
+        raise ValueError(f"credentials must be one of {', '.join(get_args(FetchCredentials))}")
 
     request_url = url
     if params:
@@ -77,7 +85,7 @@ def build_fetch_script(
     init: dict[str, Any] = {
         "method": method.upper(),
         "headers": request_headers,
-        "credentials": "include",
+        "credentials": credentials,
         "redirect": "follow",
     }
     if body is not None:

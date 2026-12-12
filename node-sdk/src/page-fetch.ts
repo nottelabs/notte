@@ -38,7 +38,20 @@ export interface PageFetchOptions {
    * the Python SDK does.
    */
   redirect?: 'follow' | 'manual' | 'error';
+  /**
+   * Browser `fetch` credentials mode. Defaults to `include`, which sends the
+   * page's cookies to any origin. A cross-origin API that answers
+   * `Access-Control-Allow-Origin: *` rejects credentialed requests, and the
+   * browser reports that as `TypeError: Failed to fetch`; call such public APIs
+   * with `omit`.
+   */
+  credentials?: PageFetchCredentials;
 }
+
+/** The browser `fetch` credentials modes `PageFetchOptions.credentials` accepts. */
+export type PageFetchCredentials = 'include' | 'same-origin' | 'omit';
+
+const CREDENTIALS_MODES: readonly PageFetchCredentials[] = ['include', 'same-origin', 'omit'];
 
 const CONTENT_TYPE = 'content-type';
 
@@ -86,13 +99,16 @@ function withParams(url: string, params: Record<string, unknown>): string {
  * ```
  */
 export function buildFetchScript(url: string, options: PageFetchOptions = {}): string {
-  const { method = 'GET', headers, params, json, data, timeoutMs, allowInsecure = false } = options;
+  const { method = 'GET', headers, params, json, data, timeoutMs, allowInsecure = false, credentials = 'include' } = options;
   const redirect = options.redirect ?? (allowInsecure ? 'follow' : 'manual');
   if (json !== undefined && data !== undefined) {
     throw new InvalidRequestError('pass either json or data, not both');
   }
   if (timeoutMs !== undefined && !(timeoutMs > 0)) {
     throw new InvalidRequestError('timeout must be positive');
+  }
+  if (!CREDENTIALS_MODES.includes(credentials)) {
+    throw new InvalidRequestError(`credentials must be one of ${CREDENTIALS_MODES.join(', ')}`);
   }
 
   let requestUrl = url;
@@ -121,7 +137,7 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
   const init: Record<string, unknown> = {
     method: method.toUpperCase(),
     headers: requestHeaders,
-    credentials: 'include',
+    credentials,
     redirect,
   };
   if (body !== undefined) {

@@ -1083,7 +1083,11 @@ export class Session {
    * page's cookies, the session's proxy and the browser's own network
    * fingerprint. A relative `url` resolves against the current page, which
    * also makes it same-origin; a cross-origin URL is subject to CORS exactly
-   * as in a browser tab, so `goto` the target origin first. Redirects are
+   * as in a browser tab, so `goto` the target origin first. The request sends
+   * the page's cookies (`credentials: 'include'`). A cross-origin API that
+   * answers `Access-Control-Allow-Origin: *` rejects credentialed requests, and
+   * the browser reports that as `TypeError: Failed to fetch`; call such public
+   * APIs with `credentials: 'omit'`. Redirects are
    * followed and the final URL is on `response.url`. A non-2xx status is
    * returned, not thrown; `response.raiseForStatus()` throws `PageFetchHTTPError`.
    *

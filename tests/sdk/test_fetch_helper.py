@@ -117,6 +117,24 @@ def test_script_aborts_after_the_timeout() -> None:
         _ = build_fetch_script("/slow", timeout=0)
 
 
+def test_script_takes_the_credentials_mode() -> None:
+    # a public cross-origin API with `Access-Control-Allow-Origin: *` needs an uncredentialed request
+    assert '"credentials": "omit"' in build_fetch_script("https://api.test/jobs", credentials="omit")
+    assert '"credentials": "same-origin"' in build_fetch_script("/api", credentials="same-origin")
+    with pytest.raises(ValueError, match="credentials must be one of include, same-origin, omit"):
+        _ = build_fetch_script("/api", credentials="always")  # pyright: ignore[reportArgumentType]
+
+
+def test_fetch_sends_the_credentials_mode_to_the_page() -> None:
+    session = remote_session(over_the_wire(eval_result(envelope())))
+
+    _ = session.fetch("https://api.test/jobs", credentials="omit")
+
+    sent = session.client.page.execute.call_args.kwargs["action"]
+    assert isinstance(sent, EvaluateJsAction)
+    assert '"credentials": "omit"' in sent.code
+
+
 # --- the response ----------------------------------------------------------------
 
 
