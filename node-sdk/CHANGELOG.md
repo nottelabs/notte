@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: `session.fetch` takes a credentials mode
+
+`session.fetch(url, { credentials })` takes `'include' | 'same-origin' | 'omit'` (type
+`PageFetchCredentials`). The default is still `'include'`, which sends the page's cookies. A
+cross-origin API that answers `Access-Control-Allow-Origin: *` cannot accept a credentialed request: the
+browser blocks it and the call fails with `TypeError: Failed to fetch`. Call such public APIs with
+`credentials: 'omit'`. Python's SDK takes the same `credentials` argument.
+
 ## Unreleased: sessions no longer take a `cdp_url`
 
 `new Session(client, { cdp_url })` is gone from `SessionOptions`: a session

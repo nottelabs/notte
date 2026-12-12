@@ -98,7 +98,7 @@ from notte_core.errors import (
     RateLimitError,
 )
 from notte_core.extraction import StructuredExtractor
-from notte_core.fetch import FetchData, build_fetch_script, response_from_evaluated
+from notte_core.fetch import FetchCredentials, FetchData, build_fetch_script, response_from_evaluated
 from notte_core.logging import logger, timeit
 from notte_core.observation import ExecutionResult, Observation, Screenshot, TimedSpan
 from notte_core.profiling import profiler
@@ -1196,6 +1196,7 @@ class NotteSession(AsyncResource, SyncResource):
         json: Any = None,
         data: FetchData | None = None,
         timeout: float | None = None,
+        credentials: FetchCredentials = "include",
     ) -> requests.Response:
         """
         Issue an HTTP request from the page the session is on and return the response.
@@ -1204,7 +1205,11 @@ class NotteSession(AsyncResource, SyncResource):
         page's cookies, the session's proxy and the browser's own network
         fingerprint. A relative `url` resolves against the current page, which
         also makes it same-origin; a cross-origin URL is subject to CORS exactly
-        as in a browser tab, so `goto` the target origin first. Redirects are
+        as in a browser tab, so `goto` the target origin first. The request sends
+        the page's cookies (`credentials="include"`). A cross-origin API that
+        answers `Access-Control-Allow-Origin: *` rejects credentialed requests,
+        and the browser reports that as `TypeError: Failed to fetch`; call such
+        public APIs with `credentials="omit"`. Redirects are
         followed and the final URL is on `response.url`. The result is a standard
         `requests.Response`: a non-2xx status is returned, not raised, and
         `response.raise_for_status()` raises `requests.HTTPError`. A network
@@ -1214,7 +1219,14 @@ class NotteSession(AsyncResource, SyncResource):
         `data` as a form body when it is a mapping or verbatim when it is a string.
         """
         script = build_fetch_script(
-            url, method=method, headers=headers, params=params, json_body=json, data=data, timeout=timeout
+            url,
+            method=method,
+            headers=headers,
+            params=params,
+            json_body=json,
+            data=data,
+            timeout=timeout,
+            credentials=credentials,
         )
         return response_from_evaluated(await self.aevaluate_js(script))
 
@@ -1228,12 +1240,22 @@ class NotteSession(AsyncResource, SyncResource):
         json: Any = None,
         data: FetchData | None = None,
         timeout: float | None = None,
+        credentials: FetchCredentials = "include",
     ) -> requests.Response:
         """
         Synchronous version of afetch.
         """
         return run_sync(
-            self.afetch(url, method=method, headers=headers, params=params, json=json, data=data, timeout=timeout)
+            self.afetch(
+                url,
+                method=method,
+                headers=headers,
+                params=params,
+                json=json,
+                data=data,
+                timeout=timeout,
+                credentials=credentials,
+            )
         )
 
     # response_format provided, raise_on_failure=True (default) -> unwrapped TBaseModel

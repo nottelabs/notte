@@ -45,7 +45,7 @@ from notte_core.actions.typedicts import (
 from notte_core.config import CookieDict, PerceptionType, config, create_or_append_cookies_to_file
 from notte_core.data import StructuredData, TBaseModel
 from notte_core.errors import EvaluateJsNoDataError, NotteBaseError
-from notte_core.fetch import FetchData, FetchResponse, build_fetch_script, response_from_evaluated
+from notte_core.fetch import FetchCredentials, FetchData, FetchResponse, build_fetch_script, response_from_evaluated
 from notte_core.logging import logger
 from notte_core.observation import ExecutionResult
 from notte_core.resource import SyncResource
@@ -1991,6 +1991,7 @@ class RemoteSession(SyncResource):
         json: Any = None,
         data: FetchData | None = None,
         timeout: float | None = None,
+        credentials: FetchCredentials = "include",
     ) -> FetchResponse:
         """
         Issue an HTTP request from the page the session is on and return the response.
@@ -1999,7 +2000,11 @@ class RemoteSession(SyncResource):
         page's cookies, the session's proxy and the browser's own network
         fingerprint. A relative `url` resolves against the current page, which
         also makes it same-origin; a cross-origin URL is subject to CORS exactly
-        as in a browser tab, so `goto` the target origin first. Redirects are
+        as in a browser tab, so `goto` the target origin first. The request sends
+        the page's cookies (`credentials="include"`). A cross-origin API that
+        answers `Access-Control-Allow-Origin: *` rejects credentialed requests,
+        and the browser reports that as `TypeError: Failed to fetch`; call such
+        public APIs with `credentials="omit"`. Redirects are
         followed and the final URL is on `response.url`. The result is a standard
         `requests.Response`: a non-2xx status is returned, not raised, and
         `response.raise_for_status()` raises `requests.HTTPError`. A network
@@ -2014,7 +2019,14 @@ class RemoteSession(SyncResource):
         ```
         """
         script = build_fetch_script(
-            url, method=method, headers=headers, params=params, json_body=json, data=data, timeout=timeout
+            url,
+            method=method,
+            headers=headers,
+            params=params,
+            json_body=json,
+            data=data,
+            timeout=timeout,
+            credentials=credentials,
         )
         return response_from_evaluated(self.evaluate_js(script))
 
@@ -2874,9 +2886,17 @@ class AsyncRemoteSession:
         json: Any = None,
         data: FetchData | None = None,
         timeout: float | None = None,
+        credentials: FetchCredentials = "include",
     ) -> FetchResponse:
         """Issue an HTTP request from the page the session is on and return the response."""
         script = build_fetch_script(
-            url, method=method, headers=headers, params=params, json_body=json, data=data, timeout=timeout
+            url,
+            method=method,
+            headers=headers,
+            params=params,
+            json_body=json,
+            data=data,
+            timeout=timeout,
+            credentials=credentials,
         )
         return response_from_evaluated(await self.evaluate_js(script))
