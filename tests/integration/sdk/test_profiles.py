@@ -111,10 +111,11 @@ def test_client_delete_profile(client: NotteClient) -> None:
     result = client.profiles.delete(profile_id)
     assert result is True or result == {"success": True}
 
-    # Verify it's gone
+    # Verify it's gone: the API answers a deleted profile with 404 (400 before that change ships)
     with pytest.raises(NotteAPIError) as exc_info:
         _ = client.profiles.get(profile_id)
-    assert exc_info.value.error.get("status") == 400
+    assert exc_info.value.error.get("status") in (400, 404)
+    assert "already been deleted" in str(exc_info.value.error.get("detail", ""))
 
 
 def test_session_with_profile_read_only(client: NotteClient) -> None:
