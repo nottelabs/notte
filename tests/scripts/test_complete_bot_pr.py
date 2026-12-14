@@ -1606,6 +1606,7 @@ def ci_run(**fields):
         "status": "completed",
         "conclusion": "failure",
         "run_attempt": 1,
+        "run_started_at": "2026-12-14T00:01:00Z",
     }
     return {**run, **fields}
 
@@ -1759,17 +1760,21 @@ def test_the_rerun_targets_the_jobs_and_status_the_schema_waiter_uses():
     assert 'description = f"request {request_id}"' in waiter and "uuid.uuid4().hex" in waiter
 
 
-def second_rerun(fixture, monkeypatch, pulls, head_statuses, current=True, publisher=str(PUBLISHER)):
+def second_rerun(
+    fixture, monkeypatch, pulls, head_statuses, current=True, publisher=str(PUBLISHER), runs=None, recheck=None
+):
     if publisher is None:
         monkeypatch.delenv(bot.PUBLISHER_ENV, raising=False)
     else:
         monkeypatch.setenv(bot.PUBLISHER_ENV, publisher)
+    request = [contract_status(), contract_status(created_at="2026-12-14T00:01:29Z")]
     responses = [
-        {"workflow_runs": [ci_run(run_attempt=2)]},
+        {"workflow_runs": runs or [ci_run(run_attempt=2, run_started_at="2026-12-14T00:22:00Z")]},
         ci_jobs("schema", "tests"),
-        [contract_status(), contract_status(created_at="2026-12-14T00:01:29Z")],
+        request,
         pulls,
         *head_statuses,
+        recheck or request,
     ]
     with (
         patch.object(bot, "api", side_effect=responses) as api,
@@ -1849,7 +1854,7 @@ def test_scan_evidence_is_read_past_the_first_page_of_pulls_and_statuses(fixture
         [[open_pull(OTHER)], [newer] * 100, [published("2026-12-14T00:46:54Z")]],
     )
     assert result
-    assert [call.args[0].rsplit("&", 1)[1] for call in api.call_args_list[3:]] == [
+    assert [call.args[0].rsplit("&", 1)[1] for call in api.call_args_list[3:7]] == [
         "page=1",
         "page=2",
         "page=1",
@@ -1863,4 +1868,39 @@ def test_statuses_older_than_the_request_end_a_head_s_scan(fixture, monkeypatch)
     result, api, gh = second_rerun(fixture, monkeypatch, [open_pull(OTHER)], [[older] * 100])
     assert not result
     assert api.call_count == 5
+    gh.assert_not_called()
+
+
+def test_reruns_count_across_every_ci_run_of_the_head(fixture, monkeypatch):
+    # A reopened PR starts a new run of the same head after an earlier run was rerun twice.
+    runs = [ci_run(id=3, run_attempt=3), ci_run(id=7, run_started_at="2026-12-14T00:22:00Z")]
+    result, api, gh = second_rerun(fixture, monkeypatch, [open_pull(OTHER)], [], runs=runs)
+    assert not result
+    assert api.call_count == 1
+    gh.assert_not_called()
+
+
+def test_a_new_run_after_one_rerun_needs_scan_evidence(fixture, monkeypatch):
+    runs = [ci_run(id=3, run_attempt=2), ci_run(id=7, run_started_at="2026-12-14T00:22:00Z")]
+    result, _, gh = second_rerun(
+        fixture, monkeypatch, [open_pull(OTHER)], [[published("2026-12-14T00:46:54Z")]], runs=runs
+    )
+    assert result
+    gh.assert_called_once_with("api", "--method", "POST", f"repos/{bot.REPOSITORY}/actions/runs/7/rerun-failed-jobs")
+
+
+@pytest.mark.parametrize("attempt", [1, 2])
+def test_a_request_older_than_the_failed_attempt_is_not_its_timeout(fixture, attempt):
+    # The attempt failed before posting its own request; the newest one is an earlier attempt's.
+    run = ci_run(run_attempt=attempt, run_started_at="2026-12-14T00:30:00Z")
+    result, api, gh = rerun(fixture, [run], ci_jobs("schema", "tests"), [contract_status()])
+    assert not result
+    assert api.call_count == 3
+    gh.assert_not_called()
+
+
+def test_an_answer_for_the_head_during_the_scan_lookup_is_not_rerun(fixture, monkeypatch):
+    answer = published("2026-12-14T00:46:54Z")
+    result, _, gh = second_rerun(fixture, monkeypatch, [open_pull(HEAD)], [[answer]], recheck=[answer])
+    assert not result
     gh.assert_not_called()

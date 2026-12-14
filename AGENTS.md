@@ -429,7 +429,7 @@ request), `complete-bot-pr.yml` reruns the run's failed jobs (owner decision, 20
 first attempt is rerun at once. The second is rerun only once the consumer has published a contract
 status on an open PR since its request (`SDK_SCHEMA_STATUS_ACTOR_ID`), so it does not wait in the
 same gap in the consumer's scans (owner decision, 2026-12-14). A published failure, another failed
-job, or a run already rerun twice is left alone.
+job, or a head already rerun twice (across its CI runs) is left alone.
 
 `SessionResponse.playwright_url` was added in #1363 before the API rollout.
 Until staging publishes it, retain its optional nullable schema during snapshot

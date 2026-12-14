@@ -410,8 +410,9 @@ def rerun_unanswered_contract(pr: Pull, unchanged: Callable[[], bool]) -> bool:
     delay past the schema job's wait, and nothing else reruns a bot head. The first
     attempt is rerun at once; the second only once the consumer has published a
     contract status since its request (`consumer_scanned_since`), since a rerun inside
-    the same gap in its scans would time out again. A run with any other failed job,
-    a published failure, or a run already rerun twice is left alone.
+    the same gap in its scans would time out again. Reruns count across every CI run
+    of the head, and the request must be the failed attempt's own. A run with any other
+    failed job, a published failure, or a head already rerun twice is left alone.
     `unchanged` re-reads the PR right before the rerun: a run of an older head would
     share the schema job's concurrency group and cancel the new head's wait.
     """
@@ -421,23 +422,36 @@ def rerun_unanswered_contract(pr: Pull, unchanged: Callable[[], bool]) -> bool:
     if not ci:
         return False
     run = max(ci, key=lambda item: item["id"])
-    attempt = run["run_attempt"]
-    if run["status"] != "completed" or run["conclusion"] != "failure" or not 1 <= attempt <= CONTRACT_RERUNS:
+    # Reruns of this head so far, by this script or a person, in any of its CI runs.
+    reruns = sum(item["run_attempt"] - 1 for item in ci)
+    if (
+        run["status"] != "completed"
+        or run["conclusion"] != "failure"
+        or run["run_attempt"] < 1
+        or not 0 <= reruns < CONTRACT_RERUNS
+    ):
         return False
     jobs = api(f"repos/{REPOSITORY}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100")["jobs"]
     failed = {job["name"] for job in jobs if job["conclusion"] not in {"success", "skipped"}}
     if SCHEMA_JOB not in failed or not failed <= {SCHEMA_JOB, CI_GATE}:
         return False
     request = contract_unanswered(pr)
-    if request is None:
+    # Only the failed attempt's own request shows that it timed out waiting.
+    if request is None or timestamp(request["created_at"]) < timestamp(run["run_started_at"]):
         return False
-    if attempt > 1 and not consumer_scanned_since(request):
-        print(f"PR #{pr['number']}: no contract result arrived again; waiting for the consumer's scans to resume.")
-        return False
+    if reruns > 0:
+        if not consumer_scanned_since(request):
+            print(f"PR #{pr['number']}: no contract result arrived again; waiting for the consumer's scans to resume.")
+            return False
+        # The lookup takes a while: an answer for this head meanwhile is not a timeout.
+        if contract_unanswered(pr) != request:
+            return False
     if not unchanged():
         return False
     _ = gh("api", "--method", "POST", f"repos/{REPOSITORY}/actions/runs/{run['id']}/rerun-failed-jobs")
-    print(f"PR #{pr['number']}: no contract result arrived for its head; reran its failed CI jobs (attempt {attempt}).")
+    print(
+        f"PR #{pr['number']}: no contract result arrived for its head; reran its failed CI jobs (rerun {reruns + 1})."
+    )
     return True
 
 
