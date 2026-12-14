@@ -16,7 +16,7 @@ import sys
 import zipfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import NotRequired, TypedDict, cast
+from typing import NotRequired, TypedDict, TypeVar, cast
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -70,6 +70,9 @@ PUBLISHER_ENV = "SDK_SCHEMA_STATUS_ACTOR_ID"
 # once. Its request can fall into the same gap in the consumer's scheduled scans, so the
 # second is rerun only once the consumer has published a contract status since then.
 CONTRACT_RERUNS = 2
+
+
+T = TypeVar("T")
 
 
 class Repository(TypedDict):
@@ -361,11 +364,11 @@ def contract_unanswered(pr: Pull) -> Status | None:
     return None
 
 
-def paged(path: str) -> Iterator[dict[str, object]]:
-    """Every item of a REST list `path` (which asks for 100 per page), page by page."""
+def paged(path: str, _item: type[T]) -> Iterator[T]:
+    """Every item of a REST list `path` (which asks for 100 per page), page by page, typed as `_item`."""
     page = 1
     while True:
-        items = cast(list[dict[str, object]], api(f"{path}&page={page}"))
+        items = cast(list[T], api(f"{path}&page={page}"))
         yield from items
         if len(items) < 100:
             return
@@ -386,11 +389,11 @@ def consumer_scanned_since(request: Status) -> bool:
     if not re.fullmatch(r"[1-9][0-9]*", publisher):
         return False
     since = timestamp(request["created_at"])
-    for pull in cast(Iterator[Pull], paged(f"repos/{REPOSITORY}/pulls?state=open&base=main&per_page=100")):
+    for pull in paged(f"repos/{REPOSITORY}/pulls?state=open&base=main&per_page=100", Pull):
         head = pull["head"]
         if head["repo"] is None or head["repo"]["full_name"] != REPOSITORY:
             continue
-        for status in cast(Iterator[Status], paged(f"repos/{REPOSITORY}/commits/{head['sha']}/statuses?per_page=100")):
+        for status in paged(f"repos/{REPOSITORY}/commits/{head['sha']}/statuses?per_page=100", Status):
             # Newest first: every later status is older than the request too.
             if timestamp(status["created_at"]) <= since:
                 break
