@@ -7,6 +7,7 @@ Which actions succeed does not change: the look only runs once an action has fai
 """
 
 import asyncio
+from collections.abc import Collection
 from html import escape
 from urllib.parse import quote
 
@@ -543,6 +544,24 @@ async def test_a_timeout_on_a_page_that_navigated_does_not_say_nothing_matches(m
         return locator
 
     monkeypatch.setattr(execution_module, "_locate", locate_then_navigate)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
+        result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
+    assert not result.success
+    assert result.message == "Action timed out after 500ms"
+
+
+@pytest.mark.asyncio
+async def test_the_looks_after_a_timeout_share_one_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The look for what is in the way and the look for a matching element share `_IN_THE_WAY_S`: once the first one
+    used it up, the second does not get its own, and the message stays plain."""
+
+    async def slow_in_the_way(located: list[Locator], action: InteractionAction, secrets: Collection[str]) -> str:
+        await asyncio.sleep(0.3)
+        return ""
+
+    monkeypatch.setattr(execution_module, "_IN_THE_WAY_S", 0.2)
+    monkeypatch.setattr(execution_module, "_in_the_way", slow_in_the_way)
     async with NotteSession(headless=True) as session:
         _ = await session.window.page.goto(_url(FORM.format(inert="")))
         result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
