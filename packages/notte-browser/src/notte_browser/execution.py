@@ -579,6 +579,26 @@ async def _in_the_way(located: list[Locator], action: InteractionAction, secrets
             return ": the element is inert"
 
 
+async def _timeout_reason(
+    located: list[Locator], action: InteractionAction, secrets: Collection[str], start_url: str
+) -> str:
+    """Why an action on the element `located` timed out, for its message: what is in the element's way
+    (`_in_the_way`), or `: no element matches the selector` when the page the action started on, still at the URL
+    `start_url`, has no element the selector matches (a selector written for another layout of the page, such as its
+    desktop layout on a phone-sized viewport). Empty when neither is found within `_IN_THE_WAY_S`. A page that
+    navigated meanwhile is not looked at: the element may have been on the page the action started on."""
+    in_the_way = await _in_the_way(located, action, secrets)
+    if in_the_way or not located or located[0].page.url != start_url:
+        return in_the_way
+    try:
+        async with asyncio.timeout(_IN_THE_WAY_S):
+            if await located[0].count() == 0:
+                return ": no element matches the selector"
+    except (Error, TimeoutError):
+        pass
+    return ""
+
+
 class _InTheWay(Exception):
     """A failure of an action on a located element whose message should end with what is in the element's way
     (`_in_the_way`), raised inside the action's timeout. `error` builds the failure from that suffix, which
@@ -1199,6 +1219,8 @@ async def execute_interaction_action(
     closed_error: Error | None = None
     # the element once located, so that a failure can say what is in its way
     located: list[Locator] = []
+    # the page's URL when the action starts, so that a timeout can tell a selector that matches nothing on this page
+    start_url = window.page.url
     try:
         async with scope:
             try:
@@ -1232,7 +1254,7 @@ async def execute_interaction_action(
         if closed_error is not None:
             raise closed_error from e
         raise NotteTimeoutError(
-            message=f"Action timed out after {action.timeout}ms{await _in_the_way(located, action, secrets)}"
+            message=f"Action timed out after {action.timeout}ms{await _timeout_reason(located, action, secrets, start_url)}"
         ) from e
     except PlaywrightTimeoutError as e:
         # A step given the rest of the budget has a Playwright timeout that ends at the action's deadline too. The
@@ -1241,7 +1263,7 @@ async def execute_interaction_action(
         if asyncio.get_running_loop().time() < deadline - _DRIVER_TIMER_EARLY_S:
             raise
         raise NotteTimeoutError(
-            message=f"Action timed out after {action.timeout}ms{await _in_the_way(located, action, secrets)}"
+            message=f"Action timed out after {action.timeout}ms{await _timeout_reason(located, action, secrets, start_url)}"
         ) from e
     except _InTheWay as e:
         raise e.error(await _in_the_way(located, action, secrets)) from None
