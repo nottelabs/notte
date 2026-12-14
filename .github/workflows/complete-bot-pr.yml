@@ -12,7 +12,7 @@ on:
     - cron: '17,47 * * * *'
 
 permissions:
-  # Write only to rerun a bot head's CI once when no contract result arrived for it.
+  # Write only to rerun a bot head's CI when no contract result arrived for it.
   actions: write
   checks: read
   contents: read
@@ -51,8 +51,10 @@ jobs:
           permission-pull-requests: write
       - name: Complete owned bot PRs whose checks and reviews passed
         env:
-          # Reads (reviews, checks, producer runs) and the one CI rerun use the workflow token; only the merge uses the bot's.
+          # Reads (reviews, checks, producer runs) and the CI reruns use the workflow token; only the merge uses the bot's.
           GH_TOKEN: ${{ github.token }}
+          # The consumer's public result publisher: its results show its scans run again.
+          SDK_SCHEMA_STATUS_ACTOR_ID: ${{ vars.SDK_SCHEMA_STATUS_ACTOR_ID }}
           MERGE_GH_TOKEN: ${{ steps.app.outputs.token }}
           MERGE_APP_SLUG: ${{ steps.app.outputs.app-slug }}
           # Optional: a repository writer's token that approves attested heads whose checks passed.

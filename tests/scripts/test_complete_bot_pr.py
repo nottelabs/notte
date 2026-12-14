@@ -1624,8 +1624,27 @@ def contract_status(**fields):
         "state": "pending",
         "description": "request " + "c" * 32,
         "creator": {"login": bot.ACTIONS_BOT},
+        "created_at": "2026-12-14T00:22:20Z",
     }
     return {**status, **fields}
+
+
+PUBLISHER = 41898282
+
+
+def published(created_at, **fields):
+    """A result the consumer published, on any head."""
+    result = {
+        "state": "failure",
+        "description": "request " + "d" * 32 + ": failed (schema 0123456789abcdef)",
+        "creator": {"login": "publisher", "id": PUBLISHER},
+        "created_at": created_at,
+    }
+    return contract_status(**{**result, **fields})
+
+
+def open_pull(sha, repository=bot.REPOSITORY):
+    return {"head": {"sha": sha, "ref": "feature", "repo": {"full_name": repository} if repository else None}}
 
 
 def rerun(fixture, runs, jobs=None, statuses=None, current=True):
@@ -1688,7 +1707,8 @@ def test_a_head_without_a_contract_request_is_not_rerun(fixture):
 @pytest.mark.parametrize(
     "run",
     [
-        ci_run(run_attempt=2),  # Already rerun, by this script or a person.
+        ci_run(run_attempt=3),  # Already rerun twice, by this script or a person.
+        ci_run(run_attempt=0),
         ci_run(status="in_progress", conclusion=None),
         ci_run(conclusion="success"),
         ci_run(conclusion="cancelled"),
@@ -1737,3 +1757,83 @@ def test_the_rerun_targets_the_jobs_and_status_the_schema_waiter_uses():
     waiter = (ROOT / "scripts/ci_schema_status.py").read_text()
     assert f'CONTEXT = "{bot.SCHEMA_CONTEXT}"' in waiter
     assert 'description = f"request {request_id}"' in waiter and "uuid.uuid4().hex" in waiter
+
+
+def second_rerun(fixture, monkeypatch, pulls, head_statuses, current=True, publisher=str(PUBLISHER)):
+    if publisher is None:
+        monkeypatch.delenv(bot.PUBLISHER_ENV, raising=False)
+    else:
+        monkeypatch.setenv(bot.PUBLISHER_ENV, publisher)
+    responses = [
+        {"workflow_runs": [ci_run(run_attempt=2)]},
+        ci_jobs("schema", "tests"),
+        [contract_status(), contract_status(created_at="2026-12-14T00:01:29Z")],
+        pulls,
+        *head_statuses,
+    ]
+    with (
+        patch.object(bot, "api", side_effect=responses) as api,
+        patch.object(bot, "gh", return_value=b"") as gh,
+    ):
+        result = bot.rerun_unanswered_contract(fixture[0], lambda: current)
+    return result, api, gh
+
+
+def test_a_second_unanswered_attempt_is_rerun_once_the_consumer_published_since_its_request(fixture, monkeypatch):
+    # The consumer's scan came back and answered another PR after this head's request.
+    result, api, gh = second_rerun(
+        fixture,
+        monkeypatch,
+        [open_pull(HEAD), open_pull(OTHER)],
+        [[contract_status()], [published("2026-12-14T00:46:54Z")]],
+    )
+    assert result
+    assert api.call_args_list[3].args[0] == f"repos/{bot.REPOSITORY}/pulls?state=open&base=main&per_page=100"
+    assert api.call_args_list[5].args[0] == f"repos/{bot.REPOSITORY}/commits/{OTHER}/statuses?per_page=100"
+    gh.assert_called_once_with("api", "--method", "POST", f"repos/{bot.REPOSITORY}/actions/runs/7/rerun-failed-jobs")
+
+
+@pytest.mark.parametrize(
+    "pulls,head_statuses",
+    [
+        # No open PR got a result since the request: the scans have not resumed.
+        ([open_pull(OTHER)], [[published("2026-12-14T00:20:00Z")]]),
+        ([open_pull(OTHER)], [[published("2026-12-14T00:22:20Z")]]),
+        ([], []),
+        # Only the trusted publisher's statuses, in the contract context, count.
+        ([open_pull(OTHER)], [[published("2026-12-14T00:46:54Z", creator={"login": "publisher", "id": 1})]]),
+        ([open_pull(OTHER)], [[published("2026-12-14T00:46:54Z", creator={"login": "publisher"})]]),
+        ([open_pull(OTHER)], [[published("2026-12-14T00:46:54Z", context="other")]]),
+        # The consumer scans only this repository's branches.
+        ([open_pull(OTHER, "fork/notte"), open_pull(OTHER, None)], []),
+    ],
+)
+def test_a_second_attempt_is_not_rerun_until_the_consumer_published_since_its_request(
+    fixture, monkeypatch, pulls, head_statuses
+):
+    result, _, gh = second_rerun(fixture, monkeypatch, pulls, head_statuses)
+    assert not result
+    gh.assert_not_called()
+
+
+@pytest.mark.parametrize("publisher", [None, "", "0", "abc"])
+def test_a_second_attempt_is_not_rerun_without_the_trusted_publisher(fixture, monkeypatch, publisher):
+    result, api, gh = second_rerun(fixture, monkeypatch, [open_pull(OTHER)], [], publisher=publisher)
+    assert not result
+    assert api.call_count == 3
+    gh.assert_not_called()
+
+
+def test_a_second_attempt_of_a_moved_head_is_not_rerun(fixture, monkeypatch):
+    result, _, gh = second_rerun(
+        fixture, monkeypatch, [open_pull(OTHER)], [[published("2026-12-14T00:46:54Z")]], current=False
+    )
+    assert not result
+    gh.assert_not_called()
+
+
+def test_the_completion_workflow_passes_the_publisher_the_schema_waiter_trusts():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/complete-bot-pr.yml").read_text())
+    ci = yaml.safe_load((ROOT / bot.CI_WORKFLOW).read_text())
+    expected = ci["jobs"][bot.SCHEMA_JOB]["steps"][-1]["env"][bot.PUBLISHER_ENV]
+    assert workflow["jobs"]["complete"]["steps"][-1]["env"][bot.PUBLISHER_ENV] == expected

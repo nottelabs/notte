@@ -6,6 +6,7 @@ with other commits on top of it merges only once Greptile or a writer approves i
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import json
 import os
@@ -63,6 +64,12 @@ SCHEMA_JOB = "schema"
 SCHEMA_CONTEXT = "SDK schema round trip"
 SCHEMA_REQUEST = re.compile(r"request [0-9a-f]{32}")
 ACTIONS_BOT = "github-actions[bot]"
+# The public user ID of the consumer's result publisher, the one the schema waiter trusts.
+PUBLISHER_ENV = "SDK_SCHEMA_STATUS_ACTOR_ID"
+# CI attempts that may be rerun when no contract result arrived. The first is rerun at
+# once. Its request can fall into the same gap in the consumer's scheduled scans, so the
+# second is rerun only once the consumer has published a contract status since then.
+CONTRACT_RERUNS = 2
 
 
 class Repository(TypedDict):
@@ -107,6 +114,7 @@ class Status(TypedDict):
     state: str
     description: str | None
     creator: User | None
+    created_at: str
 
 
 class Producer(TypedDict):
@@ -335,28 +343,65 @@ def checks_passed(pr: Pull) -> bool:
     return True
 
 
-def contract_unanswered(pr: Pull) -> bool:
-    """Whether the head's newest contract status is still the CI job's own request, with no result."""
+def contract_unanswered(pr: Pull) -> Status | None:
+    """The head's newest contract status when it is still the CI job's own request, with no result."""
     statuses = cast(list[Status], api(f"repos/{REPOSITORY}/commits/{pr['head']['sha']}/statuses?per_page=100"))
     # Newest first. A result, or the consumer's own re-check request, means it answered.
     for status in statuses:
         if status["context"] == SCHEMA_CONTEXT:
             creator = status["creator"]
-            return (
+            if (
                 status["state"] == "pending"
                 and creator is not None
                 and creator["login"] == ACTIONS_BOT
                 and SCHEMA_REQUEST.fullmatch(status["description"] or "") is not None
-            )
+            ):
+                return status
+            return None
+    return None
+
+
+def timestamp(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def consumer_scanned_since(request: Status) -> bool:
+    """Whether the consumer published a contract status on an open PR's head after `request`.
+
+    Only a scan publishes, so this shows the scans run again. Without such a status
+    (or without the publisher's ID) a second rerun would wait in the same gap.
+    """
+    publisher = os.environ.get(PUBLISHER_ENV, "")
+    if not re.fullmatch(r"[1-9][0-9]*", publisher):
+        return False
+    since = timestamp(request["created_at"])
+    pulls = cast(list[Pull], api(f"repos/{REPOSITORY}/pulls?state=open&base=main&per_page=100"))
+    for pull in pulls:
+        head = pull["head"]
+        if head["repo"] is None or head["repo"]["full_name"] != REPOSITORY:
+            continue
+        statuses = cast(list[Status], api(f"repos/{REPOSITORY}/commits/{head['sha']}/statuses?per_page=100"))
+        for status in statuses:
+            creator = status["creator"]
+            if (
+                status["context"] == SCHEMA_CONTEXT
+                and creator is not None
+                and creator.get("id") == int(publisher)
+                and timestamp(status["created_at"]) > since
+            ):
+                return True
     return False
 
 
 def rerun_unanswered_contract(pr: Pull, unchanged: Callable[[], bool]) -> bool:
-    """Rerun the head's CI once when its schema job failed only because no contract result arrived.
+    """Rerun the head's CI when its schema job failed only because no contract result arrived.
 
     The consumer answers contract requests from a scheduled scan that GitHub can
-    delay past the schema job's wait, and nothing else reruns a bot head. A run
-    with any other failed job, a published failure, or a run already rerun is left alone.
+    delay past the schema job's wait, and nothing else reruns a bot head. The first
+    attempt is rerun at once; the second only once the consumer has published a
+    contract status since its request (`consumer_scanned_since`), since a rerun inside
+    the same gap in its scans would time out again. A run with any other failed job,
+    a published failure, or a run already rerun twice is left alone.
     `unchanged` re-reads the PR right before the rerun: a run of an older head would
     share the schema job's concurrency group and cancel the new head's wait.
     """
@@ -366,16 +411,23 @@ def rerun_unanswered_contract(pr: Pull, unchanged: Callable[[], bool]) -> bool:
     if not ci:
         return False
     run = max(ci, key=lambda item: item["id"])
-    if run["status"] != "completed" or run["conclusion"] != "failure" or run["run_attempt"] != 1:
+    attempt = run["run_attempt"]
+    if run["status"] != "completed" or run["conclusion"] != "failure" or not 1 <= attempt <= CONTRACT_RERUNS:
         return False
     jobs = api(f"repos/{REPOSITORY}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100")["jobs"]
     failed = {job["name"] for job in jobs if job["conclusion"] not in {"success", "skipped"}}
     if SCHEMA_JOB not in failed or not failed <= {SCHEMA_JOB, CI_GATE}:
         return False
-    if not contract_unanswered(pr) or not unchanged():
+    request = contract_unanswered(pr)
+    if request is None:
+        return False
+    if attempt > 1 and not consumer_scanned_since(request):
+        print(f"PR #{pr['number']}: no contract result arrived again; waiting for the consumer's scans to resume.")
+        return False
+    if not unchanged():
         return False
     _ = gh("api", "--method", "POST", f"repos/{REPOSITORY}/actions/runs/{run['id']}/rerun-failed-jobs")
-    print(f"PR #{pr['number']}: no contract result arrived for its head; reran its failed CI jobs once.")
+    print(f"PR #{pr['number']}: no contract result arrived for its head; reran its failed CI jobs (attempt {attempt}).")
     return True
 
 
