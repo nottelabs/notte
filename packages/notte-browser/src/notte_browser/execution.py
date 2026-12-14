@@ -586,15 +586,15 @@ async def _timeout_reason(
     (`_in_the_way`), or `: no element matches the selector` when the page the action started on, still at the URL
     `start_url`, has no element the selector matches (a selector written for another layout of the page, such as its
     desktop layout on a phone-sized viewport). Empty when neither is found within `_IN_THE_WAY_S`, which both looks
-    share. A page that navigated meanwhile is not looked at: the element may have been on the page the action
-    started on."""
+    share. A page that navigated meanwhile, before or during the look, keeps the plain message: the element may have
+    been on the page the action started on."""
     deadline = asyncio.get_running_loop().time() + _IN_THE_WAY_S
     in_the_way = await _in_the_way(located, action, secrets)
     if in_the_way or not located or located[0].page.url != start_url:
         return in_the_way
     try:
         async with asyncio.timeout_at(deadline):
-            if await located[0].count() == 0:
+            if await located[0].count() == 0 and located[0].page.url == start_url:
                 return ": no element matches the selector"
     except (Error, TimeoutError):
         pass

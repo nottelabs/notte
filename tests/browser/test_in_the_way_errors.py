@@ -552,6 +552,35 @@ async def test_a_timeout_on_a_page_that_navigated_does_not_say_nothing_matches(m
 
 
 @pytest.mark.asyncio
+async def test_a_page_that_navigates_during_the_look_does_not_say_nothing_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page's URL is read again once the look for a matching element answered: a page that navigated while it
+    looked is not the page the action started on."""
+    looking: list[bool] = []
+    count = Locator.count
+
+    async def nothing_in_the_way(located: list[Locator], action: InteractionAction, secrets: Collection[str]) -> str:
+        looking.append(True)
+        return ""
+
+    async def count_then_navigate(self: Locator) -> int:
+        matches = await count(self)
+        if looking:
+            _ = await self.page.goto("about:blank")
+        return matches
+
+    monkeypatch.setattr(execution_module, "_in_the_way", nothing_in_the_way)
+    monkeypatch.setattr(Locator, "count", count_then_navigate)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
+        result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
+    assert not result.success
+    assert looking
+    assert result.message == "Action timed out after 500ms"
+
+
+@pytest.mark.asyncio
 async def test_the_looks_after_a_timeout_share_one_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     """The look for what is in the way and the look for a matching element share `_IN_THE_WAY_S`: once the first one
     used it up, the second does not get its own, and the message stays plain."""
