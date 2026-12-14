@@ -1788,8 +1788,8 @@ def test_a_second_unanswered_attempt_is_rerun_once_the_consumer_published_since_
         [[contract_status()], [published("2026-12-14T00:46:54Z")]],
     )
     assert result
-    assert api.call_args_list[3].args[0] == f"repos/{bot.REPOSITORY}/pulls?state=open&base=main&per_page=100"
-    assert api.call_args_list[5].args[0] == f"repos/{bot.REPOSITORY}/commits/{OTHER}/statuses?per_page=100"
+    assert api.call_args_list[3].args[0] == f"repos/{bot.REPOSITORY}/pulls?state=open&base=main&per_page=100&page=1"
+    assert api.call_args_list[5].args[0] == f"repos/{bot.REPOSITORY}/commits/{OTHER}/statuses?per_page=100&page=1"
     gh.assert_called_once_with("api", "--method", "POST", f"repos/{bot.REPOSITORY}/actions/runs/7/rerun-failed-jobs")
 
 
@@ -1837,3 +1837,30 @@ def test_the_completion_workflow_passes_the_publisher_the_schema_waiter_trusts()
     ci = yaml.safe_load((ROOT / bot.CI_WORKFLOW).read_text())
     expected = ci["jobs"][bot.SCHEMA_JOB]["steps"][-1]["env"][bot.PUBLISHER_ENV]
     assert workflow["jobs"]["complete"]["steps"][-1]["env"][bot.PUBLISHER_ENV] == expected
+
+
+def test_scan_evidence_is_read_past_the_first_page_of_pulls_and_statuses(fixture, monkeypatch):
+    newer = contract_status(context="other", created_at="2026-12-14T00:50:00Z")
+    pulls = [open_pull(OTHER, "fork/notte")] * 100
+    result, api, gh = second_rerun(
+        fixture,
+        monkeypatch,
+        pulls,
+        [[open_pull(OTHER)], [newer] * 100, [published("2026-12-14T00:46:54Z")]],
+    )
+    assert result
+    assert [call.args[0].rsplit("&", 1)[1] for call in api.call_args_list[3:]] == [
+        "page=1",
+        "page=2",
+        "page=1",
+        "page=2",
+    ]
+    gh.assert_called_once()
+
+
+def test_statuses_older_than_the_request_end_a_head_s_scan(fixture, monkeypatch):
+    older = contract_status(context="other", created_at="2026-12-14T00:10:00Z")
+    result, api, gh = second_rerun(fixture, monkeypatch, [open_pull(OTHER)], [[older] * 100])
+    assert not result
+    assert api.call_count == 5
+    gh.assert_not_called()

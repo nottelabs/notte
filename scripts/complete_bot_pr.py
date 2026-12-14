@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
@@ -361,6 +361,17 @@ def contract_unanswered(pr: Pull) -> Status | None:
     return None
 
 
+def paged(path: str) -> Iterator[dict[str, object]]:
+    """Every item of a REST list `path` (which asks for 100 per page), page by page."""
+    page = 1
+    while True:
+        items = cast(list[dict[str, object]], api(f"{path}&page={page}"))
+        yield from items
+        if len(items) < 100:
+            return
+        page += 1
+
+
 def timestamp(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
@@ -375,20 +386,16 @@ def consumer_scanned_since(request: Status) -> bool:
     if not re.fullmatch(r"[1-9][0-9]*", publisher):
         return False
     since = timestamp(request["created_at"])
-    pulls = cast(list[Pull], api(f"repos/{REPOSITORY}/pulls?state=open&base=main&per_page=100"))
-    for pull in pulls:
+    for pull in cast(Iterator[Pull], paged(f"repos/{REPOSITORY}/pulls?state=open&base=main&per_page=100")):
         head = pull["head"]
         if head["repo"] is None or head["repo"]["full_name"] != REPOSITORY:
             continue
-        statuses = cast(list[Status], api(f"repos/{REPOSITORY}/commits/{head['sha']}/statuses?per_page=100"))
-        for status in statuses:
+        for status in cast(Iterator[Status], paged(f"repos/{REPOSITORY}/commits/{head['sha']}/statuses?per_page=100")):
+            # Newest first: every later status is older than the request too.
+            if timestamp(status["created_at"]) <= since:
+                break
             creator = status["creator"]
-            if (
-                status["context"] == SCHEMA_CONTEXT
-                and creator is not None
-                and creator.get("id") == int(publisher)
-                and timestamp(status["created_at"]) > since
-            ):
+            if status["context"] == SCHEMA_CONTEXT and creator is not None and creator.get("id") == int(publisher):
                 return True
     return False
 
