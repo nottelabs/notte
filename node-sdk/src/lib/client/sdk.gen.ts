@@ -91,17 +91,6 @@ export const sessionStart = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Session Steps
- *
- * List a session's steps (actions and observations), oldest first, one page at a time, in the format of the `steps` of the session status. Pass the response's `next_cursor` as `cursor` to read the next page; it is null when the page ends with the session's latest step. A cursor is opaque and belongs to the session it was returned for. A request whose cursor no longer applies answers 400 `SessionStepsCursorExpiredError`: restart without a cursor.
- */
-export const sessionSteps = <ThrowOnError extends boolean = false>(options: Options<SessionStepsData, ThrowOnError>): RequestResult<SessionStepsResponses, SessionStepsErrors, ThrowOnError> => (options.client ?? client).get<SessionStepsResponses, SessionStepsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/steps',
-    ...options
-});
-
-/**
  * Session Profile Save
  */
 export const sessionProfileSave = <ThrowOnError extends boolean = false>(options: Options<SessionProfileSaveData, ThrowOnError>): RequestResult<SessionProfileSaveResponses, SessionProfileSaveErrors, ThrowOnError> => (options.client ?? client).post<SessionProfileSaveResponses, SessionProfileSaveErrors, ThrowOnError>({
@@ -343,42 +332,6 @@ export const downloadSessionFile = <ThrowOnError extends boolean = false>(option
 });
 
 /**
- * List Shares
- */
-export const listShares = <ThrowOnError extends boolean = false>(options: Options<ListSharesData, ThrowOnError>): RequestResult<ListSharesResponses, ListSharesErrors, ThrowOnError> => (options.client ?? client).get<ListSharesResponses, ListSharesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/shares',
-    ...options
-});
-
-/**
- * Create Share
- */
-export const createShare = <ThrowOnError extends boolean = false>(options: Options<CreateShareData, ThrowOnError>): RequestResult<CreateShareResponses, CreateShareErrors, ThrowOnError> => (options.client ?? client).post<CreateShareResponses, CreateShareErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/shares',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Revoke Share
- */
-export const revokeShare = <ThrowOnError extends boolean = false>(options: Options<RevokeShareData, ThrowOnError>): RequestResult<RevokeShareResponses, RevokeShareErrors, ThrowOnError> => (options.client ?? client).delete<RevokeShareResponses, RevokeShareErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sessions/{session_id}/shares/{share_id}',
-    ...options
-});
-
-/**
- * Shared Session
- */
-export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
-
-/**
  * Connect Payment Wallet
  */
 export const connectPaymentWallet = <ThrowOnError extends boolean = false>(options: Options<ConnectPaymentWalletData, ThrowOnError>): RequestResult<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError> => (options.client ?? client).post<ConnectPaymentWalletResponses, ConnectPaymentWalletErrors, ThrowOnError>({
@@ -423,15 +376,6 @@ export const createPayment = <ThrowOnError extends boolean = false>(options: Opt
 export const getPaymentWalletConnection = <ThrowOnError extends boolean = false>(options?: Options<GetPaymentWalletConnectionData, ThrowOnError>): RequestResult<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError> => (options?.client ?? client).get<GetPaymentWalletConnectionResponses, GetPaymentWalletConnectionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/payments/connection',
-    ...options
-});
-
-/**
- * Get Payment
- */
-export const getPayment = <ThrowOnError extends boolean = false>(options: Options<GetPaymentData, ThrowOnError>): RequestResult<GetPaymentResponses, GetPaymentErrors, ThrowOnError> => (options.client ?? client).get<GetPaymentResponses, GetPaymentErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payments/{payment_id}',
     ...options
 });
 
@@ -1314,6 +1258,15 @@ export const listPaymentRequests = <ThrowOnError extends boolean = false>(option
 });
 
 /**
+ * Get Payment
+ */
+export const getPayment = <ThrowOnError extends boolean = false>(options: Options<GetPaymentData, ThrowOnError>): RequestResult<GetPaymentResponses, GetPaymentErrors, ThrowOnError> => (options.client ?? client).get<GetPaymentResponses, GetPaymentErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/payments/{payment_id}',
+    ...options
+});
+
+/**
  * List Personas
  *
  * Retrieves all active personas associated to the user's account.
@@ -1698,6 +1651,15 @@ export const deleteSecret = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Shared Session
+ */
+export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-shares/view',
+    ...options
+});
+
+/**
  * List Sessions
  *
  * List all sessions for the authenticated user.
@@ -1826,6 +1788,48 @@ export const sessionMouseReplay = <ThrowOnError extends boolean = false>(options
 export const sessionResume = <ThrowOnError extends boolean = false>(options: Options<SessionResumeData, ThrowOnError>): RequestResult<SessionResumeResponses, SessionResumeErrors, ThrowOnError> => (options.client ?? client).post<SessionResumeResponses, SessionResumeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/sessions/{session_id}/resume',
+    ...options
+});
+
+/**
+ * List Shares
+ */
+export const listShares = <ThrowOnError extends boolean = false>(options: Options<ListSharesData, ThrowOnError>): RequestResult<ListSharesResponses, ListSharesErrors, ThrowOnError> => (options.client ?? client).get<ListSharesResponses, ListSharesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares',
+    ...options
+});
+
+/**
+ * Create Share
+ */
+export const createShare = <ThrowOnError extends boolean = false>(options: Options<CreateShareData, ThrowOnError>): RequestResult<CreateShareResponses, CreateShareErrors, ThrowOnError> => (options.client ?? client).post<CreateShareResponses, CreateShareErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Revoke Share
+ */
+export const revokeShare = <ThrowOnError extends boolean = false>(options: Options<RevokeShareData, ThrowOnError>): RequestResult<RevokeShareResponses, RevokeShareErrors, ThrowOnError> => (options.client ?? client).delete<RevokeShareResponses, RevokeShareErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/shares/{share_id}',
+    ...options
+});
+
+/**
+ * Session Steps
+ *
+ * List a session's steps (actions and observations), oldest first, one page at a time, in the format of the `steps` of the session status. Pass the response's `next_cursor` as `cursor` to read the next page; it is null when the page ends with the session's latest step. A cursor is opaque and belongs to the session it was returned for. A request whose cursor no longer applies answers 400 `SessionStepsCursorExpiredError`: restart without a cursor.
+ */
+export const sessionSteps = <ThrowOnError extends boolean = false>(options: Options<SessionStepsData, ThrowOnError>): RequestResult<SessionStepsResponses, SessionStepsErrors, ThrowOnError> => (options.client ?? client).get<SessionStepsResponses, SessionStepsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{session_id}/steps',
     ...options
 });
 

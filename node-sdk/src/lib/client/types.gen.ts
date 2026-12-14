@@ -2036,16 +2036,6 @@ export type CreateMonitor = {
 };
 
 /**
- * CreateShareRequest
- */
-export type CreateShareRequest = {
-    /**
-     * Expires In Minutes
-     */
-    expires_in_minutes?: number;
-};
-
-/**
  * DataScrapeRequest
  */
 export type DataScrapeRequest = {
@@ -6395,26 +6385,6 @@ export type SessionResponse = {
 };
 
 /**
- * SessionStepsResponse
- */
-export type SessionStepsResponse = {
-    /**
-     * Steps
-     *
-     * The session's steps on this page, oldest first, in the format of the session status `steps`.
-     */
-    steps: Array<{
-        [key: string]: unknown;
-    }>;
-    /**
-     * Next Cursor
-     *
-     * Pass as `cursor` to read the next page. Null when the page ends with the session's latest step; an active session can add more later.
-     */
-    next_cursor: string | null;
-};
-
-/**
  * SessionTagLimit
  */
 export type SessionTagLimit = {
@@ -7588,6 +7558,23 @@ export type ConditionalFunctionRollbackRequest = {
 };
 
 /**
+ * CreateShareRequest
+ */
+export type CreateShareRequest = {
+    /**
+     * Expires In Minutes
+     */
+    expires_in_minutes?: number;
+};
+
+/**
+ * Response Create Share Sessions  Session Id  Shares Post
+ */
+export type CreateShareResponse = {
+    [key: string]: unknown;
+};
+
+/**
  * Credential
  */
 export type Credential = {
@@ -8722,6 +8709,13 @@ export type ListCredentialsResponse = {
      * URLs for which we hold credentials
      */
     credentials: Array<Credential>;
+};
+
+/**
+ * Response List Shares Sessions  Session Id  Shares Get
+ */
+export type ListSharesResponse = {
+    [key: string]: unknown;
 };
 
 /**
@@ -10076,6 +10070,33 @@ export type SessionProfilePreviewResponse = {
      * Cookie Domains
      */
     cookie_domains?: Array<string> | null;
+};
+
+/**
+ * SessionStepsResponse
+ */
+export type SessionStepsResponse = {
+    /**
+     * Steps
+     *
+     * The session's steps on this page, oldest first, in the format of the session status `steps`.
+     */
+    steps: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the next page. Null when the page ends with the session's latest step; an active session can add more later.
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * Response Shared Session Session Shares View Get
+ */
+export type SharedSessionResponse = {
+    [key: string]: unknown;
 };
 
 /**
@@ -12983,59 +13004,6 @@ export type SessionStartResponses = {
 
 export type SessionStartResponse = SessionStartResponses[keyof SessionStartResponses];
 
-export type SessionStepsData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Session Id
-         */
-        session_id: string;
-    };
-    query?: {
-        /**
-         * Cursor
-         *
-         * The `next_cursor` of the previous page
-         */
-        cursor?: string | null;
-        /**
-         * Limit
-         *
-         * Maximum number of steps to return
-         */
-        limit?: number;
-    };
-    url: '/sessions/{session_id}/steps';
-};
-
-export type SessionStepsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SessionStepsError = SessionStepsErrors[keyof SessionStepsErrors];
-
-export type SessionStepsResponses = {
-    /**
-     * Successful Response
-     */
-    200: SessionStepsResponse;
-};
-
-export type SessionStepsResponse2 = SessionStepsResponses[keyof SessionStepsResponses];
-
 export type SessionProfileSaveData = {
     body: SessionProfileSaveRequest;
     headers?: {
@@ -13971,173 +13939,6 @@ export type DownloadSessionFileResponses = {
     200: unknown;
 };
 
-export type ListSharesData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Session Id
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/sessions/{session_id}/shares';
-};
-
-export type ListSharesErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ListSharesError = ListSharesErrors[keyof ListSharesErrors];
-
-export type ListSharesResponses = {
-    /**
-     * Response List Shares Sessions  Session Id  Shares Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type ListSharesResponse = ListSharesResponses[keyof ListSharesResponses];
-
-export type CreateShareData = {
-    body: CreateShareRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Session Id
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/sessions/{session_id}/shares';
-};
-
-export type CreateShareErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateShareError = CreateShareErrors[keyof CreateShareErrors];
-
-export type CreateShareResponses = {
-    /**
-     * Response Create Share Sessions  Session Id  Shares Post
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type CreateShareResponse = CreateShareResponses[keyof CreateShareResponses];
-
-export type RevokeShareData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Session Id
-         */
-        session_id: string;
-        /**
-         * Share Id
-         */
-        share_id: string;
-    };
-    query?: never;
-    url: '/sessions/{session_id}/shares/{share_id}';
-};
-
-export type RevokeShareErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type RevokeShareError = RevokeShareErrors[keyof RevokeShareErrors];
-
-export type RevokeShareResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
-
-export type SharedSessionData = {
-    body?: never;
-    headers: {
-        /**
-         * Authorization
-         */
-        authorization: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/session-shares/view';
-};
-
-export type SharedSessionErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SharedSessionError = SharedSessionErrors[keyof SharedSessionErrors];
-
-export type SharedSessionResponses = {
-    /**
-     * Response Shared Session Session Shares View Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type SharedSessionResponse = SharedSessionResponses[keyof SharedSessionResponses];
-
 export type ConnectPaymentWalletData = {
     body: PaymentConnectRequest;
     headers?: {
@@ -14308,46 +14109,6 @@ export type GetPaymentWalletConnectionResponses = {
 };
 
 export type GetPaymentWalletConnectionResponse = GetPaymentWalletConnectionResponses[keyof GetPaymentWalletConnectionResponses];
-
-export type GetPaymentData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Payment Id
-         */
-        payment_id: string;
-    };
-    query?: never;
-    url: '/payments/{payment_id}';
-};
-
-export type GetPaymentErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPaymentError = GetPaymentErrors[keyof GetPaymentErrors];
-
-export type GetPaymentResponses = {
-    /**
-     * Successful Response
-     */
-    200: PaymentResponse;
-};
-
-export type GetPaymentResponse = GetPaymentResponses[keyof GetPaymentResponses];
 
 export type ManagedCheckoutRunStartData = {
     body: ManagedCheckoutRunRequest;
@@ -18429,6 +18190,46 @@ export type ListPaymentRequestsResponses = {
 
 export type ListPaymentRequestsResponse = ListPaymentRequestsResponses[keyof ListPaymentRequestsResponses];
 
+export type GetPaymentData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Payment Id
+         */
+        payment_id: string;
+    };
+    query?: never;
+    url: '/payments/{payment_id}';
+};
+
+export type GetPaymentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPaymentError = GetPaymentErrors[keyof GetPaymentErrors];
+
+export type GetPaymentResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaymentResponse;
+};
+
+export type GetPaymentResponse = GetPaymentResponses[keyof GetPaymentResponses];
+
 export type ListPersonasData = {
     body?: never;
     headers?: {
@@ -19470,6 +19271,37 @@ export type DeleteSecretResponses = {
 
 export type DeleteSecretResponse = DeleteSecretResponses[keyof DeleteSecretResponses];
 
+export type SharedSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * Authorization
+         */
+        authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/session-shares/view';
+};
+
+export type SharedSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SharedSessionError = SharedSessionErrors[keyof SharedSessionErrors];
+
+export type SharedSessionResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedSessionResponse;
+};
+
+export type SharedSessionResponse2 = SharedSessionResponses[keyof SharedSessionResponses];
+
 export type ListSessionsData = {
     body?: never;
     headers?: {
@@ -19894,6 +19726,183 @@ export type SessionResumeResponses = {
 };
 
 export type SessionResumeResponse = SessionResumeResponses[keyof SessionResumeResponses];
+
+export type ListSharesData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type ListSharesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListSharesError = ListSharesErrors[keyof ListSharesErrors];
+
+export type ListSharesResponses = {
+    /**
+     * Successful Response
+     */
+    200: ListSharesResponse;
+};
+
+export type ListSharesResponse2 = ListSharesResponses[keyof ListSharesResponses];
+
+export type CreateShareData = {
+    body: CreateShareRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares';
+};
+
+export type CreateShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateShareError = CreateShareErrors[keyof CreateShareErrors];
+
+export type CreateShareResponses = {
+    /**
+     * Successful Response
+     */
+    200: CreateShareResponse;
+};
+
+export type CreateShareResponse2 = CreateShareResponses[keyof CreateShareResponses];
+
+export type RevokeShareData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/sessions/{session_id}/shares/{share_id}';
+};
+
+export type RevokeShareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevokeShareError = RevokeShareErrors[keyof RevokeShareErrors];
+
+export type RevokeShareResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
+
+export type SessionStepsData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * Maximum number of steps to return
+         */
+        limit?: number;
+    };
+    url: '/sessions/{session_id}/steps';
+};
+
+export type SessionStepsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SessionStepsError = SessionStepsErrors[keyof SessionStepsErrors];
+
+export type SessionStepsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionStepsResponse;
+};
+
+export type SessionStepsResponse2 = SessionStepsResponses[keyof SessionStepsResponses];
 
 export type GetUsageData = {
     body?: never;
