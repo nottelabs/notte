@@ -15254,11 +15254,6 @@
             "description": "Validation Error"
           }
         },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
         "summary": "Shared Session",
         "tags": [
           "session sharing"
