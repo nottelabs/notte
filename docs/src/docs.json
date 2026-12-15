@@ -19,6 +19,10 @@
   "seo.indexing": "all",
   "redirects": [
     {
+      "source": "/legal/bug-bounty",
+      "destination": "https://www.notte.cc/security"
+    },
+    {
       "source": "/concepts",
       "destination": "/quickstart"
     },
@@ -947,8 +951,7 @@
             "pages": [
               "trust-center",
               "legal/terms",
-              "legal/privacy",
-              "legal/bug-bounty"
+              "legal/privacy"
             ]
           },
           {
