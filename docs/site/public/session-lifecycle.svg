@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 202">
+  <title>Typical session lifecycle</title>
+  <rect width="400" height="202" rx="9" fill="#171716"/>
+  <g fill="none" stroke="#858580" stroke-width="1.3">
+    <path d="M200 43v29m-4-4 4 4 4-4M200 109v19H70v27m130-27v27m0-27h130v27"/>
+    <path d="m66 151 4 4 4-4m122 0 4 4 4-4m122 0 4 4 4-4"/>
+  </g>
+  <g fill="#242423" stroke="#41413f">
+    <rect x="111" y="12" width="178" height="31" rx="6"/>
+    <rect x="138" y="76" width="124" height="33" rx="6" fill="#103324" stroke="#218754"/>
+    <rect x="14" y="159" width="112" height="31" rx="6"/>
+    <rect x="144" y="159" width="112" height="31" rx="6"/>
+    <rect x="274" y="159" width="112" height="31" rx="6"/>
+  </g>
+  <g text-anchor="middle" font-family="ui-monospace,monospace" font-size="13" fill="#eeeeec">
+    <text x="200" y="32">authenticating</text>
+    <text x="211" y="61" text-anchor="start" font-family="system-ui" font-size="11" fill="#b2b2ae">Optional sign-in</text>
+    <text x="200" y="97" fill="#50e998">active</text>
+    <text x="70" y="179">closed</text><text x="200" y="179">timed_out</text><text x="330" y="179">error</text>
+  </g>
+</svg>

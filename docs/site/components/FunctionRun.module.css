@@ -1,0 +1,63 @@
+.run {
+  container-type: inline-size;
+  margin: 22px 0 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--bg-subtle);
+  font-size: 13px;
+}
+.run figcaption, .run span, .run strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.run figcaption {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.run span {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 12px;
+  gap: 5px;
+}
+.run span svg, .browser strong svg { color: var(--accent); }
+.flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  padding: 32px 4cqw;
+  gap: 1.6cqw;
+  background: radial-gradient(var(--border-strong) .7px, transparent .9px) center / 12px 12px;
+}
+.flow > div {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  padding: 14px;
+  box-shadow: 0 2px 4px #00000008;
+}
+.flow svg { width: 16px; height: 16px; color: var(--fg-muted); }
+.flow > svg { width: 24px; height: 20px; color: var(--accent); }
+.flow code, .flow samp {
+  display: block;
+  font: 12px/1.6 var(--font-mono), monospace;
+}
+.flow code { color: var(--fg-muted); margin-top: 12px; }
+.window { margin-top: 12px; border: 1px solid var(--border-strong); border-radius: 5px; }
+.window div { display: flex; gap: 3px; padding: 5px; background: var(--bg-hover); }
+.window i { width: 4px; height: 4px; border-radius: 50%; background: var(--fg-faint); }
+.window b { display: block; margin: 9px; font-size: 11px; }
+.window hr { border: 0; height: 3px; margin: 5px 9px; background: var(--border-strong); }
+.window hr:last-child { width: 60%; margin-bottom: 10px; }
+@container (max-width: 654px) {
+  .flow { grid-template-columns: min(100%, 290px); justify-content: center; gap: 6px; padding: 20px; }
+  .flow > svg { justify-self: center; transform: rotate(90deg); }
+  .flow > div { padding: 12px 16px; }
+  .flow code, .flow samp { display: inline-block; margin-top: 6px; }
+  .flow code { margin-right: 10px; }
+  .run figcaption { padding: 12px; }
+}
