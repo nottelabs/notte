@@ -1940,7 +1940,7 @@ class RemoteSession(SyncResource):
         Instead of element IDs, you can use Playwright selectors to target elements:
 
         ```python
-        session.execute(type="fill", selector="internal:text=\"Email\"", value="test@example.com")
+        session.execute(type="fill", selector='internal:text="Email"', value="test@example.com")
         ```
 
         This syntax also supports Xpath (e.g. `xpath=/html/body/div[3]/div/button[1]`) or CSS selectors (e.g. `css=button.submit`).
