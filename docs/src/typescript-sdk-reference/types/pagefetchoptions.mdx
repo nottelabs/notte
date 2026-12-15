@@ -36,6 +36,14 @@ export interface PageFetchOptions {
    * the Python SDK does.
    */
   redirect?: 'follow' | 'manual' | 'error';
+  /**
+   * Browser `fetch` credentials mode. Defaults to `include`, which sends the
+   * page's cookies to any origin. A cross-origin API that answers
+   * `Access-Control-Allow-Origin: *` rejects credentialed requests, and the
+   * browser reports that as `TypeError: Failed to fetch`; call such public APIs
+   * with `omit`.
+   */
+  credentials?: PageFetchCredentials;
 }
 ```
 
@@ -76,4 +84,12 @@ redirects are not followed and a redirected response throws.
 Browser `fetch` redirect mode. Defaults to `manual` (a redirect throws)
 unless `allowInsecure` is set, in which case redirects are followed like
 the Python SDK does.
+</ParamField>
+
+<ParamField body="credentials" type={"PageFetchCredentials | undefined"}>
+Browser `fetch` credentials mode. Defaults to `include`, which sends the
+page's cookies to any origin. A cross-origin API that answers
+`Access-Control-Allow-Origin: *` rejects credentialed requests, and the
+browser reports that as `TypeError: Failed to fetch`; call such public APIs
+with `omit`.
 </ParamField>
