@@ -23,6 +23,12 @@ def attributes(text: str) -> dict[str, str]:
     return {name: json.loads(value) if value else html.unescape(plain) for name, value, plain in ATTR.findall(text)}
 
 
+def code_span(value: str) -> str:
+    delimiter = "`" * (1 + max((len(run) for run in re.findall(r"`+", value)), default=0))
+    padding = " " if value.startswith("`") or value.endswith("`") else ""
+    return f"{delimiter}{padding}{value}{padding}{delimiter}"
+
+
 def parameter(match: re.Match[str]) -> str:
     raw, description = match.groups()
     attrs = attributes(raw)
@@ -31,7 +37,7 @@ def parameter(match: re.Match[str]) -> str:
     if raw.endswith(" required"):
         details.append("required")
     if "default" in attrs:
-        details.append(f"default `{attrs['default']}`")
+        details.append(f"default {code_span(attrs['default'])}")
     desc = indent(description.strip(), "  ").lstrip()
     return f"- **`{name}`** ({', '.join(details)})" + (f": {desc}" if desc else "")
 
@@ -53,7 +59,7 @@ def prose(text: str, url: str) -> str:
 
 
 def markdown(path: Path, source: Path = SOURCE) -> str:
-    _, metadata, body = path.read_text().split("---\n", 2)
+    _, metadata, body = path.read_text(encoding="utf-8").split("---\n", 2)
     fields: dict[str, str] = {}
     for line in metadata.splitlines():
         key, _, value = line.partition(": ")
@@ -74,7 +80,7 @@ def markdown(path: Path, source: Path = SOURCE) -> str:
             target = (source / filename).resolve()
             if not target.is_relative_to((source / "snippets").resolve()):
                 raise ValueError(f"Invalid snippet path in {path}")
-            snippet = FENCE.sub(protect, target.read_text().strip())
+            snippet = FENCE.sub(protect, target.read_text(encoding="utf-8").strip())
         body = re.sub(rf"<{name}\s*/>", lambda _: snippet, body)
     body = imports.sub("", body)
     body = prose(body, url)
@@ -93,7 +99,7 @@ def export(output: Path, source: Path = SOURCE) -> None:
         for path in pages:
             dest = output / path.relative_to(source).with_suffix(".md")
             dest.parent.mkdir(parents=True, exist_ok=True)
-            _ = dest.write_text(markdown(path, source))
+            _ = dest.write_text(markdown(path, source), encoding="utf-8")
 
 
 if __name__ == "__main__":
