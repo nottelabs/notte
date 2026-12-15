@@ -36,3 +36,21 @@ test("the Python client constructor redirects to its generated parameters", () =
   assert.match(config, /`server_url`/);
   assert.match(config, /`captcha_timeout_seconds`/);
 });
+
+test("every legacy navigation page and redirect has a destination", () => {
+  const { navigation, redirects } = JSON.parse(readFileSync("../src/docs.json", "utf8"));
+  const destinations = JSON.parse(readFileSync("content/redirects.json", "utf8"));
+  function checkNavigation(node: unknown) {
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "pages" && Array.isArray(value)) {
+        for (const page of value) {
+          if (typeof page === "string") assert.ok(destinations["/" + page], page);
+        }
+      }
+      checkNavigation(value);
+    }
+  }
+  checkNavigation(navigation);
+  for (const { source } of redirects) assert.ok(destinations[source], source);
+});
