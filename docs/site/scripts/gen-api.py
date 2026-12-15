@@ -8,9 +8,13 @@ whose body contains the same "`METHOD /path`" line replaces the generated one.
 
 Run: python3 scripts/gen-api.py
 """
+
 import json
 import re
 from pathlib import Path
+from typing import Any
+
+Schema = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = json.loads((ROOT.parents[1] / "openapi" / "openapi.json").read_text())
@@ -20,13 +24,25 @@ BASE = "https://api.notte.cc"
 SCHEMAS = SPEC.get("components", {}).get("schemas", {})
 
 RESOURCES = {
-    "sessions": ("Sessions", "Start, list, inspect and stop cloud browser sessions, and work with their cookies, files, network logs and replays."),
-    "page": ("Page actions", "Run actions in a session's page: execute, observe, scrape, act, choose, check and screenshot."),
+    "sessions": (
+        "Sessions",
+        "Start, list, inspect and stop cloud browser sessions, and work with their cookies, files, network logs and replays.",
+    ),
+    "page": (
+        "Page actions",
+        "Run actions in a session's page: execute, observe, scrape, act, choose, check and screenshot.",
+    ),
     "agents": ("Agents", "Start, inspect and stop web agents."),
-    "profiles": ("Profiles", "Create, list, update and delete browser profiles that keep a browser's state between sessions."),
+    "profiles": (
+        "Profiles",
+        "Create, list, update and delete browser profiles that keep a browser's state between sessions.",
+    ),
     "vaults": ("Vaults", "Create vaults and manage the credentials and cards that sessions can use."),
     "personas": ("Personas", "Create personas with an email address and phone number, and read their messages."),
-    "managed-auth": ("Managed auth", "Create connect links and manage connections that keep users signed in to third-party sites."),
+    "managed-auth": (
+        "Managed auth",
+        "Create connect links and manage connections that keep users signed in to third-party sites.",
+    ),
     "mailboxes": ("Mailboxes", "Connect mailboxes and read their messages."),
     "secrets": ("Secrets", "Store and manage secrets for functions and sessions."),
     "secret-proxy": ("Secret proxy", "Read the host presets of the secret proxy."),
@@ -35,7 +51,10 @@ RESOURCES = {
     "functions": ("Functions", "Deploy, version, run, schedule and manage functions."),
     "scrape": ("Scrape", "Scrape a page or raw HTML without managing a session."),
     "search": ("Search", "Search the web."),
-    "data": ("Data APIs", "Structured data endpoints: products, companies, people, maps, news, YouTube, monitors and more."),
+    "data": (
+        "Data APIs",
+        "Structured data endpoints: products, companies, people, maps, news, YouTube, monitors and more.",
+    ),
     "anything": ("Anything", "Start an Anything API run."),
     "payments": ("Payments", "Connect payment methods and manage agent payments."),
     "managed-checkout": ("Managed checkout", "Start and read managed checkout runs."),
@@ -43,36 +62,46 @@ RESOURCES = {
     "audit": ("Audit", "Read the audit trail of account and workspace changes."),
     "health": ("Health", "Check that the API is up."),
 }
-TAG_MAP = {"Sessions": "sessions", "Data APIs": "data", "Managed checkout": "managed-checkout", "session sharing": "session-sharing"}
+TAG_MAP = {
+    "Sessions": "sessions",
+    "Data APIs": "data",
+    "Managed checkout": "managed-checkout",
+    "session sharing": "session-sharing",
+}
 RELATED = {
     "sessions": ["sessions/lifecycle", "sessions/configuration", "reference/python/session"],
     "page": ["control/ai-actions", "control", "reference/python/actions"],
-    "profiles": ["logins/profiles"], "vaults": ["logins/vaults", "logins/credentials"],
-    "personas": ["logins/personas"], "managed-auth": ["logins/managed-auth"],
+    "profiles": ["logins/profiles"],
+    "vaults": ["logins/vaults", "logins/credentials"],
+    "personas": ["logins/personas"],
+    "managed-auth": ["logins/managed-auth"],
     "functions": ["functions", "functions/run", "reference/python/function"],
-    "scrape": ["data/fetch"], "search": ["data/search"], "data": ["data"],
-    "secret-proxy": ["secret-proxies"], "usage": ["resources/control-your-spend"],
+    "scrape": ["data/fetch"],
+    "search": ["data/search"],
+    "data": ["data"],
+    "secret-proxy": ["secret-proxies"],
+    "usage": ["resources/control-your-spend"],
 }
 METHODS = ("get", "post", "put", "patch", "delete")
 SKIP_HEADERS = {"x-notte-request-origin", "x-notte-sdk-version"}
 
 
-def resource_of(path: str, op: dict) -> str:
+def resource_of(path: str, op: Schema) -> str:
     if "/page/" in path:
         return "page"
     tag = (op.get("tags") or ["misc"])[0]
     return TAG_MAP.get(tag, tag)
 
 
-def deref(s):
+def deref(s: Schema | bool) -> Schema:
     seen = 0
     while isinstance(s, dict) and "$ref" in s and seen < 20:
         s = SCHEMAS.get(s["$ref"].split("/")[-1], {})
         seen += 1
-    return s or {}
+    return s if isinstance(s, dict) else {}
 
 
-def unwrap(s):
+def unwrap(s: Schema) -> tuple[Schema, bool]:
     """Drop `null` from anyOf and merge allOf; return (schema, nullable)."""
     s = deref(s)
     nullable = False
@@ -89,16 +118,16 @@ def unwrap(s):
     return s, nullable
 
 
-def type_str(s) -> str:
+def type_str(s: Schema) -> str:
     s, _ = unwrap(s)
     if "anyOf" in s or "oneOf" in s:
-        parts = []
+        parts: list[str] = []
         for o in s.get("anyOf", s.get("oneOf", [])):
             t = type_str(o)
             if t != "null" and t not in parts:
                 parts.append(t)
         return " or ".join(parts) or "any"
-    t = s.get("type")
+    t: str | list[str] | None = s.get("type")
     if t == "array":
         return type_str(s.get("items", {})) + "[]"
     if isinstance(t, list):
@@ -115,7 +144,7 @@ def clean(text: str) -> str:
     return text.replace("|", "\\|")
 
 
-def describe(s) -> str:
+def describe(s: Schema) -> str:
     s, _ = unwrap(s)
     out = clean(s.get("description", ""))
     enum = s.get("enum") or deref(s.get("items", {})).get("enum")
@@ -129,7 +158,7 @@ def describe(s) -> str:
     return out
 
 
-def fields_table(schema, required_col=True) -> str:
+def fields_table(schema: Schema, required_col: bool = True) -> str:
     s, _ = unwrap(schema)
     if s.get("type") == "array":
         s, _ = unwrap(s.get("items", {}))
@@ -137,7 +166,11 @@ def fields_table(schema, required_col=True) -> str:
     if not props:
         return ""
     req = set(s.get("required", []))
-    rows = ["| Name | Type | Required | Description |", "| - | - | - | - |"] if required_col else ["| Field | Type | Description |", "| - | - | - |"]
+    rows = (
+        ["| Name | Type | Required | Description |", "| - | - | - | - |"]
+        if required_col
+        else ["| Field | Type | Description |", "| - | - | - |"]
+    )
     for name, p in props.items():
         if required_col:
             rows.append(f"| `{name}` | {type_str(p)} | {'Yes' if name in req else 'No'} | {describe(p)} |")
@@ -146,7 +179,7 @@ def fields_table(schema, required_col=True) -> str:
     return "\n".join(rows)
 
 
-def example_value(s, depth=0):
+def example_value(s: Schema, depth: int = 0) -> Any:
     s, _ = unwrap(s)
     if "example" in s:
         return s["example"]
@@ -158,16 +191,18 @@ def example_value(s, depth=0):
     if t == "object" or "properties" in s:
         if depth > 1:
             return {}
-        return {k: example_value(v, depth + 1) for k, v in s.get("properties", {}).items() if k in s.get("required", [])}
+        return {
+            k: example_value(v, depth + 1) for k, v in s.get("properties", {}).items() if k in s.get("required", [])
+        }
     if t == "array":
         return []
-    return {"string": "...", "integer": 1, "number": 1, "boolean": True}.get(t, "...")
+    return {"string": "...", "integer": 1, "number": 1, "boolean": True}.get(t or "", "...")
 
 
-def request_parts(method, path, op):
+def request_parts(path: str, op: Schema) -> tuple[str, dict[str, str], Any, bool]:
     url = BASE + re.sub(r"\{(\w+)\}", lambda m: "$" + m[1].upper(), path)
     headers = {"Authorization": "Bearer $NOTTE_API_KEY"} if op.get("security") else {}
-    query = []
+    query: list[str] = []
     for param in op.get("parameters", []):
         if not param.get("required"):
             continue
@@ -193,8 +228,8 @@ def request_parts(method, path, op):
     return url, headers, payload, "multipart/form-data" in content
 
 
-def curl_for(method, path, op):
-    url, headers, payload, upload = request_parts(method, path, op)
+def curl_for(method: str, path: str, op: Schema):
+    url, headers, payload, upload = request_parts(path, op)
     lines = [f'curl -X {method.upper()} "{url}"']
     lines.extend(f'-H "{key}: {value}"' for key, value in headers.items())
     if payload is not None:
@@ -204,10 +239,11 @@ def curl_for(method, path, op):
     return " \\\n  ".join(lines)
 
 
-def http_samples(method, path, op):
+def http_samples(method: str, path: str, op: Schema):
     """Use direct HTTP where the spec has no SDK example."""
-    url, headers, payload, upload = request_parts(method, path, op)
-    def literal(text, ts=False):
+    url, headers, payload, upload = request_parts(path, op)
+
+    def literal(text: str, ts: bool = False) -> str:
         if "$" not in text:
             return json.dumps(text)
         if ts:
@@ -215,11 +251,20 @@ def http_samples(method, path, op):
         return 'f"' + re.sub(r"\$(\w+)", r"{os.environ['\1']}", text) + '"'
 
     py = ["import os", "import requests", "", f"url = {literal(url)}"]
-    ts = []
+    ts: list[str] = []
     if upload:
-        ts += ['import { readFile } from "node:fs/promises";', '', 'const form = new FormData();',
-               'form.append("file", new Blob([await readFile("./file.txt")]), "file.txt");', '']
-    ts += [f"const url = {literal(url, True)};", "const response = await fetch(url, {", f'  method: "{method.upper()}",']
+        ts += [
+            'import { readFile } from "node:fs/promises";',
+            "",
+            "const form = new FormData();",
+            'form.append("file", new Blob([await readFile("./file.txt")]), "file.txt");',
+            "",
+        ]
+    ts += [
+        f"const url = {literal(url, True)};",
+        "const response = await fetch(url, {",
+        f'  method: "{method.upper()}",',
+    ]
     args = ["url"]
     if payload is not None:
         headers["Content-Type"] = "application/json"
@@ -248,8 +293,14 @@ def http_samples(method, path, op):
     ts += ["});", "if (!response.ok) throw new Error(await response.text());"]
     if stream:
         py += ["for line in response.iter_lines():", "    print(line.decode())"]
-        ts += ["const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();",
-               "while (true) {", "  const { done, value } = await reader.read();", "  if (done) break;", "  console.log(value);", "}"]
+        ts += [
+            "const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();",
+            "while (true) {",
+            "  const { done, value } = await reader.read();",
+            "  if (done) break;",
+            "  console.log(value);",
+            "}",
+        ]
     elif "204" in op["responses"]:
         py.append("print(response.status_code)")
         ts.append("console.log(response.status);")
@@ -262,7 +313,7 @@ def http_samples(method, path, op):
     return {"Python": ("python", "\n".join(py)), "TypeScript": ("typescript", "\n".join(ts))}
 
 
-def response_value(schema, depth=0):
+def response_value(schema: Schema, depth: int = 0) -> Any:
     """Prefer documented examples, then expand a bounded representative schema."""
     s = deref(schema)
     if "example" in s:
@@ -290,21 +341,32 @@ def response_value(schema, depth=0):
         return response_value(s["allOf"][0], depth + 1)
     kind = s.get("type")
     if kind == "object" or "properties" in s:
-        return {k: response_value(v, depth + 1) for k, v in s.get("properties", {}).items()
-                if depth < 3 or k in s.get("required", [])}
+        return {
+            k: response_value(v, depth + 1)
+            for k, v in s.get("properties", {}).items()
+            if depth < 3 or k in s.get("required", [])
+        }
     if kind == "array":
-        return [response_value(s["items"], depth + 1)] if s.get("items") and "oneOf" not in s["items"] and depth < 4 else []
+        return (
+            [response_value(s["items"], depth + 1)]
+            if s.get("items") and "oneOf" not in s["items"] and depth < 4
+            else []
+        )
     if kind in ("number", "integer"):
         return max(1, s.get("minimum", 0), s.get("exclusiveMinimum", 0) + 1)
     if kind == "boolean":
         return True
     if kind == "null":
         return None
-    return {"date-time": "2026-01-01T00:00:00Z", "date": "2026-01-01",
-            "uuid": "00000000-0000-4000-8000-000000000001", "uri": "https://example.com"}.get(s.get("format"), "<string>")
+    return {
+        "date-time": "2026-01-01T00:00:00Z",
+        "date": "2026-01-01",
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "uri": "https://example.com",
+    }.get(s.get("format") or "", "<string>")
 
 
-def response_sample(status, response, path, op):
+def response_sample(status: str, response: Schema, path: str, op: Schema) -> tuple[str, str]:
     content = response.get("content", {})
     media = content.get("application/json", {})
     schema = media.get("schema")
@@ -319,41 +381,85 @@ def response_sample(status, response, path, op):
     sample = media["example"] if "example" in media else response_value(schema)
     if schema and schema.get("$ref", "").endswith("/HTTPValidationError"):
         body = op.get("requestBody", {}).get("content", {})
-        fields = deref(next(iter(body.values()), {}).get("schema", {})).get("properties", {})
-        param = next(iter(op.get("parameters", [])), {})
+        first_media: Schema = next(iter(body.values()), Schema())
+        fields: dict[str, Schema] = deref(first_media.get("schema", {})).get("properties", {})
+        param: Schema = next(iter(op.get("parameters", [])), Schema())
         location = ["body", next(iter(fields))] if fields else [param.get("in", "body"), param.get("name", "<field>")]
         sample = {"detail": [{"loc": location, "msg": "Invalid input", "type": "value_error"}]}
-    if status == "200" and path.endswith("/page/execute"):
+    elif status == "200" and path.endswith("/page/execute"):
         sample["action"] = {"type": "goto", "url": "https://example.com"}
-    if status == "200" and path.endswith("/page/execute/file"):
+    elif status == "200" and path.endswith("/page/execute/file"):
         sample["action"] = {"type": "download_file", "id": "B1"}
-    if path == "/sessions/start" and status == "200":
-        sample.update(session_id="sess_example", idle_timeout_minutes=5, max_duration_minutes=10,
-                      timeout_minutes=10, status="active", steps=[], warnings=[], browser_type="chromium")
+    elif path == "/sessions/start" and status == "200":
+        _ = sample.update(
+            session_id="sess_example",
+            idle_timeout_minutes=5,
+            max_duration_minutes=10,
+            timeout_minutes=10,
+            status="active",
+            steps=[],
+            warnings=[],
+            browser_type="chromium",
+        )
     return "json", json.dumps(sample, indent=2)
 
 
-def with_examples(section, method, path, op):
+def with_examples(section: str, method: str, path: str, op: Schema):
     pattern = r"^```\w+ tab=(\S+).*?\n[\s\S]*?\n```"
     matches = list(re.finditer(pattern, section, re.M))
     blocks = {m[1]: m[0] for m in matches}
     for name, (lang, source) in http_samples(method, path, op).items():
-        blocks.setdefault(name, f"```{lang} tab={name}\n{source}\n```")
+        _ = blocks.setdefault(name, f"```{lang} tab={name}\n{source}\n```")
     panels = [blocks[name] for name in ("cURL", "Python", "TypeScript")]
     panels.append("**Example response**")
     for status, response in sorted(op["responses"].items()):
         lang, value = response_sample(status, response, path, op)
         panels.append(f"```{lang} tab={status}\n{value}\n```")
-    return section[:matches[0].start()] + "\n\n".join(panels) + section[matches[-1].end():]
+    return section[: matches[0].start()] + "\n\n".join(panels) + section[matches[-1].end() :]
 
 
 def strip_sample(code: str) -> str:
     return code.strip("\n")
 
 
-VERBS = {"List", "Create", "Get", "Delete", "Set", "Update", "Duplicate", "Start", "Stop", "Read", "Run", "Connect",
-         "Disconnect", "Add", "Remove", "Upload", "Download", "Pause", "Resume", "Fork", "Check", "Search", "Execute", "View",
-         "Recommend", "Enable", "Disable", "Rollback", "Refresh", "Retrieve", "Extract", "Invalidate", "Cancel", "Revoke", "Rotate", "Restore"}
+VERBS = {
+    "List",
+    "Create",
+    "Get",
+    "Delete",
+    "Set",
+    "Update",
+    "Duplicate",
+    "Start",
+    "Stop",
+    "Read",
+    "Run",
+    "Connect",
+    "Disconnect",
+    "Add",
+    "Remove",
+    "Upload",
+    "Download",
+    "Pause",
+    "Resume",
+    "Fork",
+    "Check",
+    "Search",
+    "Execute",
+    "View",
+    "Recommend",
+    "Enable",
+    "Disable",
+    "Rollback",
+    "Refresh",
+    "Retrieve",
+    "Extract",
+    "Invalidate",
+    "Cancel",
+    "Revoke",
+    "Rotate",
+    "Restore",
+}
 
 
 def human_title(t: str) -> str:
@@ -367,7 +473,7 @@ def human_title(t: str) -> str:
     return " ".join(words)
 
 
-def endpoint_section(method, path, op):
+def endpoint_section(method: str, path: str, op: Schema):
     title = human_title(op.get("summary") or f"{method.upper()} {path}")
     out = [f"## {title}", "", f"`{method.upper()} {path}`", ""]
     if op.get("deprecated"):
@@ -381,8 +487,15 @@ def endpoint_section(method, path, op):
         if ps:
             out += [f"**{label}**", "", "| Name | Type | Required | Description |", "| - | - | - | - |"]
             for p in ps:
-                d = describe({**deref(p.get("schema", {})), **({"description": p["description"]} if p.get("description") else {})})
-                out.append(f"| `{p['name']}` | {type_str(p.get('schema', {}))} | {'Yes' if p.get('required') else 'No'} | {d} |")
+                d = describe(
+                    {
+                        **deref(p.get("schema", {})),
+                        **({"description": p["description"]} if p.get("description") else {}),
+                    }
+                )
+                out.append(
+                    f"| `{p['name']}` | {type_str(p.get('schema', {}))} | {'Yes' if p.get('required') else 'No'} | {d} |"
+                )
             out.append("")
     content = op.get("requestBody", {}).get("content", {})
     for ctype in ("application/json", "multipart/form-data", "application/x-www-form-urlencoded"):
@@ -406,22 +519,24 @@ def endpoint_section(method, path, op):
                 out += [label + f": {type_str(sch)}", ""]
         break
     samples = {s["lang"]: s["source"] for s in op.get("x-codeSamples", [])}
-    tabs = []
+    tabs: list[str] = []
     if "Python" in samples:
         tabs.append(f"```python tab=Python\n{strip_sample(samples['Python'])}\n```")
     if "TypeScript" in samples:
         tabs.append(f"```typescript tab=TypeScript\n{strip_sample(samples['TypeScript'])}\n```")
-    tabs.append(f"```bash tab=cURL\n{strip_sample(samples['Curl']) if 'Curl' in samples else curl_for(method, path, op)}\n```")
+    tabs.append(
+        f"```bash tab=cURL\n{strip_sample(samples['Curl']) if 'Curl' in samples else curl_for(method, path, op)}\n```"
+    )
     out += ["\n\n".join(tabs), ""]
     return title, "\n".join(out)
 
 
-def load_overrides(res):
+def load_overrides(res: str) -> dict[tuple[str, str], str]:
     f = OVERRIDES / f"{res}.md"
     if not f.exists():
         return {}
     text = f.read_text().split("\n---\n", 1)[-1]
-    found = {}
+    found: dict[tuple[str, str], str] = {}
     for sec in re.split(r"(?m)^(?=## )", text):
         m = re.search(r"^`(GET|POST|PUT|PATCH|DELETE) (\S+)`$", sec, re.M)
         if m:
@@ -429,13 +544,13 @@ def load_overrides(res):
     return found
 
 
-def slug(t):
+def slug(t: str):
     t = re.sub(r"[^\w\s-]", "", t.lower()).strip()
     return re.sub(r"\s+", "-", t)
 
 
 def main():
-    by_res = {r: [] for r in RESOURCES}
+    by_res: dict[str, list[tuple[str, str, Schema]]] = {r: [] for r in RESOURCES}
     for path, ops in SPEC["paths"].items():
         for method in METHODS:
             if method in ops:
@@ -448,13 +563,18 @@ def main():
             continue
         title, desc = RESOURCES[res]
         overrides = load_overrides(res)
-        sections, rows = [], []
-        seen = {}
+        sections: list[str] = []
+        rows: list[str] = []
+        seen: dict[str, int] = {}
         for method, path, op in eps:
             t, sec = endpoint_section(method, path, op)
             if len(t.split()) == 1 or t in seen:
                 segs = [x for x in path.split("/") if x and not x.startswith("{")]
-                noun = " ".join(segs[-2:] if len(segs) > 1 and t.lower() == segs[-1] else segs[-1:]).replace("-", " ").replace("_", " ")
+                noun = (
+                    " ".join(segs[-2:] if len(segs) > 1 and t.lower() == segs[-1] else segs[-1:])
+                    .replace("-", " ")
+                    .replace("_", " ")
+                )
                 if t.lower() == noun.split()[-1]:
                     noun = " ".join(segs[-2:-1]).replace("-", " ")
                 nt = f"{t} {noun}" if t in VERBS else f"{noun.capitalize()} {t.lower()}"
@@ -463,14 +583,28 @@ def main():
             seen[t] = 1
             if (method, path) in overrides:
                 sec = overrides[(method, path)]
-                t = re.match(r"## (.+)", sec).group(1).strip()
+                heading = re.match(r"## (.+)", sec)
+                if not heading:
+                    raise ValueError(f"Missing heading for {method} {path}")
+                t = heading.group(1).strip()
             sections.append(with_examples(sec, method, path, op))
             rows.append(f"| {method.upper()} | `{path}` | [{t}](#{slug(t)}) |")
         related = ["reference/api"] + RELATED.get(res, []) + ["reference/errors"]
-        fm = "\n".join([
-            "---", f"title: {json.dumps(title if title.endswith('APIs') else title + ' API')}", f"description: {json.dumps(desc)}", "type: reference", "reviewed: 2026-12-08",
-            "readFirst:", "  - reference/api", "related:", *[f"  - {r}" for r in related[:4]], "---", "",
-        ])
+        fm = "\n".join(
+            [
+                "---",
+                f"title: {json.dumps(title if title.endswith('APIs') else title + ' API')}",
+                f"description: {json.dumps(desc)}",
+                "type: reference",
+                "reviewed: 2026-12-08",
+                "readFirst:",
+                "  - reference/api",
+                "related:",
+                *[f"  - {r}" for r in related[:4]],
+                "---",
+                "",
+            ]
+        )
         body = [
             *(["[Anything API documentation](https://anything.notte.cc/docs)", ""] if res == "anything" else []),
             f"{desc} For the base URL, authentication and pagination, see [Conventions and auth](/docs/reference/api). For error codes, see [Errors](/docs/reference/errors).",
@@ -483,7 +617,7 @@ def main():
             "",
             *sections,
         ]
-        (OUT / f"{res}.md").write_text(fm + "\n".join(body).rstrip() + "\n")
+        _ = (OUT / f"{res}.md").write_text(fm + "\n".join(body).rstrip() + "\n")
         print(f"{res}: {len(eps)} endpoints, {len(overrides)} overrides")
 
 

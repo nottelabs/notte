@@ -1,4 +1,5 @@
 """Check the production build against the navigation and original page map."""
+
 import html
 import json
 import re
@@ -9,19 +10,16 @@ from urllib.parse import unquote, urljoin, urlsplit
 root = Path(__file__).resolve().parents[1]
 build = Path(sys.argv[1]) if len(sys.argv) > 1 else root / ".next"
 app = build / "server/app"
-pages = {
-    "/" + str(file.relative_to(app).with_suffix("")): file.read_text()
-    for file in app.glob("docs*/**/*.html")
-}
+pages = {"/" + str(file.relative_to(app).with_suffix("")): file.read_text() for file in app.glob("docs*/**/*.html")}
 pages["/docs"] = (app / "docs.html").read_text()
 ids = {url: set(re.findall(r' id="([^"]+)"', body)) for url, body in pages.items()}
 tabs = json.loads((root / "content/nav.json").read_text())["tabs"]
-errors = []
+errors: list[str] = []
 origin = "http://localhost:3210"
-checked = set()
+checked: set[tuple[str, str]] = set()
 
 
-def check(source, link):
+def check(source: str, link: str) -> None:
     url = urlsplit(urljoin(origin + source, html.unescape(link)))
     if url.netloc != "localhost:3210" or not url.path.startswith("/docs"):
         return
