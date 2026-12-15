@@ -50,6 +50,10 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^data\/webhooks\/deliveries\/[^\/]+\/retry$/, // /data/webhooks/deliveries/{delivery_id}/retry
   /^data\/youtube\/extract$/, // /data/youtube/extract
 
+  // Extensions endpoints
+  /^extensions$/, // /extensions
+  /^extensions\/[^\/]+$/, // /extensions/{extension_id}
+
   // Functions endpoints
   /^functions$/, // /functions
   /^functions\/[^\/]+$/, // /functions/{function_id}

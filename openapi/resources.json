@@ -111,6 +111,18 @@
     "pythonBinaryResponse": true,
     "nodeParseAs": "blob"
   },
+  "extension_delete": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "extension_get": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "extension_list": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
+  "extension_upload": {
+    "exclude": "New in the API; no SDK wrapper yet."
+  },
   "extract_product_endpoint": {
     "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   },

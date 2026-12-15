@@ -7278,6 +7278,18 @@ export type AuditEventListResponse = {
 };
 
 /**
+ * Body_extension_upload_extensions_post
+ */
+export type BodyExtensionUploadExtensionsPost = {
+    /**
+     * File
+     *
+     * The extension: a .zip of its folder (manifest.json at the root) or a .crx file. At most 20 MiB, 100 MiB unpacked and 5000 files.
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_function_create_functions_post
  */
 export type BodyFunctionCreateFunctionsPost = {
@@ -7337,6 +7349,76 @@ export type BodyFunctionUpdateFunctionsFunctionIdPost = {
      * The Notte SDK release the code runs with: `v19` (notte 1.9) or `v110` (notte 1.10). Python only. Without it, the uploading client's SDK version decides. `v110` code is checked for APIs notte 1.10 removed.
      */
     sdk_generation?: 'v19' | 'v110' | null;
+};
+
+/**
+ * BrowserExtension
+ *
+ * A Chrome extension uploaded to the workspace.
+ */
+export type BrowserExtension = {
+    /**
+     * Id
+     *
+     * The extension's id in Notte.
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * The manifest's name.
+     */
+    name: string;
+    /**
+     * Version
+     *
+     * The manifest's version.
+     */
+    version: string;
+    /**
+     * Chrome Extension Id
+     *
+     * The ID Chrome gives the extension in a Notte browser: from the manifest's key when it has one, otherwise one Notte assigns.
+     */
+    chrome_extension_id: string;
+    /**
+     * Permissions
+     *
+     * The manifest's permissions.
+     */
+    permissions: Array<string>;
+    /**
+     * Host Permissions
+     *
+     * The manifest's host permissions.
+     */
+    host_permissions: Array<string>;
+    /**
+     * Sha256
+     *
+     * SHA-256 of the stored archive, which Notte repacks from the upload.
+     */
+    sha256: string;
+    /**
+     * Size Bytes
+     *
+     * Size of the stored archive in bytes.
+     */
+    size_bytes: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * BrowserExtensionListResponse
+ */
+export type BrowserExtensionListResponse = {
+    /**
+     * Items
+     */
+    items: Array<BrowserExtension>;
 };
 
 /**
@@ -16471,6 +16553,156 @@ export type ListAuditEventsResponses = {
 };
 
 export type ListAuditEventsResponse = ListAuditEventsResponses[keyof ListAuditEventsResponses];
+
+export type ExtensionListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/extensions';
+};
+
+export type ExtensionListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExtensionListError = ExtensionListErrors[keyof ExtensionListErrors];
+
+export type ExtensionListResponses = {
+    /**
+     * Successful Response
+     */
+    200: BrowserExtensionListResponse;
+};
+
+export type ExtensionListResponse = ExtensionListResponses[keyof ExtensionListResponses];
+
+export type ExtensionUploadData = {
+    body: BodyExtensionUploadExtensionsPost;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/extensions';
+};
+
+export type ExtensionUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExtensionUploadError = ExtensionUploadErrors[keyof ExtensionUploadErrors];
+
+export type ExtensionUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: BrowserExtension;
+};
+
+export type ExtensionUploadResponse = ExtensionUploadResponses[keyof ExtensionUploadResponses];
+
+export type ExtensionDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Extension Id
+         */
+        extension_id: string;
+    };
+    query?: never;
+    url: '/extensions/{extension_id}';
+};
+
+export type ExtensionDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExtensionDeleteError = ExtensionDeleteErrors[keyof ExtensionDeleteErrors];
+
+export type ExtensionDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ExtensionDeleteResponse = ExtensionDeleteResponses[keyof ExtensionDeleteResponses];
+
+export type ExtensionGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Extension Id
+         */
+        extension_id: string;
+    };
+    query?: never;
+    url: '/extensions/{extension_id}';
+};
+
+export type ExtensionGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExtensionGetError = ExtensionGetErrors[keyof ExtensionGetErrors];
+
+export type ExtensionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: BrowserExtension;
+};
+
+export type ExtensionGetResponse = ExtensionGetResponses[keyof ExtensionGetResponses];
 
 export type ListFunctionsData = {
     body?: never;
