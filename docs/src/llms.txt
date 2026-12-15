@@ -762,6 +762,5 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Legal
 
-- [Bug Bounty](https://docs.notte.cc/legal/bug-bounty.md): Report security vulnerabilities responsibly
 
 ## Community
