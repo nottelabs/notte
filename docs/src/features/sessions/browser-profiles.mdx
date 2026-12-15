@@ -20,7 +20,7 @@ Profiles let you save and reuse browser state (cookies, local storage, and sessi
 
 ## How Profiles Work
 
-A profile is a saved snapshot of a browser's cookies, local storage, and session storage. It can also keep the IndexedDB databases you name (see [Save a Site's IndexedDB](#save-a-sites-indexeddb)). Other browser data, such as the HTTP cache, history, and extensions, is not saved. By default, each Notte session uses a fresh browser state to ensure isolation.
+A profile is a saved snapshot of a browser's cookies, local storage, and session storage. It can also keep the IndexedDB databases you name (see [Save a Site's IndexedDB](#save-a-site%E2%80%99s-indexeddb)). Other browser data, such as the HTTP cache, history, and extensions, is not saved. By default, each Notte session uses a fresh browser state to ensure isolation.
 
 When you create a profile and use it in a session with `persist=True`, Notte saves that session's browser state when the session ends. You can also save any running session into a profile at any time with `save_profile()`. You can then attach the profile to future sessions to restore the saved state.
 
