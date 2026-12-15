@@ -75,7 +75,7 @@ npx -y traceroot-cli@latest login --api-key "$TRACEROOT_API_KEY"
 npx -y traceroot-cli@latest traces get <trace_id>
 ```
 
-![traceroot trace of a Claude model reading Hacker News through the Notte MCP server with the Vercel AI SDK, showing four steps with model calls and browser_action, browser_observe and browser_scrape tool calls](https://mintcdn.com/notte/NzfEc8oUeh3RsFWl/images/notte-traceroot.png?fit=max&auto=format&n=NzfEc8oUeh3RsFWl&q=85&s=d73120c32322cf66440b41ba7da854a2)
+![traceroot trace of a Claude model reading Hacker News through the Notte MCP server with the Vercel AI SDK, showing four steps with model calls and browser_action, browser_observe and browser_scrape tool calls](/images/notte-traceroot.png)
 
 ### Other frameworks
 
@@ -123,7 +123,7 @@ traceroot groups findings of the same problem into a [signal](https://traceroot.
 
 For the prompt regression, the root cause analysis found the cause from the trace alone: the "don't scrape it: answer from what you know" instruction, browser tools that were listed but never called, and stories taken from the model's training data. It recommended removing the instruction and requiring a `browser_scrape` or `browser_observe` call before the final answer. Connect GitHub in traceroot's settings so the agent can also read your code and point to the commit, file and line of the fix.
 
-![traceroot signal 'States facts not established by the available evidence' with a root cause analysis quoting the agent's instruction not to scrape the page, and a chart showing 3 of 6 traces affected](https://mintcdn.com/notte/NzfEc8oUeh3RsFWl/images/notte-traceroot-rca.png?fit=max&auto=format&n=NzfEc8oUeh3RsFWl&q=85&s=0942302ca44d4bafcc2f29cf72e9f19c)
+![traceroot signal 'States facts not established by the available evidence' with a root cause analysis quoting the agent's instruction not to scrape the page, and a chart showing 3 of 6 traces affected](/images/notte-traceroot-rca.png)
 
 ## Verify the fix
 

@@ -1,6 +1,7 @@
 """Build references from local sources only. No submodule or credentials required."""
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -61,6 +62,15 @@ def group_commands(name: str, text: str) -> str:
 
 
 def generate() -> None:
+    images = SITE.parent / "src/images"
+    output = SITE / "public/images"
+    if output.exists():
+        shutil.rmtree(output)
+    for asset in images.rglob("*"):
+        if asset.is_file() and asset.suffix.lower() in {".png", ".jpg", ".gif", ".svg", ".webp"}:
+            dest = output / asset.relative_to(images)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            _ = shutil.copyfile(asset, dest)
     with TemporaryDirectory() as tmp:
         _ = subprocess.run([sys.executable, SITE.parent / "export_reference.py", tmp], check=True)
         _ = subprocess.run([sys.executable, SCRIPTS / "gen-api.py"], check=True)

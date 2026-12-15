@@ -21,7 +21,6 @@ const nextConfig = {
       // Existing docs search clients use the Mintlify HTTP transport.
       { source: "/mcp", destination: "https://notte.mintlify.site/mcp" },
       { source: "/.well-known/:path*", destination: "https://notte.mintlify.site/.well-known/:path*" },
-      { source: "/images/:path*", destination: "https://notte.mintlify.site/images/:path*" },
     ];
   },
   async headers() {

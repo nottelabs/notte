@@ -1,6 +1,6 @@
 ---
 title: MCP server
-description: Connect Claude Code, Codex, Cursor, Claude Desktop or any MCP client to Notte's hosted browser MCP server or its docs MCP server.
+description: Connect Claude Code, Codex, Cursor, Claude Desktop or any MCP client to Notte's hosted browser MCP server.
 type: guide
 reviewed: 2026-12-13
 readFirst:
@@ -125,54 +125,19 @@ Create a profile with `manage_profiles`, then start a browser with both `profile
 | `https://api.notte.cc/mcp` | Browser tools (this page) |
 | `https://api.notte.cc/mcp/full` | The broader developer API, including function administration. Same OAuth sign-in or API key. The `/mcp` browser connector does not expose these tools |
 | `https://anything.notte.cc/mcp` | [Anything API](https://anything.notte.cc): find, run and build reusable APIs |
-| `https://docs.notte.cc/mcp` | Current Notte documentation for your coding agent. No API key needed |
 
-## Add the docs MCP server
+## Give a coding agent access to the docs
 
-The docs server gives your coding agent current Notte documentation while it helps you build. In Claude Code, check the connection with `claude mcp list`.
+The documentation-only endpoint `https://docs.notte.cc/mcp` is deprecated.
+Remove the entry pointing to that URL from your MCP configuration, then give your agent this prompt:
 
-```bash tab="Claude Code"
-claude mcp add --transport http notte-docs https://docs.notte.cc/mcp
+```text
+Read https://docs.notte.cc/llms.txt to find the relevant Notte guides.
+Open the linked Markdown pages and cite the sections you used.
 ```
 
-```toml tab=Codex file=~/.codex/config.toml
-[mcp_servers.notte_docs]
-url = "https://docs.notte.cc/mcp"
-```
-
-```json tab=Cursor
-{
-  "mcpServers": {
-    "notte-docs": {
-      "url": "https://docs.notte.cc/mcp"
-    }
-  }
-}
-```
-
-```json tab="Claude Desktop"
-{
-  "mcpServers": {
-    "notte-docs": {
-      "command": "npx",
-      "args": [
-        "mcp-remote",
-        "https://docs.notte.cc/mcp"
-      ]
-    }
-  }
-}
-```
-
-```json tab=Others
-{
-  "mcpServers": {
-    "notte-docs": {
-      "url": "https://docs.notte.cc/mcp"
-    }
-  }
-}
-```
+For the full Markdown index, see [the documentation sitemap](/docs/sitemap.md).
+Keep your browser MCP connection to `https://api.notte.cc/mcp` for browser actions.
 
 ## Troubleshooting
 

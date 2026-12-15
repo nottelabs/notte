@@ -19,3 +19,4 @@ next-env.d.ts
 /content/docs/cli/
 /content/docs/cli.md
 /content/redirects.json
+/public/images/

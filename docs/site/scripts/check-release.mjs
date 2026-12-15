@@ -58,3 +58,22 @@ const controls = await readPage("/docs/control/browser-controls.md");
 assert.equal(controls.match(/^## Next steps$/gm)?.length, 1);
 const functions = await readPage("/docs/reference/api/functions");
 assert.ok(/<code>https:\/\/functions\.notte\.cc\/(?:&#x3C;|&lt;)slug(?:>|&gt;)<\/code>/i.test(functions));
+
+const query = encodeURIComponent("How do I use a webhook?");
+const { results } = JSON.parse(await readPage("/api/search?q=" + query));
+assert.ok(results.length > 0 && results.length <= 5);
+for (const result of results) {
+  const { pathname, hash } = new URL(result.url);
+  assert.match(pathname, /^\/docs(?:\/|$)/);
+  assert.ok(result.excerpt && result.title);
+  const html = await readPage(pathname);
+  if (hash) assert.ok(html.includes('id="' + decodeURIComponent(hash.slice(1)) + '"'), result.url);
+}
+assert.match(results[0].title, /webhook/i);
+assert.equal((await fetch(origin + "/api/search?q=")).status, 400);
+for (const image of ["notte-traceroot", "notte-traceroot-rca"]) {
+  const response = await fetch(origin + "/images/" + image + ".png");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
+  await response.body?.cancel();
+}
