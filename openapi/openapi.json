@@ -9519,6 +9519,279 @@
         "x-codeSamples": []
       }
     },
+    "/extensions": {
+      "get": {
+        "description": "List the workspace's extensions, newest first. Available to workspaces with customer extensions enabled; others get a 403.",
+        "operationId": "extension_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserExtensionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Extensions",
+        "tags": [
+          "extensions"
+        ],
+        "x-codeSamples": []
+      },
+      "post": {
+        "description": "Upload a Chrome extension (Manifest V3) to load into the workspace's browsers. Notte checks the archive and its manifest, refuses extensions that ask for permissions a cloud browser does not allow (such as debugger, proxy or nativeMessaging), and stores a repacked copy. A workspace holds at most 20 extensions. Available to workspaces with customer extensions enabled; others get a 403.",
+        "operationId": "extension_upload",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extension_upload_extensions_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserExtension"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Upload Extension",
+        "tags": [
+          "extensions"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/extensions/{extension_id}": {
+      "delete": {
+        "description": "Delete one of the workspace's extensions and its stored archive. Available to workspaces with customer extensions enabled; others get a 403.",
+        "operationId": "extension_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "extension_id",
+            "required": true,
+            "schema": {
+              "title": "Extension Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Extension",
+        "tags": [
+          "extensions"
+        ],
+        "x-codeSamples": []
+      },
+      "get": {
+        "description": "Get one of the workspace's extensions. Available to workspaces with customer extensions enabled; others get a 403.",
+        "operationId": "extension_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "extension_id",
+            "required": true,
+            "schema": {
+              "title": "Extension Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserExtension"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Extension",
+        "tags": [
+          "extensions"
+        ],
+        "x-codeSamples": []
+      }
+    },
     "/functions": {
       "get": {
         "operationId": "list_functions",
@@ -34189,6 +34462,21 @@
         "title": "AuditEventListResponse",
         "type": "object"
       },
+      "Body_extension_upload_extensions_post": {
+        "properties": {
+          "file": {
+            "description": "The extension: a .zip of its folder (manifest.json at the root) or a .crx file. At most 20 MiB, 100 MiB unpacked and 5000 files.",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_extension_upload_extensions_post",
+        "type": "object"
+      },
       "Body_function_create_functions_post": {
         "properties": {
           "file": {
@@ -34310,6 +34598,94 @@
           "file"
         ],
         "title": "Body_function_update_functions__function_id__post",
+        "type": "object"
+      },
+      "BrowserExtension": {
+        "description": "A Chrome extension uploaded to the workspace.",
+        "properties": {
+          "id": {
+            "description": "The extension's id in Notte.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "The manifest's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "The manifest's version.",
+            "title": "Version",
+            "type": "string"
+          },
+          "chrome_extension_id": {
+            "description": "The ID Chrome gives the extension in a Notte browser: from the manifest's key when it has one, otherwise one Notte assigns.",
+            "pattern": "^[a-p]{32}$",
+            "title": "Chrome Extension Id",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "The manifest's permissions.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "host_permissions": {
+            "description": "The manifest's host permissions.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Host Permissions",
+            "type": "array"
+          },
+          "sha256": {
+            "description": "SHA-256 of the stored archive, which Notte repacks from the upload.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Size of the stored archive in bytes.",
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "chrome_extension_id",
+          "permissions",
+          "host_permissions",
+          "sha256",
+          "size_bytes",
+          "created_at"
+        ],
+        "title": "BrowserExtension",
+        "type": "object"
+      },
+      "BrowserExtensionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserExtension"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BrowserExtensionListResponse",
         "type": "object"
       },
       "ConditionalFunctionRollbackRequest": {
