@@ -1618,7 +1618,8 @@ export const profileSessionConfigSet = <ThrowOnError extends boolean = false>(op
  * For partial live-tab snapshots, storage_scope=origins replaces only origins
  * present in each supplied storage map, preserving state from closed tabs.
  * A Playwright context.storage_state() export can be sent as is: its origins
- * become local_storage, and IndexedDB is reported as not imported.
+ * become local_storage, and their IndexedDB (storage_state(indexed_db=True))
+ * is stored in the profile.
  */
 export const profileStateSet = <ThrowOnError extends boolean = false>(options: Options<ProfileStateSetData, ThrowOnError>): RequestResult<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError> => (options.client ?? client).post<ProfileStateSetResponses, ProfileStateSetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

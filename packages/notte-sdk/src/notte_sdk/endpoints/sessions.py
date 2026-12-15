@@ -51,11 +51,14 @@ from notte_core.observation import ExecutionResult
 from notte_core.resource import SyncResource
 from notte_core.telemetry import track_usage
 from notte_core.types import (
+    MAX_PROFILE_INDEXED_DB_RULES,
     Cookie,
     ExecutionRequest,
     ObserveRequestDict,
     ObserveResponse,
     PaginationParamsDict,
+    ProfileIndexedDbRule,
+    ProfileIndexedDbRuleDict,
     ScrapeMarkdownParamsDict,
     ScrapeRequestDict,
     SessionStepsRequest,
@@ -702,7 +705,11 @@ def _cookie_dicts(response: GetCookiesResponse) -> list[CookieDict]:
     return [cookie.model_dump() for cookie in response.cookies]  # type: ignore
 
 
-def _profile_save_data(profile_id: str | None, name: str | None) -> SessionProfileSaveRequestDict:
+def _profile_save_data(
+    profile_id: str | None,
+    name: str | None,
+    indexed_db: Sequence[ProfileIndexedDbRule | ProfileIndexedDbRuleDict] | None = None,
+) -> SessionProfileSaveRequestDict:
     """The `save_profile` request for its arguments, which are checked first."""
     if profile_id is not None and name is not None:
         raise ValueError("profile_id and name are mutually exclusive")
@@ -715,6 +722,11 @@ def _profile_save_data(profile_id: str | None, name: str | None) -> SessionProfi
         data["profile_id"] = profile_id
     if name is not None:
         data["name"] = name
+    if indexed_db is not None:
+        # An empty list is sent: it overrides the rules the session started with.
+        if len(indexed_db) > MAX_PROFILE_INDEXED_DB_RULES:
+            raise ValueError(f"indexed_db takes at most {MAX_PROFILE_INDEXED_DB_RULES} rules")
+        data["indexed_db"] = [ProfileIndexedDbRule.model_validate(rule) for rule in indexed_db]
     return data
 
 
@@ -1364,7 +1376,12 @@ class RemoteSession(SyncResource):
         """
         return _cookie_dicts(self.client.get_cookies(session_id=self.session_id))
 
-    def save_profile(self, profile_id: str | None = None, name: str | None = None) -> ProfileResponse:
+    def save_profile(
+        self,
+        profile_id: str | None = None,
+        name: str | None = None,
+        indexed_db: Sequence[ProfileIndexedDbRule | ProfileIndexedDbRuleDict] | None = None,
+    ) -> ProfileResponse:
         """
         Saves the session's current browser state into a profile, without stopping the session.
 
@@ -1378,15 +1395,19 @@ class RemoteSession(SyncResource):
             profile_id: Existing profile to overwrite with the current browser state.
             name: Create a new profile with this name and save into it. Mutually exclusive with ``profile_id``.
                 With neither, the state is saved into the profile the session was started with.
+            indexed_db: IndexedDB databases to save into the profile, for sites that keep their sign-in in
+                IndexedDB (see `ProfileIndexedDbRule`). Without it, the save uses the ``indexed_db`` the session
+                was started with, if any; an empty list saves none of them.
 
         Returns:
             ProfileResponse: The profile, with ``persisted_domains`` computed from the saved state.
 
         Raises:
             ValueError: If both ``profile_id`` and ``name`` are provided, or if either is empty.
+            ValueError: If ``indexed_db`` has more than 16 rules or a rule is out of bounds.
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        data = _profile_save_data(profile_id, name)
+        data = _profile_save_data(profile_id, name, indexed_db)
         return self.client.save_profile(session_id=self.session_id, **data)
 
     def debug_info(self) -> SessionDebugResponse:
@@ -2505,14 +2526,22 @@ class AsyncRemoteSession:
         """Gets cookies from the session."""
         return _cookie_dicts(await self.client.get_cookies(session_id=self.session_id))
 
-    async def save_profile(self, profile_id: str | None = None, name: str | None = None) -> ProfileResponse:
+    async def save_profile(
+        self,
+        profile_id: str | None = None,
+        name: str | None = None,
+        indexed_db: Sequence[ProfileIndexedDbRule | ProfileIndexedDbRuleDict] | None = None,
+    ) -> ProfileResponse:
         """
         Saves the session's current browser state into a profile, without stopping the session.
 
+        See `RemoteSession.save_profile` for the arguments.
+
         Raises:
             ValueError: If both ``profile_id`` and ``name`` are provided, or if either is empty.
+            ValueError: If ``indexed_db`` has more than 16 rules or a rule is out of bounds.
         """
-        data = _profile_save_data(profile_id, name)
+        data = _profile_save_data(profile_id, name, indexed_db)
         return await self.client.save_profile(session_id=self.session_id, **data)
 
     async def debug_info(self) -> SessionDebugResponse:
