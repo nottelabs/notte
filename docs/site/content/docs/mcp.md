@@ -128,7 +128,7 @@ Create a profile with `manage_profiles`, then start a browser with both `profile
 
 ## Add the docs MCP server?
 
-No. The documentation-only endpoint `https://docs.notte.cc/mcp` is deprecated.
+No. The documentation-only endpoint `https://docs.notte.cc/mcp` has retired.
 Remove the entry pointing to that URL from your MCP configuration, then give your agent this prompt:
 
 ```text

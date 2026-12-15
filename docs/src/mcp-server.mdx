@@ -119,67 +119,7 @@ For the broader developer API, including function administration, use `https://a
 
 ## Notte Documentation MCP
 
-You can also configure the Notte Docs MCP to give your coding agent current documentation while it helps you build. It needs no API key.
-
-```text
-https://docs.notte.cc/mcp
-```
-
-<Tabs>
-  <Tab title="Claude Code" icon="/images/claude-logo.svg">
-    Run this command and verify the connection with `claude mcp list`
-    ```bash
-    claude mcp add --transport http notte-docs https://docs.notte.cc/mcp
-    ```
-  </Tab>
-  <Tab title="Codex" icon="/images/openai-logo.svg">
-    Add this to `~/.codex/config.toml` or your project's `.codex/config.toml`
-
-    ```toml
-    [mcp_servers.notte_docs]
-    url = "https://docs.notte.cc/mcp"
-    ```
-  </Tab>
-  <Tab title="Cursor" icon="/images/cursor-logo.svg">
-    Open your MCP settings and add:
-    ```json
-    {
-      "mcpServers": {
-        "notte-docs": {
-          "url": "https://docs.notte.cc/mcp"
-        }
-      }
-    }
-    ```
-  </Tab>
-  <Tab title="Claude Desktop" icon="/images/claude-logo.svg">
-    Add this to your Claude Desktop configuration:
-
-    ```json
-    {
-      "mcpServers": {
-        "notte-docs": {
-          "command": "npx",
-          "args": [
-            "mcp-remote",
-            "https://docs.notte.cc/mcp"
-          ]
-        }
-      }
-    }
-    ```
-  </Tab>
-  <Tab title="Others" icon="/images/mcp-logo.svg">
-    Add this to your MCP configuration:
-
-    ```json
-    {
-      "mcpServers": {
-        "notte-docs": {
-          "url": "https://docs.notte.cc/mcp"
-        }
-      }
-    }
-    ```
-  </Tab>
-</Tabs>
+The documentation-only endpoint `https://docs.notte.cc/mcp` has retired.
+Remove the entry pointing to that URL from your coding agent. Ask it to read
+[the Markdown index](https://docs.notte.cc/llms.txt) and follow the links to the relevant guides.
+Keep the browser MCP connection for browser actions.
