@@ -277,7 +277,7 @@ def test_nonseekable_upload_is_not_retried(transport):
 
 @pytest.mark.parametrize("status", [503, 529])
 @pytest.mark.parametrize("max_retries", [0, 2])
-def test_session_start_does_not_multiply_exhausted_retries(status, max_retries, monkeypatch):
+def test_session_start_does_not_retry_after_the_transport(status, max_retries, monkeypatch):
     sleep = Mock()
     monkeypatch.setattr("notte_sdk.endpoints.sessions.time.sleep", sleep)
     session = object.__new__(RemoteSession)
@@ -288,8 +288,19 @@ def test_session_start_does_not_multiply_exhausted_retries(status, max_retries, 
     with pytest.raises(NotteAPIError) as caught:
         session.start()
     assert caught.value is error
-    assert session.client.start.call_count == (1 if max_retries else 3)
-    assert sleep.call_count == (2 if max_retries == 0 and status == 529 else 0)
+    session.client.start.assert_called_once()
+    sleep.assert_not_called()
+
+
+def test_start_tries_is_deprecated(monkeypatch):
+    session = object.__new__(RemoteSession)
+    session.response = None
+    session.request = SessionStartRequest()
+    error = NotteAPIError(path="sessions/start", response=response(500))
+    session.client = SimpleNamespace(max_retries=2, start=Mock(side_effect=error))
+    with pytest.warns(DeprecationWarning, match="tries"), pytest.raises(NotteAPIError):
+        session.start(tries=3)
+    session.client.start.assert_called_once()
 
 
 def test_retry_after_cannot_exceed_request_deadline(transport):

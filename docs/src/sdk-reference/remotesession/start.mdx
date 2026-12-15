@@ -30,11 +30,14 @@ with client.Session() as session:
     session.execute(type="goto", url="https://www.notte.cc")
 ```
 
+The start request is retried only when the API did no work (see `NotteClient(max_retries=...)`),
+so a failed start never leaves a second session running. `tries` is deprecated and ignored.
+
 
 
 ## Parameters
 
-<ParamField path="tries" type="int" default="3">
+<ParamField path="tries" type="int | None" default="None">
 </ParamField>
 
 <ParamField path="wait_for_authentication" type="bool | None" default="None">

@@ -2,6 +2,7 @@ import asyncio
 import os
 import random
 import time
+import warnings
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -85,7 +86,6 @@ from notte_sdk._generated.public import (
     TabSessionDebugResponse,
 )
 from notte_sdk._generated.resources import AsyncSessionsOperations, SessionsOperations
-from notte_sdk._retry import is_retryable_status
 from notte_sdk._transport import TransportError
 from notte_sdk.client_info import client_user_agent
 from notte_sdk.endpoints.base import NotteEndpoint
@@ -99,7 +99,6 @@ if TYPE_CHECKING:
     from notte_sdk.client import AsyncNotteClient, NotteClient
 
 # Retry configuration constants
-CLUSTER_OVERLOAD_RETRY_DELAY = 30  # seconds to wait before retrying on 529 errors
 CDP_CONNECT_RETRY_DELAY = 0.3  # seconds before the one retry of a CDP connection dropped before the WebSocket upgrade
 CONSOLE_VIEWER_URL = (
     "https://console.notte.cc/static/viewer?ws=wss://api.notte.cc/sessions/{session_id}/debug/recording?token={token}"
@@ -504,43 +503,25 @@ def _require_viewer_url(viewer_url: str | None) -> str:
     return viewer_url
 
 
-def _start_flow(
-    client: "SessionsClient | AsyncSessionsClient", request: SessionStartRequest, tries: int
-) -> Flow[SessionResponse | None]:
-    """`start`: create the session, retrying server errors the transport did not retry."""
-    if request.auth_ids:
-        tries = 1  # A timed-out create may already have submitted credentials.
-    orig_tries = tries
-    while tries > 0:
-        tries -= 1
-        try:
-            response = yield Call("start", kwargs=request.model_dump())
-            return response
-        except NotteAPIError as e:
-            # retry if 5XX error
-            status: int | None = e.error.get("status")
+def _start_flow(request: SessionStartRequest) -> Flow[SessionResponse]:
+    """`start`: create the session with one start request.
 
-            # raise if no tries left
-            if tries == 0:
-                raise
+    Starting a session is not idempotent. The transport retries only failures where the API did
+    no work (503, 529, a connection that never opened), within `NotteClient(max_retries=...)`.
+    After any other failure (500, 502, 504, a read timeout) the API may already have created the
+    session, and a second start would leave that first session running with an ID never returned.
+    """
+    return (yield Call("start", kwargs=request.model_dump()))
 
-            # raise if error is a 4XX or status is unknown
-            if status is None or 400 <= status < 500:
-                raise
 
-            if client.max_retries > 0 and is_retryable_status(status, "POST"):
-                raise
-
-            # on 529: cluster overload, retry with backoff
-            retry_str = f"{orig_tries - tries}/{orig_tries - 1}"
-            if status == 529:
-                logger.warning(
-                    f"Failed to start session due to cluster overload, retrying in {CLUSTER_OVERLOAD_RETRY_DELAY} seconds ({retry_str})..."
-                )
-                yield Sleep(CLUSTER_OVERLOAD_RETRY_DELAY)
-            else:
-                logger.warning(f"Failed to start session: retrying ({retry_str})")
-    return None
+def _deprecated_start_tries(tries: int | None) -> None:
+    if tries is not None:
+        warnings.warn(
+            "`start(tries=...)` is deprecated and has no effect: a session start is sent once, and only failures "
+            + "where the API did no work are retried, as set by `NotteClient(max_retries=...)`.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
 
 
 def _auth_flow(session_id: str, timeout: float) -> Flow[SessionResponse]:
@@ -1061,7 +1042,7 @@ class RemoteSession(SyncResource):
     # #######################################################################
 
     @override
-    def start(self, tries: int = 3, *, wait_for_authentication: bool | None = None) -> None:
+    def start(self, tries: int | None = None, *, wait_for_authentication: bool | None = None) -> None:
         """
         Start the session using the configured request.
 
@@ -1089,13 +1070,17 @@ class RemoteSession(SyncResource):
             session.execute(type="goto", url="https://www.notte.cc")
         ```
 
+        The start request is retried only when the API did no work (see `NotteClient(max_retries=...)`),
+        so a failed start never leaves a second session running. `tries` is deprecated and ignored.
+
         Raises:
             ValueError: If the session request is invalid.
         """
         if self.response is not None:
             raise ValueError("Session already started")
 
-        self.response = run(self.client, _start_flow(self.client, self.request, tries))
+        _deprecated_start_tries(tries)
+        self.response = run(self.client, _start_flow(self.request))
         self.storage = self.storage.for_session(self.session_id)
 
         logger.info(f"[Session] {self.session_id} started")
@@ -2375,11 +2360,14 @@ class AsyncRemoteSession:
     # ############################# Session #################################
     # #######################################################################
 
-    async def start(self, tries: int = 3, *, wait_for_authentication: bool | None = None) -> None:
+    async def start(self, tries: int | None = None, *, wait_for_authentication: bool | None = None) -> None:
         """
         Start the session using the configured request.
 
         We strongly recommend `async with client.Session() as session:` instead, which also stops it.
+
+        The start request is retried only when the API did no work (see `NotteClient(max_retries=...)`),
+        so a failed start never leaves a second session running. `tries` is deprecated and ignored.
 
         Raises:
             ValueError: If the session was already started.
@@ -2387,7 +2375,8 @@ class AsyncRemoteSession:
         if await self._loaded() is not None:
             raise ValueError("Session already started")
 
-        self.response = await arun(self.client, _start_flow(self.client, self.request, tries))
+        _deprecated_start_tries(tries)
+        self.response = await arun(self.client, _start_flow(self.request))
         self.storage = self.storage.for_session(self.session_id)
 
         logger.info(f"[Session] {self.session_id} started")
