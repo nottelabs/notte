@@ -23,6 +23,10 @@ with ``persist=True`` still saves again when it stops.
   Create a new profile with this name and save into it. Mutually exclusive with ``profile_id``.         With neither, the state is saved into the profile the session was started with.
 </ParamField>
 
+<ParamField path="indexed_db" type="Sequence[ProfileIndexedDbRule | ProfileIndexedDbRuleDict] | None" default="None">
+  IndexedDB databases to save into the profile, for sites that keep their sign-in in         IndexedDB (see `ProfileIndexedDbRule`). Without it, the save uses the ``indexed_db`` the session         was started with, if any; an empty list saves none of them.
+</ParamField>
+
 ## Returns
 
 <Visibility for="humans">[`ProfileResponse`](/sdk-reference/misc/profileresponse)</Visibility><Visibility for="agents">[`ProfileResponse`](/sdk-reference/misc/profileresponse.md)</Visibility>: The profile, with ``persisted_domains`` computed from the saved state.
@@ -30,4 +34,5 @@ with ``persist=True`` still saves again when it stops.
 ## Raises
 
 - `ValueError`: If both ``profile_id`` and ``name`` are provided, or if either is empty.
+- `ValueError`: If ``indexed_db`` has more than 16 rules or a rule is out of bounds.
 - `ValueError`: If the session hasn't been started yet (no session_id available).

@@ -11,6 +11,7 @@ import GetProfile from '/snippets/sessions/profiles/get_profile.mdx';
 import DeleteProfile from '/snippets/sessions/profiles/delete_profile.mdx';
 import SaveProfile from '/snippets/sessions/profiles/save_profile.mdx';
 import ImportState from '/snippets/sessions/profiles/import_state.mdx';
+import IndexedDbProfile from '/snippets/sessions/profiles/indexed_db_profile.mdx';
 import AgentMdNotice from '/partials/agent-md-notice.mdx';
 
 <AgentMdNotice />
@@ -19,7 +20,7 @@ Profiles let you save and reuse browser state (cookies, local storage, and sessi
 
 ## How Profiles Work
 
-A profile is a saved snapshot of a browser's cookies, local storage, and session storage. Other browser data, such as IndexedDB, the HTTP cache, history, and extensions, is not saved. Sites that keep their login in IndexedDB need a fresh login in a Notte session. By default, each Notte session uses a fresh browser state to ensure isolation.
+A profile is a saved snapshot of a browser's cookies, local storage, and session storage. It can also keep the IndexedDB databases you name (see [Save a Site's IndexedDB](#save-a-sites-indexeddb)). Other browser data, such as the HTTP cache, history, and extensions, is not saved. By default, each Notte session uses a fresh browser state to ensure isolation.
 
 When you create a profile and use it in a session with `persist=True`, Notte saves that session's browser state when the session ends. You can also save any running session into a profile at any time with `save_profile()`. You can then attach the profile to future sessions to restore the saved state.
 
@@ -86,6 +87,23 @@ Use the saved profile in a new session. The browser automatically loads the save
   - Maintaining session state over time
 </Note>
 
+## Save a Site's IndexedDB
+
+Some sites keep their login in IndexedDB instead of cookies or local storage. Name those databases in `indexed_db` when the session starts with `persist=True`, and the profile keeps them. Each entry takes:
+
+| Field | Description |
+|-------|-------------|
+| `origin` | The site's origin, as `location.origin` shows it: `https://app.example.com`. No path. |
+| `database` | The database name, as the site opens it. |
+| `stores` | Optional. Only these object stores keep their records; the database's other stores are saved empty. Without it, every store. |
+| `keys` | Optional. The exact string keys of the records to keep. Without it, every record. |
+
+`indexed_db` takes up to 16 entries and requires `persist=True`. `save_profile()` on that session keeps the same databases.
+
+<IndexedDbProfile />
+
+A session that loads the profile writes the saved databases back before the site's own code runs, so it does not need `indexed_db` itself. Only values that can be written as JSON are saved: a record holding a Blob, a Date or another non-JSON value is left out, and a database larger than 1 MiB is not saved.
+
 ## Import State from Another Browser
 
 To bring logins over from another provider (such as a Browserbase Context or a Kernel profile), export the state with Playwright's `storage_state()` from a session on that provider, then import it into a Notte profile with `profiles.state_set()`:
@@ -96,7 +114,7 @@ To bring logins over from another provider (such as a Browserbase Context or a K
 - `storage_state()` does not include session storage. To import it, read `sessionStorage` on each origin before you close the old session and pass it as `session_storage` in the same `{origin: {key: value}}` shape.
 - `mode` defaults to `replace`. Pass `mode="append"` to add to the profile's existing state.
 - To import only cookies, use `profiles.cookies_set()` with `source_format="playwright"` or `"chrome"`. It accepts the cookie list as exported.
-- IndexedDB is not imported.
+- To import IndexedDB too, export with `storage_state(indexed_db=True)` and pass its `origins` list as it is in `origins`. The same JSON and size limits as a save apply.
 
 ## Managing Profiles
 
@@ -152,7 +170,7 @@ Load a profile without saving changes by setting `persist=False`:
 
 | Feature | Profiles | Cookies |
 |---------|----------|---------|
-| **Scope** | Cookies, local storage, and session storage (no IndexedDB) | Cookies only |
+| **Scope** | Cookies, local storage, session storage, and the IndexedDB databases you name | Cookies only |
 | **Storage** | Managed by Notte | JSON file you manage |
 | **Persistence** | Save on session end with `persist=True`, or call `save_profile()` | Manual export/import, or automatic load/save with `cookie_file` |
 | **Use case** | Long-term state preservation | Quick cookie injection |
