@@ -39,37 +39,49 @@ The browser runs in Notte, so you do not run `playwright install`.
 
 ## Open a page with Playwright
 
-This program starts a session, connects Playwright to its CDP URL, opens a page and prints its title.
+This program starts a session, connects Playwright to its CDP URL, opens Google and saves a screenshot.
 
 ```python tab=Python file=first_program.py
+import os
+
 from notte_sdk import NotteClient
 from playwright.sync_api import sync_playwright
 
-client = NotteClient()  # reads NOTTE_API_KEY
+client = NotteClient()
 
-with client.Session() as session:
+with client.Session(idle_timeout_minutes=2) as session:
+    cdp_url = session.cdp_url()
+
     with sync_playwright() as p:
-        browser = p.chromium.connect_over_cdp(session.cdp_url())
+        browser = p.chromium.connect_over_cdp(cdp_url)
         try:
             page = browser.contexts[0].pages[0]
-            page.goto("https://example.com")
-            print(page.title())
+            page.goto("https://www.google.com")
+            page.screenshot(path=os.environ.get("NOTTE_SCREENSHOT_PATH", "screenshot.png"))
         finally:
             browser.close()
 ```
 
 ```typescript tab=TypeScript file=first-program.mts
-import { NotteClient } from "notte-sdk";
-import { chromium } from "playwright-core";
+import { chromium } from 'playwright-core';
+import { NotteClient } from 'notte-sdk';
 
-const client = new NotteClient(); // reads NOTTE_API_KEY
+const notte = new NotteClient();
 
-await client.Session().use(async (session) => {
-  const browser = await chromium.connectOverCDP(await session.cdpUrl());
+await notte.Session({ idle_timeout_minutes: 2 }).use(async (session) => {
+  const status = await session.status();
+  const cdpUrl = status.cdp_url;
+
+  if (!cdpUrl) {
+    throw new Error('Session did not return a cdp_url');
+  }
+
+  const browser = await chromium.connectOverCDP(cdpUrl);
+
   try {
     const page = browser.contexts()[0].pages()[0];
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    await page.goto('https://www.google.com');
+    await page.screenshot({ path: process.env.NOTTE_SCREENSHOT_PATH || 'screenshot.png' });
   } finally {
     await browser.close();
   }
@@ -152,11 +164,7 @@ A session you forget to stop keeps running until its idle timeout, 3 minutes by 
 
 ## Check that it worked
 
-The Playwright program prints:
-
-```text
-Example Domain
-```
+The Playwright program saves `screenshot.png` in your working directory unless you set `NOTTE_SCREENSHOT_PATH`.
 
 The session API program prints the page as Markdown, with the heading "Example Domain" and the page's paragraph.
 

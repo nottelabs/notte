@@ -29,14 +29,15 @@ are required. See the [content guide](CONTENT_GUIDE.md) to edit a page.
 Stop the development server first. From this directory, run
 
 ```sh
-pnpm test
-pnpm check:types
-pnpm build
-python3 scripts/check-docs.py
-pnpm start
+pnpm check
 ```
 
-In another terminal in this directory, run `node scripts/check-release.mjs`.
+This runs unit and example checks, builds and type-checks the site, checks
+links, then starts a temporary server to test redirects and Markdown exports.
+The Playwright quickstart must match both live testers in
+[`docs/src/testers/quickstart`](../src/testers/quickstart). The existing paired
+SDK suite runs those programs against staging. Local checks need no API key.
+
 For the viewport checks, install Chrome and make Playwright available via
 `NODE_PATH`, then run `node scripts/check-layout.mjs`. Both scripts accept
 `DOCS_URL` to check a deployed preview.
