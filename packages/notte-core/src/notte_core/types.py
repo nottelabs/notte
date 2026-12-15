@@ -957,14 +957,110 @@ class ReplayResponse(SdkResponse):
 # Profile configuration for sessions (defined before SessionStartRequest)
 
 
+MAX_PROFILE_INDEXED_DB_RULES = 16
+_MAX_PROFILE_INDEXED_DB_STORES = 16
+_MAX_PROFILE_INDEXED_DB_KEYS = 64
+_MAX_PROFILE_INDEXED_DB_NAME_LENGTH = 256
+_MAX_PROFILE_INDEXED_DB_KEY_LENGTH = 1024
+
+_IndexedDbName = Annotated[str, Field(min_length=1, max_length=_MAX_PROFILE_INDEXED_DB_NAME_LENGTH)]
+_IndexedDbKey = Annotated[str, Field(max_length=_MAX_PROFILE_INDEXED_DB_KEY_LENGTH)]
+
+
+class _SdkRequestWithoutNone(SdkRequest):
+    """An `SdkRequest` whose dump leaves out every field that is None.
+
+    The profile's `indexed_db` and a rule's `stores` and `keys` are optional, and the API forbids
+    unknown fields: a request that does not use them must not send them, even as null.
+    """
+
+    @model_serializer(mode="wrap")
+    @override
+    def serialize_raw(self, handler: SerializerFunctionWrapHandler, info: SerializationInfo) -> Any:
+        data = cast(object, super().serialize_raw(handler, info))
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in cast(dict[str, Any], data).items() if value is not None}
+
+
+class ProfileIndexedDbRuleDict(TypedDict, total=False):
+    """One IndexedDB database a profile save keeps, on one origin. See `ProfileIndexedDbRule`."""
+
+    origin: Required[str]
+    database: Required[str]
+    stores: list[str] | None
+    keys: list[str] | None
+
+
+class ProfileIndexedDbRule(_SdkRequestWithoutNone):
+    """One IndexedDB database a profile save keeps, on one origin.
+
+    Only values that can be written as JSON are saved, and a database whose saved JSON passes 1 MiB
+    is not saved. A session that loads the profile writes the saved databases back before the
+    site's own code runs.
+    """
+
+    origin: Annotated[
+        str,
+        Field(
+            description=(
+                "The site's origin, as the browser shows it in `location.origin`: `https://app.example.com`, "
+                "with a port only when it is not the default. No path, query or credentials."
+            )
+        ),
+    ]
+    database: Annotated[
+        _IndexedDbName,
+        Field(description="The IndexedDB database name, exactly as the site opens it with `indexedDB.open`."),
+    ]
+    stores: Annotated[
+        Annotated[list[_IndexedDbName], Field(min_length=1, max_length=_MAX_PROFILE_INDEXED_DB_STORES)] | None,
+        Field(
+            description=(
+                "The object stores of the database whose records to keep. The database's other stores are saved "
+                f"empty, so the site still finds them. Omit it to keep every store. At most {_MAX_PROFILE_INDEXED_DB_STORES}."
+            )
+        ),
+    ] = None
+    keys: Annotated[
+        Annotated[list[_IndexedDbKey], Field(min_length=1, max_length=_MAX_PROFILE_INDEXED_DB_KEYS)] | None,
+        Field(
+            description=(
+                "The keys of the records to keep, each an exact string (not a pattern). Records with other keys, "
+                f"or with a key that is not a string, are left out. Omit it to keep every record. At most {_MAX_PROFILE_INDEXED_DB_KEYS}."
+            )
+        ),
+    ] = None
+
+
+ProfileIndexedDbRules = Annotated[list[ProfileIndexedDbRule], Field(max_length=MAX_PROFILE_INDEXED_DB_RULES)]
+
+
 class SessionProfileDict(TypedDict, total=False):
     id: Required[str]
     persist: bool
+    indexed_db: list[ProfileIndexedDbRule] | list[ProfileIndexedDbRuleDict] | None
 
 
-class SessionProfile(SdkRequest):
+class SessionProfile(_SdkRequestWithoutNone):
     id: Annotated[str, Field(description="Profile ID to use for this session")]
     persist: Annotated[bool, Field(description="Whether to save browser state to profile on session close")] = False
+    indexed_db: Annotated[
+        ProfileIndexedDbRules | None,
+        Field(
+            description=(
+                "IndexedDB databases to save into the profile, on top of the ones Notte saves by default, for sites "
+                "that keep their sign-in in IndexedDB. Needs `persist=True`. "
+                f"At most {MAX_PROFILE_INDEXED_DB_RULES} entries."
+            )
+        ),
+    ] = None
+
+    @model_validator(mode="after")
+    def _indexed_db_needs_persist(self) -> Self:
+        if self.indexed_db and not self.persist:
+            raise ValueError("indexed_db needs persist=True: the rules apply when the session saves into the profile")
+        return self
 
 
 class _SessionStartRequestDict(TypedDict, total=False):
@@ -3282,6 +3378,7 @@ __all__ = [
     "ListRequestDict",
     "LocalSessionStartRequest",
     "LocalSessionStartRequestDict",
+    "MAX_PROFILE_INDEXED_DB_RULES",
     "ManagedAuthOperation",
     "ManagedAuthRunResponse",
     "MessageReadRequest",
@@ -3305,6 +3402,9 @@ __all__ = [
     "PlaywrightProxySettings",
     "ProfileCreateRequest",
     "ProfileCreateRequestDict",
+    "ProfileIndexedDbRule",
+    "ProfileIndexedDbRuleDict",
+    "ProfileIndexedDbRules",
     "ProfileListRequest",
     "ProfileListRequestDict",
     "ProfileNotteProxy",

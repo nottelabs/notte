@@ -24,6 +24,7 @@ from notte_core.config import config
 from notte_core.types import (
     ExternalProxy,
     NotteProxy,
+    ProfileIndexedDbRule,
     SessionProfile,
     SessionStartRequest,
 )
@@ -41,6 +42,7 @@ START = ("POST", "/sessions/start")
 ROUTES: dict[tuple[str, str], list[tuple[int, Any]]] = {START: [(200, SESSION)], STOP: [(200, CLOSED)]}
 PROFILE_ID = "notte-profile-0123456789abcdef"
 SECRET = "proxy-password"  # pragma: allowlist secret
+INDEXED_DB_RULE = {"origin": "https://app.example.com", "database": "auth", "stores": ["session"], "keys": ["user"]}
 
 # (id, start keyword arguments, the exact JSON body the API receives)
 CASES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
@@ -62,6 +64,29 @@ CASES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         "profile-model",
         {"profile": SessionProfile(id=PROFILE_ID)},
         {"profile": {"id": PROFILE_ID, "persist": False}},
+    ),
+    (
+        "profile-indexed-db",
+        {"profile": {"id": PROFILE_ID, "persist": True, "indexed_db": [INDEXED_DB_RULE]}},
+        {"profile": {"id": PROFILE_ID, "persist": True, "indexed_db": [INDEXED_DB_RULE]}},
+    ),
+    # A rule's unset stores and keys are left out, as is an unset indexed_db (see profile-model).
+    (
+        "profile-model-indexed-db",
+        {
+            "profile": SessionProfile(
+                id=PROFILE_ID,
+                persist=True,
+                indexed_db=[ProfileIndexedDbRule(origin="https://app.example.com", database="auth")],
+            )
+        },
+        {
+            "profile": {
+                "id": PROFILE_ID,
+                "persist": True,
+                "indexed_db": [{"origin": "https://app.example.com", "database": "auth"}],
+            }
+        },
     ),
     (
         "profile-with-viewport",

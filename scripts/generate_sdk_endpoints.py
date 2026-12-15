@@ -630,10 +630,17 @@ KEYWORD_ANNOTATIONS = {
         "status": 'Literal["closed", "active", "failed", "rejected"]',
     },
     "ListSessionFilesParametersQuery": {"source": "str | None"},
+    # Callers pass plain lists of rules, not the RootModel the schema's list constraints generate.
+    "SessionProfile": {
+        "indexed_db": "list[core.ProfileIndexedDbRule] | list[core.ProfileIndexedDbRuleDict] | None",
+    },
+    "SessionProfileSaveRequest": {
+        "indexed_db": "list[core.ProfileIndexedDbRule] | list[core.ProfileIndexedDbRuleDict] | None",
+    },
 }
 # Playwright's storage_state() returns TypedDicts. Read-only fields let a type checker accept them here
-# (mutable TypedDict fields and lists are invariant); IndexedDB, which profiles do not import, is left out
-# so an export without it matches.
+# (mutable TypedDict fields and lists are invariant); `indexedDB` is optional in an export, so it is left
+# out and an export without it matches. The API imports it when an export carries it.
 PLAYWRIGHT_STORAGE_DICTS = {
     "PlaywrightStorageItemDict": "class PlaywrightStorageItemDict(TypedDict):\n    name: ReadOnly[str]\n    value: ReadOnly[str]\n",
     "PlaywrightStorageOriginDict": (

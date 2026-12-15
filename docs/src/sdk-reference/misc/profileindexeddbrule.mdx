@@ -1,0 +1,33 @@
+---
+title: "ProfileIndexedDbRule"
+description: "One IndexedDB database a profile save keeps, on one origin"
+---
+
+
+
+Only values that can be written as JSON are saved, and a database whose saved JSON passes 1 MiB
+is not saved. A session that loads the profile writes the saved databases back before the
+site's own code runs
+
+## Fields
+
+<ParamField path="origin" type="str" required>
+  The site's origin, as the browser shows it in `location.origin`: `https://app.example.com`, with a port only when it is not the default. No path, query or credentials.
+</ParamField>
+
+<ParamField path="database" type="str" required>
+  The IndexedDB database name, exactly as the site opens it with `indexedDB.open`.
+</ParamField>
+
+<ParamField path="stores" type="Annotated[list[Annotated[str, FieldInfo(annotation=NoneType, required=True, metadata=[MinLen(min_length=1), MaxLen(max_length=256)])]], FieldInfo(annotation=NoneType, required=True, metadata=[MinLen(min_length=1), MaxLen(max_length=16)])] | None">
+  The object stores of the database whose records to keep. The database's other stores are saved empty, so the site still finds them. Omit it to keep every store. At most 16.
+</ParamField>
+
+<ParamField path="keys" type="Annotated[list[Annotated[str, FieldInfo(annotation=NoneType, required=True, metadata=[MaxLen(max_length=1024)])]], FieldInfo(annotation=NoneType, required=True, metadata=[MinLen(min_length=1), MaxLen(max_length=64)])] | None">
+  The keys of the records to keep, each an exact string (not a pattern). Records with other keys, or with a key that is not a string, are left out. Omit it to keep every record. At most 64.
+</ParamField>
+
+
+## Module
+
+`notte_core.types`

@@ -39,6 +39,9 @@ RunFunctionRequest: api-only field callback_url
 RunFunctionRequest: api-only field version
 RunFunctionRequest: variables required api=False sdk=True
 ScrapeRequest: api-only field only_images
+# The API accepts indexed_db on session starts once its release publishes the field;
+# this line goes away with the OpenAPI refresh that brings it.
+SessionProfile: sdk-only field indexed_db
 # Session step readers accept omitted fields as an empty final page (test_session_steps.py).
 SessionStepsResponse: next_cursor required api=True sdk=False
 SessionStepsResponse: steps required api=True sdk=False
