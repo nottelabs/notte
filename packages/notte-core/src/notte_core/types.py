@@ -968,11 +968,13 @@ _IndexedDbKey = Annotated[str, Field(max_length=_MAX_PROFILE_INDEXED_DB_KEY_LENG
 
 
 class _SdkRequestWithoutNone(SdkRequest):
-    """An `SdkRequest` whose dump leaves out every field that is None.
+    """An `SdkRequest` whose dump leaves out its `_omit_none` fields while they are None.
 
     The profile's `indexed_db` and a rule's `stores` and `keys` are optional, and the API forbids
     unknown fields: a request that does not use them must not send them, even as null.
     """
+
+    _omit_none: ClassVar[frozenset[str]] = frozenset()
 
     @model_serializer(mode="wrap")
     @override
@@ -980,7 +982,11 @@ class _SdkRequestWithoutNone(SdkRequest):
         data = cast(object, super().serialize_raw(handler, info))
         if not isinstance(data, dict):
             return data
-        return {key: value for key, value in cast(dict[str, Any], data).items() if value is not None}
+        return {
+            key: value
+            for key, value in cast(dict[str, Any], data).items()
+            if value is not None or key not in self._omit_none
+        }
 
 
 class ProfileIndexedDbRuleDict(TypedDict, total=False):
@@ -999,6 +1005,8 @@ class ProfileIndexedDbRule(_SdkRequestWithoutNone):
     is not saved. A session that loads the profile writes the saved databases back before the
     site's own code runs.
     """
+
+    _omit_none: ClassVar[frozenset[str]] = frozenset({"stores", "keys"})
 
     origin: Annotated[
         str,
@@ -1043,6 +1051,8 @@ class SessionProfileDict(TypedDict, total=False):
 
 
 class SessionProfile(_SdkRequestWithoutNone):
+    _omit_none: ClassVar[frozenset[str]] = frozenset({"indexed_db"})
+
     id: Annotated[str, Field(description="Profile ID to use for this session")]
     persist: Annotated[bool, Field(description="Whether to save browser state to profile on session close")] = False
     indexed_db: Annotated[
