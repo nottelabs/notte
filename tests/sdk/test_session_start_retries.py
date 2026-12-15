@@ -9,10 +9,10 @@ not be stopped.
 import asyncio
 import json
 from collections.abc import Callable
-from typing import Any
 
 import httpx
 import pytest
+from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk.errors import NotteAPIError, NotteConnectionError, NotteRequestTimeoutError
 
 from tests.sdk.test_async_resources import SERVER, SESSION, Exchange, exchange_async, exchange_sync
@@ -39,12 +39,12 @@ def api(answers: list[Answer]) -> Callable[[httpx.Request], httpx.Response]:
 def start_both(monkeypatch: pytest.MonkeyPatch, answers: list[Answer], max_retries: int) -> list[Exchange]:
     """Start a session with the sync and the async client, each against a fresh fake API."""
 
-    def sync_start(client: Any) -> str:
+    def sync_start(client: NotteClient) -> str:
         session = client.Session()
         session.start()
         return session.session_id
 
-    async def async_start(client: Any) -> str:
+    async def async_start(client: AsyncNotteClient) -> str:
         session = client.Session()
         await session.start()
         return session.session_id
