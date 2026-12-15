@@ -90,7 +90,7 @@ export type { ExecuteAction, ActionType, ActionOfType, ActionInput, ScrollUpActi
 
 // In-page fetch helpers used by `session.fetch()`
 export { PageFetchResponse, PageFetchHTTPError, buildFetchScript, responseFromEvaluated } from '@/page-fetch';
-export type { PageFetchOptions, FetchData } from '@/page-fetch';
+export type { PageFetchOptions, PageFetchCredentials, FetchData } from '@/page-fetch';
 
 // Cookie file helpers
 export { readCookiesFile, createOrAppendCookiesToFile } from '@/cookies';

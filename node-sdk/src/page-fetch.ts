@@ -38,7 +38,22 @@ export interface PageFetchOptions {
    * the Python SDK does.
    */
   redirect?: 'follow' | 'manual' | 'error';
+  /**
+   * Browser `fetch` credentials mode. Defaults to `include`, which sends the
+   * cookies the browser holds for the request's target, cross-origin too. A
+   * cross-origin API that answers `Access-Control-Allow-Origin: *` does not let
+   * a credentialed request read its response: the browser blocks the response
+   * and the call fails with `TypeError: Failed to fetch`, although a request
+   * that needs no preflight may already have reached the server and taken
+   * effect. Call such public APIs with `omit`.
+   */
+  credentials?: PageFetchCredentials;
 }
+
+/** The browser `fetch` credentials modes `PageFetchOptions.credentials` accepts. */
+export type PageFetchCredentials = 'include' | 'same-origin' | 'omit';
+
+const CREDENTIALS_MODES: readonly PageFetchCredentials[] = ['include', 'same-origin', 'omit'];
 
 const CONTENT_TYPE = 'content-type';
 
@@ -86,13 +101,16 @@ function withParams(url: string, params: Record<string, unknown>): string {
  * ```
  */
 export function buildFetchScript(url: string, options: PageFetchOptions = {}): string {
-  const { method = 'GET', headers, params, json, data, timeoutMs, allowInsecure = false } = options;
+  const { method = 'GET', headers, params, json, data, timeoutMs, allowInsecure = false, credentials = 'include' } = options;
   const redirect = options.redirect ?? (allowInsecure ? 'follow' : 'manual');
   if (json !== undefined && data !== undefined) {
     throw new InvalidRequestError('pass either json or data, not both');
   }
   if (timeoutMs !== undefined && !(timeoutMs > 0)) {
     throw new InvalidRequestError('timeout must be positive');
+  }
+  if (!CREDENTIALS_MODES.includes(credentials)) {
+    throw new InvalidRequestError(`credentials must be one of ${CREDENTIALS_MODES.join(', ')}`);
   }
 
   let requestUrl = url;
@@ -121,7 +139,7 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
   const init: Record<string, unknown> = {
     method: method.toUpperCase(),
     headers: requestHeaders,
-    credentials: 'include',
+    credentials,
     redirect,
   };
   if (body !== undefined) {
