@@ -425,8 +425,11 @@ validate the outputs, so the round trip does not repeat generation.
 The consumer answers from a scheduled scan that GitHub can delay past the schema job's
 20-minute wait. When an attested bot head's CI fails only that way (`schema` and the `tests`
 gate failed, and the head's newest `SDK schema round trip` status is still the job's own
-request), `complete-bot-pr.yml` reruns the run's failed jobs once (owner decision, 2026-12-02).
-A published failure, another failed job, or a run already rerun is left alone.
+request), `complete-bot-pr.yml` reruns the run's failed jobs (owner decision, 2026-12-02). The
+first attempt is rerun at once. The second is rerun only once the consumer has published a contract
+status on an open PR since its request (`SDK_SCHEMA_STATUS_ACTOR_ID`), so it does not wait in the
+same gap in the consumer's scans (owner decision, 2026-12-14). A published failure, another failed
+job, or a head already rerun twice (across its CI runs) is left alone.
 
 `SessionResponse.playwright_url` was added in #1363 before the API rollout.
 Until staging publishes it, retain its optional nullable schema during snapshot
