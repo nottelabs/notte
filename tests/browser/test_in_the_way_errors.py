@@ -7,6 +7,7 @@ Which actions succeed does not change: the look only runs once an action has fai
 """
 
 import asyncio
+from collections.abc import Collection
 from html import escape
 from urllib.parse import quote
 
@@ -14,11 +15,14 @@ import notte_browser.execution as execution_module
 import notte_browser.session as session_module
 import pytest
 from notte_browser.session import NotteSession
-from notte_core.actions import ClickAction, FillAction
+from notte_browser.window import BrowserWindow
+from notte_core.actions import ClickAction, FillAction, InteractionAction
 from notte_core.config import config
 from notte_core.credentials import PASSWORD
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import ActionExecutionError, TextNotKeptError
+from notte_core.snapshot import BrowserSnapshot
+from patchright.async_api import Locator
 
 from tests.mock.mock_vault import MockVault
 from tests.test_vault_credential_redaction import capture_logs, error_texts
@@ -506,11 +510,89 @@ async def test_a_click_that_times_out_names_the_element_over_the_control(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_a_timeout_waiting_for_an_element_that_never_shows_keeps_its_message() -> None:
-    """A Playwright selector locates lazily: the fill times out waiting for its element. Nothing is in the way of an
-    element that is not there, and the look does not wait for it either."""
+@pytest.mark.parametrize(
+    "action", [FillAction(selector="#missing", value="x", timeout=500), ClickAction(selector="#missing", timeout=500)]
+)
+async def test_a_timeout_waiting_for_an_element_that_never_shows_says_nothing_matches(
+    action: FillAction | ClickAction,
+) -> None:
+    """A Playwright selector locates lazily: the action times out waiting for its element. Nothing is in the way of an
+    element that is not there, and the look does not wait for it either. The message says that no element matches the
+    selector: a selector written for another layout of the page (its desktop layout on a phone-sized viewport) only
+    said that the action timed out."""
     async with NotteSession(headless=True) as session:
         _ = await session.window.page.goto(_url(STYLE, FORM.format(inert=""), BANNER))
+        result = await session.aexecute(action, raise_on_failure=False)
+    assert not result.success
+    assert result.message == "Action timed out after 500ms: no element matches the selector"
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_on_a_page_that_navigated_does_not_say_nothing_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page that navigated while the action waited is not the page the action started on: the element may have
+    been there, so the message does not say that nothing matches. The page navigates once the element is located."""
+    locate = execution_module._locate  # pyright: ignore[reportPrivateUsage]
+
+    async def locate_then_navigate(
+        window: BrowserWindow,
+        action: InteractionAction,
+        snapshot: BrowserSnapshot | None,
+        budget: execution_module._ActionBudget,  # pyright: ignore[reportPrivateUsage]
+    ) -> Locator:
+        locator = await locate(window, action, snapshot, budget)
+        _ = await window.page.goto("about:blank")
+        return locator
+
+    monkeypatch.setattr(execution_module, "_locate", locate_then_navigate)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
+        result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
+    assert not result.success
+    assert result.message == "Action timed out after 500ms"
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_navigates_during_the_look_does_not_say_nothing_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page's URL is read again once the look for a matching element answered: a page that navigated while it
+    looked is not the page the action started on."""
+    looking: list[bool] = []
+    count = Locator.count
+
+    async def nothing_in_the_way(located: list[Locator], action: InteractionAction, secrets: Collection[str]) -> str:
+        looking.append(True)
+        return ""
+
+    async def count_then_navigate(self: Locator) -> int:
+        matches = await count(self)
+        if looking:
+            _ = await self.page.goto("about:blank")
+        return matches
+
+    monkeypatch.setattr(execution_module, "_in_the_way", nothing_in_the_way)
+    monkeypatch.setattr(Locator, "count", count_then_navigate)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
+        result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
+    assert not result.success
+    assert looking
+    assert result.message == "Action timed out after 500ms"
+
+
+@pytest.mark.asyncio
+async def test_the_looks_after_a_timeout_share_one_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The look for what is in the way and the look for a matching element share `_IN_THE_WAY_S`: once the first one
+    used it up, the second does not get its own, and the message stays plain."""
+
+    async def slow_in_the_way(located: list[Locator], action: InteractionAction, secrets: Collection[str]) -> str:
+        await asyncio.sleep(0.3)
+        return ""
+
+    monkeypatch.setattr(execution_module, "_IN_THE_WAY_S", 0.2)
+    monkeypatch.setattr(execution_module, "_in_the_way", slow_in_the_way)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_url(FORM.format(inert="")))
         result = await session.aexecute(FillAction(selector="#missing", value="x", timeout=500), raise_on_failure=False)
     assert not result.success
     assert result.message == "Action timed out after 500ms"
@@ -529,7 +611,7 @@ async def test_a_driver_timeout_at_the_actions_deadline_is_the_actions_timeout()
             ).message
             for _ in range(20)
         ]
-    assert set(messages) == {"Action timed out after 100ms"}
+    assert set(messages) == {"Action timed out after 100ms: no element matches the selector"}
 
 
 @pytest.mark.asyncio
