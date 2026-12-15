@@ -47,6 +47,7 @@ class SecretProxyDict(TypedDict):
 class SessionProfileDict(TypedDict):
     id: Required[str]
     persist: NotRequired[bool]
+    indexed_db: NotRequired[models.IndexedDb | None]
 
 
 class PlaywrightStorageItemDict(TypedDict):
@@ -233,6 +234,7 @@ class SessionProfilePreviewParametersQueryDict(TypedDict):
 class SessionProfileSaveRequestDict(TypedDict):
     profile_id: NotRequired[str | None]
     name: NotRequired[str | None]
+    indexed_db: NotRequired[models.IndexedDb1 | None]
 
 
 class SessionStartRequestDict(TypedDict):

@@ -23,6 +23,12 @@ export type SessionProfile = {
      * Whether to save browser state to profile on session close
      */
     persist?: boolean;
+    /**
+     * Indexed Db
+     *
+     * IndexedDB databases to save into the profile, on top of the ones Notte saves by default, for sites that keep their sign-in in IndexedDB. Each entry names an origin and a database, and can narrow it to some stores and to the records of exact string keys. Only values that can be written as JSON are saved: a record holding a Blob, a Date, a `CryptoKey` or another non-JSON value is left out, and a database whose saved JSON passes 1 MiB is not saved. A saved database is written back when a session loads the profile, before the site's own code runs. At most 16 entries. Needs `persist: true`.
+     */
+    indexed_db?: Array<ProfileIndexedDbRule> | null;
 };
 ```
 
@@ -35,3 +41,11 @@ Profile ID to use for this session
 <ParamField body="persist" type={"boolean | undefined"}>
 Whether to save browser state to profile on session close
 </ParamField>
+
+<ParamField body="indexed_db" type={"ProfileIndexedDbRule[] | null | undefined"}>
+IndexedDB databases to save into the profile, on top of the ones Notte saves by default, for sites that keep their sign-in in IndexedDB. Each entry names an origin and a database, and can narrow it to some stores and to the records of exact string keys. Only values that can be written as JSON are saved: a record holding a Blob, a Date, a `CryptoKey` or another non-JSON value is left out, and a database whose saved JSON passes 1 MiB is not saved. A saved database is written back when a session loads the profile, before the site's own code runs. At most 16 entries. Needs `persist: true`.
+</ParamField>
+
+## Related types
+
+- [ProfileIndexedDbRule](/typescript-sdk-reference/types/profileindexeddbrule)
