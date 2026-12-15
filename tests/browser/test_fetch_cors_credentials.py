@@ -1,7 +1,7 @@
 """`afetch()` against a cross-origin API that answers `Access-Control-Allow-Origin: *`.
 
-Such an API cannot accept a credentialed request: with the default `credentials="include"` the browser
-blocks the response and `fetch()` rejects with "TypeError: Failed to fetch". `credentials="omit"` reads it.
+Such an API does not let a credentialed request read its response: with the default `credentials="include"`
+the browser blocks the response and `fetch()` rejects with "TypeError: Failed to fetch". `credentials="omit"` reads it.
 """
 
 import socket

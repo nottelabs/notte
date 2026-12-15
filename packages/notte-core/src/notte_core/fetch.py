@@ -23,9 +23,10 @@ from requests.structures import CaseInsensitiveDict
 from notte_core.errors import FetchResponseDecodeError
 
 FetchData = str | Mapping[str, Any]
-# The browser `fetch()` credentials mode. "include" sends the page's cookies to any origin, but a
-# cross-origin API that answers `Access-Control-Allow-Origin: *` cannot accept a credentialed request:
-# the browser blocks the response and `fetch()` rejects with "TypeError: Failed to fetch". Call such
+# The browser `fetch()` credentials mode. "include" sends the cookies the browser holds for the request's
+# target, cross-origin too. A cross-origin API that answers `Access-Control-Allow-Origin: *` does not let a
+# credentialed request read its response: the browser blocks it and `fetch()` rejects with
+# "TypeError: Failed to fetch" (a request that needs no preflight may still have taken effect). Call such
 # public APIs with "omit".
 FetchCredentials = Literal["include", "same-origin", "omit"]
 

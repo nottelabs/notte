@@ -40,10 +40,12 @@ export interface PageFetchOptions {
   redirect?: 'follow' | 'manual' | 'error';
   /**
    * Browser `fetch` credentials mode. Defaults to `include`, which sends the
-   * page's cookies to any origin. A cross-origin API that answers
-   * `Access-Control-Allow-Origin: *` rejects credentialed requests, and the
-   * browser reports that as `TypeError: Failed to fetch`; call such public APIs
-   * with `omit`.
+   * cookies the browser holds for the request's target, cross-origin too. A
+   * cross-origin API that answers `Access-Control-Allow-Origin: *` does not let
+   * a credentialed request read its response: the browser blocks the response
+   * and the call fails with `TypeError: Failed to fetch`, although a request
+   * that needs no preflight may already have reached the server and taken
+   * effect. Call such public APIs with `omit`.
    */
   credentials?: PageFetchCredentials;
 }
