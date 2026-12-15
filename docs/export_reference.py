@@ -24,6 +24,8 @@ def attributes(text: str) -> dict[str, str]:
 
 
 def code_span(value: str) -> str:
+    if value == "":
+        return '`""`'
     delimiter = "`" * (1 + max((len(run) for run in re.findall(r"`+", value)), default=0))
     padding = " " if value.startswith("`") or value.endswith("`") else ""
     return f"{delimiter}{padding}{value}{padding}{delimiter}"

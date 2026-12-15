@@ -48,3 +48,8 @@ def test_parameter_defaults_belong_to_their_list_items() -> None:
 def test_default_keeps_embedded_backticks() -> None:
     result = markdown(SOURCE / "sdk-reference/misc/checkaction.mdx")
     assert "default ``Check a checkbox. Use `True` to check, `False` to uncheck``" in result
+
+
+def test_empty_string_default_is_visible() -> None:
+    result = markdown(SOURCE / "sdk-reference/misc/checkaction.mdx")
+    assert '**`id`** (`str`, default `""`)' in result
