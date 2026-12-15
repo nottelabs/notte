@@ -1673,206 +1673,6 @@ export type Components = {
 };
 
 /**
- * ConnectLinkContext
- */
-export type ConnectLinkContext = {
-    /**
-     * Service Name
-     */
-    service_name: string;
-    /**
-     * Domain
-     */
-    domain: string;
-    /**
-     * Logo Color
-     */
-    logo_color: string;
-    /**
-     * Status
-     */
-    status: 'pending' | 'submitted' | 'completed' | 'failed' | 'expired';
-    /**
-     * Requires Totp Secret
-     *
-     * Whether the form must collect a TOTP seed.
-     */
-    requires_totp_secret: boolean;
-    /**
-     * Requires Mailbox
-     *
-     * Whether the connector reads its second factor from email, so the page must ask which inbox the code will arrive in.
-     */
-    requires_mailbox: boolean;
-    /**
-     * Attempts Remaining
-     */
-    attempts_remaining: number;
-    /**
-     * Expires At
-     */
-    expires_at: string;
-};
-
-/**
- * ConnectLinkCreateRequest
- */
-export type ConnectLinkCreateRequest = {
-    /**
-     * Template Id
-     *
-     * Connector this link collects credentials for.
-     */
-    template_id: string;
-    /**
-     * Label
-     *
-     * Name the resulting connection is created with.
-     */
-    label: string;
-    /**
-     * External User Id
-     *
-     * Your own identifier for the end user. Echoed back on the completion webhook.
-     */
-    external_user_id?: string | null;
-    /**
-     * Two Fa Method
-     *
-     * Second factor this connection will use. Required when the connector supports more than one, because the choice decides whether a mailbox is needed.
-     */
-    two_fa_method?: 'email' | 'sms' | 'totp' | null;
-    /**
-     * Mailbox Id
-     *
-     * Mailbox to read email 2FA codes from. Required when the resolved method is email.
-     */
-    mailbox_id?: string | null;
-    /**
-     * Success Redirect Uri
-     *
-     * Where the end user is sent once the account is connected.
-     */
-    success_redirect_uri?: string | null;
-    /**
-     * Error Redirect Uri
-     *
-     * Where the end user is sent when the connection cannot be completed.
-     */
-    error_redirect_uri?: string | null;
-    /**
-     * Webhook Url
-     *
-     * Receives the signed completion callback. See the connect-link webhook docs.
-     */
-    webhook_url?: string | null;
-    /**
-     * Ttl Seconds
-     *
-     * How long the link stays usable.
-     */
-    ttl_seconds?: number;
-    /**
-     * Schedule
-     *
-     * Whether the resulting connection re-authenticates on a schedule.
-     */
-    schedule?: boolean;
-};
-
-/**
- * ConnectLinkCreateResponse
- */
-export type ConnectLinkCreateResponse = {
-    /**
-     * Connect Link Id
-     */
-    connect_link_id: string;
-    /**
-     * Connect Url
-     *
-     * Send your end user here.
-     */
-    connect_url: string;
-    /**
-     * Token
-     *
-     * Returned once and never again - only its hash is stored.
-     */
-    token: string;
-    /**
-     * Expires At
-     */
-    expires_at: string;
-    /**
-     * Webhook Signing Secret
-     *
-     * Workspace secret to verify the completion webhook with. Present only when a webhook_url was supplied. Stable across links, so it is safe to store once.
-     */
-    webhook_signing_secret?: string | null;
-};
-
-/**
- * ConnectLinkMailbox
- */
-export type ConnectLinkMailbox = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Email Address
-     */
-    email_address: string;
-    /**
-     * Provider
-     */
-    provider: string;
-    /**
-     * Healthy
-     */
-    healthy: boolean;
-};
-
-/**
- * ConnectLinkMailboxConnectRequest
- */
-export type ConnectLinkMailboxConnectRequest = {
-    /**
-     * Provider
-     */
-    provider?: 'gmail' | 'outlook';
-};
-
-/**
- * ConnectLinkMailboxConnectResponse
- */
-export type ConnectLinkMailboxConnectResponse = {
-    /**
-     * Connect Link Url
-     */
-    connect_link_url: string;
-    /**
-     * Mailbox Id
-     */
-    mailbox_id: string;
-};
-
-/**
- * ConnectLinkMailboxSyncRequest
- */
-export type ConnectLinkMailboxSyncRequest = {
-    /**
-     * Mailbox Id
-     */
-    mailbox_id: string;
-    /**
-     * Provider
-     */
-    provider?: 'gmail' | 'outlook';
-};
-
-/**
  * ConnectLinkStatusResponse
  */
 export type ConnectLinkStatusResponse = {
@@ -7555,6 +7355,104 @@ export type ConditionalFunctionRollbackRequest = {
      * Restore only if the function still serves this version at the final atomic update
      */
     expected_current_version: string;
+};
+
+export type ConnectLinkContext = {
+    service_name: string;
+    domain: string;
+    logo_color: string;
+    status: 'pending' | 'submitted' | 'completed' | 'failed' | 'expired';
+    /**
+     * Whether the form must collect a TOTP seed.
+     */
+    requires_totp_secret: boolean;
+    /**
+     * Whether the connector reads its second factor from email, so the page must ask which inbox the code will arrive in.
+     */
+    requires_mailbox: boolean;
+    attempts_remaining: number;
+    expires_at: string;
+};
+
+export type ConnectLinkCreateRequest = {
+    /**
+     * Connector this link collects credentials for.
+     */
+    template_id: string;
+    /**
+     * Name the resulting connection is created with.
+     */
+    label: string;
+    /**
+     * Your own identifier for the end user. Echoed back on the completion webhook.
+     */
+    external_user_id?: string | null;
+    /**
+     * Second factor this connection will use. Required when the connector supports more than one, because the choice decides whether a mailbox is needed.
+     */
+    two_fa_method?: 'email' | 'sms' | 'totp' | null;
+    /**
+     * Mailbox to read email 2FA codes from. Required when the resolved method is email.
+     */
+    mailbox_id?: string | null;
+    /**
+     * Where the end user is sent once the account is connected.
+     */
+    success_redirect_uri?: string | null;
+    /**
+     * Where the end user is sent when the connection cannot be completed.
+     */
+    error_redirect_uri?: string | null;
+    /**
+     * Receives the signed completion callback. See the connect-link webhook docs.
+     */
+    webhook_url?: string | null;
+    /**
+     * How long the link stays usable.
+     */
+    ttl_seconds?: number;
+    /**
+     * Whether the resulting connection re-authenticates on a schedule.
+     */
+    schedule?: boolean;
+};
+
+export type ConnectLinkCreateResponse = {
+    connect_link_id: string;
+    /**
+     * Send your end user here.
+     */
+    connect_url: string;
+    /**
+     * Returned once and never again - only its hash is stored.
+     */
+    token: string;
+    expires_at: string;
+    /**
+     * Workspace secret to verify the completion webhook with. Present only when a webhook_url was supplied. Stable across links, so it is safe to store once.
+     */
+    webhook_signing_secret?: string | null;
+};
+
+export type ConnectLinkMailbox = {
+    id: string;
+    email_address: string;
+    provider: string;
+    healthy: boolean;
+};
+
+export type ConnectLinkMailboxConnectRequest = {
+    provider?: 'gmail' | 'outlook';
+};
+
+export type ConnectLinkMailboxConnectResponse = {
+    connect_link_url: string;
+    mailbox_id: string;
+};
+
+export type ConnectLinkMailboxSyncRequest = {
+    mailbox_id: string;
+    provider?: 'gmail' | 'outlook';
 };
 
 /**
@@ -14185,177 +14083,6 @@ export type ManagedCheckoutRunReadResponses = {
 
 export type ManagedCheckoutRunReadResponse = ManagedCheckoutRunReadResponses[keyof ManagedCheckoutRunReadResponses];
 
-export type ManagedAuthConnectLinkCreateData = {
-    body: ConnectLinkCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links';
-};
-
-export type ManagedAuthConnectLinkCreateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ManagedAuthConnectLinkCreateError = ManagedAuthConnectLinkCreateErrors[keyof ManagedAuthConnectLinkCreateErrors];
-
-export type ManagedAuthConnectLinkCreateResponses = {
-    /**
-     * Successful Response
-     */
-    201: ConnectLinkCreateResponse;
-};
-
-export type ManagedAuthConnectLinkCreateResponse = ManagedAuthConnectLinkCreateResponses[keyof ManagedAuthConnectLinkCreateResponses];
-
-export type ConnectLinkContextData = {
-    body?: never;
-    headers: {
-        /**
-         * X-Notte-Connect-Token
-         *
-         * The connect token from the link URL.
-         */
-        'X-Notte-Connect-Token': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links/context';
-};
-
-export type ConnectLinkContextErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConnectLinkContextError = ConnectLinkContextErrors[keyof ConnectLinkContextErrors];
-
-export type ConnectLinkContextResponses = {
-    /**
-     * Successful Response
-     */
-    200: ConnectLinkContext;
-};
-
-export type ConnectLinkContextResponse = ConnectLinkContextResponses[keyof ConnectLinkContextResponses];
-
-export type ConnectLinkMailboxesData = {
-    body?: never;
-    headers: {
-        /**
-         * X-Notte-Connect-Token
-         *
-         * The connect token from the link URL.
-         */
-        'X-Notte-Connect-Token': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links/mailboxes';
-};
-
-export type ConnectLinkMailboxesErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConnectLinkMailboxesError = ConnectLinkMailboxesErrors[keyof ConnectLinkMailboxesErrors];
-
-export type ConnectLinkMailboxesResponses = {
-    /**
-     * Response  Connect Link Mailboxes Managed Auth Connect Links Mailboxes Post
-     *
-     * Successful Response
-     */
-    200: Array<ConnectLinkMailbox>;
-};
-
-export type ConnectLinkMailboxesResponse = ConnectLinkMailboxesResponses[keyof ConnectLinkMailboxesResponses];
-
-export type ConnectLinkMailboxConnectData = {
-    body: ConnectLinkMailboxConnectRequest;
-    headers: {
-        /**
-         * X-Notte-Connect-Token
-         *
-         * The connect token from the link URL.
-         */
-        'X-Notte-Connect-Token': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links/mailboxes/connect';
-};
-
-export type ConnectLinkMailboxConnectErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConnectLinkMailboxConnectError = ConnectLinkMailboxConnectErrors[keyof ConnectLinkMailboxConnectErrors];
-
-export type ConnectLinkMailboxConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: ConnectLinkMailboxConnectResponse;
-};
-
-export type ConnectLinkMailboxConnectResponse2 = ConnectLinkMailboxConnectResponses[keyof ConnectLinkMailboxConnectResponses];
-
-export type ConnectLinkMailboxSyncData = {
-    body: ConnectLinkMailboxSyncRequest;
-    headers: {
-        /**
-         * X-Notte-Connect-Token
-         *
-         * The connect token from the link URL.
-         */
-        'X-Notte-Connect-Token': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links/mailboxes/sync';
-};
-
-export type ConnectLinkMailboxSyncErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConnectLinkMailboxSyncError = ConnectLinkMailboxSyncErrors[keyof ConnectLinkMailboxSyncErrors];
-
-export type ConnectLinkMailboxSyncResponses = {
-    /**
-     * Response  Connect Link Mailbox Sync Managed Auth Connect Links Mailboxes Sync Post
-     *
-     * Successful Response
-     */
-    200: Array<ConnectLinkMailbox>;
-};
-
-export type ConnectLinkMailboxSyncResponse = ConnectLinkMailboxSyncResponses[keyof ConnectLinkMailboxSyncResponses];
-
 export type ConnectLinkSubmitData = {
     body: ConnectLinkSubmitRequestWritable;
     headers: {
@@ -14388,39 +14115,6 @@ export type ConnectLinkSubmitResponses = {
 };
 
 export type ConnectLinkSubmitResponse = ConnectLinkSubmitResponses[keyof ConnectLinkSubmitResponses];
-
-export type ConnectLinkStatusData = {
-    body?: never;
-    headers: {
-        /**
-         * X-Notte-Connect-Token
-         *
-         * The connect token from the link URL.
-         */
-        'X-Notte-Connect-Token': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/managed-auth/connect-links/status';
-};
-
-export type ConnectLinkStatusErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConnectLinkStatusError = ConnectLinkStatusErrors[keyof ConnectLinkStatusErrors];
-
-export type ConnectLinkStatusResponses = {
-    /**
-     * Successful Response
-     */
-    200: ConnectLinkStatusResponse;
-};
-
-export type ConnectLinkStatusResponse2 = ConnectLinkStatusResponses[keyof ConnectLinkStatusResponses];
 
 export type HealthCheckData = {
     body?: never;
@@ -18117,6 +17811,206 @@ export type MailboxUpdateResponses = {
 };
 
 export type MailboxUpdateResponse = MailboxUpdateResponses[keyof MailboxUpdateResponses];
+
+export type ManagedAuthConnectLinkCreateData = {
+    body: ConnectLinkCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links';
+};
+
+export type ManagedAuthConnectLinkCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ManagedAuthConnectLinkCreateError = ManagedAuthConnectLinkCreateErrors[keyof ManagedAuthConnectLinkCreateErrors];
+
+export type ManagedAuthConnectLinkCreateResponses = {
+    /**
+     * Successful Response
+     */
+    201: ConnectLinkCreateResponse;
+};
+
+export type ManagedAuthConnectLinkCreateResponse = ManagedAuthConnectLinkCreateResponses[keyof ManagedAuthConnectLinkCreateResponses];
+
+export type ConnectLinkContextData = {
+    body?: never;
+    headers: {
+        /**
+         * X-Notte-Connect-Token
+         *
+         * The connect token from the link URL.
+         */
+        'X-Notte-Connect-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links/context';
+};
+
+export type ConnectLinkContextErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConnectLinkContextError = ConnectLinkContextErrors[keyof ConnectLinkContextErrors];
+
+export type ConnectLinkContextResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectLinkContext;
+};
+
+export type ConnectLinkContextResponse = ConnectLinkContextResponses[keyof ConnectLinkContextResponses];
+
+export type ConnectLinkMailboxesData = {
+    body?: never;
+    headers: {
+        /**
+         * X-Notte-Connect-Token
+         *
+         * The connect token from the link URL.
+         */
+        'X-Notte-Connect-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links/mailboxes';
+};
+
+export type ConnectLinkMailboxesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConnectLinkMailboxesError = ConnectLinkMailboxesErrors[keyof ConnectLinkMailboxesErrors];
+
+export type ConnectLinkMailboxesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<ConnectLinkMailbox>;
+};
+
+export type ConnectLinkMailboxesResponse = ConnectLinkMailboxesResponses[keyof ConnectLinkMailboxesResponses];
+
+export type ConnectLinkMailboxConnectData = {
+    body: ConnectLinkMailboxConnectRequest;
+    headers: {
+        /**
+         * X-Notte-Connect-Token
+         *
+         * The connect token from the link URL.
+         */
+        'X-Notte-Connect-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links/mailboxes/connect';
+};
+
+export type ConnectLinkMailboxConnectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConnectLinkMailboxConnectError = ConnectLinkMailboxConnectErrors[keyof ConnectLinkMailboxConnectErrors];
+
+export type ConnectLinkMailboxConnectResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectLinkMailboxConnectResponse;
+};
+
+export type ConnectLinkMailboxConnectResponse2 = ConnectLinkMailboxConnectResponses[keyof ConnectLinkMailboxConnectResponses];
+
+export type ConnectLinkMailboxSyncData = {
+    body: ConnectLinkMailboxSyncRequest;
+    headers: {
+        /**
+         * X-Notte-Connect-Token
+         *
+         * The connect token from the link URL.
+         */
+        'X-Notte-Connect-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links/mailboxes/sync';
+};
+
+export type ConnectLinkMailboxSyncErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConnectLinkMailboxSyncError = ConnectLinkMailboxSyncErrors[keyof ConnectLinkMailboxSyncErrors];
+
+export type ConnectLinkMailboxSyncResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<ConnectLinkMailbox>;
+};
+
+export type ConnectLinkMailboxSyncResponse = ConnectLinkMailboxSyncResponses[keyof ConnectLinkMailboxSyncResponses];
+
+export type ConnectLinkStatusData = {
+    body?: never;
+    headers: {
+        /**
+         * X-Notte-Connect-Token
+         *
+         * The connect token from the link URL.
+         */
+        'X-Notte-Connect-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/managed-auth/connect-links/status';
+};
+
+export type ConnectLinkStatusErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConnectLinkStatusError = ConnectLinkStatusErrors[keyof ConnectLinkStatusErrors];
+
+export type ConnectLinkStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectLinkStatusResponse;
+};
+
+export type ConnectLinkStatusResponse2 = ConnectLinkStatusResponses[keyof ConnectLinkStatusResponses];
 
 export type ListPaymentRequestsData = {
     body?: never;
