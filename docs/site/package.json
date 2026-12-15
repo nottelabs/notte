@@ -3,11 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "next dev -p 3210",
-    "build": "next build --webpack",
-    "check:types": "next typegen && tsc --noEmit",
+    "generate": "python3 scripts/generate.py",
+    "dev": "python3 scripts/generate.py && next dev -p 3210",
+    "build": "python3 scripts/generate.py && next build --webpack",
+    "check:types": "python3 scripts/generate.py && next typegen && tsc --noEmit",
     "start": "next start -p 3210",
-    "test": "node --experimental-strip-types --test tests/*.test.mts"
+    "test": "python3 scripts/generate.py && node --experimental-strip-types --test tests/*.test.mts"
   },
   "dependencies": {
     "@shikijs/rehype": "1.24.2",

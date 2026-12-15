@@ -2,11 +2,18 @@
 
 This Next.js site runs alongside the [Mintlify docs](../src). Changes here only
 affect previews during the migration. Keep editing the existing SDK and CLI
-references through their usual workflows until the generators move over.
+references through their usual workflows in this repository.
+
+Development and production builds regenerate API pages from the OpenAPI
+snapshot and SDK and CLI pages from the published sources in `docs/src`.
+Run `pnpm generate` after changing those inputs during development. Edit
+introductions under `scripts/` and redirect overrides in `content/legacy.json`.
+Generated files are ignored. New resource groups need a navigation entry
+and a mapping in the corresponding generator.
 
 ## Run locally
 
-Use Node.js 24 and pnpm 10.28.2. From the repository root, run
+Use Python 3.11+, Node.js 24 and pnpm 10.28.2. From the repository root, run
 
 ```sh
 cd docs/site
@@ -44,5 +51,5 @@ to their respective owners.
 
 Choose Next.js and set the project root to `docs/site`. Enable **Include source
 files outside of the Root Directory** so the build can read
-[`openapi/openapi.json`](../../openapi/openapi.json). Git deployments from
+the OpenAPI snapshot, `docs/export_reference.py` and `docs/src`. Git deployments from
 `main` stay disabled during the migration.

@@ -970,6 +970,26 @@
                   "path": "reference/typescript/resources"
                 },
                 {
+                  "title": "Session files",
+                  "path": "reference/typescript/files"
+                },
+                {
+                  "title": "Encryption",
+                  "path": "reference/typescript/encryption"
+                },
+                {
+                  "title": "Fetch responses",
+                  "path": "reference/typescript/pagefetchresponse"
+                },
+                {
+                  "title": "API errors",
+                  "path": "reference/typescript/notteapierror"
+                },
+                {
+                  "title": "Action errors",
+                  "path": "reference/typescript/actionexecutionerror"
+                },
+                {
                   "title": "Types",
                   "path": "reference/typescript/types"
                 }
@@ -1075,6 +1095,10 @@
                 {
                   "title": "Audit",
                   "path": "reference/api/audit"
+                },
+                {
+                  "title": "Extensions",
+                  "path": "reference/api/extensions"
                 },
                 {
                   "title": "Health",

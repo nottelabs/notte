@@ -48,6 +48,15 @@ for tab in tabs:
 for source, destination in json.loads((root / "content/redirects.json").read_text()).items():
     check(source, destination)
 
+# Existing bookmarks can outlive the links in the current navigation.
+for bookmark in (
+    "/docs/cli/page#navigate",
+    "/docs/cli/functions#functions-linked-to-github",
+    "/docs/cli/tunnel#requirements",
+    "/docs/reference/typescript/function#deploy-and-run-a-function",
+):
+    check("bookmark", bookmark)
+
 for error in errors:
     print(error)
 print(f"{len(pages)} pages, {len(checked)} links, {len(errors)} failures")
