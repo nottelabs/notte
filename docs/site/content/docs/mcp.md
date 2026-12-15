@@ -126,9 +126,9 @@ Create a profile with `manage_profiles`, then start a browser with both `profile
 | `https://api.notte.cc/mcp/full` | The broader developer API, including function administration. Same OAuth sign-in or API key. The `/mcp` browser connector does not expose these tools |
 | `https://anything.notte.cc/mcp` | [Anything API](https://anything.notte.cc): find, run and build reusable APIs |
 
-## Give a coding agent access to the docs
+## Add the docs MCP server?
 
-The documentation-only endpoint `https://docs.notte.cc/mcp` is deprecated.
+No. The documentation-only endpoint `https://docs.notte.cc/mcp` is deprecated.
 Remove the entry pointing to that URL from your MCP configuration, then give your agent this prompt:
 
 ```text
