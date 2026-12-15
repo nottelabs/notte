@@ -77,7 +77,7 @@ Deploy, version, run, schedule and manage functions. For the base URL, authentic
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -226,7 +226,7 @@ console.log(await response.text());
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -361,7 +361,7 @@ console.log(await response.text());
 | `self_healing` | boolean | No |  |
 | `shared` | boolean | No | Enable or disable public code sharing and forking for this function. Source code, including embedded credentials, becomes public. Runs, results and stored runtime secrets remain private. This does not enable public execution. Omit or send null to leave sharing unchanged. |
 | `deletion_protected` | boolean | No | Turn deletion protection on or off. While it is on, the function cannot be deleted. Any workspace member's key can turn it on; turning it off takes the key of a workspace admin or owner. Omit or send null to leave it unchanged. |
-| `slug` | string | No | Rename the function's short name in https://functions.notte.cc/<slug>: 3 to 48 lowercase letters, digits and inner hyphens, unique across all functions (409 when another function has it). Omit or send null to leave it unchanged. |
+| `slug` | string | No | Rename the function's short name in `https://functions.notte.cc/<slug>`: 3 to 48 lowercase letters, digits and inner hyphens, unique across all functions (409 when another function has it). Omit or send null to leave it unchanged. |
 | `response_format` | object | No | JSON Schema of run()'s return value, computed by the caller from its pydantic model |
 | `expected_errors` | string[] | No | Exception class names the function raises on purpose. A failed run whose exception has one of these names in its class hierarchy ends rejected and is never self-healed. Replaces the stored list; send [] to clear it. Omit or send null to leave it unchanged. |
 
@@ -381,7 +381,7 @@ console.log(await response.text());
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -1869,7 +1869,7 @@ console.log(await response.text());
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -2113,7 +2113,7 @@ console.log(await response.text());
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -2248,7 +2248,7 @@ const copy = await notte.functions.fork("<public_function_id>");
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |
@@ -2398,7 +2398,7 @@ console.log(await response.text());
 | `status` | string | The status of the function |
 | `name` | string | The name of the function |
 | `description` | string | The description of the function |
-| `slug` | string | The function's short name, unique across all functions: it runs at https://functions.notte.cc/<slug>. Assigned at creation and renamable. Null for a function that has none. |
+| `slug` | string | The function's short name, unique across all functions: it runs at `https://functions.notte.cc/<slug>`. Assigned at creation and renamable. Null for a function that has none. |
 | `shared` | boolean | Whether the function is public and can beshared with other users Default `false`. |
 | `reference_workflow_id` | string | Deprecated: use reference_function_id. Removed on 2026-12-28. |
 | `deletion_protected` | boolean | Whether the function is protected from deletion. It must be turned off before a delete. Default `false`. |

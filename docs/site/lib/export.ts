@@ -1,19 +1,13 @@
 import { SITE, LoadedPage, loadPage, pageUrl, allPages, fullTextGroups, NAV } from "./content";
 import { parseMeta } from "./markdown";
 
-const LANGS: Record<string, string[]> = {
-  python: ["python"],
-  typescript: ["typescript", "javascript", "node"],
-  curl: ["curl"],
-};
-
 export function normalizeLang(lang: string | null): string | null {
   if (!lang) return null;
   const l = lang.toLowerCase();
   if (l === "ts" || l === "js" || l === "node" || l === "javascript") return "typescript";
   if (l === "py") return "python";
   if (l === "bash" || l === "http") return "curl";
-  return LANGS[l] ? l : null;
+  return l === "python" || l === "typescript" || l === "curl" ? l : null;
 }
 
 type Seg = { kind: "text"; lines: string[] } | { kind: "code"; fence: string; info: string; tab?: string; note?: string; lines: string[] };

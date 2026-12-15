@@ -141,6 +141,8 @@ def type_str(s: Schema) -> str:
 
 def clean(text: str) -> str:
     text = re.sub(r"\s+", " ", (text or "").strip())
+    # Literal URL placeholders would otherwise be parsed as HTML tags.
+    text = re.sub(r"(?<!`)(https?://[^\s`<>]+/<[\w-]+>)(?!`)", r"`\1`", text)
     return text.replace("|", "\\|")
 
 

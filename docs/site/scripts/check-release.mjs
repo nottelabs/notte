@@ -45,3 +45,16 @@ for (const [accept, expected] of [
   assert.match(res.headers.get("content-type"), expected);
   await res.body.cancel();
 }
+
+async function readPage(path) {
+  const response = await fetch(origin + path);
+  assert.equal(response.status, 200, path);
+  return response.text();
+}
+
+const group = "/docs/llms-full/drive-a-browser.txt";
+assert.equal(await readPage(group + "?lang=constructor"), await readPage(group));
+const controls = await readPage("/docs/control/browser-controls.md");
+assert.equal(controls.match(/^## Next steps$/gm)?.length, 1);
+const functions = await readPage("/docs/reference/api/functions");
+assert.ok(/<code>https:\/\/functions\.notte\.cc\/(?:&#x3C;|&lt;)slug(?:>|&gt;)<\/code>/i.test(functions));
