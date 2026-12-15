@@ -82,7 +82,6 @@
   "#/components/schemas/ConditionalFunctionRollbackRequest": "ConditionalFunctionRollbackRequest",
   "#/components/schemas/ConnectLinkContext": "ConnectLinkContext",
   "#/components/schemas/ConnectLinkCreateRequest": "ConnectLinkCreateRequest",
-  "#/components/schemas/ConnectLinkCreateRequest/external_user_id#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "ExternalUserId",
   "#/components/schemas/ConnectLinkCreateResponse": "ConnectLinkCreateResponse",
   "#/components/schemas/ConnectLinkMailbox": "ConnectLinkMailbox",
   "#/components/schemas/ConnectLinkMailboxConnectRequest": "ConnectLinkMailboxConnectRequest",

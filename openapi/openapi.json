@@ -3207,309 +3207,6 @@
         ]
       }
     },
-    "/managed-auth/connect-links": {
-      "post": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": "Managed Auth Connect Link Create",
-        "operationId": "managed_auth_connect_link_create",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectLinkCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectLinkCreateResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "Curl",
-            "source": "curl -X POST \"https://api.notte.cc/managed-auth/connect-links\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"template_id\": \"template_id\",\n\"label\": \"Acme user Airbnb account\",\n\"external_user_id\": \"your-user-42\",\n\"success_redirect_uri\": \"https://acme.example.com/settings?connected=1\",\n\"error_redirect_uri\": \"https://acme.example.com/settings?connected=0\",\n\"webhook_url\": \"https://acme.example.com/hooks/notte\",\n\"ttl_seconds\": 900\n}'",
-            "label": "curl"
-          }
-        ]
-      }
-    },
-    "/managed-auth/connect-links/context": {
-      "post": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": " Connect Link Context",
-        "operationId": "_connect_link_context",
-        "parameters": [
-          {
-            "name": "X-Notte-Connect-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The connect token from the link URL.",
-              "title": "X-Notte-Connect-Token"
-            },
-            "description": "The connect token from the link URL."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectLinkContext"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/managed-auth/connect-links/mailboxes": {
-      "post": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": " Connect Link Mailboxes",
-        "operationId": "_connect_link_mailboxes",
-        "parameters": [
-          {
-            "name": "X-Notte-Connect-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The connect token from the link URL.",
-              "title": "X-Notte-Connect-Token"
-            },
-            "description": "The connect token from the link URL."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConnectLinkMailbox"
-                  },
-                  "title": "Response  Connect Link Mailboxes Managed Auth Connect Links Mailboxes Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/managed-auth/connect-links/mailboxes/connect": {
-      "post": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": " Connect Link Mailbox Connect",
-        "operationId": "_connect_link_mailbox_connect",
-        "parameters": [
-          {
-            "name": "X-Notte-Connect-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The connect token from the link URL.",
-              "title": "X-Notte-Connect-Token"
-            },
-            "description": "The connect token from the link URL."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectLinkMailboxConnectRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectLinkMailboxConnectResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/managed-auth/connect-links/mailboxes/sync": {
-      "post": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": " Connect Link Mailbox Sync",
-        "operationId": "_connect_link_mailbox_sync",
-        "parameters": [
-          {
-            "name": "X-Notte-Connect-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The connect token from the link URL.",
-              "title": "X-Notte-Connect-Token"
-            },
-            "description": "The connect token from the link URL."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectLinkMailboxSyncRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConnectLinkMailbox"
-                  },
-                  "title": "Response  Connect Link Mailbox Sync Managed Auth Connect Links Mailboxes Sync Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
     "/managed-auth/connect-links/submit": {
       "post": {
         "tags": [
@@ -3544,53 +3241,6 @@
         },
         "responses": {
           "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectLinkStatusResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/managed-auth/connect-links/status": {
-      "get": {
-        "tags": [
-          "managed-auth"
-        ],
-        "summary": " Connect Link Status",
-        "operationId": "_connect_link_status",
-        "parameters": [
-          {
-            "name": "X-Notte-Connect-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The connect token from the link URL.",
-              "title": "X-Notte-Connect-Token"
-            },
-            "description": "The connect token from the link URL."
-          }
-        ],
-        "responses": {
-          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -12844,6 +12494,354 @@
         "summary": "Mailbox Update",
         "tags": [
           "mailboxes"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/managed-auth/connect-links": {
+      "post": {
+        "operationId": "managed_auth_connect_link_create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLinkCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectLinkCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Managed Auth Connect Link Create",
+        "tags": [
+          "managed-auth"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Curl",
+            "source": "curl -X POST \"https://api.notte.cc/managed-auth/connect-links\" \\\n-H \"Authorization: Bearer $NOTTE_API_KEY\" \\\n-H \"Content-Type: application/json\" \\\n-d '{\n\"template_id\": \"template_id\",\n\"label\": \"Acme user Airbnb account\",\n\"external_user_id\": \"your-user-42\",\n\"success_redirect_uri\": \"https://acme.example.com/settings?connected=1\",\n\"error_redirect_uri\": \"https://acme.example.com/settings?connected=0\",\n\"webhook_url\": \"https://acme.example.com/hooks/notte\",\n\"ttl_seconds\": 900\n}'",
+            "label": "curl"
+          }
+        ]
+      }
+    },
+    "/managed-auth/connect-links/context": {
+      "post": {
+        "operationId": "_connect_link_context",
+        "parameters": [
+          {
+            "description": "The connect token from the link URL.",
+            "in": "header",
+            "name": "X-Notte-Connect-Token",
+            "required": true,
+            "schema": {
+              "description": "The connect token from the link URL.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "X-Notte-Connect-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectLinkContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": " Connect Link Context",
+        "tags": [
+          "managed-auth"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/managed-auth/connect-links/mailboxes": {
+      "post": {
+        "operationId": "_connect_link_mailboxes",
+        "parameters": [
+          {
+            "description": "The connect token from the link URL.",
+            "in": "header",
+            "name": "X-Notte-Connect-Token",
+            "required": true,
+            "schema": {
+              "description": "The connect token from the link URL.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "X-Notte-Connect-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectLinkMailbox"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": " Connect Link Mailboxes",
+        "tags": [
+          "managed-auth"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/managed-auth/connect-links/mailboxes/connect": {
+      "post": {
+        "operationId": "_connect_link_mailbox_connect",
+        "parameters": [
+          {
+            "description": "The connect token from the link URL.",
+            "in": "header",
+            "name": "X-Notte-Connect-Token",
+            "required": true,
+            "schema": {
+              "description": "The connect token from the link URL.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "X-Notte-Connect-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLinkMailboxConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectLinkMailboxConnectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": " Connect Link Mailbox Connect",
+        "tags": [
+          "managed-auth"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/managed-auth/connect-links/mailboxes/sync": {
+      "post": {
+        "operationId": "_connect_link_mailbox_sync",
+        "parameters": [
+          {
+            "description": "The connect token from the link URL.",
+            "in": "header",
+            "name": "X-Notte-Connect-Token",
+            "required": true,
+            "schema": {
+              "description": "The connect token from the link URL.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "X-Notte-Connect-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLinkMailboxSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectLinkMailbox"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": " Connect Link Mailbox Sync",
+        "tags": [
+          "managed-auth"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/managed-auth/connect-links/status": {
+      "get": {
+        "operationId": "_connect_link_status",
+        "parameters": [
+          {
+            "description": "The connect token from the link URL.",
+            "in": "header",
+            "name": "X-Notte-Connect-Token",
+            "required": true,
+            "schema": {
+              "description": "The connect token from the link URL.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "X-Notte-Connect-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectLinkStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": " Connect Link Status",
+        "tags": [
+          "managed-auth"
         ],
         "x-codeSamples": []
       }
@@ -23375,304 +23373,6 @@
           "button"
         ],
         "title": "Components"
-      },
-      "ConnectLinkContext": {
-        "properties": {
-          "service_name": {
-            "type": "string",
-            "title": "Service Name"
-          },
-          "domain": {
-            "type": "string",
-            "title": "Domain"
-          },
-          "logo_color": {
-            "type": "string",
-            "title": "Logo Color"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "submitted",
-              "completed",
-              "failed",
-              "expired"
-            ],
-            "title": "Status"
-          },
-          "requires_totp_secret": {
-            "type": "boolean",
-            "title": "Requires Totp Secret",
-            "description": "Whether the form must collect a TOTP seed."
-          },
-          "requires_mailbox": {
-            "type": "boolean",
-            "title": "Requires Mailbox",
-            "description": "Whether the connector reads its second factor from email, so the page must ask which inbox the code will arrive in."
-          },
-          "attempts_remaining": {
-            "type": "integer",
-            "title": "Attempts Remaining"
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Expires At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "service_name",
-          "domain",
-          "logo_color",
-          "status",
-          "requires_totp_secret",
-          "requires_mailbox",
-          "attempts_remaining",
-          "expires_at"
-        ],
-        "title": "ConnectLinkContext"
-      },
-      "ConnectLinkCreateRequest": {
-        "properties": {
-          "template_id": {
-            "type": "string",
-            "title": "Template Id",
-            "description": "Connector this link collects credentials for."
-          },
-          "label": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Label",
-            "description": "Name the resulting connection is created with."
-          },
-          "external_user_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External User Id",
-            "description": "Your own identifier for the end user. Echoed back on the completion webhook."
-          },
-          "two_fa_method": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "email",
-                  "sms",
-                  "totp"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Two Fa Method",
-            "description": "Second factor this connection will use. Required when the connector supports more than one, because the choice decides whether a mailbox is needed."
-          },
-          "mailbox_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mailbox Id",
-            "description": "Mailbox to read email 2FA codes from. Required when the resolved method is email."
-          },
-          "success_redirect_uri": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Success Redirect Uri",
-            "description": "Where the end user is sent once the account is connected."
-          },
-          "error_redirect_uri": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Redirect Uri",
-            "description": "Where the end user is sent when the connection cannot be completed."
-          },
-          "webhook_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Webhook Url",
-            "description": "Receives the signed completion callback. See the connect-link webhook docs."
-          },
-          "ttl_seconds": {
-            "type": "integer",
-            "maximum": 86400,
-            "minimum": 60,
-            "title": "Ttl Seconds",
-            "description": "How long the link stays usable.",
-            "default": 900
-          },
-          "schedule": {
-            "type": "boolean",
-            "title": "Schedule",
-            "description": "Whether the resulting connection re-authenticates on a schedule.",
-            "default": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "template_id",
-          "label"
-        ],
-        "title": "ConnectLinkCreateRequest"
-      },
-      "ConnectLinkCreateResponse": {
-        "properties": {
-          "connect_link_id": {
-            "type": "string",
-            "title": "Connect Link Id"
-          },
-          "connect_url": {
-            "type": "string",
-            "title": "Connect Url",
-            "description": "Send your end user here."
-          },
-          "token": {
-            "type": "string",
-            "title": "Token",
-            "description": "Returned once and never again - only its hash is stored."
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Expires At"
-          },
-          "webhook_signing_secret": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Webhook Signing Secret",
-            "description": "Workspace secret to verify the completion webhook with. Present only when a webhook_url was supplied. Stable across links, so it is safe to store once."
-          }
-        },
-        "type": "object",
-        "required": [
-          "connect_link_id",
-          "connect_url",
-          "token",
-          "expires_at"
-        ],
-        "title": "ConnectLinkCreateResponse"
-      },
-      "ConnectLinkMailbox": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "email_address": {
-            "type": "string",
-            "title": "Email Address"
-          },
-          "provider": {
-            "type": "string",
-            "title": "Provider"
-          },
-          "healthy": {
-            "type": "boolean",
-            "title": "Healthy"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "email_address",
-          "provider",
-          "healthy"
-        ],
-        "title": "ConnectLinkMailbox"
-      },
-      "ConnectLinkMailboxConnectRequest": {
-        "properties": {
-          "provider": {
-            "type": "string",
-            "enum": [
-              "gmail",
-              "outlook"
-            ],
-            "title": "Provider",
-            "default": "gmail"
-          }
-        },
-        "type": "object",
-        "title": "ConnectLinkMailboxConnectRequest"
-      },
-      "ConnectLinkMailboxConnectResponse": {
-        "properties": {
-          "connect_link_url": {
-            "type": "string",
-            "title": "Connect Link Url"
-          },
-          "mailbox_id": {
-            "type": "string",
-            "title": "Mailbox Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "connect_link_url",
-          "mailbox_id"
-        ],
-        "title": "ConnectLinkMailboxConnectResponse"
-      },
-      "ConnectLinkMailboxSyncRequest": {
-        "properties": {
-          "mailbox_id": {
-            "type": "string",
-            "title": "Mailbox Id"
-          },
-          "provider": {
-            "type": "string",
-            "enum": [
-              "gmail",
-              "outlook"
-            ],
-            "title": "Provider",
-            "default": "gmail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "mailbox_id"
-        ],
-        "title": "ConnectLinkMailboxSyncRequest"
       },
       "ConnectLinkStatusResponse": {
         "properties": {
@@ -34631,6 +34331,240 @@
           "expected_current_version"
         ],
         "title": "ConditionalFunctionRollbackRequest",
+        "type": "object"
+      },
+      "ConnectLinkContext": {
+        "additionalProperties": false,
+        "properties": {
+          "service_name": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "logo_color": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "submitted",
+              "completed",
+              "failed",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "requires_totp_secret": {
+            "description": "Whether the form must collect a TOTP seed.",
+            "type": "boolean"
+          },
+          "requires_mailbox": {
+            "description": "Whether the connector reads its second factor from email, so the page must ask which inbox the code will arrive in.",
+            "type": "boolean"
+          },
+          "attempts_remaining": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_name",
+          "domain",
+          "logo_color",
+          "status",
+          "requires_totp_secret",
+          "requires_mailbox",
+          "attempts_remaining",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ConnectLinkCreateRequest": {
+        "properties": {
+          "template_id": {
+            "description": "Connector this link collects credentials for.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Name the resulting connection is created with.",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "external_user_id": {
+            "description": "Your own identifier for the end user. Echoed back on the completion webhook.",
+            "maxLength": 255,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "two_fa_method": {
+            "description": "Second factor this connection will use. Required when the connector supports more than one, because the choice decides whether a mailbox is needed.",
+            "enum": [
+              "email",
+              "sms",
+              "totp",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mailbox_id": {
+            "description": "Mailbox to read email 2FA codes from. Required when the resolved method is email.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "success_redirect_uri": {
+            "description": "Where the end user is sent once the account is connected.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_redirect_uri": {
+            "description": "Where the end user is sent when the connection cannot be completed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "webhook_url": {
+            "description": "Receives the signed completion callback. See the connect-link webhook docs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ttl_seconds": {
+            "description": "How long the link stays usable.",
+            "maximum": 86400,
+            "minimum": 60,
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "Whether the resulting connection re-authenticates on a schedule.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ConnectLinkCreateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "connect_link_id": {
+            "type": "string"
+          },
+          "connect_url": {
+            "description": "Send your end user here.",
+            "type": "string"
+          },
+          "token": {
+            "description": "Returned once and never again - only its hash is stored.",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "webhook_signing_secret": {
+            "description": "Workspace secret to verify the completion webhook with. Present only when a webhook_url was supplied. Stable across links, so it is safe to store once.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connect_link_id",
+          "connect_url",
+          "token",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ConnectLinkMailbox": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email_address": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "healthy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email_address",
+          "provider",
+          "healthy"
+        ],
+        "type": "object"
+      },
+      "ConnectLinkMailboxConnectRequest": {
+        "properties": {
+          "provider": {
+            "default": "gmail",
+            "enum": [
+              "gmail",
+              "outlook"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConnectLinkMailboxConnectResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "connect_link_url": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connect_link_url",
+          "mailbox_id"
+        ],
+        "type": "object"
+      },
+      "ConnectLinkMailboxSyncRequest": {
+        "properties": {
+          "mailbox_id": {
+            "type": "string"
+          },
+          "provider": {
+            "default": "gmail",
+            "enum": [
+              "gmail",
+              "outlook"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mailbox_id"
+        ],
         "type": "object"
       },
       "CreateShareRequest": {

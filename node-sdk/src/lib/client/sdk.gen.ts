@@ -414,53 +414,6 @@ export const managedCheckoutRunRead = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Managed Auth Connect Link Create
- */
-export const managedAuthConnectLinkCreate = <ThrowOnError extends boolean = false>(options: Options<ManagedAuthConnectLinkCreateData, ThrowOnError>): RequestResult<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError> => (options.client ?? client).post<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/managed-auth/connect-links',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- *  Connect Link Context
- */
-export const connectLinkContext = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkContextData, ThrowOnError>): RequestResult<ConnectLinkContextResponses, ConnectLinkContextErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkContextResponses, ConnectLinkContextErrors, ThrowOnError>({ url: '/managed-auth/connect-links/context', ...options });
-
-/**
- *  Connect Link Mailboxes
- */
-export const connectLinkMailboxes = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxesData, ThrowOnError>): RequestResult<ConnectLinkMailboxesResponses, ConnectLinkMailboxesErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxesResponses, ConnectLinkMailboxesErrors, ThrowOnError>({ url: '/managed-auth/connect-links/mailboxes', ...options });
-
-/**
- *  Connect Link Mailbox Connect
- */
-export const connectLinkMailboxConnect = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxConnectData, ThrowOnError>): RequestResult<ConnectLinkMailboxConnectResponses, ConnectLinkMailboxConnectErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxConnectResponses, ConnectLinkMailboxConnectErrors, ThrowOnError>({
-    url: '/managed-auth/connect-links/mailboxes/connect',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- *  Connect Link Mailbox Sync
- */
-export const connectLinkMailboxSync = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxSyncData, ThrowOnError>): RequestResult<ConnectLinkMailboxSyncResponses, ConnectLinkMailboxSyncErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxSyncResponses, ConnectLinkMailboxSyncErrors, ThrowOnError>({
-    url: '/managed-auth/connect-links/mailboxes/sync',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  *  Connect Link Submit
  */
 export const connectLinkSubmit = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkSubmitData, ThrowOnError>): RequestResult<ConnectLinkSubmitResponses, ConnectLinkSubmitErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkSubmitResponses, ConnectLinkSubmitErrors, ThrowOnError>({
@@ -471,11 +424,6 @@ export const connectLinkSubmit = <ThrowOnError extends boolean = false>(options:
         ...options.headers
     }
 });
-
-/**
- *  Connect Link Status
- */
-export const connectLinkStatus = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkStatusData, ThrowOnError>): RequestResult<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError> => (options.client ?? client).get<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError>({ url: '/managed-auth/connect-links/status', ...options });
 
 /**
  * Health Check
@@ -1241,6 +1189,58 @@ export const mailboxUpdate = <ThrowOnError extends boolean = false>(options: Opt
         ...options.headers
     }
 });
+
+/**
+ * Managed Auth Connect Link Create
+ */
+export const managedAuthConnectLinkCreate = <ThrowOnError extends boolean = false>(options: Options<ManagedAuthConnectLinkCreateData, ThrowOnError>): RequestResult<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError> => (options.client ?? client).post<ManagedAuthConnectLinkCreateResponses, ManagedAuthConnectLinkCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/managed-auth/connect-links',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ *  Connect Link Context
+ */
+export const connectLinkContext = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkContextData, ThrowOnError>): RequestResult<ConnectLinkContextResponses, ConnectLinkContextErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkContextResponses, ConnectLinkContextErrors, ThrowOnError>({ url: '/managed-auth/connect-links/context', ...options });
+
+/**
+ *  Connect Link Mailboxes
+ */
+export const connectLinkMailboxes = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxesData, ThrowOnError>): RequestResult<ConnectLinkMailboxesResponses, ConnectLinkMailboxesErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxesResponses, ConnectLinkMailboxesErrors, ThrowOnError>({ url: '/managed-auth/connect-links/mailboxes', ...options });
+
+/**
+ *  Connect Link Mailbox Connect
+ */
+export const connectLinkMailboxConnect = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxConnectData, ThrowOnError>): RequestResult<ConnectLinkMailboxConnectResponses, ConnectLinkMailboxConnectErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxConnectResponses, ConnectLinkMailboxConnectErrors, ThrowOnError>({
+    url: '/managed-auth/connect-links/mailboxes/connect',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ *  Connect Link Mailbox Sync
+ */
+export const connectLinkMailboxSync = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkMailboxSyncData, ThrowOnError>): RequestResult<ConnectLinkMailboxSyncResponses, ConnectLinkMailboxSyncErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinkMailboxSyncResponses, ConnectLinkMailboxSyncErrors, ThrowOnError>({
+    url: '/managed-auth/connect-links/mailboxes/sync',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ *  Connect Link Status
+ */
+export const connectLinkStatus = <ThrowOnError extends boolean = false>(options: Options<ConnectLinkStatusData, ThrowOnError>): RequestResult<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError> => (options.client ?? client).get<ConnectLinkStatusResponses, ConnectLinkStatusErrors, ThrowOnError>({ url: '/managed-auth/connect-links/status', ...options });
 
 /**
  * List Payment Requests
