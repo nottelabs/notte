@@ -271,11 +271,19 @@ def _start_bodies(exchange: Exchange) -> list[dict[str, Any]]:
     return [json.loads(call.data) for call in exchange.calls if (call.method, call.url.removeprefix(SERVER)) == START]
 
 
-def _sent(monkeypatch: pytest.MonkeyPatch, path: str, kwargs: dict[str, Any], routes: Any = None) -> Exchange:
+def _sent(
+    monkeypatch: pytest.MonkeyPatch, path: str, kwargs: dict[str, Any], routes: Any = None, max_retries: int = 0
+) -> Exchange:
     handler = router(routes or ROUTES)
     if path in SYNC_PATHS:
-        return exchange_sync(monkeypatch, handler, lambda client: SYNC_PATHS[path](client, dict(kwargs)))
-    return asyncio.run(exchange_async(monkeypatch, handler, lambda client: ASYNC_PATHS[path](client, dict(kwargs))))
+        return exchange_sync(
+            monkeypatch, handler, lambda client: SYNC_PATHS[path](client, dict(kwargs)), max_retries=max_retries
+        )
+    return asyncio.run(
+        exchange_async(
+            monkeypatch, handler, lambda client: ASYNC_PATHS[path](client, dict(kwargs)), max_retries=max_retries
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -312,9 +320,9 @@ def test_session_options_are_not_start_fields(monkeypatch: pytest.MonkeyPatch, p
 def test_a_retried_start_sends_the_same_body(
     monkeypatch: pytest.MonkeyPatch, path: str, kwargs: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    # The session's own retry loop (`_start_flow`) after a server error the transport did not retry.
+    # The transport's retry after a 503, which tells the API did no work.
     routes = {**ROUTES, START: [(503, {"detail": "unavailable", "status": 503}), (200, SESSION)]}
-    assert _start_bodies(_sent(monkeypatch, path, kwargs, routes)) == [expected, expected]
+    assert _start_bodies(_sent(monkeypatch, path, kwargs, routes, max_retries=1)) == [expected, expected]
 
 
 @pytest.mark.parametrize(

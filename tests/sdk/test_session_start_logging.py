@@ -62,7 +62,7 @@ def test_session_start_keeps_private_inputs_on_wire_only(
     handler = logger.add(lambda message: records.append(message.record["message"]), level="TRACE")
     try:
         session = client.Session(**options, wait_for_authentication=False)
-        session.start(tries=1)
+        session.start()
     finally:
         logger.remove(handler)
     wire = json.loads(api.calls[0].data)

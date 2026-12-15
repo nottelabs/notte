@@ -359,19 +359,20 @@ def test_cookie_file_is_loaded_at_start_and_saved_at_stop(monkeypatch: pytest.Mo
     assert (tmp_path / "sync.json").read_text() == (tmp_path / "async.json").read_text()
 
 
-@pytest.mark.parametrize("status", [529, 500])
+@pytest.mark.parametrize("status", [500, 502, 504])
 def test_start_retries_are_the_same(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
-    # The API's error body carries its status, which the session's own retry reads.
+    # The API may have created the session: neither client sends the start again
+    # (tests/sdk/test_session_start_retries.py covers the retried 503 and 529).
     busy = {"status": status, "detail": "busy"}
     routes = {**SESSION_ROUTES, ("POST", "/sessions/start"): [(status, busy), (200, SESSION)]}
 
     async def scenario(session: Any) -> Any:
         await session.start()
-        return session.session_id if isinstance(session, AsyncRemoteSession) else "s-1"
 
-    exchange = same_on_both(monkeypatch, routes, scenario)
-    assert [call.url for call in exchange.calls] == [f"{SERVER}/sessions/start"] * 2
-    assert exchange.sleeps == ([sessions.CLUSTER_OVERLOAD_RETRY_DELAY] if status == 529 else [])
+    exchange = same_on_both(monkeypatch, routes, scenario, max_retries=2)
+    assert [call.url for call in exchange.calls] == [f"{SERVER}/sessions/start"]
+    assert exchange.outcome[:2] == ("error", NotteAPIError)
+    assert exchange.sleeps == []
 
 
 def test_authentication_wait_is_the_same(monkeypatch: pytest.MonkeyPatch) -> None:
