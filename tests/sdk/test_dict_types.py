@@ -86,12 +86,13 @@ def _test_request_dict_alignment(base_request: type[BaseModel], base_request_dic
         dict_type = dict_fields[field_name]
 
         # Handle Optional types
-        if hasattr(request_type, "__origin__") and hasattr(request_type, "__args__"):
+        # get_args, not __origin__: on Python 3.11 an `X | None` union has no __origin__.
+        if get_args(request_type):
             request_type_args = get_args(request_type)
             if type(None) in request_type_args:
                 request_type = next(t for t in request_type_args if t is not type(None))
 
-        if hasattr(dict_type, "__origin__") and hasattr(dict_type, "__args__"):
+        if get_args(dict_type):
             dict_type_args = get_args(dict_type)
             if type(None) in dict_type_args:
                 dict_type = next(t for t in dict_type_args if t is not type(None))

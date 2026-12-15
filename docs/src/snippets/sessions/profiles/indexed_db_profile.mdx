@@ -3,6 +3,7 @@
 
 ```python indexed_db_profile.py
 from notte_sdk import NotteClient
+from notte_sdk.types import ProfileIndexedDbRule
 
 client = NotteClient()
 
@@ -15,7 +16,7 @@ with client.Session(
         "id": profile.profile_id,
         "persist": True,
         "indexed_db": [
-            {"origin": "https://example.com", "database": "auth", "stores": ["session"]},
+            ProfileIndexedDbRule(origin="https://example.com", database="auth", stores=["session"]),
         ],
     }
 ) as session:
