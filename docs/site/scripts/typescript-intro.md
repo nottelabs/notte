@@ -16,7 +16,7 @@ import { NotteClient } from 'notte-sdk';
 const client = new NotteClient();
 ```
 
-The constructor accepts an optional [configuration object](#client-configuration). Omitting it is equivalent to passing `{}`.
+The constructor accepts an optional [configuration object](/docs/reference/typescript/types#notteclientconfig). Omitting it is equivalent to passing `{}`.
 
 ```typescript
 new NotteClient(config?: NotteClientConfig): NotteClient;

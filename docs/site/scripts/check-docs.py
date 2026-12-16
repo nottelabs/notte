@@ -20,7 +20,7 @@ checked: set[tuple[str, str]] = set()
 
 
 def check(source: str, link: str) -> None:
-    url = urlsplit(urljoin(origin + source, html.unescape(link)))
+    url = urlsplit(urljoin(origin + "/" + source.lstrip("/"), html.unescape(link)))
     if url.netloc != "localhost:3210" or not url.path.startswith("/docs"):
         return
     path = url.path.removesuffix(".md")

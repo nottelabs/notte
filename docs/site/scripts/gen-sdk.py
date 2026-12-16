@@ -15,7 +15,7 @@ PAGES: dict[str, tuple[str, str, list[str], list[str]]] = {
     "python": (
         "Python SDK",
         "Install the Python SDK, create a client, authenticate, and handle rate limits and errors.",
-        [f"{PY}/authentication", f"{PY}/rate-limits", f"{PY}/errors"],
+        [f"{PY}/notteclient/__init__", f"{PY}/authentication", f"{PY}/rate-limits", f"{PY}/errors"],
         [f"{PY}/notteclient"],
     ),
     "python/session": (
@@ -248,7 +248,7 @@ def map_link(url: str) -> str:
             if p == "sdk-reference/misc/nottefunction":
                 return "/docs/reference/python/function"
             if k == "sdk-reference/notteclient" and name.strip("_") == "init":
-                return "/docs/reference/python#create-a-client"
+                return "/docs/reference/python#client-configuration"
             base = f"/docs/{LINKS[k]}"
             if "#" in base:
                 return base
@@ -339,7 +339,7 @@ def redirects() -> None:
                 )
             elif page.parent.name == family:
                 dest = f"/docs/reference/{lang}#" + ("error-handling" if page.stem == "errors" else page.stem)
-            elif page.stem in ("index", "__init__"):
+            elif page.stem in ("index", "__init__") and source != "/sdk-reference/notteclient/__init__":
                 dest = map_link("https://docs.notte.cc/" + family + "/" + page.parent.name)
             else:
                 dest = map_link("https://docs.notte.cc" + source)
@@ -365,8 +365,10 @@ def main():
         for src in intros:
             f = SRC / f"{src}.md"
             h, sub, rest = split_title(convert(f.read_text()))
-            rest = demote(rest, 1) if src.endswith(("authentication", "rate-limits", "errors")) else rest
-            if src.endswith(("authentication", "rate-limits", "errors")):
+            if src == f"{PY}/notteclient/__init__":
+                h = "Client configuration"
+            if src.endswith(("authentication", "rate-limits", "errors", "__init__")):
+                rest = demote(rest, 1)
                 body.append(f"## {h}\n\n" + (sub + "\n\n" if sub else "") + rest.strip())
             else:
                 body.append((sub + "\n\n" if sub else "") + rest.strip())

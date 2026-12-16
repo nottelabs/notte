@@ -27,3 +27,12 @@ test("every published SDK and CLI source has a legacy destination", () => {
     }
   }
 });
+
+test("the Python client constructor redirects to its generated parameters", () => {
+  const redirects = JSON.parse(readFileSync("content/redirects.json", "utf8"));
+  assert.equal(redirects["/sdk-reference/notteclient/__init__"], "/docs/reference/python#client-configuration");
+  const page = readFileSync("content/docs/reference/python.md", "utf8");
+  const config = page.split("## Client configuration\n")[1].split("\n## ")[0];
+  assert.match(config, /`server_url`/);
+  assert.match(config, /`captcha_timeout_seconds`/);
+});

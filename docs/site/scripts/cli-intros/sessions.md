@@ -12,7 +12,7 @@ related:
   - sessions/lifecycle
 ---
 
-List, start and operate on browser sessions. Commands that act on one session take `--session-id <string>`; without it, they use the current session, which `notte sessions start` sets and `notte sessions pin` changes.
+List, start and operate on browser sessions. Commands with `--session-id` use the current session when you omit the flag. Starting a session makes it current. To switch, run `notte sessions pin <session-id>` or run `notte sessions pin` without an ID to choose from active sessions.
 
 > [!NOTE]
-> Hosted sessions use Notte-managed Chromium. Browser-type flags and their legacy aliases are accepted for compatibility; they do not select a different hosted browser build. See [Session configuration](/docs/sessions/configuration) for supported settings.
+> Hosted sessions default to Chromium. Use `notte sessions start --browser-type chrome-nitro` for a managed Chrome Nitro session. See [Session configuration](/docs/sessions/configuration) for supported settings.
