@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "check": "python3 scripts/generate.py && node --experimental-strip-types --test tests/*.test.mts && next build --webpack && python3 scripts/check-docs.py && node scripts/check-local.mjs",
     "generate": "python3 scripts/generate.py",
     "dev": "python3 scripts/generate.py && next dev -p 3210",
     "build": "python3 scripts/generate.py && next build --webpack",
