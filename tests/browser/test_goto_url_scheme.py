@@ -2,7 +2,8 @@
 explicit non-HTTP(S) schemes with a non-retryable `InvalidURLError` instead of rewriting
 them to `https://<scheme>://...`."""
 
-from typing import Any, cast
+from collections.abc import Callable
+from typing import cast
 
 import pytest
 from notte_browser.driver import Page
@@ -12,10 +13,10 @@ from notte_core.types import LocalSessionStartRequest
 
 
 class FakeContext:
-    def on(self, event: str, handler: Any) -> None:
+    def on(self, event: str, handler: Callable[..., None]) -> None:
         pass
 
-    def remove_listener(self, event: str, handler: Any) -> None:
+    def remove_listener(self, event: str, handler: Callable[..., None]) -> None:
         pass
 
 
@@ -23,22 +24,22 @@ class FakePage:
     def __init__(self, initial_url: str = "about:blank") -> None:
         self.url = initial_url
         self.context = FakeContext()
-        self.goto_calls: list[dict[str, Any]] = []
+        self.goto_calls: list[str] = []
 
-    def once(self, event: str, handler: Any) -> None:
+    def once(self, event: str, handler: Callable[..., None]) -> None:
         pass
 
-    def on(self, event: str, handler: Any) -> None:
+    def on(self, event: str, handler: Callable[..., None]) -> None:
         pass
 
     def set_default_timeout(self, timeout: float) -> None:
         pass
 
-    async def goto(self, url: str, **kwargs: Any) -> None:
-        self.goto_calls.append({"url": url, **kwargs})
+    async def goto(self, url: str, *, timeout: float, wait_until: str) -> None:
+        self.goto_calls.append(url)
         self.url = url
 
-    async def wait_for_load_state(self, state: str, **kwargs: Any) -> None:
+    async def wait_for_load_state(self, state: str, *, timeout: float) -> None:
         pass
 
 
@@ -58,6 +59,7 @@ def make_window(page: FakePage, monkeypatch: pytest.MonkeyPatch) -> BrowserWindo
         "file:///tmp/report.html",
         "file://C:/tmp/report.html",
         "file:/tmp/report.html",
+        "FILE:1234",
         "  file:///tmp/report.html  ",
         "ftp://files.example.com/archive.tar.gz",
         "data:text/html,<h1>Local</h1>",
@@ -82,12 +84,23 @@ async def test_goto_rejects_explicit_non_http_schemes_without_rewriting(
 
 
 @pytest.mark.asyncio
+async def test_goto_validates_the_current_url_before_skipping_navigation(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = FakePage(initial_url="about:blank")
+    window = make_window(page, monkeypatch)
+
+    with pytest.raises(InvalidURLError):
+        await window.goto(page.url)
+    assert page.goto_calls == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("raw_url", "expected_url"),
     [
         ("example.com", "https://example.com"),
         ("example.com/a:b", "https://example.com/a:b"),
         ("localhost:3000", "https://localhost:3000"),
+        ("intranet:3000", "https://intranet:3000"),
         ("example.com:8080/path?q=1", "https://example.com:8080/path?q=1"),
         ("127.0.0.1:8000/ok", "https://127.0.0.1:8000/ok"),
         ("http://example.com/page", "http://example.com/page"),
@@ -103,5 +116,4 @@ async def test_goto_prepends_https_only_when_no_scheme_is_present(
 
     await window.goto(raw_url)
 
-    assert len(page.goto_calls) == 1
-    assert page.goto_calls[0]["url"] == expected_url
+    assert page.goto_calls == [expected_url]
