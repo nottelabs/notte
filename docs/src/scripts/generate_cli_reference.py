@@ -40,8 +40,8 @@ AFTER_TAB = "APIs and SDKs"
 GENERATE_TIMEOUT_SECONDS = 600
 SESSION_COMPATIBILITY_NOTE = (
     "<Note>\n"
-    "  Hosted sessions use Notte-managed Chromium. Browser-type flags and their legacy aliases are accepted for "
-    "compatibility; they do not select a different hosted browser build. "
+    "  Hosted sessions default to Chromium. Use `notte sessions start --browser-type chrome-nitro` "
+    "for a managed Chrome Nitro session. "
     "See [Session configuration](/sdk-reference/manual/session) for supported settings.\n"
     "</Note>\n"
 )
