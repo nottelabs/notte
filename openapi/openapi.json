@@ -19868,6 +19868,16 @@
             ],
             "title": "Extensions",
             "description": "IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces."
+          },
+          "browser_size": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "large"
+            ],
+            "title": "Browser Size",
+            "description": "The browser's size. `standard` (default), or `large`: twice the memory (6 GiB) with the same CPU, billed at twice the browser rate. Available to approved workspaces.",
+            "default": "standard"
           }
         },
         "additionalProperties": false,
@@ -32631,6 +32641,16 @@
             "type": "object",
             "title": "Tags",
             "description": "The tags the session started with (`tags` on POST /sessions/start). Absent when it has none."
+          },
+          "browser_size": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "large"
+            ],
+            "title": "Browser Size",
+            "description": "The session's browser size (`browser_size` on POST /sessions/start). Only present for a `large` browser.",
+            "default": "standard"
           },
           "timeout_minutes": {
             "type": "integer",

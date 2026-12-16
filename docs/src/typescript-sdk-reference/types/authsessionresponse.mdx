@@ -145,6 +145,10 @@ Conditions the session started with that the caller should know about, such as `
 The tags the session started with (`tags` on POST /sessions/start). Absent when it has none.
 </ParamField>
 
+<ParamField body="browser_size" type={"\"standard\" | \"large\" | undefined"}>
+The session's browser size (`browser_size` on POST /sessions/start). Only present for a `large` browser.
+</ParamField>
+
 <ParamField body="timeout_minutes" type={"number"} required>
 
 

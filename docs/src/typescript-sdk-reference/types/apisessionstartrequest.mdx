@@ -181,6 +181,12 @@ export type ApiSessionStartRequest = {
      * IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
      */
     extensions?: Array<string> | null;
+    /**
+     * Browser Size
+     *
+     * The browser's size. `standard` (default), or `large`: twice the memory (6 GiB) with the same CPU, billed at twice the browser rate. Available to approved workspaces.
+     */
+    browser_size?: 'standard' | 'large';
 };
 ```
 
@@ -300,6 +306,10 @@ Key-value pairs to attach to the session, such as the end user it runs for. At m
 
 <ParamField body="extensions" type={"string[] | null | undefined"}>
 IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
+</ParamField>
+
+<ParamField body="browser_size" type={"\"standard\" | \"large\" | undefined"}>
+The browser's size. `standard` (default), or `large`: twice the memory (6 GiB) with the same CPU, billed at twice the browser rate. Available to approved workspaces.
 </ParamField>
 
 ## Related types
