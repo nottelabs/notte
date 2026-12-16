@@ -9,3 +9,13 @@ next-env.d.ts
 # The repository ignores Python lib directories and image files.
 !/lib/
 !/public/**
+
+# Rebuilt from the repository snapshots by pnpm generate.
+/content/docs/reference/api/
+/content/docs/reference/python.md
+/content/docs/reference/python/
+/content/docs/reference/typescript.md
+/content/docs/reference/typescript/
+/content/docs/cli/
+/content/docs/cli.md
+/content/redirects.json

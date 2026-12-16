@@ -1,16 +1,9 @@
-#!/usr/bin/env python3
-"""Generate the Python and TypeScript SDK reference pages from the original docs.notte.cc Markdown export.
-
-Usage: python3 scripts/gen-sdk.py <dir-with-original-md>
-Each output page = the class's manual page (intro, constructor) + one `##` section per method/type,
-with parameter tables and examples in the target language.
-"""
+"""Combine exported public SDK methods and types into the site reference."""
 
 import json
 import re
 import sys
 from pathlib import Path
-from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = Path(sys.argv[1])
@@ -22,7 +15,7 @@ PAGES: dict[str, tuple[str, str, list[str], list[str]]] = {
     "python": (
         "Python SDK",
         "Install the Python SDK, create a client, authenticate, and handle rate limits and errors.",
-        [f"{PY}/manual/index", f"{PY}/authentication", f"{PY}/rate-limits", f"{PY}/errors"],
+        [f"{PY}/notteclient/__init__", f"{PY}/authentication", f"{PY}/rate-limits", f"{PY}/errors"],
         [f"{PY}/notteclient"],
     ),
     "python/session": (
@@ -31,6 +24,7 @@ PAGES: dict[str, tuple[str, str, list[str], list[str]]] = {
         [f"{PY}/manual/session"],
         [f"{PY}/remotesession"],
     ),
+    "python/types": ("Types", "Fields and return values for Python SDK methods.", [], [f"{PY}/misc"]),
     "python/actions": (
         "Actions",
         "Every action type that session.execute() accepts, with its fields.",
@@ -65,7 +59,7 @@ PAGES: dict[str, tuple[str, str, list[str], list[str]]] = {
     "typescript": (
         "TypeScript SDK",
         "Install the TypeScript SDK, create a client, authenticate, and handle rate limits and errors.",
-        [f"{TS}/manual/client", f"{TS}/authentication", f"{TS}/rate-limits", f"{TS}/errors"],
+        [f"{TS}/authentication", f"{TS}/rate-limits", f"{TS}/errors"],
         [f"{TS}/client"],
     ),
     "typescript/session": (
@@ -123,6 +117,36 @@ PAGES: dict[str, tuple[str, str, list[str], list[str]]] = {
         [],
         [f"{TS}/resources"],
     ),
+    "typescript/files": (
+        "Session files",
+        "Read files in a session with the Files client.",
+        [f"{TS}/manual/files"],
+        [f"{TS}/files"],
+    ),
+    "typescript/encryption": (
+        "Encryption",
+        "Use the SDK encryption helpers.",
+        [f"{TS}/manual/encryption"],
+        [f"{TS}/encryption"],
+    ),
+    "typescript/pagefetchresponse": (
+        "Fetch responses",
+        "Read the status, headers and body of a fetch response.",
+        [f"{TS}/manual/pagefetchresponse"],
+        [f"{TS}/pagefetchresponse"],
+    ),
+    "typescript/notteapierror": (
+        "API errors",
+        "Inspect errors returned by the Notte API.",
+        [f"{TS}/manual/notteapierror"],
+        [f"{TS}/notteapierror"],
+    ),
+    "typescript/actionexecutionerror": (
+        "Action errors",
+        "Inspect browser action failures.",
+        [f"{TS}/manual/actionexecutionerror"],
+        [f"{TS}/actionexecutionerror"],
+    ),
     "typescript/types": ("Types", "Action and output types used by the TypeScript SDK.", [], [f"{TS}/types"]),
 }
 
@@ -179,16 +203,6 @@ LINKS = {
 }
 
 
-# The Markdown export omits some TypeScript pages. Keep converted source pages
-# as fallbacks, preferring an upstream file when it becomes available.
-FALLBACK = ROOT / "scripts" / "sdk-fallback"
-for dest, (_, _, _, dirs) in PAGES.items():
-    for directory in dirs:
-        for page in (FALLBACK / directory).glob("*.md"):
-            key = f"{directory}/{page.stem}"
-            LINKS[key] = f"reference/{dest}#{page.stem}"
-
-
 for dest, (_, _, _, directories) in PAGES.items():
     for directory in directories:
         if dest.startswith("typescript/"):
@@ -227,13 +241,20 @@ def map_link(url: str) -> str:
     for k in sorted(LINKS, key=len, reverse=True):
         if p == k or p.startswith(k + "/"):
             name = p.split("/")[-1]
+            if k == "typescript-sdk-reference/resources" and p != k:
+                return "/docs/reference/typescript/resources#client" + name.lower()
             if k == "sdk-reference/misc" and name in PYTHON_TYPES:
                 return f"/docs/reference/python/types#{name}"
             if p == "sdk-reference/misc/nottefunction":
                 return "/docs/reference/python/function"
             if k == "sdk-reference/notteclient" and name.strip("_") == "init":
-                return "/docs/reference/python#create-a-client"
-            return f"/docs/{LINKS[k]}" + (anchor or ("" if p == k else "#" + name.lower()))
+                return "/docs/reference/python#client-configuration"
+            base = f"/docs/{LINKS[k]}"
+            if "#" in base:
+                return base
+            if name == "__init__":
+                return base + "#parameters"
+            return base + (anchor or ("" if p == k else "#" + name.lower()))
     return url
 
 
@@ -273,79 +294,6 @@ def sdk_language(text: str, lang: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def cards(t: str) -> str:
-    t = re.sub(r"(?m)^> \[card\] \[([^\]]+)\]\(([^)]+)\)\n>\n> (.+)$", r"- [\1](\2): \3", t)
-    t = re.sub(r"(?m)^> \[accordion\] (.+)$", r"**\1**", t)
-    return t
-
-
-PARAM = re.compile(r"^\*\*([\w\\]+)\*\* `([^`]*)`(?: \*required\*)?(?: \(default: ([^)]*)\))?\s*$")
-
-
-class Parameter(TypedDict):
-    name: str
-    type: str
-    default: str | None
-    req: bool
-    desc: list[str]
-
-
-def param_tables(t: str) -> str:
-    out: list[str] = []
-    lines, i = t.split("\n"), 0
-    while i < len(lines):
-        if PARAM.match(lines[i]):
-            items: list[Parameter] = []
-            while i < len(lines) and (
-                PARAM.match(lines[i])
-                or not lines[i].strip()
-                or (
-                    items
-                    and not lines[i].startswith("#")
-                    and not lines[i].startswith("**")
-                    and not lines[i].startswith("```")
-                    and not lines[i].startswith("|")
-                    and not lines[i].startswith("- ")
-                )
-            ):
-                m = PARAM.match(lines[i])
-                if m:
-                    req = "*required*" in lines[i]
-                    items.append(
-                        {
-                            "name": m.group(1).replace("\\", ""),
-                            "type": m.group(2),
-                            "default": m.group(3),
-                            "req": req,
-                            "desc": [],
-                        }
-                    )
-                elif lines[i].strip():
-                    items[-1]["desc"].append(lines[i].strip())
-                i += 1
-            for it in items:
-                d = " ".join(it["desc"]).strip()
-                bits = [f"`{simplify(it['type'])}`"]
-                if it["req"]:
-                    bits.append("required")
-                if it["default"]:
-                    fence = "``" if "`" in it["default"] else "`"
-                    bits.append(f"default {fence}{it['default']}{fence}")
-                out.append(f"- **`{it['name']}`** ({', '.join(bits)})" + (f": {d}" if d else ""))
-            out.append("")
-            continue
-        out.append(lines[i])
-        i += 1
-    return "\n".join(out)
-
-
-def simplify(t: str) -> str:
-    t = re.sub(r"\b(typing|notte_core\.[\w.]+|notte_sdk\.[\w.]+|pathlib|collections\.abc)\.", "", t)
-    t = re.sub(r"Annotated\[(.+?), [^\]]*\]", r"\1", t)
-    t = re.sub(r"Literal\[([^\]]+)\]", lambda m: " | ".join(x.strip() for x in m.group(1).split(",")), t)
-    return t
-
-
 def links(t: str) -> str:
     return re.sub(r"\]\((https://docs\.notte\.cc/[^)]+)\)", lambda m: "](" + map_link(m.group(1)) + ")", t)
 
@@ -363,7 +311,7 @@ def demote(t: str, by: int) -> str:
 
 
 def convert(t: str) -> str:
-    return links(param_tables(cards(fences(strip_boiler(t)))))
+    return links(fences(strip_boiler(t)))
 
 
 def split_title(t: str):
@@ -373,29 +321,70 @@ def split_title(t: str):
     return m.group(1).strip(), (m.group(2) or "").strip(), t[m.end() :]
 
 
+def redirects() -> None:
+    # Preserve curated destinations when a page has moved to a different guide.
+    content = ROOT / "content"
+    legacy: dict[str, str] = json.loads((content / "legacy.json").read_text())
+    for family, lang in ((PY, "python"), (TS, "typescript"), ("cli-reference", "cli")):
+        for page in (SRC / family).rglob("*.md"):
+            source = "/" + page.relative_to(SRC).with_suffix("").as_posix()
+            if source in legacy:
+                continue
+            if lang == "cli":
+                dest = "/docs/cli" if page.stem == "index" else "/docs/cli/" + page.stem
+            elif page.parent.name == "manual":
+                dest = next(
+                    ("/docs/reference/" + key for key, (_, _, intros, _) in PAGES.items() if source[1:] in intros),
+                    "/docs/reference/" + lang + ("#error-handling" if page.stem.endswith("error") else ""),
+                )
+            elif page.parent.name == family:
+                dest = f"/docs/reference/{lang}#" + ("error-handling" if page.stem == "errors" else page.stem)
+            elif page.stem in ("index", "__init__") and source != "/sdk-reference/notteclient/__init__":
+                dest = map_link("https://docs.notte.cc/" + family + "/" + page.parent.name)
+            else:
+                dest = map_link("https://docs.notte.cc" + source)
+            if not dest.startswith("/docs/"):
+                raise ValueError(f"Unmapped reference: {source}")
+            legacy[source] = dest
+    _ = (content / "redirects.json").write_text(json.dumps(legacy, indent=2, sort_keys=True) + "\n")
+
+
 def main():
+    redirects()
+    mapped = {d for _, _, _, dirs in PAGES.values() for d in dirs}
+    for family in (PY, TS):
+        for directory in (SRC / family).iterdir():
+            if directory.is_dir() and directory.name != "manual" and f"{family}/{directory.name}" not in mapped:
+                raise ValueError(f"Missing SDK page mapping: {directory.name}")
     for path, (title, desc, intros, dirs) in PAGES.items():
         body: list[str] = []
+        if path in ("python", "typescript"):
+            body.append((ROOT / "scripts" / f"{path}-intro.md").read_text().strip())
+        if path == "typescript/function":
+            body.append((ROOT / "scripts/typescript-function-intro.md").read_text().strip())
         for src in intros:
             f = SRC / f"{src}.md"
-            if not f.exists():
-                print("missing", src)
-                continue
             h, sub, rest = split_title(convert(f.read_text()))
-            rest = demote(rest, 1) if src.endswith(("authentication", "rate-limits", "errors")) else rest
-            if src.endswith(("authentication", "rate-limits", "errors")):
+            if src == f"{PY}/notteclient/__init__":
+                h = "Client configuration"
+            if src.endswith(("authentication", "rate-limits", "errors", "__init__")):
+                rest = demote(rest, 1)
                 body.append(f"## {h}\n\n" + (sub + "\n\n" if sub else "") + rest.strip())
             else:
                 body.append((sub + "\n\n" if sub else "") + rest.strip())
         for d in dirs:
-            files = {f.name: f for root in (FALLBACK, SRC) for f in (root / d).glob("*.md")}
-            for f in sorted(files.values(), key=lambda f: f.name):
+            if not (SRC / d).is_dir():
+                raise ValueError(f"Missing SDK source: {d}")
+            for f in sorted((SRC / d).glob("*.md")):
+                if f.stem in ("index", "__init__"):
+                    continue
+                if d == f"{PY}/misc" and (f.stem in PYTHON_TYPES) != (path == "python/types"):
+                    continue
                 h, sub, rest = split_title(convert(f.read_text()))
                 rest = demote(rest, 1)
                 body.append(f"## {h}\n\n" + (sub + "\n\n" if sub else "") + rest.strip())
         if not body:
-            print("empty", path)
-            continue
+            raise ValueError(f"Empty reference page: {path}")
         lang = "python" if path.startswith("python") else "typescript"
         related = {"python": "python/session", "typescript": "typescript/session"}.get(path, lang)
         fm = "\n".join(
@@ -414,6 +403,7 @@ def main():
             ]
         )
         text = fm + "\n\n".join(body).strip() + "\n"
+        text = re.sub(r"(?m)^[ \t]+$", "", text)
         text = re.sub(r"\n{3,}", "\n\n", text)
         dest = OUT / f"{path}.md"
         dest.parent.mkdir(parents=True, exist_ok=True)

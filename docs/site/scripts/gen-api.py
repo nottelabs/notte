@@ -24,6 +24,7 @@ BASE = "https://api.notte.cc"
 SCHEMAS = SPEC.get("components", {}).get("schemas", {})
 
 RESOURCES = {
+    "extensions": ("Extensions", "Upload, list and manage browser extensions for sessions."),
     "sessions": (
         "Sessions",
         "Start, list, inspect and stop cloud browser sessions, and work with their cookies, files, network logs and replays.",
@@ -561,8 +562,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for res, eps in by_res.items():
         if res not in RESOURCES:
-            print("unmapped resource", res, len(eps))
-            continue
+            raise ValueError(f"Add an API page and navigation for resource {res}")
         title, desc = RESOURCES[res]
         overrides = load_overrides(res)
         sections: list[str] = []

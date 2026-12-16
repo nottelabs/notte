@@ -20,7 +20,7 @@ checked: set[tuple[str, str]] = set()
 
 
 def check(source: str, link: str) -> None:
-    url = urlsplit(urljoin(origin + source, html.unescape(link)))
+    url = urlsplit(urljoin(origin + "/" + source.lstrip("/"), html.unescape(link)))
     if url.netloc != "localhost:3210" or not url.path.startswith("/docs"):
         return
     path = url.path.removesuffix(".md")
@@ -47,6 +47,15 @@ for tab in tabs:
 
 for source, destination in json.loads((root / "content/redirects.json").read_text()).items():
     check(source, destination)
+
+# Existing bookmarks can outlive the links in the current navigation.
+for bookmark in (
+    "/docs/cli/page#navigate",
+    "/docs/cli/functions#functions-linked-to-github",
+    "/docs/cli/tunnel#requirements",
+    "/docs/reference/typescript/function#deploy-and-run-a-function",
+):
+    check("bookmark", bookmark)
 
 for error in errors:
     print(error)
