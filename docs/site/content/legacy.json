@@ -276,6 +276,7 @@
   "/guides/web_automation_tips": "/docs/control/playwright-vs-notte",
   "/index": "/docs",
   "/integrations": "/docs/integrations",
+  "/integrations/index": "/docs/integrations",
   "/integrations/agent-browser": "/docs/integrations/agent-browser",
   "/integrations/agentcard": "/docs/integrations/agentcard",
   "/integrations/agentmail": "/docs/integrations/agentmail",
