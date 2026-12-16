@@ -160,6 +160,10 @@ Managed Auth connection IDs to verify and, when necessary, authenticate inside t
 Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
 </ParamField>
 
+<ParamField body="browser_size" type={"\"standard\" | \"large\" | undefined"}>
+The browser's size. `standard` (default), or `large`: twice the memory (6 GiB) with the same CPU, billed at twice the browser rate. Available to approved workspaces.
+</ParamField>
+
 <ParamField body="vault_id" type={"string | null | undefined"}>
 The vault to use for the session
 </ParamField>

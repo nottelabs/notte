@@ -525,6 +525,12 @@ export type ApiSessionStartRequest = {
      * IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
      */
     extensions?: Array<string> | null;
+    /**
+     * Browser Size
+     *
+     * The browser's size. `standard` (default), or `large`: twice the memory (6 GiB) with the same CPU, billed at twice the browser rate. Available to approved workspaces.
+     */
+    browser_size?: 'standard' | 'large';
 };
 
 /**
@@ -6223,6 +6229,12 @@ export type SessionResponse = {
     tags?: {
         [key: string]: string;
     };
+    /**
+     * Browser Size
+     *
+     * The session's browser size (`browser_size` on POST /sessions/start). Only present for a `large` browser.
+     */
+    browser_size?: 'standard' | 'large';
     /**
      * Timeout Minutes
      *
@@ -11988,6 +12000,12 @@ export type SessionResponseWritable = {
     tags?: {
         [key: string]: string;
     };
+    /**
+     * Browser Size
+     *
+     * The session's browser size (`browser_size` on POST /sessions/start). Only present for a `large` browser.
+     */
+    browser_size?: 'standard' | 'large';
     [key: string]: unknown;
 };
 
