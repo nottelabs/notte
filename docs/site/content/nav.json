@@ -1,0 +1,1292 @@
+{
+  "tabs": [
+    {
+      "id": "docs",
+      "label": "Documentation",
+      "href": "/docs",
+      "sections": [
+        {
+          "label": null,
+          "items": [
+            {
+              "title": "Overview",
+              "path": "",
+              "icon": "home"
+            }
+          ],
+          "groups": [
+            {
+              "id": "get-started",
+              "title": "Get started",
+              "icon": "rocket",
+              "items": [
+                {
+                  "title": "Agent quickstart",
+                  "path": "get-started/agent-setup"
+                },
+                {
+                  "title": "MCP Server",
+                  "path": "mcp",
+                  "alias": true
+                },
+                {
+                  "title": "Your own code",
+                  "path": "get-started/code"
+                },
+                {
+                  "title": "API keys and tokens",
+                  "path": "get-started/access-tokens"
+                },
+                {
+                  "title": "Migrate to Notte",
+                  "path": "get-started/migrate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Browsers",
+          "groups": [
+            {
+              "id": "sessions",
+              "title": "Sessions",
+              "icon": "sessions",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "sessions"
+                },
+                {
+                  "title": "Session lifecycle",
+                  "path": "sessions/lifecycle"
+                },
+                {
+                  "title": "Configuration",
+                  "path": "sessions/configuration"
+                },
+                {
+                  "title": "Session tags",
+                  "path": "sessions/tags"
+                },
+                {
+                  "title": "Files",
+                  "path": "sessions/files"
+                },
+                {
+                  "title": "Cookies",
+                  "path": "sessions/cookies"
+                }
+              ]
+            },
+            {
+              "id": "drive-a-browser",
+              "title": "Drive a browser",
+              "icon": "pointer",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "control"
+                },
+                {
+                  "title": "Browser controls",
+                  "path": "control/browser-controls"
+                },
+                {
+                  "title": "AI actions",
+                  "path": "control/ai-actions"
+                },
+                {
+                  "title": "Playwright",
+                  "path": "control/cdp"
+                },
+                {
+                  "title": "Puppeteer",
+                  "path": "control/puppeteer"
+                },
+                {
+                  "title": "Playwright vs Notte",
+                  "path": "control/playwright-vs-notte"
+                },
+                {
+                  "title": "Observe migration",
+                  "path": "control/observe-migration"
+                },
+                {
+                  "title": "External providers",
+                  "path": "control/external-providers",
+                  "hideInSidebar": true
+                }
+              ]
+            },
+            {
+              "id": "stay-signed-in",
+              "title": "Stay signed in",
+              "icon": "auth",
+              "items": [
+                {
+                  "title": "Browser state",
+                  "path": "logins/browser-state"
+                },
+                {
+                  "title": "Profiles",
+                  "path": "logins/profiles"
+                },
+                {
+                  "title": "Vaults",
+                  "path": "logins/vaults"
+                },
+                {
+                  "title": "Passwords, 2FA and API keys",
+                  "path": "logins/credentials"
+                },
+                {
+                  "title": "Personas",
+                  "path": "logins/personas"
+                },
+                {
+                  "title": "Managed auth",
+                  "path": "logins/managed-auth"
+                }
+              ]
+            },
+            {
+              "id": "stealth",
+              "title": "Stealth and proxies",
+              "icon": "shield",
+              "items": [
+                {
+                  "title": "Stealth mode",
+                  "path": "stealth"
+                },
+                {
+                  "title": "Proxies",
+                  "path": "stealth/proxies"
+                },
+                {
+                  "title": "Proxy gateway",
+                  "path": "stealth/proxy-gateway"
+                },
+                {
+                  "title": "CAPTCHA solving",
+                  "path": "stealth/captcha-solving"
+                },
+                {
+                  "title": "Ad blocking",
+                  "path": "stealth/ad-blocking"
+                },
+                {
+                  "title": "Cloudflare Web Bot Auth",
+                  "path": "stealth/cloudflare-web-bot-auth"
+                }
+              ]
+            },
+            {
+              "id": "secret-proxies",
+              "title": "Secrets management",
+              "icon": "proxies",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "secret-proxies"
+                },
+                {
+                  "title": "Passwords, 2FA and API keys",
+                  "path": "logins/credentials"
+                },
+                {
+                  "title": "Evervault",
+                  "path": "secret-proxies/evervault"
+                },
+                {
+                  "title": "VGS",
+                  "path": "secret-proxies/vgs"
+                },
+                {
+                  "title": "Custom proxy",
+                  "path": "secret-proxies/custom-proxy"
+                }
+              ]
+            },
+            {
+              "id": "watch-and-debug",
+              "title": "Watch and debug",
+              "icon": "eye",
+              "items": [
+                {
+                  "title": "Live view",
+                  "path": "observability/live-view"
+                },
+                {
+                  "title": "Recordings",
+                  "path": "observability/recordings"
+                }
+              ]
+            },
+            {
+              "id": "embed",
+              "title": "Embed in app",
+              "icon": "app-window",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "embed"
+                },
+                {
+                  "title": "Viewer modes",
+                  "path": "embed/modes"
+                },
+                {
+                  "title": "Viewports and sizing",
+                  "path": "embed/viewports"
+                },
+                {
+                  "title": "Mobile viewports",
+                  "path": "embed/mobile"
+                },
+                {
+                  "title": "Personal agents",
+                  "path": "embed/personal-agents"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Functions",
+          "items": [
+            {
+              "title": "Overview",
+              "path": "functions",
+              "icon": "function"
+            }
+          ],
+          "groups": [
+            {
+              "id": "functions-build",
+              "title": "Build and run",
+              "icon": "rocket",
+              "items": [
+                {
+                  "title": "Deploy a function",
+                  "path": "functions/deploy"
+                },
+                {
+                  "title": "Call a function",
+                  "path": "functions/run"
+                }
+              ]
+            },
+            {
+              "id": "functions-operate",
+              "title": "Operate",
+              "icon": "clock",
+              "items": [
+                {
+                  "title": "Schedules",
+                  "path": "functions/schedules"
+                },
+                {
+                  "title": "Expected failures",
+                  "path": "functions/errors"
+                },
+                {
+                  "title": "Manage functions",
+                  "path": "functions/manage"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            {
+              "title": "Data APIs",
+              "path": "data",
+              "icon": "database"
+            }
+          ],
+          "groups": [
+            {
+              "id": "data-web",
+              "title": "Fetch and search",
+              "icon": "fetch",
+              "items": [
+                {
+                  "title": "Fetch a page",
+                  "path": "data/fetch"
+                },
+                {
+                  "title": "Search the web",
+                  "path": "data/search"
+                },
+                {
+                  "title": "Raw fetch",
+                  "path": "data/raw-fetch"
+                },
+                {
+                  "title": "Monitors",
+                  "path": "data/monitors"
+                }
+              ]
+            },
+            {
+              "id": "data-structured",
+              "title": "Structured data",
+              "icon": "table",
+              "items": [
+                {
+                  "title": "Styleguide",
+                  "path": "data/styleguide"
+                },
+                {
+                  "title": "Products",
+                  "path": "data/products"
+                },
+                {
+                  "title": "Company enrichment",
+                  "path": "data/company-enrichment"
+                },
+                {
+                  "title": "Merchant resolution",
+                  "path": "data/merchants"
+                },
+                {
+                  "title": "Maps businesses",
+                  "path": "data/maps"
+                },
+                {
+                  "title": "People enrichment",
+                  "path": "data/people"
+                },
+                {
+                  "title": "Company news",
+                  "path": "data/news"
+                },
+                {
+                  "title": "YouTube",
+                  "path": "data/youtube"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Operations",
+          "groups": [
+            {
+              "id": "production",
+              "title": "Going to production",
+              "icon": "rocket",
+              "items": [
+                {
+                  "title": "Checklist",
+                  "path": "production/checklist"
+                },
+                {
+                  "title": "Sessions at scale",
+                  "path": "production/scale"
+                },
+                {
+                  "title": "Speed and cost",
+                  "path": "production/optimize"
+                },
+                {
+                  "title": "Retries and recovery",
+                  "path": "production/retries"
+                },
+                {
+                  "title": "Monitoring",
+                  "path": "production/monitoring"
+                },
+                {
+                  "title": "Reliable Functions",
+                  "path": "production/functions"
+                },
+                {
+                  "title": "Multi-tenancy",
+                  "path": "production/multi-tenant"
+                }
+              ]
+            },
+            {
+              "id": "platform",
+              "title": "Platform",
+              "icon": "layers",
+              "items": [
+                {
+                  "title": "Pricing",
+                  "path": "platform/pricing"
+                },
+                {
+                  "title": "Limits and quotas",
+                  "path": "platform/limits"
+                },
+                {
+                  "title": "Billing and usage",
+                  "path": "platform/billing"
+                },
+                {
+                  "title": "Security and retention",
+                  "path": "platform/security"
+                },
+                {
+                  "title": "Release stages",
+                  "path": "platform/release-stages"
+                }
+              ]
+            },
+            {
+              "id": "account",
+              "title": "Account",
+              "icon": "users",
+              "items": [
+                {
+                  "title": "API keys and tokens",
+                  "path": "account/api-keys"
+                },
+                {
+                  "title": "Organizations and teams",
+                  "path": "account/organizations"
+                },
+                {
+                  "title": "Roles and permissions",
+                  "path": "account/roles"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Anything API",
+          "links": [
+            {
+              "title": "Documentation",
+              "icon": "sparkles",
+              "url": "https://anything.notte.cc/docs"
+            }
+          ]
+        },
+        {
+          "label": null,
+          "groups": [
+            {
+              "id": "help",
+              "title": "Help",
+              "icon": "help",
+              "items": [
+                {
+                  "title": "Troubleshooting",
+                  "path": "troubleshooting",
+                  "icon": "wrench"
+                },
+                {
+                  "title": "FAQ",
+                  "path": "faq",
+                  "icon": "question"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integrations",
+      "label": "Integrations",
+      "href": "/docs/integrations",
+      "sections": [
+        {
+          "label": null,
+          "items": [
+            {
+              "title": "Overview",
+              "path": "integrations",
+              "icon": "grid"
+            }
+          ]
+        },
+        {
+          "label": null,
+          "groups": [
+            {
+              "id": "integrations-coding-agents",
+              "title": "Coding agents",
+              "icon": "agents",
+              "items": [
+                {
+                  "title": "Claude Code",
+                  "path": "integrations/claude-code"
+                },
+                {
+                  "title": "Codex",
+                  "path": "integrations/codex"
+                },
+                {
+                  "title": "Cursor",
+                  "path": "integrations/cursor"
+                },
+                {
+                  "title": "Windsurf",
+                  "path": "integrations/windsurf"
+                },
+                {
+                  "title": "Replit Agent",
+                  "path": "integrations/replit"
+                }
+              ]
+            },
+            {
+              "id": "integrations-browser-drivers",
+              "title": "Browser drivers",
+              "icon": "pointer",
+              "items": [
+                {
+                  "title": "Playwright",
+                  "path": "control/cdp"
+                },
+                {
+                  "title": "Puppeteer",
+                  "path": "control/puppeteer"
+                },
+                {
+                  "title": "Vercel agent-browser",
+                  "path": "integrations/agent-browser"
+                },
+                {
+                  "title": "Selenium",
+                  "path": "integrations/selenium"
+                }
+              ]
+            },
+            {
+              "id": "integrations-browser-agents",
+              "title": "Browser agents",
+              "icon": "robot",
+              "items": [
+                {
+                  "title": "Browser Use",
+                  "path": "integrations/browser-use"
+                },
+                {
+                  "title": "Stagehand",
+                  "path": "integrations/stagehand"
+                }
+              ]
+            },
+            {
+              "id": "integrations-sandboxes",
+              "title": "Sandboxes",
+              "icon": "box",
+              "items": [
+                {
+                  "title": "Docker Sandboxes",
+                  "path": "integrations/docker-sandboxes"
+                },
+                {
+                  "title": "boat",
+                  "path": "integrations/boat"
+                },
+                {
+                  "title": "boxd",
+                  "path": "integrations/boxd"
+                },
+                {
+                  "title": "Daytona",
+                  "path": "integrations/daytona"
+                },
+                {
+                  "title": "E2B",
+                  "path": "integrations/e2b"
+                },
+                {
+                  "title": "smol machines",
+                  "path": "integrations/smolmachines"
+                }
+              ]
+            },
+            {
+              "id": "integrations-agent-frameworks",
+              "title": "Agent frameworks",
+              "icon": "layers",
+              "items": [
+                {
+                  "title": "LangChain",
+                  "path": "integrations/langchain"
+                },
+                {
+                  "title": "Deep Agents",
+                  "path": "integrations/deepagents"
+                },
+                {
+                  "title": "crewAI",
+                  "path": "integrations/crewai"
+                },
+                {
+                  "title": "Agno",
+                  "path": "integrations/agno"
+                },
+                {
+                  "title": "OpenAI Agents SDK",
+                  "path": "integrations/openai-agents"
+                },
+                {
+                  "title": "Google ADK",
+                  "path": "integrations/google-adk"
+                },
+                {
+                  "title": "Vercel AI SDK",
+                  "path": "integrations/vercel-ai-sdk"
+                },
+                {
+                  "title": "Mastra",
+                  "path": "integrations/mastra"
+                },
+                {
+                  "title": "Inngest AgentKit",
+                  "path": "integrations/inngest-agentkit"
+                },
+                {
+                  "title": "OpenClaw",
+                  "path": "integrations/openclaw"
+                },
+                {
+                  "title": "Hermes Agent",
+                  "path": "integrations/hermes"
+                },
+                {
+                  "title": "Prime Intellect",
+                  "path": "integrations/prime-intellect"
+                },
+                {
+                  "title": "Claude Managed Agents",
+                  "path": "integrations/claude-managed-agents"
+                },
+                {
+                  "title": "Claude Agent SDK",
+                  "path": "integrations/claude-agents"
+                },
+                {
+                  "title": "Vercel Eve",
+                  "path": "integrations/eve"
+                },
+                {
+                  "title": "fx",
+                  "path": "integrations/fx"
+                }
+              ]
+            },
+            {
+              "id": "integrations-computer-use",
+              "title": "Computer use",
+              "icon": "monitor",
+              "items": [
+                {
+                  "title": "OpenAI computer use",
+                  "path": "integrations/openai-computer-use"
+                },
+                {
+                  "title": "Anthropic computer use",
+                  "path": "integrations/claude-computer-use"
+                },
+                {
+                  "title": "Gemini computer use",
+                  "path": "integrations/gemini-computer-use"
+                },
+                {
+                  "title": "OpenAGI Lux",
+                  "path": "integrations/openagi"
+                },
+                {
+                  "title": "Tzafon Lightcone",
+                  "path": "integrations/tzafon"
+                }
+              ]
+            },
+            {
+              "id": "integrations-workflows",
+              "title": "Workflow automation",
+              "icon": "workflow",
+              "items": [
+                {
+                  "title": "Trigger.dev",
+                  "path": "integrations/trigger"
+                },
+                {
+                  "title": "n8n",
+                  "path": "integrations/n8n"
+                },
+                {
+                  "title": "GitHub Actions",
+                  "path": "integrations/github-actions"
+                },
+                {
+                  "title": "Temporal",
+                  "path": "integrations/temporal"
+                },
+                {
+                  "title": "Val Town",
+                  "path": "integrations/val-town"
+                },
+                {
+                  "title": "Pipedream",
+                  "path": "integrations/pipedream"
+                }
+              ]
+            },
+            {
+              "id": "integrations-inference",
+              "title": "Inference providers",
+              "icon": "cpu",
+              "items": [
+                {
+                  "title": "RunAnywhere",
+                  "path": "integrations/runanywhere"
+                },
+                {
+                  "title": "IBM watsonx.ai",
+                  "path": "integrations/watsonx"
+                }
+              ]
+            },
+            {
+              "id": "integrations-observability",
+              "title": "Observability",
+              "icon": "activity",
+              "items": [
+                {
+                  "title": "Braintrust",
+                  "path": "integrations/braintrust"
+                },
+                {
+                  "title": "Laminar",
+                  "path": "integrations/laminar"
+                },
+                {
+                  "title": "traceroot",
+                  "path": "integrations/traceroot"
+                }
+              ]
+            },
+            {
+              "id": "integrations-payments",
+              "title": "Payments",
+              "icon": "card",
+              "items": [
+                {
+                  "title": "Agentcard",
+                  "path": "integrations/agentcard"
+                },
+                {
+                  "title": "Stripe Link",
+                  "path": "integrations/stripe-link"
+                },
+                {
+                  "title": "Evervault",
+                  "path": "secret-proxies/evervault"
+                },
+                {
+                  "title": "VGS",
+                  "path": "secret-proxies/vgs"
+                }
+              ]
+            },
+            {
+              "id": "integrations-data",
+              "title": "Storage, email and data",
+              "icon": "database",
+              "items": [
+                {
+                  "title": "Box",
+                  "path": "integrations/box"
+                },
+                {
+                  "title": "AgentMail",
+                  "path": "integrations/agentmail"
+                },
+                {
+                  "title": "MongoDB",
+                  "path": "integrations/mongodb"
+                }
+              ]
+            },
+            {
+              "id": "integrations-testing",
+              "title": "Testing and infrastructure",
+              "icon": "wrench",
+              "items": [
+                {
+                  "title": "e2e",
+                  "path": "integrations/e2e"
+                },
+                {
+                  "title": "Terraform",
+                  "path": "integrations/terraform"
+                }
+              ]
+            },
+            {
+              "id": "integrations-secrets",
+              "title": "Secrets",
+              "icon": "lock",
+              "items": [
+                {
+                  "title": "1Password",
+                  "path": "integrations/onepassword"
+                },
+                {
+                  "title": "Bitwarden",
+                  "path": "integrations/bitwarden"
+                },
+                {
+                  "title": "Notte Secret Proxy",
+                  "path": "integrations/secret-proxy"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "label": "API & SDKs",
+      "href": "/docs/reference/api",
+      "sections": [
+        {
+          "label": null,
+          "items": [
+            {
+              "title": "Conventions and auth",
+              "path": "reference/api",
+              "icon": "lock"
+            },
+            {
+              "title": "Rate limits",
+              "path": "reference/rate-limits",
+              "icon": "gauge"
+            },
+            {
+              "title": "Errors",
+              "path": "reference/errors",
+              "icon": "alert"
+            }
+          ]
+        },
+        {
+          "label": "SDKs",
+          "groups": [
+            {
+              "id": "reference-python",
+              "title": "Python SDK",
+              "icon": "python",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "reference/python"
+                },
+                {
+                  "title": "Sessions",
+                  "path": "reference/python/session"
+                },
+                {
+                  "title": "Actions",
+                  "path": "reference/python/actions"
+                },
+                {
+                  "title": "Function",
+                  "path": "reference/python/function"
+                },
+                {
+                  "title": "Vault",
+                  "path": "reference/python/vault"
+                },
+                {
+                  "title": "Persona",
+                  "path": "reference/python/persona"
+                },
+                {
+                  "title": "File storage",
+                  "path": "reference/python/file-storage"
+                },
+                {
+                  "title": "Async client",
+                  "path": "reference/python/async"
+                },
+                {
+                  "title": "Types",
+                  "path": "reference/python/types"
+                }
+              ]
+            },
+            {
+              "id": "reference-typescript",
+              "title": "TypeScript SDK",
+              "icon": "typescript",
+              "items": [
+                {
+                  "title": "Overview",
+                  "path": "reference/typescript"
+                },
+                {
+                  "title": "Sessions",
+                  "path": "reference/typescript/session"
+                },
+                {
+                  "title": "Function",
+                  "path": "reference/typescript/function"
+                },
+                {
+                  "title": "Vault",
+                  "path": "reference/typescript/vault"
+                },
+                {
+                  "title": "Persona",
+                  "path": "reference/typescript/persona"
+                },
+                {
+                  "title": "File storage",
+                  "path": "reference/typescript/file-storage"
+                },
+                {
+                  "title": "Secrets",
+                  "path": "reference/typescript/secrets"
+                },
+                {
+                  "title": "Managed auth",
+                  "path": "reference/typescript/managed-auth"
+                },
+                {
+                  "title": "Anything",
+                  "path": "reference/typescript/anything"
+                },
+                {
+                  "title": "Usage",
+                  "path": "reference/typescript/usage"
+                },
+                {
+                  "title": "Resources",
+                  "path": "reference/typescript/resources"
+                },
+                {
+                  "title": "Types",
+                  "path": "reference/typescript/types"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "REST APIs",
+          "groups": [
+            {
+              "id": "reference-api-browsers",
+              "title": "Browsers",
+              "icon": "sessions",
+              "items": [
+                {
+                  "title": "Sessions",
+                  "path": "reference/api/sessions"
+                },
+                {
+                  "title": "Page actions",
+                  "path": "reference/api/page"
+                },
+                {
+                  "title": "Agents",
+                  "path": "reference/api/agents"
+                },
+                {
+                  "title": "Profiles",
+                  "path": "reference/api/profiles"
+                },
+                {
+                  "title": "Vaults",
+                  "path": "reference/api/vaults"
+                },
+                {
+                  "title": "Personas",
+                  "path": "reference/api/personas"
+                },
+                {
+                  "title": "Managed auth",
+                  "path": "reference/api/managed-auth"
+                },
+                {
+                  "title": "Mailboxes",
+                  "path": "reference/api/mailboxes"
+                },
+                {
+                  "title": "Secrets",
+                  "path": "reference/api/secrets"
+                },
+                {
+                  "title": "Secret proxy",
+                  "path": "reference/api/secret-proxy"
+                },
+                {
+                  "title": "Session sharing",
+                  "path": "reference/api/session-sharing"
+                },
+                {
+                  "title": "Launch presets",
+                  "path": "reference/api/launch-presets"
+                }
+              ]
+            },
+            {
+              "id": "reference-api-platform",
+              "title": "Functions, data and account",
+              "icon": "api",
+              "items": [
+                {
+                  "title": "Functions",
+                  "path": "reference/api/functions"
+                },
+                {
+                  "title": "Scrape",
+                  "path": "reference/api/scrape"
+                },
+                {
+                  "title": "Search",
+                  "path": "reference/api/search"
+                },
+                {
+                  "title": "Data APIs",
+                  "path": "reference/api/data"
+                },
+                {
+                  "title": "Anything",
+                  "path": "reference/api/anything"
+                },
+                {
+                  "title": "Payments",
+                  "path": "reference/api/payments"
+                },
+                {
+                  "title": "Managed checkout",
+                  "path": "reference/api/managed-checkout"
+                },
+                {
+                  "title": "Usage",
+                  "path": "reference/api/usage"
+                },
+                {
+                  "title": "Audit",
+                  "path": "reference/api/audit"
+                },
+                {
+                  "title": "Health",
+                  "path": "reference/api/health"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "label": "CLI + MCP",
+      "href": "/docs/cli",
+      "sections": [
+        {
+          "label": "CLI",
+          "items": [
+            {
+              "title": "Get started",
+              "path": "cli",
+              "icon": "terminal"
+            }
+          ],
+          "groups": [
+            {
+              "id": "cli-commands",
+              "title": "CLI Commands",
+              "icon": "list-checks",
+              "items": [
+                {
+                  "title": "Auth",
+                  "path": "cli/auth"
+                },
+                {
+                  "title": "Sessions",
+                  "path": "cli/sessions"
+                },
+                {
+                  "title": "Page",
+                  "path": "cli/page"
+                },
+                {
+                  "title": "Files",
+                  "path": "cli/files"
+                },
+                {
+                  "title": "Profiles",
+                  "path": "cli/profiles"
+                },
+                {
+                  "title": "Vaults",
+                  "path": "cli/vaults"
+                },
+                {
+                  "title": "Personas",
+                  "path": "cli/personas"
+                },
+                {
+                  "title": "Functions",
+                  "path": "cli/functions"
+                },
+                {
+                  "title": "Payment",
+                  "path": "cli/payment"
+                },
+                {
+                  "title": "Tunnel",
+                  "path": "cli/tunnel"
+                },
+                {
+                  "title": "Usage",
+                  "path": "cli/usage"
+                },
+                {
+                  "title": "Skill",
+                  "path": "cli/skill"
+                },
+                {
+                  "title": "Other commands",
+                  "path": "cli/other"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "MCP",
+          "items": [
+            {
+              "title": "MCP server",
+              "path": "mcp",
+              "icon": "mcp"
+            },
+            {
+              "title": "MCP tools",
+              "path": "reference/mcp-tools",
+              "icon": "wrench"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resources",
+      "label": "Resources",
+      "href": "/docs/resources",
+      "sections": [
+        {
+          "label": null,
+          "items": [
+            {
+              "title": "Resources",
+              "path": "resources",
+              "icon": "book"
+            },
+            {
+              "title": "Control your spend",
+              "path": "resources/control-your-spend",
+              "icon": "wallet"
+            }
+          ],
+          "links": [
+            {
+              "title": "Pricing",
+              "url": "https://www.notte.cc/pricing",
+              "icon": "tag"
+            },
+            {
+              "title": "Rate limits",
+              "url": "https://www.notte.cc/pricing#rate-limits",
+              "icon": "gauge"
+            }
+          ]
+        },
+        {
+          "label": "Legal",
+          "links": [
+            {
+              "title": "Security and bug bounty",
+              "url": "https://www.notte.cc/security",
+              "icon": "bug"
+            },
+            {
+              "title": "Trust Center",
+              "url": "https://trust.notte.cc",
+              "icon": "shield"
+            },
+            {
+              "title": "Terms of Service",
+              "url": "https://console.notte.cc/terms",
+              "icon": "filetext"
+            },
+            {
+              "title": "Privacy Policy",
+              "url": "https://console.notte.cc/privacy",
+              "icon": "lock"
+            }
+          ]
+        },
+        {
+          "label": "Community",
+          "links": [
+            {
+              "title": "GitHub",
+              "url": "https://github.com/nottelabs/notte",
+              "icon": "github"
+            },
+            {
+              "title": "Slack",
+              "url": "https://join.slack.com/t/nottelabs-dev/shared_invite/zt-39a8n6hr9-d_BG7RNfytimSpVo5H03mA",
+              "icon": "slack"
+            },
+            {
+              "title": "X",
+              "url": "https://x.com/nottecore/",
+              "icon": "x"
+            },
+            {
+              "title": "LinkedIn",
+              "url": "https://www.linkedin.com/company/nottelabsinc/",
+              "icon": "linkedin"
+            },
+            {
+              "title": "Y Combinator",
+              "url": "https://www.ycombinator.com/companies/notte",
+              "icon": "rocket"
+            },
+            {
+              "title": "Trustpilot",
+              "url": "https://www.trustpilot.com/review/notte.cc",
+              "icon": "star"
+            },
+            {
+              "title": "Product Hunt",
+              "url": "https://www.producthunt.com/products/notte",
+              "icon": "award"
+            },
+            {
+              "title": "YouTube",
+              "url": "https://www.youtube.com/@nottelabshq",
+              "icon": "youtube"
+            },
+            {
+              "title": "Changelog",
+              "url": "https://www.notte.cc/changelog",
+              "icon": "history"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

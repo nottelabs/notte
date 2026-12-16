@@ -1,0 +1,11 @@
+node_modules
+.next
+next-env.d.ts
+
+*.tsbuildinfo
+.vercel
+.env*
+
+# The repository ignores Python lib directories and image files.
+!/lib/
+!/public/**

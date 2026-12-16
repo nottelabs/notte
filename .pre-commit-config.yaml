@@ -28,17 +28,29 @@ repos:
         # The fixed 1Password CI convention is not a credential.
         args: ["--exclude-lines", '^\s*"onepassword"\s*:\s*"typescript-driver"\s*,?\s*$']
         # Schema-name mappings such as SecretValueResponse are not credentials.
-        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250306_README\.md|README\.md|packages/notte-sdk/src/notte_sdk/_generated/schema_index\.json||tests/data/.*|tests/golden/snapshots/.*|docs/src/.*)$
+        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250306_README\.md|README\.md|packages/notte-sdk/src/notte_sdk/_generated/schema_index\.json||tests/data/.*|tests/golden/snapshots/.*|docs/src/.*|docs/site/content/docs/.*\.md|docs/site/pnpm-lock\.yaml)$
+      - id: detect-secrets
+        name: Scan documentation examples
+        files: ^docs/site/content/docs/.*\.md$
+        # Only the exact example literals are expected.
+        args:
+          - --exclude-secrets
+          - '^(YOUR_PROXY_PASSWORD|SESSION_PASSWORD|kq3V\.\.\.|a-long-random-password|pass|NOTTE_API_KEY|whsec_\.\.\.|YOUR_VGS_ACCESS_CREDENTIAL_PASSWORD|your-password|your-tailscale-oauth-client-secret|tok_pwd|llm_provider|59a2a2b022898353547631c59f6eb09f)$'
+      - id: detect-secrets
+        name: Scan documentation lockfile
+        files: ^docs/site/pnpm-lock\.yaml$
+        # detect-secrets normalizes YAML scalars to key: "value" before scanning.
+        args: ["--exclude-lines", '^integrity: "sha512-[A-Za-z0-9+/]{86}=="$']
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
         types: [file]
-        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250307_README\.md|README\.md|tests/golden/snapshots/.*|.*\.(gif|png|ico|otf|woff|woff2|ttf|eot|jpg|jpeg))$
+        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250307_README\.md|README\.md|tests/golden/snapshots/.*|.*\.(gif|png|ico|otf|woff|woff2|ttf|eot|jpg|jpeg|webp))$
       - id: end-of-file-fixer
         types: [file]
-        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250307_README\.md|README\.md|tests/golden/snapshots/.*|.*\.(gif|png|ico|otf|woff|woff2|ttf|eot|jpg|jpeg))$
+        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250307_README\.md|README\.md|tests/golden/snapshots/.*|.*\.(gif|png|ico|otf|woff|woff2|ttf|eot|jpg|jpeg|webp))$
       - id: check-yaml
         types: [file]
         files: \.(yaml|yml)$
