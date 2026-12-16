@@ -603,7 +603,8 @@
     "resource": "sessions",
     "telemetry": "cloud.session.start",
     "pythonHiddenKeywords": [
-      "extensions"
+      "extensions",
+      "browser_size"
     ]
   },
   "session_status": {

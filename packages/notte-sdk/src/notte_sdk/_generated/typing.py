@@ -270,7 +270,6 @@ class SessionStartRequestDict(TypedDict):
     advanced_stealth: NotRequired[bool]
     os: NotRequired[core.SessionOs | None]
     preset_id: NotRequired[str | None]
-    browser_size: NotRequired[Literal["standard", "large"]]
 
 
 class SessionStopRequestDict(TypedDict):
