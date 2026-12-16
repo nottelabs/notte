@@ -1,32 +1,21 @@
-# Mintlify Starter Kit
+# Documentation sources
 
-Click on `Use this template` to copy the Mintlify starter kit. The starter kit contains examples including
+To contribute a guide or integration to [docs.notte.cc](https://docs.notte.cc),
+edit [the site content](../site/content/docs) and follow the
+[content guide](../site/CONTENT_GUIDE.md). For a new page, add its path to
+[the navigation](../site/content/nav.json).
 
-- Guide pages
-- Navigation
-- Customizations
-- API Reference pages
-- Use of popular components
+## Update a reference
 
-### Development
+The site builds SDK and CLI pages from the reference sources in this directory.
+For example, the [Python session introduction](sdk-reference/manual/session.mdx)
+appears at the top of the [Python sessions page](https://docs.notte.cc/docs/reference/python/session).
 
-Install the [Mintlify CLI](https://www.npmjs.com/package/mintlify) to preview the documentation changes locally. To install, use the following command
+Edit generated content at its source. For SDK methods, update the SDK
+documentation and regenerate the reference. For CLI commands, update the
+CLI and regenerate the [CLI reference](cli-reference) from the pinned CLI
+revision. For examples marked with a tester path, edit the [tester](testers)
+and run `make sniptest` from the repository root.
 
-```
-npm i -g mintlify
-```
-
-Run the following command at the root of your documentation (where mint.json is)
-
-```
-mintlify dev
-```
-
-### Publishing Changes
-
-Install our Github App to auto propagate changes from your repo to your deployment. Changes will be deployed to production automatically after pushing to the default branch. Find the link to install on your dashboard. 
-
-#### Troubleshooting
-
-- Mintlify dev isn't running - Run `mintlify install` it'll re-install dependencies.
-- Page loads as a 404 - Make sure you are running in a folder with `mint.json`
+Follow the [site setup instructions](../site/README.md), then run `pnpm check`
+in `docs/site` and check the rendered page in the pull request preview.

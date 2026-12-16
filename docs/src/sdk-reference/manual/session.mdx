@@ -7,7 +7,7 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 
 <AgentMdNotice />
 
-Sessions provide a context manager for browser automation:
+Use `with client.Session(...)` to start a browser session when you enter the block. The SDK tries to stop the session when you leave the block, even if your code raises an exception.
 
 <SessionManual/>
 
