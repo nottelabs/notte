@@ -1,8 +1,8 @@
-# Notte documentation preview
+# Notte documentation
 
-This Next.js site runs alongside the [Mintlify docs](../src). Changes here only
-affect previews during the migration. Keep editing the existing SDK and CLI
-references through their usual workflows in this repository.
+Vercel publishes this Next.js site to [docs.notte.cc](https://docs.notte.cc)
+from `main`. Edit guides in `content/docs`. Keep using the SDK and CLI
+workflows to update the reference sources in [docs/src](../src).
 
 Development and production builds regenerate API pages from the OpenAPI
 snapshot and SDK and CLI pages from the published sources in `docs/src`.
@@ -54,9 +54,13 @@ node scripts/check-layout.mjs
 [SIL Open Font License](public/GeistMono-OFL.txt). Logos and trademarks belong
 to their respective owners.
 
-## Vercel previews
+## Vercel deployments
 
-Choose Next.js and set the project root to `docs/site`. Enable **Include source
-files outside of the Root Directory** so the build can read
-the OpenAPI snapshot, `docs/export_reference.py` and `docs/src`. Git deployments from
-`main` stay disabled during the migration.
+Use Next.js, Node.js 24 and the project root `docs/site`. Enable **Include
+source files outside of the Root Directory** so builds can read the OpenAPI
+snapshot, `docs/export_reference.py` and `docs/src`. Changes to those inputs
+also need a build, even when no files under `docs/site` change.
+
+Check the Vercel preview before merging. After a merge, verify that the
+production deployment uses the expected commit and check the affected pages
+on [docs.notte.cc](https://docs.notte.cc).
