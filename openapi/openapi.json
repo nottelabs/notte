@@ -19851,6 +19851,23 @@
             "maxProperties": 20,
             "title": "Tags",
             "description": "Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`."
+          },
+          "extensions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extensions",
+            "description": "IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces."
           }
         },
         "additionalProperties": false,

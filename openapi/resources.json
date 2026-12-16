@@ -601,7 +601,10 @@
   "session_start": {
     "method": "start",
     "resource": "sessions",
-    "telemetry": "cloud.session.start"
+    "telemetry": "cloud.session.start",
+    "pythonHiddenKeywords": [
+      "extensions"
+    ]
   },
   "session_status": {
     "method": "status",

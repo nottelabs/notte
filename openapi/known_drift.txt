@@ -48,3 +48,4 @@ SessionStartRequest: api-only field demonstrate
 # taking tags, so a core `tags` field would change that schema. The session start
 # overrides it on the API side until the scrape request leaves it out.
 SessionStartRequest: api-only field tags
+SessionStartRequest: api-only field extensions
