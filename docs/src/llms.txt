@@ -278,6 +278,13 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 - [GET List Audit Events](https://docs.notte.cc/api-reference/audit/list-audit-events.md): List audit events for the caller's workspace, newest first.
 
+## Extensions
+
+- [DELETE Delete Extension](https://docs.notte.cc/api-reference/extensions/extension-delete.md): Delete one of the workspace's extensions and its stored archive. Available to workspaces with customer extensions enabled; others get a 403.
+- [GET Get Extension](https://docs.notte.cc/api-reference/extensions/extension-get.md): Get one of the workspace's extensions. Available to workspaces with customer extensions enabled; others get a 403.
+- [GET List Extensions](https://docs.notte.cc/api-reference/extensions/extension-list.md): List the workspace's extensions, newest first. Available to workspaces with customer extensions enabled; others get a 403.
+- [POST Upload Extension](https://docs.notte.cc/api-reference/extensions/extension-upload.md): Upload a Chrome extension (Manifest V3) to load into the workspace's browsers. Notte checks the archive and its manifest, refuses extensions that ask for permissions a cloud browser does not allow (such as debugger, proxy or nativeMessaging), and stores a repacked copy. A workspace holds at most 20 extensions. Available to workspaces with customer extensions enabled; others get a 403.
+
 ## Functions
 
 - [GET Download Run Payload](https://docs.notte.cc/api-reference/functions/download-run-payload.md)
