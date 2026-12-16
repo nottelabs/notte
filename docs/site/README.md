@@ -38,9 +38,15 @@ The Playwright quickstart must match both live testers in
 [`docs/src/testers/quickstart`](../src/testers/quickstart). The existing paired
 SDK suite runs those programs against staging. Local checks need no API key.
 
-For the viewport checks, install Chrome and make Playwright available via
-`NODE_PATH`, then run `node scripts/check-layout.mjs`. Both scripts accept
-`DOCS_URL` to check a deployed preview.
+To check a deployed preview, run the release and layout scripts directly.
+`pnpm check` always tests a temporary local server. The layout check requires
+Chrome and Playwright available via `NODE_PATH`.
+
+```sh
+export DOCS_URL=https://your-preview.vercel.app
+node scripts/check-release.mjs
+node scripts/check-layout.mjs
+```
 
 ## Assets
 
