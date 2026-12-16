@@ -18,9 +18,6 @@ const nextConfig = {
   async rewrites() {
     return [
       { source: "/llms-full.txt", destination: "/docs/llms-full.txt" },
-      // Existing docs search clients use the Mintlify HTTP transport.
-      { source: "/mcp", destination: "https://notte.mintlify.site/mcp" },
-      { source: "/.well-known/:path*", destination: "https://notte.mintlify.site/.well-known/:path*" },
     ];
   },
   async headers() {

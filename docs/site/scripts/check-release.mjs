@@ -77,3 +77,10 @@ for (const image of ["notte-traceroot", "notte-traceroot-rca"]) {
   assert.equal(response.headers.get("content-type"), "image/png");
   await response.body?.cancel();
 }
+
+for (const method of ["GET", "POST"]) {
+  const response = await fetch(origin + "/mcp", { method, redirect: "manual" });
+  assert.equal(response.status, 410);
+  assert.match(await response.text(), /https:\/\/docs\.notte\.cc\/llms\.txt/);
+}
+assert.match(await readPage("/docs/mcp.md"), /https:\/\/api\.notte\.cc\/mcp/);
