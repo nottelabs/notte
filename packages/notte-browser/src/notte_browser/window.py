@@ -2,6 +2,7 @@ import asyncio
 import base64
 import os
 import random
+import re
 import time
 import traceback
 from collections.abc import Awaitable
@@ -54,6 +55,22 @@ from notte_browser.js import script
 from notte_browser.settle import TRACKED_REQUESTS, PageSettle, requests_of, tracked
 
 _PAGE_METADATA = script("page_metadata.js")
+
+_EXPLICIT_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_HOST_PORT_REST_RE = re.compile(r"^\d+(?:[/?#]|$)")
+
+
+def _has_explicit_scheme(url: str) -> bool:
+    """Return True when `url` starts with an explicit RFC 3986 URI scheme, while
+    treating schemeless `host:port` values (e.g. `localhost:3000`) as schemeless."""
+    match = _EXPLICIT_SCHEME_RE.match(url)
+    if match is None:
+        return False
+    rest = url[match.end() :]
+    if rest.startswith("//"):
+        return True
+    return _HOST_PORT_REST_RE.match(rest) is None
+
 
 WaitUntil = Literal["commit", "domcontentloaded", "load", "networkidle"]
 
@@ -915,9 +932,8 @@ class BrowserWindow:
     async def goto(self, url: str, tries: int = 3, wait_until: WaitUntil | None = None) -> None:
         if url == self.page.url:
             return
-        prefixes = ("http://", "https://")
-
-        if not any(url.startswith(prefix) for prefix in prefixes):
+        url = url.strip()
+        if not _has_explicit_scheme(url):
             logger.info(f"Provided URL doesnt have a scheme, adding https to {url}")
             url = "https://" + url
 
