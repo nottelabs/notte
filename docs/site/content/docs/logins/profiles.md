@@ -213,6 +213,18 @@ curl -X POST https://api.notte.cc/sessions/start \
 
 Use `persist: true` here only when the session should refresh the saved login, for example after the site rotated its session cookie.
 
+## Reuse a proxy
+
+To [reuse a residential IP](/docs/stealth/proxies#reuse-an-ip-address), choose a key and [save it on the profile](/docs/reference/api/profiles#set-profile-session-config). The request replaces the saved settings, so include any others you want to keep.
+
+```json
+{"proxies": [{"type": "notte", "country": "us", "sticky_session": "account-42"}]}
+```
+
+For a fixed IP, go to **Settings → Proxies**. With self-service enabled, owners and admins can select **Add dedicated IP**. Otherwise, choose **More options → Request fixed IPs**.
+
+On the profile, select the IP under **Launch settings → Dedicated IP** and save. To find its ID, [read the saved settings](/docs/reference/api/profiles#get-profile-session-config) and look for `session_config.proxies[0].id`.
+
 ## Import state from another browser
 
 To move logins from another provider (such as a Browserbase Context or a Kernel profile) or a local browser, export them with Playwright's `storage_state()` and import them with `profiles.state_set()`. Notte takes local storage as `{origin: {key: value}}`, so convert the lists that `storage_state()` returns.

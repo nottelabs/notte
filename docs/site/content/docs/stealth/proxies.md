@@ -12,7 +12,7 @@ related:
   - sessions/configuration
 ---
 
-A proxy changes the IP address that websites see. Every Notte session uses a residential proxy by default, exiting in the United States. Pick a country when a site shows different content by location, use your own proxy when you already pay for one, or route the session through your Tailscale tailnet to reach private services.
+A proxy changes the IP address that websites see. Sessions use a US residential proxy unless your workspace or session specifies a different default. Pick a country when a site shows different content by location, use your own proxy when you already pay for one, or route the session through your Tailscale tailnet to reach private services.
 
 A session uses one proxy as its exit. Two other tools build on this: a [secret proxy](/docs/secret-proxies) sits next to the exit and carries only the hosts you list, so secrets stay out of the browser, and the [proxy gateway](/docs/stealth/proxy-gateway) lets your own HTTP client or scraper use Notte's residential proxies outside a session.
 
@@ -58,7 +58,19 @@ await client.Session({ proxies: true }).use(async (session) => {
 });
 ```
 
-Notte pins the session's proxy to one exit IP for the whole session, as long as that exit stays online. Leave `sticky_session` unset unless several sessions, or a session and [proxy gateway](/docs/stealth/proxy-gateway#share-an-exit-ip-with-a-session) requests, must share one exit. Set `proxies=False` to start a session without a proxy.
+Set `proxies=False` to start a session without a proxy.
+
+## Reuse an IP address
+
+| Level | IP persistence |
+| --- | --- |
+| **Rotating** (default on the residential pool) | The IP can change between sessions. |
+| **Sticky** | Sessions share the same IP until the device disconnects or the provider rotates it. |
+| **Dedicated** | The IP stays fixed as long as it's assigned to your workspace. |
+
+For rotating IPs, leave `sticky_session` unset. For a sticky IP, choose a key like `account-42` (1–64 letters, digits or hyphens) and reuse it with the same location. For a dedicated IP, use its proxy `id` alone.
+
+You can [save the proxy on a profile](/docs/logins/profiles#reuse-a-proxy) or [share a sticky session with the proxy gateway](/docs/stealth/proxy-gateway#share-an-exit-ip-with-a-session).
 
 ## Exit from a country
 
