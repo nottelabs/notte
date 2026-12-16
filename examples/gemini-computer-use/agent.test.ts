@@ -43,6 +43,13 @@ test('Browser actions fill a form and honor confirmation before clicking', { ski
     try {
       const page = await browser.contexts()[0].newPage();
       await page.setViewportSize({ width: 1440, height: 900 });
+      // A browser with a native persona fits the window to the persona's screen, so a
+      // small screen grants less. Screenshots and coordinates keep 1440x900.
+      const [granted, fitted] = await page.evaluate(() => [[innerWidth, innerHeight], [
+        Math.min(1440, screen.availWidth - (outerWidth - innerWidth)),
+        Math.min(900, screen.availHeight - (outerHeight - innerHeight)),
+      ]]);
+      assert.ok([[1440, 900], fitted].some(([width, height]) => width === granted[0] && height === granted[1]), String(granted));
       await page.setContent('<input aria-label="Name"><button onclick="document.title=\'Saved \'+document.querySelector(\'input\').value">Save</button>');
       const point = async (selector: string, target = page) => {
         const box = (await target.locator(selector).boundingBox())!;
@@ -64,7 +71,7 @@ test('Browser actions fill a form and honor confirmation before clicking', { ski
       const destination = await perform(page, 'click', await point('button'));
       assert.notEqual(destination, page);
       assert.equal(await destination.title(), 'Popup');
-      assert.deepEqual(await destination.evaluate(() => [innerWidth, innerHeight]), [1440, 900]);
+      assert.deepEqual(await destination.evaluate(() => [innerWidth, innerHeight]), granted);
       await destination.setContent('<button onclick="document.title=\'Clicked\'">Popup</button>');
       await execute(destination, 'click', await point('button', destination));
       assert.equal(await destination.title(), 'Clicked');

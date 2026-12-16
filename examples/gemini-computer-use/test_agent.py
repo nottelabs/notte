@@ -47,6 +47,13 @@ class ComputerUseTests(unittest.IsolatedAsyncioTestCase):
                 try:
                     page = await browser.contexts[0].new_page()
                     await page.set_viewport_size({"width": 1440, "height": 900})
+                    # A browser with a native persona fits the window to the persona's screen, so a
+                    # small screen grants less. Screenshots and coordinates keep 1440x900.
+                    granted, fitted = await page.evaluate(
+                        "[[innerWidth, innerHeight], [Math.min(1440, screen.availWidth - (outerWidth - innerWidth)),"
+                        " Math.min(900, screen.availHeight - (outerHeight - innerHeight))]]"
+                    )
+                    self.assertIn(granted, ([1440, 900], fitted))
                     await page.set_content(
                         "<input aria-label=\"Name\"><button onclick=\"document.title='Saved '+document.querySelector('input').value\">Save</button>"
                     )
@@ -81,7 +88,7 @@ class ComputerUseTests(unittest.IsolatedAsyncioTestCase):
                     destination = await agent.perform(page, "click", await point("button"))
                     self.assertIsNot(destination, page)
                     self.assertEqual(await destination.title(), "Popup")
-                    self.assertEqual(await destination.evaluate("[innerWidth, innerHeight]"), [1440, 900])
+                    self.assertEqual(await destination.evaluate("[innerWidth, innerHeight]"), granted)
                     await destination.set_content("<button onclick=\"document.title='Clicked'\">Popup</button>")
                     await agent.execute(destination, "click", await point("button", destination))
                     self.assertEqual(await destination.title(), "Clicked")
