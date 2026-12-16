@@ -194,6 +194,10 @@ Ignored since notte 1.10: screenshots are returned without highlighting.
 Whether to enable the Notte recorder extension for this session. The extension is installed but remains inactive when this is false.
 </ParamField>
 
+<ParamField body="extensions" type={"string[] | null | undefined"}>
+IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
+</ParamField>
+
 ## Related types
 
 - [ApiSessionStartRequest](/typescript-sdk-reference/types/apisessionstartrequest)

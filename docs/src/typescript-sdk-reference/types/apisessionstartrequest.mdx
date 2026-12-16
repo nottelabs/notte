@@ -175,6 +175,12 @@ export type ApiSessionStartRequest = {
     tags?: {
         [key: string]: string;
     };
+    /**
+     * Extensions
+     *
+     * IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
+     */
+    extensions?: Array<string> | null;
 };
 ```
 
@@ -290,6 +296,10 @@ Whether to enable the Notte recorder extension for this session. The extension i
 
 <ParamField body="tags" type={"{ [key: string]: string; } | undefined"}>
 Key-value pairs to attach to the session, such as the end user it runs for. At most 20 keys of 1 to 40 letters, digits, `_`, `.` or `-`, each with a string value of 1 to 256 characters. Tags cannot be changed once the session started. Filter the session list by them with `tags[<key>]=<value>`.
+</ParamField>
+
+<ParamField body="extensions" type={"string[] | null | undefined"}>
+IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
 </ParamField>
 
 ## Related types

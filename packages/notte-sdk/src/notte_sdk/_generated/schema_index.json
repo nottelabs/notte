@@ -19,6 +19,8 @@
   "#/components/schemas/ApiAgentStartRequest": "ApiAgentStartRequest",
   "#/components/schemas/ApiExecutionResponse": "ApiExecutionResponse",
   "#/components/schemas/ApiSessionStartRequest": "ApiSessionStartRequest",
+  "#/components/schemas/ApiSessionStartRequest/extensions#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Extensions",
+  "#/components/schemas/ApiSessionStartRequest/extensions#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-##-datamodel-code-generator-#-array-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Extension",
   "#/components/schemas/ApiSessionStartRequest/preset_id#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "PresetId",
   "#/components/schemas/ApiSessionStartRequest/proxies#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Proxies",
   "#/components/schemas/ApiSessionStartRequest/proxies#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-##-datamodel-code-generator-#-array-#-special-#/0": "Proxies1",

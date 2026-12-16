@@ -519,6 +519,12 @@ export type ApiSessionStartRequest = {
     tags?: {
         [key: string]: string;
     };
+    /**
+     * Extensions
+     *
+     * IDs of the workspace's uploaded Chrome extensions (POST /extensions) to load into the session's browser, at most 5. Available to approved workspaces.
+     */
+    extensions?: Array<string> | null;
 };
 
 /**
