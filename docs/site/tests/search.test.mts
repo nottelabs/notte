@@ -28,3 +28,20 @@ test("question words cannot outweigh the topic or match an unrelated guide", () 
   assert.equal(search(guides, "How do I use a webhook?")[0].url, url + "#use-it-as-a-webhook");
   assert.deepEqual(search(guides, "What is the meaning of zzzqqq?"), []);
 });
+
+test("nested headings reserve IDs without splitting the surrounding section", () => {
+  const persona = indexPage({ title: "Persona", url,
+    body: "## Related types\n\n> ### Related types\n\n## Related types\n\nDeletePersonaResponse",
+  });
+  assert.equal(persona.length, 2);
+  assert.equal(search(persona, "Persona DeletePersonaResponse")[0].url, url + "#related-types-2");
+});
+
+test("method calls retain filler words and rank exact method names first", () => {
+  const sessions = indexPage({ title: "Sessions", url,
+    body: "## Use a session\n\nSession setup\n\n## use\n\nSession.use()",
+  });
+  for (const query of ["use()", "Session.use()"]) {
+    assert.equal(search(sessions, query)[0].url, url + "#use");
+  }
+});
