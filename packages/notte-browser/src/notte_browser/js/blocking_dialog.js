@@ -1,7 +1,7 @@
 // The dialog a site opened over the page that blocks an action on `target`, and that dialog's own dismiss controls.
 //
-// Blocked means: the target is inside an `inert` subtree (a modal made the rest of the page inert), or the point at
-// its center belongs to another element (a backdrop, the dialog itself). The dialog is found as `in_the_way.js` finds
+// Blocked means: the target is inside an `inert` subtree or outside a modal `<dialog>` (a modal made the rest of the
+// page inert), or the point at its center belongs to another element (a backdrop, the dialog itself). The dialog is found as `in_the_way.js` finds
 // it: a visible open `<dialog>`, `role=dialog`, `role=alertdialog` or `aria-modal=true` element that does not contain
 // the target and is over it (the element covering the target is in it, is a wrapper that holds it and its backdrop,
 // or is a viewport-wide backdrop beside its modal panel), or, for an inert target, the modal one beside the inert part
@@ -31,8 +31,9 @@
     const NEVER = /\b(sign|log ?in|login|register|subscribe|account|settings|preferences|customi[sz]e|manage|policy|terms|learn more|more info)\b/;
     // a choice that is saved or agreed to: never a close, whatever else the name says ("Accept selected and close")
     const CONSENTS = /\b(accept|agree|allow|consent|save|confirm|submit)\b/;
-    // a close named for accepting ("Close (accept all cookies)") accepts
-    const ACCEPTING = /\b(accept|agree|allow|consent)\b/;
+    // a close named for accepting ("Close (accept all cookies)") accepts; a decline is never read this way ("Decline
+    // consent", "Reject all and save")
+    const ACCEPTING = /\b(accept|agree|allow)\b/;
 
     const visible = (el) =>
         el instanceof Element &&
@@ -68,7 +69,9 @@
     // how the target is blocked
     let reason = null;
     let covering = null;
-    if (target.closest('[inert]')) reason = 'inert';
+    // a modal `<dialog>` (`showModal`) makes the rest of the page inert without the attribute
+    const nativeModal = [...document.querySelectorAll('dialog')].reverse().find((el) => el.matches(':modal') && !el.contains(target)) || null;
+    if (target.closest('[inert]') || nativeModal) reason = 'inert';
     const box = target.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) {
         const x = Math.min(Math.max(box.left + box.width / 2, 0), window.innerWidth - 1);
@@ -101,7 +104,8 @@
                 ) || null;
         }
     }
-    if (dialog === null && reason === 'inert') {
+    if (dialog === null && nativeModal !== null && visible(nativeModal)) dialog = nativeModal;
+    if (dialog === null && target.closest('[inert]')) {
         // a modal makes the parts of the page beside it inert: the dialog sits in the inert element's parent
         const inert = target.closest('[inert]');
         const beside = inert.parentElement;
@@ -126,9 +130,11 @@
         const name = normalized(accessibleName(el));
         // a control whose name starts with closing closes ("Dismiss sign-in info." closes, whatever else it names)
         if (CLOSE_GLYPHS.has(name) || CLOSE_START.test(name)) {
-            // "Close and sign in" signs in, "Close and accept all" and "Close (accept all cookies)" accept
+            // "Close and sign in" signs in, "Close and accept all" and "Close (accept all cookies)" accept; a decline
+            // stays one whatever it saves ("Decline consent", "Reject all and save")
             const next = goesOnTo(name);
-            if (!NEVER.test(next) && !CONSENTS.test(next) && !ACCEPTING.test(name)) closesExact.push(el);
+            const declines = DECLINE_START.test(name);
+            if (!NEVER.test(next) && (declines || (!CONSENTS.test(next) && !ACCEPTING.test(name)))) closesExact.push(el);
         } else if (ACCEPT.test(name)) {
             // before the looser close match: "Accept and close" accepts
             if (accept === null) accept = el;

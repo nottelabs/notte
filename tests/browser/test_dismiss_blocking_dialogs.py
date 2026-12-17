@@ -620,13 +620,25 @@ async def test_a_backdrop_beside_its_modal_panel_is_dismissed_for() -> None:
     assert state == {"dismissed": "close", "clicked": "pointer"}
 
 
+# a native modal `<dialog>` (`showModal`): the rest of the page is inert without the `inert` attribute
+NATIVE_MODAL = _url(
+    '<main><input id="q"></main>'
+    '<dialog id="modal"><h2>Welcome</h2><input id="email" autofocus oninput="document.body.dataset.email = this.value">'
+    '<button aria-label="Close welcome modal" onclick="document.body.dataset.dismissed = \'close\'; modal.close()">'
+    "X</button></dialog><script>modal.showModal()</script>"
+)
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["inert attribute", "native modal"])
 @pytest.mark.parametrize("clear", [True, False], ids=["replace", "append"])
 @pytest.mark.asyncio
-async def test_a_field_a_dialog_made_inert_gets_no_keys_before_the_dialog_is_dismissed(clear: bool) -> None:
+async def test_a_field_a_dialog_made_inert_gets_no_keys_before_the_dialog_is_dismissed(
+    clear: bool, native: bool
+) -> None:
     # the dialog's own field has the focus: keys sent to the inert field would go there, and an append changes nothing
     field = '<input id="email" autofocus oninput="document.body.dataset.email = this.value">'
     async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
-        _ = await session.window.page.goto(_dialog(field + CLOSE))
+        _ = await session.window.page.goto(NATIVE_MODAL if native else _dialog(field + CLOSE))
         result = await session.aexecute(
             FillAction(selector="css=#q", value="hello", clear_before_fill=clear, timeout=3000),
             raise_on_failure=False,
@@ -651,6 +663,21 @@ async def test_a_close_named_for_accepting_is_not_pressed_before_declining() -> 
 
     assert result.success, result.message
     assert state == {"dismissed": "reject all", "value": "hello"}
+
+
+@pytest.mark.asyncio
+async def test_a_decline_that_names_consent_is_pressed_before_accepting() -> None:
+    decline = "<button onclick=\"dismiss('decline consent')\">Decline consent</button>"
+    accept = "<button onclick=\"dismiss('accept all')\">Accept all</button>"
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(accept + decline, links=""))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "decline consent", "value": "hello"}
 
 
 def test_only_actions_on_a_selector_are_looked_at() -> None:
