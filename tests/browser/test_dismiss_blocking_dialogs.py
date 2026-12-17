@@ -323,6 +323,8 @@ async def test_a_control_is_read_by_what_it_does_before_the_word_close(controls:
 
     assert url.startswith("data:")
     assert result.success == (pressed is not None), result.message
+    if pressed is None:
+        assert "then retried once" not in result.message, result.message
     assert state == ({"dismissed": pressed, "value": "hello"} if pressed else {"value": ""})
 
 
@@ -724,6 +726,36 @@ async def test_a_control_name_of_any_length_is_cut_in_the_message() -> None:
     assert "its close control 'Close xxx" in result.message, result.message[-500:]
     assert "declined by its decline control 'No thanks xxx" in result.message, result.message[-500:]
     assert len(result.message) < 1_000, len(result.message)
+
+
+@pytest.mark.asyncio
+async def test_a_control_inside_a_link_that_leads_away_is_not_offered() -> None:
+    # pressing the button inside the link would follow the link
+    controls = '<a href="https://example.com/next"><span role="button">Close</span></a>' + NO_THANKS
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_dialog(controls, links=""))
+        names: list[str] = await session.window.page.evaluate(
+            f"() => ({dialogs._BLOCKING_DIALOG})(document.querySelector('#q')).closeNames"  # pyright: ignore[reportPrivateUsage]
+        )
+
+    assert names == ["No thanks"]
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_accepted_while_a_close_control_is_left_untried() -> None:
+    # four close controls: the first three do nothing, the fourth is past the limit. Accepting would come before it
+    dead = "".join(f'<button aria-label="Close {n}">X</button>' for n in range(3))
+    fourth = "<button onclick=\"dismiss('close 4')\">Dismiss</button>"
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(dead + fourth + AGREE, links=""))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert not result.success
+    assert "could not be dismissed" in result.message, result.message
+    assert state == {"value": ""}
 
 
 def test_only_actions_on_a_selector_are_looked_at() -> None:

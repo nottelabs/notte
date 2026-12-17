@@ -206,20 +206,22 @@ async def _press_escape(window: BrowserWindow) -> None:
 async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismissal:
     dialog = found["dialog"].as_element()
     assert dialog is not None
-    record = Dismissal(
-        reason=str(await found["reason"].json_value()),
-        label=str(await found["label"].json_value()),
-        text=str(await found["text"].json_value()),
-    )
-    names: list[str] = await found["closeNames"].json_value()
-    kinds: list[str] = await found["closeKinds"].json_value()
+    # read within `LOOK_S`, before any control is used: a page that does not answer leaves the failure as it was
+    async with asyncio.timeout(LOOK_S):
+        record = Dismissal(
+            reason=str(await found["reason"].json_value()),
+            label=str(await found["label"].json_value()),
+            text=str(await found["text"].json_value()),
+        )
+        names: list[str] = await found["closeNames"].json_value()
+        kinds: list[str] = await found["closeKinds"].json_value()
+        accept_name = str(await found["acceptName"].json_value())
+        # a target in a popover the caller opened: no Escape, and clicks by script (see `_click`)
+        in_popover = bool(await found["targetInPopover"].json_value())
+        # a phone has no Escape key
+        escape = not in_popover and not await is_touch_page(window.page)
     closes = [found[f"close{index}"].as_element() for index in range(len(names))]
     accept = found["accept"].as_element()
-    accept_name = str(await found["acceptName"].json_value())
-    # a target in a popover the caller opened: no Escape, and clicks by script (see `_click`)
-    in_popover = bool(await found["targetInPopover"].json_value())
-    # a phone has no Escape key
-    escape = not in_popover and not await is_touch_page(window.page)
 
     async def use(kind: How, name: str | None, control: ElementHandle | None) -> bool:
         """Use one control (Escape without one) and say whether the dialog went away. It is recorded before it is
@@ -298,7 +300,7 @@ async def dismiss_blocking_dialogs(window: BrowserWindow, action: InteractionAct
             return done
         try:
             record = await _dismiss(window, found)
-        except Error as e:  # the dialog could not be read: nothing of it was used
+        except (Error, TimeoutError) as e:  # the dialog could not be read in time: nothing of it was used
             logger.debug(f"The dialog blocking the failed action could not be read: {type(e).__name__}")
             return done
         finally:

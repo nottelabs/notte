@@ -62,9 +62,12 @@
             `${el.id} ${el.getAttribute('class') || ''} ${el.getAttribute('data-dismiss') || ''} ${el.getAttribute('data-bs-dismiss') || ''}`
         );
     const disabled = (el) => el.disabled === true || el.getAttribute('aria-disabled') === 'true';
-    // a link that leads somewhere: only an `<a>` with no address (`#`, `javascript:void(0)`) acts as a button
-    const leads = (el) =>
-        el.tagName === 'A' && !/^(#|javascript:(void\(0\))?;?)?$/i.test((el.getAttribute('href') || '').replace(/\s+/g, ''));
+    // a link that leads somewhere, or a control inside one: only an `<a>` with no address (`#`, `javascript:void(0)`)
+    // acts as a button
+    const leads = (el) => {
+        const link = el.closest('a[href]');
+        return link !== null && !/^(#|javascript:(void\(0\))?;?)?$/i.test((link.getAttribute('href') || '').replace(/\s+/g, ''));
+    };
 
     // how the target is blocked
     let reason = null;
@@ -151,7 +154,10 @@
             closesLoose.push(el);
         }
     }
-    const closes = [...closesExact, ...closesLoose].slice(0, MAX_CLOSES);
+    const candidates = [...closesExact, ...closesLoose];
+    const closes = candidates.slice(0, MAX_CLOSES);
+    // a close or decline control left untried by the limit comes before accepting: then nothing is accepted
+    if (candidates.length > MAX_CLOSES) accept = null;
     const label =
         text(dialog.getAttribute('aria-label')) ||
         text(dialog.querySelector('h1, h2, h3, h4, [role="heading"]')?.innerText) ||
