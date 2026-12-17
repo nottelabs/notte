@@ -8,11 +8,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 
 import pytest
 import pytest_asyncio
+from notte_browser.click_input import click_was_delivered
 from notte_browser.execution import (
     _CLICK_BLOCKED_MS,
     _CLICK_BLOCKED_REQUEST_S,
     _CLICK_FIRST_SLICE_MS,
-    _click_was_delivered,
 )
 from notte_browser.session import NotteSession
 from notte_core.actions import ClickAction
@@ -166,7 +166,7 @@ async def test_only_the_exact_driver_dispatch_entry_counts_as_delivered(driver: 
             with pytest.raises(api.TimeoutError) as blocked:
                 await target.click(timeout=_CLICK_FIRST_SLICE_MS, no_wait_after=True)
             assert "performing click action" in str(blocked.value)
-            assert not _click_was_delivered(blocked.value)
+            assert not click_was_delivered(blocked.value)
             assert await page.evaluate("[document.body.dataset.events, document.body.dataset.clicks ?? null]") == [
                 "",
                 None,
@@ -182,7 +182,7 @@ async def test_only_the_exact_driver_dispatch_entry_counts_as_delivered(driver: 
             )
             with pytest.raises(api.TimeoutError) as delivered:
                 await target.click(timeout=_CLICK_FIRST_SLICE_MS, no_wait_after=True)
-            assert _click_was_delivered(delivered.value)
+            assert click_was_delivered(delivered.value)
             events, clicks, trusted = await page.evaluate(
                 "[document.body.dataset.events, document.body.dataset.clicks, document.body.dataset.trusted]"
             )

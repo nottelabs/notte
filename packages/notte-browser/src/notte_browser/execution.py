@@ -45,6 +45,7 @@ from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.errors import (
     ActionExecutionError,
     FileChooserOpenedError,
+    NotteBaseError,
     NotteTimeoutError,
     SnapshotProcessingError,
     TextNotKeptError,
@@ -62,7 +63,8 @@ from notte_browser.action_hooks import (
     run_before_click,
 )
 from notte_browser.captcha import solve_captcha
-from notte_browser.click_input import ClickInputReporter
+from notte_browser.click_input import ClickInputReporter, click_was_delivered
+from notte_browser.dialogs import Dismissal, blocked_by_dialog, dismiss_blocking_dialogs, retries_after_dismissal
 from notte_browser.dom.locate import locate_element, selectors_through_shadow_dom
 from notte_browser.dom.parsing import parse_dom
 from notte_browser.driver import (
@@ -604,18 +606,23 @@ async def _timeout_reason(
 class _InTheWay(Exception):
     """A failure of an action on a located element whose message should end with what is in the element's way
     (`_in_the_way`), raised inside the action's timeout. `error` builds the failure from that suffix, which
-    `execute_interaction_action` looks up once the timeout no longer applies."""
+    `execute_interaction_action` looks up once the timeout no longer applies.
 
-    def __init__(self, error: Callable[[str], ActionExecutionError]) -> None:
+    `retryable`: a dialog can be dismissed and the action sent again (`execute`). True for a refusal before any input
+    reached the page; a field that did not keep the typed text took input, so it is retryable only when a dialog
+    already blocked it before the input (the dialog is not the input's result)."""
+
+    def __init__(self, error: Callable[[str], ActionExecutionError], *, retryable: bool = True) -> None:
         super().__init__()
         self.error: Callable[[str], ActionExecutionError] = error
+        self.retryable: bool = retryable
 
 
 def _not_kept(window: BrowserWindow, value: str) -> _InTheWay:
     # the text is not quoted: it can be a secret
     reason = "The field stayed empty after typing" if value == "" else "The field holds other text than the typed text"
     url = window.page.url
-    return _InTheWay(lambda in_the_way: TextNotKeptError(url, reason=reason + in_the_way))
+    return _InTheWay(lambda in_the_way: TextNotKeptError(url, reason=reason + in_the_way), retryable=False)
 
 
 async def _retype(
@@ -1381,11 +1388,6 @@ async def _find_again(window: BrowserWindow, observed: DomNode, snapshot: Browse
     return await resolve_selectors(matches[0])
 
 
-def _click_was_delivered(error: Exception) -> bool:
-    # The driver's dispatch entry must be a complete call-log line, not text embedded in the selector.
-    return any(line.strip() == "- performing click action" for line in str(error).splitlines())
-
-
 async def _pointer_click(
     locator: Locator, action: InteractionAction, budget: _ActionBudget, idle: IdleCheck | None, *, touch: bool = False
 ) -> bool:
@@ -1417,7 +1419,7 @@ async def _pointer_click(
                 )
                 return True
             except PlaywrightTimeoutError as error:
-                if _click_was_delivered(error):
+                if click_was_delivered(error):
                     return True
                 if left_ms <= slice_ms or idle is None:
                     raise
@@ -1521,6 +1523,21 @@ async def _interact(
                 except PlaywrightTimeoutError as e:
                     logger.warning(f"Failed to click on element: {e}, fallback to js click")
                     js_click = True
+                # With `dismiss_blocking_dialogs`, a click the pointer could not land because a dialog blocks its
+                # element is refused rather than sent by script through the dialog: `execute` dismisses the dialog and
+                # retries the click once. Its input was never dispatched (`_pointer_click`).
+                if (
+                    js_click
+                    and window.options.dismiss_blocking_dialogs
+                    and retries_after_dismissal(action)
+                    and await blocked_by_dialog(window, locator) is not None
+                ):
+                    url = window.page.url
+                    raise _InTheWay(
+                        lambda in_the_way: ActionExecutionError(
+                            action.id, url, reason="Element is covered" + in_the_way
+                        )
+                    )
             if js_click:
                 if js_click_with_input is None:
                     await locator.evaluate(_SYNTHETIC_CLICK, touch, timeout=budget.remaining_ms())
@@ -1534,51 +1551,72 @@ async def _interact(
                             await element.dispose()
 
         case FillAction(value=value):
-            in_editing_host: bool = await locator.evaluate(_FOCUS_EDITING_HOST, timeout=budget.remaining_ms())
-            slider = await locator.evaluate(_SLIDER_VALUE, timeout=budget.remaining_ms())
-            if slider is not None:
-                await _move_slider(window, locator, get_str_value(value), slider, budget)
-            elif text_contains_tabs(text=get_str_value(value)):
-                if verbose:
-                    logger.info(
-                        "🪦 Indentation detected in fill action: simulating clipboard copy/paste for better string formatting"
+            # With `dismiss_blocking_dialogs`, a field a dialog made inert is refused before typing: it cannot take
+            # focus, so the keys would go to the dialog's own field, or an append would change nothing and succeed.
+            # `execute` dismisses the dialog and retries the fill once. A dialog seen over the field before typing
+            # makes a field that then did not keep the text retryable too; one that appears after the typing does
+            # not (it can be the input's result, and the retry would send the input again).
+            blocked = (
+                await blocked_by_dialog(window, locator)
+                if window.options.dismiss_blocking_dialogs and retries_after_dismissal(action)
+                else None
+            )
+            if blocked == "inert":
+                url = window.page.url
+                raise _InTheWay(
+                    lambda in_the_way: ActionExecutionError(
+                        "fill", url, reason="The field cannot take input" + in_the_way
                     )
-                await locator.focus(timeout=budget.remaining_ms())
+                )
+            try:
+                in_editing_host: bool = await locator.evaluate(_FOCUS_EDITING_HOST, timeout=budget.remaining_ms())
+                slider = await locator.evaluate(_SLIDER_VALUE, timeout=budget.remaining_ms())
+                if slider is not None:
+                    await _move_slider(window, locator, get_str_value(value), slider, budget)
+                elif text_contains_tabs(text=get_str_value(value)):
+                    if verbose:
+                        logger.info(
+                            "🪦 Indentation detected in fill action: simulating clipboard copy/paste for better string formatting"
+                        )
+                    await locator.focus(timeout=budget.remaining_ms())
 
-                if action.clear_before_fill and in_editing_host:
-                    # select-all would select the whole host: the other blocks of the editor too
-                    await locator.evaluate(_SELECT_CONTENTS, timeout=budget.remaining_ms())
-                elif action.clear_before_fill:
-                    await _clear_focused_field(window, locator, budget)
-                else:
-                    await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
-
-                # the element, taken before the paste: a handler of the paste can change the page so that the
-                # selector no longer finds the field (as in `_fill`)
-                field = await locator.element_handle(timeout=budget.remaining_ms())
-                handles = [field]
-                try:
-                    # Use isolated clipboard variable instead of system clipboard
-                    handled: bool = await field.evaluate(_PASTE_TEXT, get_str_value(value))
-
-                    await window.short_wait()
-                    if action.clear_before_fill and not in_editing_host and not handled:
-                        # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
-                        # paste itself put the text where it wanted it, not necessarily in the field.
-                        field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                    if action.clear_before_fill and in_editing_host:
+                        # select-all would select the whole host: the other blocks of the editor too
+                        await locator.evaluate(_SELECT_CONTENTS, timeout=budget.remaining_ms())
+                    elif action.clear_before_fill:
+                        await _clear_focused_field(window, locator, budget)
                     else:
-                        # the page may have replaced the field as it got the text: that one is left
-                        _, field = await _read_back(field, locator, handles)
-                    # a paste is no typed key: the field is only left
-                    await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
-                finally:
-                    for handle in handles:
-                        with suppress(Error):
-                            await handle.dispose()
-            elif action.clear_before_fill:
-                await _fill(window, locator, get_str_value(value), budget)
-            else:
-                await _append_text(window, locator, get_str_value(value), budget.remaining_ms())
+                        await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
+
+                    # the element, taken before the paste: a handler of the paste can change the page so that the
+                    # selector no longer finds the field (as in `_fill`)
+                    field = await locator.element_handle(timeout=budget.remaining_ms())
+                    handles = [field]
+                    try:
+                        # Use isolated clipboard variable instead of system clipboard
+                        handled: bool = await field.evaluate(_PASTE_TEXT, get_str_value(value))
+
+                        await window.short_wait()
+                        if action.clear_before_fill and not in_editing_host and not handled:
+                            # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
+                            # paste itself put the text where it wanted it, not necessarily in the field.
+                            field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                        else:
+                            # the page may have replaced the field as it got the text: that one is left
+                            _, field = await _read_back(field, locator, handles)
+                        # a paste is no typed key: the field is only left
+                        await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
+                    finally:
+                        for handle in handles:
+                            with suppress(Error):
+                                await handle.dispose()
+                elif action.clear_before_fill:
+                    await _fill(window, locator, get_str_value(value), budget)
+                else:
+                    await _append_text(window, locator, get_str_value(value), budget.remaining_ms())
+            except _InTheWay as refused:
+                refused.retryable = refused.retryable or blocked is not None
+                raise
         case MultiFactorFillAction(value=value):
             # click the locator, then fill in one number at a time
             await click_or_tap(locator.page, locator, budget.remaining_ms())
@@ -1643,8 +1681,28 @@ async def _interact(
         await window.page.keyboard.press("Enter")
 
 
+def _dismissals_note(dismissals: list[Dismissal], action: InteractionAction, secrets: Collection[str]) -> str:
+    """What was done to the dialogs that blocked `action`'s element, for its result message. Page text (the dialogs'
+    labels, their controls' names) is left out when `_may_quote` refuses it."""
+    quote = _may_quote(action, " ".join(text for record in dismissals for text in record.texts()), secrets)
+    described = "; ".join(record.describe(quote=quote) for record in dismissals)
+    if dismissals[-1].how is None:
+        return f"A dialog blocks the element and could not be dismissed: {described}"
+    count = len(dismissals)
+    return f"Dismissed {count} dialog{'s' if count > 1 else ''} blocking the element, then retried once: {described}"
+
+
+def _with_note(error: NotteBaseError, note: str) -> NotteBaseError:
+    """`error` as it was, with `note` added to its developer and agent messages (the user message stays generic)."""
+    old_dev, old_agent = error.dev_message, error.agent_message
+    error.dev_message = f"{old_dev}. {note}"
+    error.agent_message = f"{old_agent} {note}"
+    if error.args and error.args[0] in (old_dev, old_agent):
+        error.args = (error.dev_message if error.args[0] == old_dev else error.agent_message, *error.args[1:])
+    return error
+
+
 @profiler.profiled("BrowserController.execute", service_name="execution")
-@capture_playwright_errors()
 async def execute(
     window: BrowserWindow,
     action: BaseAction,
@@ -1653,6 +1711,61 @@ async def execute(
     storage: BaseStorage | None = None,
     verbose: bool = False,
     secrets: Collection[str] = (),
+    dismissed: list[str] | None = None,
+) -> bool:
+    """Execute `action` (`_execute_once`).
+
+    With the session's `dismiss_blocking_dialogs` on, a click or fill on a selector the caller wrote that failed
+    because a dialog the site opened blocks its element gets the dialog dismissed through its own controls and one
+    more try (`notte_browser.dialogs`). What was dismissed goes into `dismissed` (one sentence for the result
+    message) when the retry succeeds, and into the error's message when it does not. The failure is kept as it was
+    when nothing blocks the element the way a dialog does.
+
+    Only a failure the page refused before it took the input is looked at (`_InTheWay`: a disabled element, a field
+    that did not keep the text, a click the pointer could not land because a dialog covers its element). A timeout is
+    not: the click or the Enter key may have reached the page before it, and a dialog shown now can be its result.
+    A retried click whose element a dialog still covers fails rather than being sent by script through the dialog."""
+    try:
+        return await _execute_once(
+            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+        )
+    except ActionExecutionError as error:
+        # `raise ... from None` keeps the `_InTheWay` the failure was built from as its context
+        refused = isinstance(error.__context__, _InTheWay) and error.__context__.retryable
+        if not window.options.dismiss_blocking_dialogs or not refused or not retries_after_dismissal(action):
+            raise
+        assert isinstance(action, InteractionAction)
+        try:
+            dismissals = await dismiss_blocking_dialogs(window, action)
+        except Exception as e:  # nothing was used on the page (`dismiss_blocking_dialogs`): the failure stands
+            logger.debug(f"Could not dismiss a dialog blocking the {action.type}: {type(e).__name__}")
+            raise error from None
+        if not dismissals:
+            raise
+        note = _dismissals_note(dismissals, action, secrets)
+        logger.info(note)
+        if dismissals[-1].how is None:
+            raise _with_note(error, note) from None
+    try:
+        retval = await _execute_once(
+            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+        )
+    except NotteBaseError as error:
+        raise _with_note(error, note) from None
+    if dismissed is not None:
+        dismissed.append(note)
+    return retval
+
+
+@capture_playwright_errors()
+async def _execute_once(
+    window: BrowserWindow,
+    action: BaseAction,
+    *,
+    prev_snapshot: BrowserSnapshot | None,
+    storage: BaseStorage | None,
+    verbose: bool,
+    secrets: Collection[str],
 ) -> bool:
     if not isinstance(action, ClickAction):
         return await _execute(

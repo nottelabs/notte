@@ -89,6 +89,13 @@ class _World(NamedTuple):
 _WORLDS: WeakKeyDictionary[Page, dict[str, _World]] = WeakKeyDictionary()
 
 
+def click_was_delivered(error: Exception) -> bool:
+    """Whether a click that timed out (`error`, the driver's timeout) had dispatched its input: the page may be
+    handling it, so it is not sent again. The driver's dispatch entry must be a complete call-log line, not text
+    embedded in the selector."""
+    return any(line.strip() == "- performing click action" for line in str(error).splitlines())
+
+
 async def _command(session: CDPSession, method: str, params: _Params | None = None) -> Mapping[str, _Json]:
     """A CDP command's reply, as JSON. Each caller narrows it to the reply type of its command."""
     return cast("Mapping[str, _Json]", await session.send(method, params))  # pyright: ignore[reportUnknownMemberType]
