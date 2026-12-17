@@ -28904,16 +28904,12 @@
                       "$ref": "#/components/schemas/notte_api__data_apis__monitors__models__WaitAction"
                     },
                     {
-                      "$ref": "#/components/schemas/PerformAction"
-                    },
-                    {
                       "$ref": "#/components/schemas/ScrollAction"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "do",
                     "mapping": {
-                      "perform": "#/components/schemas/PerformAction",
                       "scroll": "#/components/schemas/ScrollAction",
                       "wait": "#/components/schemas/notte_api__data_apis__monitors__models__WaitAction"
                     }
@@ -29662,28 +29658,6 @@
           "milliseconds"
         ],
         "title": "PeopleTimeout"
-      },
-      "PerformAction": {
-        "properties": {
-          "do": {
-            "type": "string",
-            "const": "perform",
-            "title": "Do"
-          },
-          "action": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Action"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "do",
-          "action"
-        ],
-        "title": "PerformAction"
       },
       "Person": {
         "properties": {
@@ -32865,16 +32839,12 @@
                   "$ref": "#/components/schemas/notte_api__data_apis__monitors__models__WaitAction"
                 },
                 {
-                  "$ref": "#/components/schemas/PerformAction"
-                },
-                {
                   "$ref": "#/components/schemas/ScrollAction"
                 }
               ],
               "discriminator": {
                 "propertyName": "do",
                 "mapping": {
-                  "perform": "#/components/schemas/PerformAction",
                   "scroll": "#/components/schemas/ScrollAction",
                   "wait": "#/components/schemas/notte_api__data_apis__monitors__models__WaitAction"
                 }

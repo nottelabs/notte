@@ -290,7 +290,6 @@
   "#/components/schemas/PeopleEnrichRequest/tags#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "Tags",
   "#/components/schemas/PeopleEnrichResponse": "PeopleEnrichResponse",
   "#/components/schemas/PeopleTimeout": "PeopleTimeout",
-  "#/components/schemas/PerformAction": "PerformAction",
   "#/components/schemas/Person": "Person",
   "#/components/schemas/Person/avatar_url#-datamodel-code-generator-#-anyOf-#-special-#/0#-datamodel-code-generator-#-array-#-special-#": "AvatarUrl",
   "#/components/schemas/PersonDate": "PersonDate",
