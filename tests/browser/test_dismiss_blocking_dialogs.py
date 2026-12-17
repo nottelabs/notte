@@ -933,6 +933,35 @@ async def test_no_control_is_used_after_one_whose_input_is_still_pending(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_a_dialog_that_goes_away_while_input_is_pending_is_not_counted_as_dismissed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # the dialog goes away on its own while the close control's input is held: the input may still reach the page,
+    # so the action is not sent again
+    async def held_after_closing(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
+        # the driver's isolated world shares the DOM, not the page's functions
+        _ = await page.evaluate(
+            "() => { document.body.dataset.dismissed = 'timer'; document.querySelector('[role=dialog]').remove();"
+            " document.querySelector('main').inert = false; }"
+        )
+        _ = await asyncio.Event().wait()
+
+    monkeypatch.setattr(dialogs, "click_or_tap", held_after_closing)
+    monkeypatch.setattr(dialogs, "INPUT_S", 0.5)
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(CLOSE + AGREE))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert not result.success
+    assert "then retried once" not in result.message, result.message[-300:]
+    assert "its close control 'Close welcome modal' had no effect, still shown" in result.message, result.message[-300:]
+    assert state == {"dismissed": "timer", "value": ""}
+
+
+@pytest.mark.asyncio
 async def test_a_cancelled_dismissal_cancels_the_control_input(monkeypatch: pytest.MonkeyPatch) -> None:
     started = asyncio.Event()
     cancelled = asyncio.Event()

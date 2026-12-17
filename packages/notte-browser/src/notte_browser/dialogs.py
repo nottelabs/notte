@@ -278,7 +278,8 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
                 pending = not await _click(window, control, pointer=not in_popover)
         except (Error, TimeoutError) as e:
             logger.debug(f"Using a dialog's {kind} control failed: {type(e).__name__}")
-        if not await _gone(dialog):
+        # input still pending may reach the page later: the dialog does not count as dismissed, whatever it shows now
+        if pending or not await _gone(dialog):
             return False
         _ = record.tried.pop()
         record.how, record.control = kind, name
