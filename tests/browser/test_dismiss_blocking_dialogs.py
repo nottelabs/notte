@@ -932,6 +932,32 @@ async def test_no_control_is_used_after_one_whose_input_is_still_pending(monkeyp
     assert state == {"value": ""}
 
 
+@pytest.mark.asyncio
+async def test_a_cancelled_dismissal_cancels_the_control_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def held(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
+        started.set()
+        try:
+            _ = await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(dialogs, "click_or_tap", held)
+    async with NotteSession(headless=True) as session:
+        _ = await session.window.page.goto(_dialog(CLOSE))
+        control = await session.window.page.query_selector("[aria-label='Close welcome modal']")
+        assert control is not None
+        clicking = asyncio.ensure_future(dialogs._click(session.window, control, pointer=True))  # pyright: ignore[reportPrivateUsage]
+        _ = await asyncio.wait_for(started.wait(), 5)
+        _ = clicking.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await clicking
+        _ = await asyncio.wait_for(cancelled.wait(), 5)
+
+
 def test_only_actions_on_a_selector_are_looked_at() -> None:
     assert retries_after_dismissal(ClickAction(selector="css=#go"))
     assert retries_after_dismissal(FillAction(selector="css=#q", value="hello"))

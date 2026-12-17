@@ -198,7 +198,12 @@ async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool
             # pending after `INPUT_S` is cancelled and counts as sent: it is not sent again by script.
             pressed = asyncio.ensure_future(click_or_tap(window.page, control, CLICK_MS))
             pressed.add_done_callback(_retrieve)
-            done, _ = await asyncio.wait({pressed}, timeout=INPUT_S)
+            try:
+                done, _ = await asyncio.wait({pressed}, timeout=INPUT_S)
+            except asyncio.CancelledError:
+                # the caller gave up: the input stops with it (a tap ends with a touch cancel), unawaited
+                _ = pressed.cancel()
+                raise
             if not done:
                 logger.debug("A dialog control's input did not finish in time: the page is busy")
                 _ = pressed.cancel()
