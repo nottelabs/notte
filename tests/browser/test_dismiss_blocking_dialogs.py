@@ -904,6 +904,34 @@ async def test_a_control_input_the_page_holds_does_not_hold_the_dismissal(monkey
     assert state == {"value": ""}
 
 
+@pytest.mark.asyncio
+async def test_no_control_is_used_after_one_whose_input_is_still_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the close control's input is held by the page; Agree would work, but both inputs could then reach the page
+    real_click_or_tap = dialogs.click_or_tap
+
+    async def held_close(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
+        if await target.get_attribute("aria-label") == "Close welcome modal":
+            _ = await asyncio.Event().wait()
+        await real_click_or_tap(page, target, timeout_ms)
+
+    monkeypatch.setattr(dialogs, "click_or_tap", held_close)
+    monkeypatch.setattr(dialogs, "INPUT_S", 0.5)
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(CLOSE + AGREE, escape=True))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert not result.success
+    assert (
+        'could not be dismissed: dialog "Welcome" (inert target): '
+        "its close control 'Close welcome modal' had no effect, still shown"
+    ) in result.message, result.message[-300:]
+    # neither Escape nor Agree was used after the pending close
+    assert state == {"value": ""}
+
+
 def test_only_actions_on_a_selector_are_looked_at() -> None:
     assert retries_after_dismissal(ClickAction(selector="css=#go"))
     assert retries_after_dismissal(FillAction(selector="css=#q", value="hello"))

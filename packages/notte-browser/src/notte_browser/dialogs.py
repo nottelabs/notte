@@ -180,24 +180,29 @@ async def _script_click(control: ElementHandle) -> None:
         await control.evaluate("(el) => el.click()")
 
 
-async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool) -> None:
+async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool) -> bool:
     """Click a dismiss control as a user would (a tap on a touch page), by script when the pointer cannot reach it,
     and wait for the page's reaction as after any click (a terms dialog's Agree can reload the page). A click whose
     input was dispatched before it timed out is not sent again: the page may be handling it (a consent choice that
     starts a slow navigation). Without `pointer`, the click is by script from the start: a popover of the page that
     holds the target (a picker the caller opened) closes on a pointer press outside it, and the retried action would
-    then find no target."""
+    then find no target.
+
+    False when the input was still pending after `INPUT_S`: it may still reach the page, so no other control may be
+    used on this dialog after it (`_dismiss`)."""
     settle = await PageSettle.start(window.page, tabs=False, timeout_ms=LONG_GRACE_MS)
     try:
         if pointer:
             # The driver bounds waiting for the control by `CLICK_MS`, not the input it then sends: a tap's touch
-            # events (and the touch cancel after a cut one) wait for the page, which a handler can hold. The input
-            # is left to finish on its own after `INPUT_S`, and counts as sent: it is not sent again by script.
+            # events (and the touch cancel after a cut one) wait for the page, which a handler can hold. Input still
+            # pending after `INPUT_S` is cancelled and counts as sent: it is not sent again by script.
             pressed = asyncio.ensure_future(click_or_tap(window.page, control, CLICK_MS))
             pressed.add_done_callback(_retrieve)
             done, _ = await asyncio.wait({pressed}, timeout=INPUT_S)
             if not done:
                 logger.debug("A dialog control's input did not finish in time: the page is busy")
+                _ = pressed.cancel()
+                return False
             else:
                 try:
                     pressed.result()
@@ -209,11 +214,22 @@ async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool
             await _script_click(control)
         settle.acted()
         await settle.wait(grace_ms=LONG_GRACE_MS, document="requests")
+        return True
     finally:
         # its tracker's cleanup runs in the page, which a handler of the click can hold
         with suppress(TimeoutError):
             async with asyncio.timeout(CLICK_MS / 1000):
                 await settle.close()
+
+
+async def _dispose(*handles: JSHandle | None) -> None:
+    """Dispose of `handles` within `LOOK_S` in all: the page, which a control's handler can hold, answers each."""
+    with suppress(TimeoutError):
+        async with asyncio.timeout(LOOK_S):
+            for handle in handles:
+                if handle is not None:
+                    with suppress(Error):
+                        await handle.dispose()
 
 
 async def _press_escape(window: BrowserWindow) -> None:
@@ -241,16 +257,20 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
     closes = [found[f"close{index}"].as_element() for index in range(len(names))]
     accept = found["accept"].as_element()
 
+    # a control whose input was still pending: it may still reach the page, so no other control is used after it
+    pending = False
+
     async def use(kind: How, name: str | None, control: ElementHandle | None) -> bool:
         """Use one control (Escape without one) and say whether the dialog went away. It is recorded before it is
         used, and nothing from here on raises: a control that was used is always reported, also when using it failed
         half-way (the page rebuilt the control, or is navigating)."""
+        nonlocal pending
         record.tried.append((kind, name))
         try:
             if control is None:
                 await _press_escape(window)
             else:
-                await _click(window, control, pointer=not in_popover)
+                pending = not await _click(window, control, pointer=not in_popover)
         except (Error, TimeoutError) as e:
             logger.debug(f"Using a dialog's {kind} control failed: {type(e).__name__}")
         if not await _gone(dialog):
@@ -262,7 +282,7 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
     try:
         # every close and decline control before Escape and accepting: the first one can be a dead decoration
         for close, name, kind in zip(closes, names, kinds):
-            if await use("decline" if kind == "decline" else "close", name, close):
+            if await use("decline" if kind == "decline" else "close", name, close) or pending:
                 return record
         if escape and await use("Escape", None, None):
             return record
@@ -270,10 +290,7 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
             _ = await use("accept", accept_name, accept)
         return record
     finally:
-        for handle in (dialog, *closes, accept):
-            if handle is not None:
-                with suppress(Error):
-                    await handle.dispose()
+        await _dispose(dialog, *closes, accept)
 
 
 async def _look(window: BrowserWindow, action: InteractionAction) -> dict[str, JSHandle] | None:
@@ -322,9 +339,7 @@ async def dismiss_blocking_dialogs(window: BrowserWindow, action: InteractionAct
             logger.debug(f"The dialog blocking the failed action could not be read: {type(e).__name__}")
             return done
         finally:
-            for handle in found.values():
-                with suppress(Error):
-                    await handle.dispose()
+            await _dispose(*found.values())
         done.append(record)
         if record.how is None:
             return done
