@@ -4330,7 +4330,7 @@ export type PageTarget = {
     /**
      * Actions
      */
-    actions?: Array<NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction> | null;
+    actions?: Array<NotteApiDataApisMonitorsModelsWaitAction | ScrollAction> | null;
 };
 
 export type ParsedOutput = {
@@ -4658,20 +4658,6 @@ export type PeopleTimeout = {
      * Behavior
      */
     behavior?: 'fail' | 'return-partial';
-};
-
-/**
- * PerformAction
- */
-export type PerformAction = {
-    /**
-     * Do
-     */
-    do: 'perform';
-    /**
-     * Action
-     */
-    action: string;
 };
 
 /**
@@ -6383,7 +6369,7 @@ export type SharedParams = {
     /**
      * Actions
      */
-    actions?: Array<NotteApiDataApisMonitorsModelsWaitAction | PerformAction | ScrollAction>;
+    actions?: Array<NotteApiDataApisMonitorsModelsWaitAction | ScrollAction>;
     /**
      * Waitfor
      */
