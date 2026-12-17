@@ -220,6 +220,10 @@ jobs:
       - name: Run shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          # The Jev decision model of base and head, pinned rather than the moving `~typesafe/jev-latest` alias: when
+          # the alias moved to jev-1.16 (2026-12-16), f2-menu-hover went from answering BLOCKED to a stuck run on every
+          # commit. Moving the pin is a deliberate change, reviewed in its own PR.
+          TYPESAFE_MODEL: typesafe/jev-1.14-20261014
           HAS_BASE: ${{ needs.plan.outputs.base != '' }}
           SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
           SUITES: ${{ needs.plan.outputs.suites }}
