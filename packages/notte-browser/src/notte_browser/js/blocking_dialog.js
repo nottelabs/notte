@@ -1,24 +1,25 @@
 // The dialog a site opened over the page that blocks an action on `target`, and that dialog's own dismiss controls.
 //
-// Blocked means: the target is inside an `inert` subtree or outside a modal `<dialog>` (a modal made the rest of the
-// page inert), or the point at its center belongs to another element (a backdrop, the dialog itself). The dialog is found as `in_the_way.js` finds
-// it: a visible open `<dialog>`, `role=dialog`, `role=alertdialog` or `aria-modal=true` element that does not contain
-// the target and is over it (the element covering the target is in it, is a wrapper that holds it and its backdrop,
-// or is a viewport-wide backdrop beside its modal panel), or, for an inert target, the modal one beside the inert part
-// (inside the inert element's parent, where a modal that made its siblings inert sits). A banner or a header over the
-// target and another dialog that happens to be shown (a chat panel, a dialog away from a part of the page the page
-// itself made inert) are not dialogs that block it.
+// Blocked means: the target is inside an `inert` subtree or outside the modal `<dialog>` on top (a modal made the rest
+// of the page inert), or the point at its center belongs to another element (a backdrop, the dialog itself). The dialog
+// is found as `in_the_way.js` finds it: a visible open `<dialog>`, `role=dialog`, `role=alertdialog` or
+// `aria-modal=true` element that does not contain the target and is over it (the element covering the target is in it,
+// is a wrapper that holds it and its backdrop, or is a viewport-wide backdrop beside its modal panel), or, for an inert
+// target, the modal one beside the inert part (inside the inert element's parent, where a modal that made its siblings
+// inert sits). A banner or a header over the target and another dialog that happens to be shown (a chat panel, a dialog
+// away from a part of the page the page itself made inert) are not dialogs that block it.
 //
 // Returns null when the target is not blocked that way. Otherwise an object with the dialog element, why the target
 // is blocked, a label for the dialog, all its text (what a quoted name is checked against), and its dismiss controls by
 // preference: `close0`, `close1`... (close, dismiss or decline controls, with `closeKinds` saying which of the two)
 // and `accept` (an accept, agree or acknowledge control). Links that lead somewhere, controls that sign in, register,
-// subscribe or open settings, and controls that consent to something but are not a plain accept ("Accept selected and
-// close", "Save and close") are never candidates.
+// subscribe or open settings, controls that act on something of the user's ("Close account", "Cancel subscription"),
+// and controls that consent to something but are not a plain accept ("Accept selected and close", "Save and close")
+// are never candidates. Ancestry is followed across shadow roots (slots, then hosts).
 (target) => {
     const DIALOGS = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
     const CONTROLS = 'button, [role="button"], a[href], input[type="button"], input[type="submit"], input[type="reset"]';
-    const CLOSE_START = /^(close|dismiss|skip|no,? thanks|no thanks|not now|maybe later|later|decline|reject|refuse|deny)\b/;
+    const CLOSE_START = /^(close|dismiss|cancel|skip|no,? thanks|no thanks|not now|maybe later|later|decline|reject|refuse|deny)\b/;
     const CLOSE_WORD = /\b(close|dismiss)\b/;
     const DECLINE_START = /^(skip|no,? thanks|no thanks|not now|maybe later|later|decline|reject|refuse|deny)\b/;
     const CLOSE_GLYPHS = new Set(['×', '✕', '✖', '⨯', 'x', '⤫']);
@@ -34,6 +35,8 @@
     // a close named for accepting ("Close (accept all cookies)", "Close (consent to all cookies)") accepts; so does a
     // decline that goes on to accepting ("Skip and accept all"), but not one that names consent ("Decline consent")
     const ACCEPTING = /\b(accept|agree|allow|consent to)\b/;
+    // an operation on something of the user's, whatever verb starts its name ("Close account", "Cancel subscription")
+    const OPERATION = /\b(account|subscription|membership|order|plan|booking|reservation|payment|purchase)s?\b/;
 
     const visible = (el) =>
         el instanceof Element &&
@@ -69,31 +72,51 @@
         return link !== null && !/^(#|javascript:(void\(0\))?;?)?$/i.test((link.getAttribute('href') || '').replace(/\s+/g, ''));
     };
 
+    // ancestry across shadow roots: a slotted element's parent is its slot, a shadow root's top element's is its host
+    const parentOf = (node) => {
+        if (node.assignedSlot) return node.assignedSlot;
+        if (node.parentElement) return node.parentElement;
+        const root = node.getRootNode();
+        return root instanceof ShadowRoot ? root.host : null;
+    };
+    const closestUp = (el, selector) => {
+        for (let node = el; node; node = parentOf(node)) if (node.matches(selector)) return node;
+        return null;
+    };
+    const holds = (outer, el) => {
+        for (let node = el; node; node = parentOf(node)) if (node === outer) return true;
+        return false;
+    };
+
     // how the target is blocked
     let reason = null;
     let covering = null;
     // a modal `<dialog>` (`showModal`) makes the rest of the page inert without the attribute
     // (none when the target is in a modal itself: which modal is on top is left to the hit test)
     const modals = [...document.querySelectorAll('dialog')].filter((el) => el.matches(':modal'));
-    const nativeModal = modals.some((el) => el.contains(target)) ? null : modals.at(-1) || null;
-    if (target.closest('[inert]') || nativeModal) reason = 'inert';
+    const nativeModal = modals.some((el) => holds(el, target)) ? null : modals.at(-1) || null;
+    if (closestUp(target, '[inert]') || nativeModal) reason = 'inert';
     const box = target.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) {
         const x = Math.min(Math.max(box.left + box.width / 2, 0), window.innerWidth - 1);
         const y = Math.min(Math.max(box.top + box.height / 2, 0), window.innerHeight - 1);
         const top = document.elementFromPoint(x, y);
-        if (top && top !== target && !target.contains(top) && !top.contains(target)) {
+        // the hit test of the document returns a shadow host for what is in its shadow root
+        if (top && top !== target && !holds(target, top) && !holds(top, target)) {
             covering = top;
             if (reason === null) reason = 'covered';
+            // a newer modal `<dialog>` over a target in an older one: the older one is inert
+            const over = closestUp(covering, 'dialog');
+            if (over !== null && over.matches(':modal') && !holds(over, target)) reason = 'inert';
         }
     }
     if (reason === null) return null;
 
     // the dialog over the target, or the modal one that made the target's part of the page inert
-    const targetDialog = target.closest(DIALOGS);
-    const blocks = (el) => el.matches(DIALOGS) && visible(el) && !el.contains(target);
+    const targetDialog = closestUp(target, DIALOGS);
+    const blocks = (el) => el.matches(DIALOGS) && visible(el) && !holds(el, target);
     let dialog = null;
-    for (let node = covering; node && dialog === null; node = node.parentElement) {
+    for (let node = covering; node && dialog === null; node = parentOf(node)) {
         if (blocks(node)) dialog = node;
     }
     if (dialog === null && covering) dialog = [...covering.querySelectorAll(DIALOGS)].find(blocks) || null;
@@ -110,17 +133,17 @@
         }
     }
     if (dialog === null && nativeModal !== null && visible(nativeModal)) dialog = nativeModal;
-    if (dialog === null && target.closest('[inert]')) {
+    if (dialog === null && closestUp(target, '[inert]')) {
         // a modal makes the parts of the page beside it inert: the dialog sits in the inert element's parent
-        const inert = target.closest('[inert]');
+        const inert = closestUp(target, '[inert]');
         const beside = inert.parentElement;
         dialog =
             [...document.querySelectorAll(DIALOGS)].find(
                 (el) =>
                     blocks(el) &&
-                    !inert.contains(el) &&
+                    !holds(inert, el) &&
                     beside !== null &&
-                    beside.contains(el) &&
+                    holds(beside, el) &&
                     (el.matches(':modal') || el.getAttribute('aria-modal') === 'true')
             ) || null;
     }
@@ -141,11 +164,11 @@
             const kept = DECLINE_START.test(name)
                 ? !ACCEPTING.test(next)
                 : !CONSENTS.test(next) && !ACCEPTING.test(name);
-            if (!NEVER.test(next) && kept) closesExact.push(el);
+            if (!NEVER.test(next) && !OPERATION.test(name) && kept) closesExact.push(el);
         } else if (ACCEPT.test(name)) {
             // before the looser close match: "Accept and close" accepts
             if (accept === null) accept = el;
-        } else if (NEVER.test(name) || CONSENTS.test(name)) {
+        } else if (NEVER.test(name) || CONSENTS.test(name) || OPERATION.test(name)) {
             // before the looser close match: "Sign in to close" signs in, "Accept selected and close" saves a choice
             continue;
         } else if (CLOSE_WORD.test(name)) {
@@ -175,8 +198,8 @@
         // A native popover (`popover="auto"`) closes the same way.
         targetInPopover:
             targetDialog !== null ||
-            target.closest('[role="menu"], [role="listbox"]') !== null ||
-            (CSS.supports('selector(:popover-open)') && target.closest(':popover-open') !== null),
+            closestUp(target, '[role="menu"], [role="listbox"]') !== null ||
+            (CSS.supports('selector(:popover-open)') && closestUp(target, ':popover-open') !== null),
         close0: closes[0] || null,
         close1: closes[1] || null,
         close2: closes[2] || null,

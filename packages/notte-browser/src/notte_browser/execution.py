@@ -606,18 +606,23 @@ async def _timeout_reason(
 class _InTheWay(Exception):
     """A failure of an action on a located element whose message should end with what is in the element's way
     (`_in_the_way`), raised inside the action's timeout. `error` builds the failure from that suffix, which
-    `execute_interaction_action` looks up once the timeout no longer applies."""
+    `execute_interaction_action` looks up once the timeout no longer applies.
 
-    def __init__(self, error: Callable[[str], ActionExecutionError]) -> None:
+    `retryable`: a dialog can be dismissed and the action sent again (`execute`). True for a refusal before any input
+    reached the page; a field that did not keep the typed text took input, so it is retryable only when a dialog
+    already blocked it before the input (the dialog is not the input's result)."""
+
+    def __init__(self, error: Callable[[str], ActionExecutionError], *, retryable: bool = True) -> None:
         super().__init__()
         self.error: Callable[[str], ActionExecutionError] = error
+        self.retryable: bool = retryable
 
 
 def _not_kept(window: BrowserWindow, value: str) -> _InTheWay:
     # the text is not quoted: it can be a secret
     reason = "The field stayed empty after typing" if value == "" else "The field holds other text than the typed text"
     url = window.page.url
-    return _InTheWay(lambda in_the_way: TextNotKeptError(url, reason=reason + in_the_way))
+    return _InTheWay(lambda in_the_way: TextNotKeptError(url, reason=reason + in_the_way), retryable=False)
 
 
 async def _retype(
@@ -1548,63 +1553,70 @@ async def _interact(
         case FillAction(value=value):
             # With `dismiss_blocking_dialogs`, a field a dialog made inert is refused before typing: it cannot take
             # focus, so the keys would go to the dialog's own field, or an append would change nothing and succeed.
-            # `execute` dismisses the dialog and retries the fill once.
-            if (
-                window.options.dismiss_blocking_dialogs
-                and retries_after_dismissal(action)
-                and await blocked_by_dialog(window, locator) == "inert"
-            ):
+            # `execute` dismisses the dialog and retries the fill once. A dialog seen over the field before typing
+            # makes a field that then did not keep the text retryable too; one that appears after the typing does
+            # not (it can be the input's result, and the retry would send the input again).
+            blocked = (
+                await blocked_by_dialog(window, locator)
+                if window.options.dismiss_blocking_dialogs and retries_after_dismissal(action)
+                else None
+            )
+            if blocked == "inert":
                 url = window.page.url
                 raise _InTheWay(
                     lambda in_the_way: ActionExecutionError(
                         "fill", url, reason="The field cannot take input" + in_the_way
                     )
                 )
-            in_editing_host: bool = await locator.evaluate(_FOCUS_EDITING_HOST, timeout=budget.remaining_ms())
-            slider = await locator.evaluate(_SLIDER_VALUE, timeout=budget.remaining_ms())
-            if slider is not None:
-                await _move_slider(window, locator, get_str_value(value), slider, budget)
-            elif text_contains_tabs(text=get_str_value(value)):
-                if verbose:
-                    logger.info(
-                        "🪦 Indentation detected in fill action: simulating clipboard copy/paste for better string formatting"
-                    )
-                await locator.focus(timeout=budget.remaining_ms())
+            try:
+                in_editing_host: bool = await locator.evaluate(_FOCUS_EDITING_HOST, timeout=budget.remaining_ms())
+                slider = await locator.evaluate(_SLIDER_VALUE, timeout=budget.remaining_ms())
+                if slider is not None:
+                    await _move_slider(window, locator, get_str_value(value), slider, budget)
+                elif text_contains_tabs(text=get_str_value(value)):
+                    if verbose:
+                        logger.info(
+                            "🪦 Indentation detected in fill action: simulating clipboard copy/paste for better string formatting"
+                        )
+                    await locator.focus(timeout=budget.remaining_ms())
 
-                if action.clear_before_fill and in_editing_host:
-                    # select-all would select the whole host: the other blocks of the editor too
-                    await locator.evaluate(_SELECT_CONTENTS, timeout=budget.remaining_ms())
-                elif action.clear_before_fill:
-                    await _clear_focused_field(window, locator, budget)
-                else:
-                    await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
-
-                # the element, taken before the paste: a handler of the paste can change the page so that the
-                # selector no longer finds the field (as in `_fill`)
-                field = await locator.element_handle(timeout=budget.remaining_ms())
-                handles = [field]
-                try:
-                    # Use isolated clipboard variable instead of system clipboard
-                    handled: bool = await field.evaluate(_PASTE_TEXT, get_str_value(value))
-
-                    await window.short_wait()
-                    if action.clear_before_fill and not in_editing_host and not handled:
-                        # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
-                        # paste itself put the text where it wanted it, not necessarily in the field.
-                        field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                    if action.clear_before_fill and in_editing_host:
+                        # select-all would select the whole host: the other blocks of the editor too
+                        await locator.evaluate(_SELECT_CONTENTS, timeout=budget.remaining_ms())
+                    elif action.clear_before_fill:
+                        await _clear_focused_field(window, locator, budget)
                     else:
-                        # the page may have replaced the field as it got the text: that one is left
-                        _, field = await _read_back(field, locator, handles)
-                    # a paste is no typed key: the field is only left
-                    await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
-                finally:
-                    for handle in handles:
-                        with suppress(Error):
-                            await handle.dispose()
-            elif action.clear_before_fill:
-                await _fill(window, locator, get_str_value(value), budget)
-            else:
-                await _append_text(window, locator, get_str_value(value), budget.remaining_ms())
+                        await locator.evaluate(_MOVE_CARET_TO_END, timeout=budget.remaining_ms())
+
+                    # the element, taken before the paste: a handler of the paste can change the page so that the
+                    # selector no longer finds the field (as in `_fill`)
+                    field = await locator.element_handle(timeout=budget.remaining_ms())
+                    handles = [field]
+                    try:
+                        # Use isolated clipboard variable instead of system clipboard
+                        handled: bool = await field.evaluate(_PASTE_TEXT, get_str_value(value))
+
+                        await window.short_wait()
+                        if action.clear_before_fill and not in_editing_host and not handled:
+                            # a text field can refuse a paste as it refuses a fill (`_fill`). A page that handled the
+                            # paste itself put the text where it wanted it, not necessarily in the field.
+                            field, _ = await _check_kept(window, locator, field, get_str_value(value), budget, handles)
+                        else:
+                            # the page may have replaced the field as it got the text: that one is left
+                            _, field = await _read_back(field, locator, handles)
+                        # a paste is no typed key: the field is only left
+                        await _finish_typing(window, locator, field, get_str_value(value), handles, last_key=False)
+                    finally:
+                        for handle in handles:
+                            with suppress(Error):
+                                await handle.dispose()
+                elif action.clear_before_fill:
+                    await _fill(window, locator, get_str_value(value), budget)
+                else:
+                    await _append_text(window, locator, get_str_value(value), budget.remaining_ms())
+            except _InTheWay as refused:
+                refused.retryable = refused.retryable or blocked is not None
+                raise
         case MultiFactorFillAction(value=value):
             # click the locator, then fill in one number at a time
             await click_or_tap(locator.page, locator, budget.remaining_ms())
@@ -1719,7 +1731,7 @@ async def execute(
         )
     except ActionExecutionError as error:
         # `raise ... from None` keeps the `_InTheWay` the failure was built from as its context
-        refused = isinstance(error.__context__, _InTheWay)
+        refused = isinstance(error.__context__, _InTheWay) and error.__context__.retryable
         if not window.options.dismiss_blocking_dialogs or not refused or not retries_after_dismissal(action):
             raise
         assert isinstance(action, InteractionAction)

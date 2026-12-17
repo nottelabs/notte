@@ -29,7 +29,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Literal
 
-from notte_core.actions import ClickAction, FillAction, InteractionAction
+from notte_core.actions import BaseAction, ClickAction, FillAction, InteractionAction
 from notte_core.logging import logger
 
 from notte_browser.click_input import click_was_delivered
@@ -52,6 +52,8 @@ LOCATE_MS = 1_000
 # how long a dismiss control's click waits for the control to be clickable before a script click, and how long the
 # script click or the Escape key may take
 CLICK_MS = 2_000
+# how long a dismiss control's click or tap may take in all, its input included (`_click`)
+INPUT_S = 2 * CLICK_MS / 1000
 # how long a dialog gets to go away (a fade-out transition) after a control was used
 GONE_MS = 1_500
 # how long looking at the page for a dialog may take, before the action's own failure stands
@@ -119,7 +121,7 @@ class Dismissal:
         return f"{label} ({self.reason} target): {steps}"
 
 
-def retries_after_dismissal(action: object) -> bool:
+def retries_after_dismissal(action: BaseAction) -> bool:
     """Whether `action` is one whose failure is looked at for a blocking dialog: a click or fill on a selector its
     caller wrote. An observed element (an action with an id) is left as it is."""
     return isinstance(action, (ClickAction, FillAction)) and not action.id and action.selectors is not None
@@ -166,6 +168,13 @@ async def _gone(dialog: ElementHandle) -> bool:
     return True
 
 
+def _retrieve(task: "asyncio.Future[None]") -> None:
+    """Retrieve the outcome of a control's input left to finish on its own (`_click`), so that it is not reported as
+    never retrieved."""
+    if not task.cancelled():
+        _ = task.exception()
+
+
 async def _script_click(control: ElementHandle) -> None:
     async with asyncio.timeout(CLICK_MS / 1000):
         await control.evaluate("(el) => el.click()")
@@ -181,12 +190,21 @@ async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool
     settle = await PageSettle.start(window.page, tabs=False, timeout_ms=LONG_GRACE_MS)
     try:
         if pointer:
-            try:
-                await click_or_tap(window.page, control, CLICK_MS)
-            except PlaywrightTimeoutError as error:
-                # a tap that timed out never started (`tap_element`); a click may have dispatched its input
-                if not click_was_delivered(error):
-                    await _script_click(control)
+            # The driver bounds waiting for the control by `CLICK_MS`, not the input it then sends: a tap's touch
+            # events (and the touch cancel after a cut one) wait for the page, which a handler can hold. The input
+            # is left to finish on its own after `INPUT_S`, and counts as sent: it is not sent again by script.
+            pressed = asyncio.ensure_future(click_or_tap(window.page, control, CLICK_MS))
+            pressed.add_done_callback(_retrieve)
+            done, _ = await asyncio.wait({pressed}, timeout=INPUT_S)
+            if not done:
+                logger.debug("A dialog control's input did not finish in time: the page is busy")
+            else:
+                try:
+                    pressed.result()
+                except PlaywrightTimeoutError as error:
+                    # a tap that timed out never started (`tap_element`); a click may have dispatched its input
+                    if not click_was_delivered(error):
+                        await _script_click(control)
         else:
             await _script_click(control)
         settle.acted()

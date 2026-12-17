@@ -12,11 +12,12 @@ from urllib.parse import quote
 
 import pytest
 from notte_browser import dialogs, execution
-from notte_browser.dialogs import retries_after_dismissal
+from notte_browser.dialogs import Dismissal, retries_after_dismissal
 from notte_browser.driver import ElementHandle, Locator, Page
 from notte_browser.driver import TimeoutError as DriverTimeoutError
 from notte_browser.session import NotteSession
-from notte_core.actions import ClickAction, FillAction
+from notte_browser.window import BrowserWindow
+from notte_core.actions import ClickAction, FillAction, InteractionAction
 
 from tests.browser.test_touch_input import emulate_phone
 
@@ -294,6 +295,9 @@ async def test_the_message_does_not_quote_a_dialog_that_shows_the_typed_text() -
         ("<button onclick=\"dismiss('save and close')\">Save and close</button>", "escape"),
         ("<button onclick=\"dismiss('consent')\">Close (consent to all cookies)</button>", "escape"),
         ("<button onclick=\"dismiss('skip and accept')\">Skip and accept all</button>", "escape"),
+        # an operation on something of the user's is never a close, whatever verb starts it
+        ("<button onclick=\"dismiss('close account')\">Close account</button>", "escape"),
+        ("<button onclick=\"dismiss('cancel subscription')\">Cancel subscription</button>", "escape"),
     ],
     ids=[
         "a link named Close",
@@ -309,6 +313,8 @@ async def test_the_message_does_not_quote_a_dialog_that_shows_the_typed_text() -
         "save and close",
         "close consenting to all",
         "skip and accept all",
+        "close account",
+        "cancel subscription",
     ],
 )
 @pytest.mark.asyncio
@@ -446,10 +452,10 @@ async def test_the_dialog_is_dismissed_when_the_failure_could_not_name_it(monkey
 @pytest.mark.asyncio
 async def test_only_a_failure_the_page_refused_is_looked_at(monkeypatch: pytest.MonkeyPatch) -> None:
     # a timeout or a selector that finds nothing is not a refusal: the page is not looked at for a dialog then
-    looked: list[object] = []
+    looked: list[InteractionAction] = []
 
-    async def look(*args: object) -> list[object]:
-        looked.append(args)
+    async def look(_window: BrowserWindow, action: InteractionAction) -> list[Dismissal]:
+        looked.append(action)
         return []
 
     monkeypatch.setattr(execution, "dismiss_blocking_dialogs", look)
@@ -755,6 +761,146 @@ async def test_nothing_is_accepted_while_a_close_control_is_left_untried() -> No
 
     assert not result.success
     assert "could not be dismissed" in result.message, result.message
+    assert state == {"value": ""}
+
+
+@pytest.mark.asyncio
+async def test_cancel_comes_before_ok_on_a_touch_page() -> None:
+    # no Escape on a phone: Cancel is tried before OK, which would apply what the dialog asks about
+    controls = "<button onclick=\"dismiss('ok')\">OK</button><button onclick=\"dismiss('cancel')\">Cancel</button>"
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        await emulate_phone(session.window.page)
+        _ = await session.window.page.goto(_dialog(controls, links="", heading="Apply these settings?"))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "cancel", "value": "hello"}
+
+
+@pytest.mark.asyncio
+async def test_a_dialog_the_fill_opened_is_not_dismissed_and_the_fill_not_sent_again() -> None:
+    # the field takes the code, clears itself and opens a confirmation over a now inert form: the input reached the
+    # page, so the confirmation is its result, not what kept the text out
+    page = _url(
+        '<main><input id="q" oninput="document.body.dataset.inputs = Number(document.body.dataset.inputs || 0) + 1;'
+        " this.value = ''; document.querySelector('main').inert = true; scanned.hidden = false\"></main>"
+        f'<div id="scanned" hidden role="dialog" aria-modal="true" {BACKDROP}><h2>Code scanned</h2>'
+        '<button aria-label="Close" onclick="document.body.dataset.dismissed = \'close\'; scanned.hidden = true">'
+        "X</button></div>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await session.window.page.evaluate("() => ({...document.body.dataset})")
+
+    assert not result.success
+    assert "then retried once" not in result.message, result.message
+    assert "dismissed" not in state
+    # one fill reached the field (its first input event made the form inert: no other key got in)
+    assert state["inputs"] == "1", state
+
+
+@pytest.mark.parametrize("clear", [True, False], ids=["replace", "append"])
+@pytest.mark.asyncio
+async def test_a_field_in_a_modal_under_a_newer_one_gets_no_keys_before_it_is_dismissed(clear: bool) -> None:
+    page = _url(
+        '<dialog id="editor"><input id="q"></dialog>'
+        '<dialog id="signin"><h2>Sign in</h2><input id="email" autofocus'
+        ' oninput="document.body.dataset.email = this.value">'
+        '<button aria-label="Close" onclick="document.body.dataset.dismissed = \'close\'; signin.close()">X</button>'
+        "</dialog><script>editor.showModal(); signin.showModal();</script>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", clear_before_fill=clear, timeout=3000),
+            raise_on_failure=False,
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "close", "value": "hello"}
+
+
+# a web component whose field is in its shadow root
+FIELD_COMPONENT = (
+    "<script>customElements.define('my-field', class extends HTMLElement { constructor() { super();"
+    " this.attachShadow({mode: 'open'}).innerHTML = '<input id=\"inner\">'; } });</script>"
+)
+
+
+async def _inner_value(session: NotteSession) -> str:
+    return await session.window.page.evaluate(
+        "() => document.querySelector('my-field').shadowRoot.querySelector('input').value"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_field_in_a_shadow_root_of_an_inert_part_gets_no_keys_before_the_dialog_is_dismissed() -> None:
+    page = _url(
+        f"{FIELD_COMPONENT}<main inert><my-field></my-field></main>{DISMISS}"
+        f'<div role="dialog" aria-modal="true" {BACKDROP}><h2>Welcome</h2>'
+        '<input id="email" autofocus oninput="document.body.dataset.email = this.value">'
+        f"{CLOSE}</div>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(
+            FillAction(selector="css=my-field input", value="hello", clear_before_fill=False, timeout=3000),
+            raise_on_failure=False,
+        )
+        state = await session.window.page.evaluate("() => ({...document.body.dataset})")
+        value = await _inner_value(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "close"}
+    assert value == "hello"
+
+
+@pytest.mark.asyncio
+async def test_a_field_in_a_shadow_root_of_the_modal_on_top_is_filled_and_the_modal_left_open() -> None:
+    page = _url(
+        f'{FIELD_COMPONENT}<dialog id="modal"><h2>Profile</h2><my-field></my-field>'
+        '<button aria-label="Close" onclick="document.body.dataset.dismissed = \'close\'; modal.close()">X</button>'
+        "</dialog><script>modal.showModal()</script>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(
+            FillAction(selector="css=my-field input", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await session.window.page.evaluate("() => ({...document.body.dataset, open: modal.open})")
+        value = await _inner_value(session)
+
+    assert result.success, result.message
+    assert "Dismissed" not in result.message, result.message
+    assert state == {"open": True}
+    assert value == "hello"
+
+
+@pytest.mark.asyncio
+async def test_a_control_input_the_page_holds_does_not_hold_the_dismissal(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the input is sent but never acknowledged (a handler holds the page): it is not sent again by script either
+    async def held(page: Page, target: Locator | ElementHandle, timeout_ms: float) -> None:
+        _ = await asyncio.Event().wait()
+
+    monkeypatch.setattr(dialogs, "click_or_tap", held)
+    monkeypatch.setattr(dialogs, "INPUT_S", 0.5)
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(CLOSE + AGREE))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert not result.success
+    assert "could not be dismissed" in result.message, result.message
+    assert "its close control 'Close welcome modal' had no effect" in result.message, result.message
     assert state == {"value": ""}
 
 
