@@ -31,9 +31,9 @@
     const NEVER = /\b(sign|log ?in|login|register|subscribe|account|settings|preferences|customi[sz]e|manage|policy|terms|learn more|more info)\b/;
     // a choice that is saved or agreed to: never a close, whatever else the name says ("Accept selected and close")
     const CONSENTS = /\b(accept|agree|allow|consent|save|confirm|submit)\b/;
-    // a close named for accepting ("Close (accept all cookies)") accepts; a decline is never read this way ("Decline
-    // consent", "Reject all and save")
-    const ACCEPTING = /\b(accept|agree|allow)\b/;
+    // a close named for accepting ("Close (accept all cookies)", "Close (consent to all cookies)") accepts; so does a
+    // decline that goes on to accepting ("Skip and accept all"), but not one that names consent ("Decline consent")
+    const ACCEPTING = /\b(accept|agree|allow|consent to)\b/;
 
     const visible = (el) =>
         el instanceof Element &&
@@ -70,7 +70,9 @@
     let reason = null;
     let covering = null;
     // a modal `<dialog>` (`showModal`) makes the rest of the page inert without the attribute
-    const nativeModal = [...document.querySelectorAll('dialog')].reverse().find((el) => el.matches(':modal') && !el.contains(target)) || null;
+    // (none when the target is in a modal itself: which modal is on top is left to the hit test)
+    const modals = [...document.querySelectorAll('dialog')].filter((el) => el.matches(':modal'));
+    const nativeModal = modals.some((el) => el.contains(target)) ? null : modals.at(-1) || null;
     if (target.closest('[inert]') || nativeModal) reason = 'inert';
     const box = target.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) {
@@ -131,10 +133,12 @@
         // a control whose name starts with closing closes ("Dismiss sign-in info." closes, whatever else it names)
         if (CLOSE_GLYPHS.has(name) || CLOSE_START.test(name)) {
             // "Close and sign in" signs in, "Close and accept all" and "Close (accept all cookies)" accept; a decline
-            // stays one whatever it saves ("Decline consent", "Reject all and save")
+            // stays one whatever it saves ("Decline consent", "Reject all and save"), unless it goes on to accepting
             const next = goesOnTo(name);
-            const declines = DECLINE_START.test(name);
-            if (!NEVER.test(next) && (declines || (!CONSENTS.test(next) && !ACCEPTING.test(name)))) closesExact.push(el);
+            const kept = DECLINE_START.test(name)
+                ? !ACCEPTING.test(next)
+                : !CONSENTS.test(next) && !ACCEPTING.test(name);
+            if (!NEVER.test(next) && kept) closesExact.push(el);
         } else if (ACCEPT.test(name)) {
             // before the looser close match: "Accept and close" accepts
             if (accept === null) accept = el;

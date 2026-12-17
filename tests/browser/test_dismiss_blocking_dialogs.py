@@ -292,6 +292,8 @@ async def test_the_message_does_not_quote_a_dialog_that_shows_the_typed_text() -
         ("<button onclick=\"dismiss('accept selected')\">Accept selected and close</button>", "escape"),
         ("<button onclick=\"dismiss('close and accept')\">Close and accept all</button>", "escape"),
         ("<button onclick=\"dismiss('save and close')\">Save and close</button>", "escape"),
+        ("<button onclick=\"dismiss('consent')\">Close (consent to all cookies)</button>", "escape"),
+        ("<button onclick=\"dismiss('skip and accept')\">Skip and accept all</button>", "escape"),
     ],
     ids=[
         "a link named Close",
@@ -305,6 +307,8 @@ async def test_the_message_does_not_quote_a_dialog_that_shows_the_typed_text() -
         "accept selected and close",
         "close and accept all",
         "save and close",
+        "close consenting to all",
+        "skip and accept all",
     ],
 )
 @pytest.mark.asyncio
@@ -678,6 +682,28 @@ async def test_a_decline_that_names_consent_is_pressed_before_accepting() -> Non
 
     assert result.success, result.message
     assert state == {"dismissed": "decline consent", "value": "hello"}
+
+
+@pytest.mark.asyncio
+async def test_a_field_in_the_top_modal_leaves_the_modal_under_it_alone() -> None:
+    # two native modals: the field is in the one opened last, which takes input; the one under it is not in its way
+    page = _url(
+        '<dialog id="older"><h2>Older</h2><button aria-label="Close"'
+        " onclick=\"document.body.dataset.dismissed = 'older'; older.close()\">X</button></dialog>"
+        '<dialog id="newer"><input id="q" oninput="this.value = \'\'"></dialog>'
+        "<script>older.showModal(); newer.showModal();</script>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await session.window.page.evaluate("() => ({...document.body.dataset, older: older.open})")
+
+    # the field keeps nothing: the fill fails, and nothing is dismissed for it
+    assert not result.success
+    assert "blocks the element" not in result.message, result.message
+    assert state == {"older": True}
 
 
 def test_only_actions_on_a_selector_are_looked_at() -> None:
