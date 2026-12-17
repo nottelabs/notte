@@ -706,6 +706,26 @@ async def test_a_field_in_the_top_modal_leaves_the_modal_under_it_alone() -> Non
     assert state == {"older": True}
 
 
+@pytest.mark.asyncio
+async def test_a_control_name_of_any_length_is_cut_in_the_message() -> None:
+    # page text of any length: a control that does nothing and the one that closes the dialog are named by first words
+    long = "x" * 100_000
+    dead = f'<button aria-label="Close {long}">X</button>'
+    close = f'<button aria-label="No thanks {long}" onclick="dismiss(\'no thanks\')">X</button>'
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(dead + close, links=""))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "no thanks", "value": "hello"}
+    assert "its close control 'Close xxx" in result.message, result.message[-500:]
+    assert "declined by its decline control 'No thanks xxx" in result.message, result.message[-500:]
+    assert len(result.message) < 1_000, len(result.message)
+
+
 def test_only_actions_on_a_selector_are_looked_at() -> None:
     assert retries_after_dismissal(ClickAction(selector="css=#go"))
     assert retries_after_dismissal(FillAction(selector="css=#q", value="hello"))

@@ -97,12 +97,13 @@ class Dismissal:
 
     def describe(self, *, quote: bool) -> str:
         """`dialog "Legal Terms" (inert target): Escape had no effect, then accepted by its accept control 'Agree'`.
-        Without `quote`, no page text: the dialog and controls are not named."""
+        Without `quote`, no page text: the dialog and controls are not named. Names are page text of any length: each
+        is cut to its first words, as the label is."""
         label = f'dialog "{_cut(self.label)}"' if quote and self.label else "dialog"
         tried = [
             "Escape had no effect"
             if name is None
-            else f"its {kind} control{f' {name!r}' if quote else ''} had no effect"
+            else f"its {kind} control{f' {_cut(name)!r}' if quote else ''} had no effect"
             for kind, name in self.tried
         ]
         done: str
@@ -112,7 +113,7 @@ class Dismissal:
             done = "closed by Escape"
         else:
             verb = {"close": "closed", "decline": "declined", "accept": "accepted"}[self.how]
-            control = f" {self.control!r}" if quote and self.control else ""
+            control = f" {_cut(self.control)!r}" if quote and self.control else ""
             done = f"{verb} by its {self.how} control{control}"
         steps = ", ".join([*tried, done])
         return f"{label} ({self.reason} target): {steps}"
