@@ -451,7 +451,7 @@ def _require_python_code(response: GetFunctionResponse) -> None:
 
 
 def _write_code(path: str, code: str) -> None:
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         _ = f.write(code)
 
 

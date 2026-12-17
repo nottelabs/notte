@@ -827,7 +827,7 @@ def _read_cookie_file(path: str | Path) -> list[dict[str, Any]]:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Cookies file not found at {path}")
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -886,7 +886,7 @@ class Cookie(_RawRequestObject):
         )
         path = Path(path)
         cookies_dump = [cookie.model_dump() for cookie in cookies]
-        return path.write_text(json.dumps(cookies_dump))
+        return path.write_text(json.dumps(cookies_dump), encoding="utf-8")
 
 
 class SetCookiesRequest(SdkRequest):

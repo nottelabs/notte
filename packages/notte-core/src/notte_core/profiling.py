@@ -1088,7 +1088,7 @@ class NotteProfiler:
         svg_lines.append("</svg>")
 
         try:
-            with open(output_file, "w") as f:
+            with open(output_file, "w", encoding="utf-8") as f:
                 _ = f.write("\n".join(svg_lines))
         except Exception as e:
             logger.error(f"Error generating flamegraph: {e}")

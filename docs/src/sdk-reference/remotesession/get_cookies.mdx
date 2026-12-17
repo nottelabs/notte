@@ -9,7 +9,7 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 ```python
 import json
 cookies = session.get_cookies() # get the cookies from the session
-with open("cookies.json", "w") as f:
+with open("cookies.json", "w", encoding="utf-8") as f:
     json.dump(cookies, f) # save the cookies to a json file
 ```
 
