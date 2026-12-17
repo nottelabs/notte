@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import tldtsPackage from 'tldts/package.json' with { type: 'json' };
 import type { NotteClient } from '@/client';
 import { InvalidRequestError, NotteAPIError } from '@/errors';
 
@@ -420,5 +422,60 @@ describe('getRootDomain uses the public suffix list', () => {
     ['https://localhost:8000/', 'localhost'],
   ])('%s -> %s', (url, domain) => {
     expect(getRootDomain(url)).toBe(domain);
+  });
+});
+
+// Shared with tests/utils/test_url.py: both SDKs must derive the same credential key.
+const credentialKeys = JSON.parse(
+  fs.readFileSync(new URL('../../tests/data/credential_keys.json', import.meta.url), 'utf8'),
+) as { cases: [string, string][] };
+
+describe('getRootDomain matches the Python SDK', () => {
+  it.each(credentialKeys.cases)('%s -> %s', (url, key) => {
+    expect(getRootDomain(url)).toBe(key);
+  });
+
+  it('strips the root dot of a bare private suffix for the environment variable names', async () => {
+    vi.stubEnv('GITHUB_IO_PASSWORD', 'suffix-host'); // pragma: allowlist secret
+    vi.stubEnv('GITHUB_IO_USERNAME', 'octocat');
+    const vault = new NotteVault(client);
+
+    await vault.addCredentialsFromEnv('https://github.io./');
+
+    expect(mocks.vaultCredentialsAdd.mock.calls[0]![0].body.credentials).toEqual({
+      username: 'octocat',
+      password: 'suffix-host', // pragma: allowlist secret
+    });
+  });
+
+  // notte-core ships the public suffix list its keys come from; tldts is pinned to the version built from it.
+  const list = fs.readFileSync(
+    new URL('../../packages/notte-core/src/notte_core/data/public_suffix_list.dat', import.meta.url),
+    'utf8',
+  );
+
+  it('pins tldts to the version built from the shipped list', () => {
+    expect(list.split('\n', 2)[1]).toContain(`tldts ${tldtsPackage.version} is built from`);
+  });
+
+  it('applies every rule of the shipped list (the probe tests/utils/test_url.py runs)', () => {
+    const rules = list
+      .split('\n')
+      .filter(line => line.trim() && !line.startsWith('//'))
+      .map(line => line.trim().split(/\s/)[0]!);
+    expect(rules.length).toBeGreaterThan(10_000);
+    const wrong: [string, string, string][] = [];
+    for (const rule of rules) {
+      const exception = rule.startsWith('!');
+      const suffix = exception ? rule.slice(1) : rule.replace(/^\*\./, '');
+      const probe = exception ? `notte-probe.${suffix}` : `notte-probe.${rule.startsWith('*.') ? 'wild.' : ''}${suffix}`;
+      // URL parsing gives IDN hosts in punycode, as getRootDomain returns them.
+      const expected = new URL(`https://${exception ? suffix : probe}/`).hostname;
+      const got = getRootDomain(`https://${probe}/`);
+      if (got !== expected) {
+        wrong.push([rule, got, expected]);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

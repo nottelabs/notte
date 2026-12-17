@@ -1,6 +1,10 @@
+import json
+from pathlib import Path
+
 import pytest
+from notte_core.credentials.base import BaseVault
 from notte_core.types import AddCredentialsRequest, DeleteCredentialsRequest, GetCredentialsRequest, validate_url
-from notte_core.url import get_root_domain
+from notte_core.url import PUBLIC_SUFFIX_LIST, get_root_domain
 
 
 def test_get_root_domain_with_https():
@@ -112,3 +116,54 @@ def test_credential_requests_key_shared_hosting_tenants_apart(stored: str, page:
     ).url == get_root_domain(stored)
     assert GetCredentialsRequest(url=page).url == get_root_domain(page)
     assert DeleteCredentialsRequest(url=page).url == get_root_domain(page)
+
+
+# Shared with node-sdk/test/vaults.test.ts: both SDKs must derive the same credential key.
+CREDENTIAL_KEYS: list[tuple[str, str]] = [
+    (url, key)
+    for url, key in json.loads(
+        (Path(__file__).parents[1] / "data" / "credential_keys.json").read_text(encoding="utf-8")
+    )["cases"]
+]
+
+
+@pytest.mark.parametrize(("url", "key"), CREDENTIAL_KEYS)
+def test_credential_keys_match_the_node_sdk(url: str, key: str) -> None:
+    assert get_root_domain(url) == key
+
+
+def test_credential_keys_ignore_case_but_keep_tenants_apart() -> None:
+    assert get_root_domain("https://Alice.github.io") == get_root_domain("https://alice.github.io")
+    assert get_root_domain("https://ALICE.github.io") != get_root_domain("https://bob.github.io")
+
+
+def test_environment_credentials_use_the_tenant_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_IO_PASSWORD", "suffix-host")  # pragma: allowlist secret
+    monkeypatch.setenv("ALICE_GITHUB_IO_PASSWORD", "alice")  # pragma: allowlist secret
+    assert BaseVault._credentials_from_env("https://github.io./") == {"password": "suffix-host"}  # pyright: ignore[reportPrivateUsage]  # pragma: allowlist secret
+    assert BaseVault._credentials_from_env("https://Alice.GitHub.io/") == {"password": "alice"}  # pyright: ignore[reportPrivateUsage]  # pragma: allowlist secret
+
+
+def _rules() -> list[str]:
+    lines = PUBLIC_SUFFIX_LIST.read_text(encoding="utf-8").splitlines()
+    return [line.split()[0] for line in lines if line.strip() and not line.startswith("//")]
+
+
+def test_every_rule_of_the_shipped_list_is_applied() -> None:
+    """The extractor uses the list notte-core ships, which the Node SDK's pinned tldts is built from.
+
+    node-sdk/test/vaults.test.ts runs the same probe against tldts.
+    """
+    rules = _rules()
+    assert len(rules) > 10_000
+    wrong: list[tuple[str, str, str]] = []
+    for rule in rules:
+        exception = rule.startswith("!")
+        suffix = rule[1:] if exception else rule.removeprefix("*.")
+        probe = (
+            f"notte-probe.{suffix}" if exception else f"notte-probe.{'wild.' if rule.startswith('*.') else ''}{suffix}"
+        )
+        expected = (suffix if exception else probe).lower()
+        if (got := get_root_domain(f"https://{probe}/")) != expected:
+            wrong.append((rule, got, expected))
+    assert wrong == []

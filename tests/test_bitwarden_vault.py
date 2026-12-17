@@ -155,6 +155,8 @@ class TestBitwardenVaultGetCredentials:
             ("https://myapp.vercel.app/login", "https://preview.myapp.vercel.app"),
             ("https://www.example.com", "https://login.example.com"),
             ("http://example.com/login", "https://example.com/login"),
+            ("https://Alice.github.io", "https://alice.github.io/login"),
+            ("https://alice.github.io./", "https://ALICE.GitHub.io/login"),
         ],
     )
     def test_same_site_pages_still_share_credentials(self, client: MagicMock, stored: str, page: str) -> None:

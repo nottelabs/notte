@@ -1,4 +1,5 @@
 import functools
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
@@ -8,15 +9,26 @@ if TYPE_CHECKING:
     import tldextract
 
 
+# The public suffix list both SDKs derive credential keys from: the Node SDK's exact tldts version is
+# built from the same commit, so the two agree on every rule (tldextract's own snapshot lags the list).
+PUBLIC_SUFFIX_LIST = Path(__file__).parent / "data" / "public_suffix_list.dat"
+
+
 @functools.cache
 def _domain_extractor() -> "tldextract.TLDExtract":
     # Imported on first use: tldextract (and its filelock/requests-file deps) is not needed to import notte.
     import tldextract
 
-    # The public suffix list snapshot bundled with tldextract: no download on first use and no cache directory.
+    # Read from the package (a file: URL), never downloaded, with no cache directory; no fallback to
+    # tldextract's snapshot, which would silently disagree with the Node SDK.
     # Its private section keeps tenants of shared hosting suffixes apart: `alice.github.io` and
     # `bob.github.io` are different sites, and a credential stored for one must not match the other.
-    return tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), include_psl_private_domains=True)
+    return tldextract.TLDExtract(
+        cache_dir=None,
+        suffix_list_urls=(PUBLIC_SUFFIX_LIST.as_uri(),),
+        fallback_to_snapshot=False,
+        include_psl_private_domains=True,
+    )
 
 
 def clean_url(url: str) -> str:
@@ -60,7 +72,7 @@ def get_root_domain(url: str) -> str:
 
     The registrable domain uses both sections of the public suffix list, so a tenant of a shared
     hosting suffix is its own root domain ("alice.github.io", not "github.io"). A private suffix
-    host itself ("https://github.io") is its own root domain.
+    host itself ("https://github.io") is its own root domain. Domains are lowercase, like hostnames.
 
     Args:
         url: The URL to read the domain from.
@@ -75,9 +87,6 @@ def get_root_domain(url: str) -> str:
         from tldextract.remote import lenient_netloc
 
         if extracted.is_private and not lenient_netloc(url).startswith("."):
-            return extracted.suffix
+            return extracted.suffix.lower()
         return ""
-    extracted = ".".join((extracted.domain, extracted.suffix))
-    if extracted[-1] == ".":
-        return extracted[:-1]
-    return extracted
+    return ".".join((extracted.domain, extracted.suffix)).rstrip(".").lower()
