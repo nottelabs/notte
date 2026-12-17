@@ -590,13 +590,14 @@ async def _guarded_entry(
         if session.request.wait_for_authentication:
             await wait_for_auth()
     except BaseException:
-        # Let the start finish, whether it succeeds or fails: it may have created the session
-        # before failing (a cookie file or upload error), and that session must still be stopped.
-        # Another cancellation must not abandon the start, nor the stop below.
+        # Let the start finish, whether it succeeds or fails. Another cancellation must not
+        # abandon the start, nor the stop below.
         _ = await _finish(start_task)
-        # A session the start already stopped itself (a failed authentication wait) is closed:
-        # no second stop request. The same rule as `RemoteSession.__enter__`.
-        if created_here and session.response is not None and session.response.status != "closed":
+        # A start that failed after creating the session (a cookie file or upload error) already
+        # stopped it: no second stop request. A session left running is one whose start succeeded
+        # before the authentication wait failed or the entry was cancelled.
+        start_failed = start_task.cancelled() or start_task.exception() is not None
+        if created_here and not start_failed and session.response is not None and session.response.status != "closed":
             stop_task = asyncio.create_task(stop())
             _ = await _finish(stop_task)
             if not stop_task.cancelled() and (stop_error := stop_task.exception()) is not None:
@@ -984,23 +985,13 @@ class RemoteSession(SyncResource):
         Context manager entry point: starts the session.
 
         If the entry fails after the session was created (an invalid cookie file, a failed cookie
-        upload or an interrupt), the session is stopped before the error is raised, since the
+        upload or an interrupt), `start` stops the session before the error is raised, since the
         context manager never exits then.
 
         Returns:
             RemoteSession: The session instance.
         """
-        created = self.response is None
-        try:
-            self.start()
-        except BaseException:
-            # A failed authentication wait already stopped the session.
-            if created and self.response is not None and self.response.status != "closed":
-                try:
-                    self.stop(close_reason="error")
-                except Exception as stop_error:
-                    logger.error(f"Failed to stop session after context manager entry failed: {stop_error}")
-            raise
+        self.start()
         return self
 
     @override
@@ -1081,18 +1072,25 @@ class RemoteSession(SyncResource):
 
         _deprecated_start_tries(tries)
         self.response = run(self.client, _start_flow(self.request))
-        self.storage = self.storage.for_session(self.session_id)
+        # The session now runs, and bills, until it is stopped: if the rest of the start fails,
+        # stop it here, since nothing else would (a direct `start()` has no `with` block to exit).
+        try:
+            self.storage = self.storage.for_session(self.session_id)
+            logger.info(f"[Session] {self.session_id} started")
+            self._prepare_started_session(wait_for_authentication)
+        except BaseException:
+            try:
+                self.stop(close_reason="error")
+            except Exception as stop_error:
+                logger.error(f"Failed to stop session {self.session_id} after a failed start: {stop_error}")
+            raise
 
-        logger.info(f"[Session] {self.session_id} started")
+    def _prepare_started_session(self, wait_for_authentication: bool | None) -> None:
         should_wait = (
             self.request.wait_for_authentication if wait_for_authentication is None else wait_for_authentication
         )
         if should_wait:
-            try:
-                self.wait_for_auth()
-            except BaseException:
-                self.stop(close_reason="error")
-                raise
+            self.wait_for_auth()
 
         if self._open_viewer:
             self.viewer()
@@ -1349,7 +1347,7 @@ class RemoteSession(SyncResource):
         ```python
         import json
         cookies = session.get_cookies() # get the cookies from the session
-        with open("cookies.json", "w") as f:
+        with open("cookies.json", "w", encoding="utf-8") as f:
             json.dump(cookies, f) # save the cookies to a json file
         ```
 
@@ -2377,18 +2375,25 @@ class AsyncRemoteSession:
 
         _deprecated_start_tries(tries)
         self.response = await arun(self.client, _start_flow(self.request))
-        self.storage = self.storage.for_session(self.session_id)
+        # The session now runs, and bills, until it is stopped: if the rest of the start fails,
+        # stop it here, since nothing else would (a direct `start()` has no `async with` block to exit).
+        try:
+            self.storage = self.storage.for_session(self.session_id)
+            logger.info(f"[Session] {self.session_id} started")
+            await self._prepare_started_session(wait_for_authentication)
+        except BaseException:
+            try:
+                await self.stop(close_reason="error")
+            except Exception as stop_error:
+                logger.error(f"Failed to stop session {self.session_id} after a failed start: {stop_error}")
+            raise
 
-        logger.info(f"[Session] {self.session_id} started")
+    async def _prepare_started_session(self, wait_for_authentication: bool | None) -> None:
         should_wait = (
             self.request.wait_for_authentication if wait_for_authentication is None else wait_for_authentication
         )
         if should_wait:
-            try:
-                await self.wait_for_auth()
-            except BaseException:
-                await self.stop(close_reason="error")
-                raise
+            await self.wait_for_auth()
 
         if self._open_viewer:
             await self.viewer()

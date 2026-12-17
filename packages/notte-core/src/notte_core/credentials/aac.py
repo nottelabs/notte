@@ -186,7 +186,9 @@ class AacVault(BaseVault, SyncResource):
             # fails (timed out, denied, not found): the vault's private home holds no other connection
             cache = Path(self._home) / ".access-protocol" / "connection_cache_remote_client.json"
             try:
-                succeeded = len(_AacConnectionCache.model_validate_json(cache.read_text()).connections) > 0
+                succeeded = (
+                    len(_AacConnectionCache.model_validate_json(cache.read_text(encoding="utf-8")).connections) > 0
+                )
             except (OSError, ValidationError):
                 return
         if succeeded:
