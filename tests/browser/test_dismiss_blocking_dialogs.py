@@ -13,7 +13,7 @@ from urllib.parse import quote
 import pytest
 from notte_browser import dialogs, execution
 from notte_browser.dialogs import Dismissal, retries_after_dismissal
-from notte_browser.driver import ElementHandle, Locator, Page
+from notte_browser.driver import ElementHandle, JSHandle, Locator, Page
 from notte_browser.driver import TimeoutError as DriverTimeoutError
 from notte_browser.session import NotteSession
 from notte_browser.window import BrowserWindow
@@ -985,6 +985,35 @@ async def test_a_cancelled_dismissal_cancels_the_control_input(monkeypatch: pyte
         with pytest.raises(asyncio.CancelledError):
             await clicking
         _ = await asyncio.wait_for(cancelled.wait(), 5)
+
+
+async def _stalled() -> None:
+    """A page call that never answers (a handler holds the page)."""
+    _ = await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize("look", ["blocking check", "dialog look"])
+@pytest.mark.asyncio
+async def test_a_handle_cleanup_after_the_deadline_does_not_hold_the_caller(
+    monkeypatch: pytest.MonkeyPatch, look: str
+) -> None:
+    # the page stops answering: the look runs out of time, then its cleanup (disposing the target's handle) starts
+    # after that deadline and must end on its own
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        page = session.window.page
+        _ = await page.goto(_dialog(CLOSE))
+        action = FillAction(selector="css=#q", value="hello")
+        with monkeypatch.context() as patched:
+            patched.setattr(JSHandle, "dispose", lambda _self: _stalled())
+            patched.setattr(ElementHandle, "dispose", lambda _self: _stalled())
+            patched.setattr(page, "evaluate", lambda *_args, **_kwargs: _stalled())
+            patched.setattr(page, "evaluate_handle", lambda *_args, **_kwargs: _stalled())
+            patched.setattr(dialogs, "LOOK_S", 0.5)
+            if look == "blocking check":
+                result = await asyncio.wait_for(dialogs.blocked_by_dialog(session.window, page.locator("#q")), 10)
+                assert result is None
+            else:
+                assert await asyncio.wait_for(dialogs.dismiss_blocking_dialogs(session.window, action), 10) == []
 
 
 def test_only_actions_on_a_selector_are_looked_at() -> None:
