@@ -538,6 +538,9 @@ merge base; a manual run benches the commit it was started on against its merge 
 and never checks out another ref (from the default branch, that code could write its caches). For Jev runners (`notte-local`, `notte-local-html`, `probe-local-jev`), fixture tasks and probes
 must pass in every head run except for decider transport errors, which use the separate infra-miss threshold;
 public tasks and probes fail only on a clear repeat-by-repeat drop against base.
+The workflow pins the Jev decision model for base and head (`TYPESAFE_MODEL` in `act-bench.yml`) instead of the
+moving `~typesafe/jev-latest` alias: an alias move changes results on every commit, as jev-1.16 did to `f2-menu-hover`
+(2026-12-16). Check run records' `decide[].model` before treating such a change as a code regression.
 LLM and scripted task/probe outcomes are report-only. A public site that blocks, shows a CAPTCHA, or redirects
 outside its registrable domain is a site miss with evidence, never a pass. Decider transport errors are infra
 misses (red above 5% of runs, across non-scripted runners). Landing and final-page evidence takes
