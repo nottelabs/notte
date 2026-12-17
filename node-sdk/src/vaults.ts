@@ -43,7 +43,8 @@ function extractHostname(url: string): string {
   const candidates = hasScheme ? [trimmed] : [`https://${trimmed}`];
   for (const candidate of candidates) {
     try {
-      const { hostname } = new URL(candidate);
+      // The DNS root dot (`github.io.`) names the same host, as in Python's `get_root_domain`.
+      const hostname = new URL(candidate).hostname.replace(/\.+$/, '');
       // Python's tldextract yields an empty domain for names starting with a dot.
       if (hostname.length > 0 && !hostname.startsWith('.')) {
         return hostname.toLowerCase();
@@ -74,14 +75,16 @@ export function getRootDomain(url: string): string {
   if (hostname.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
     return hostname;
   }
-  // Public Suffix List (ICANN section, like tldextract's default in Python), so
-  // multi-label suffixes such as `co.uk` or `pvt.k12.ma.us` are handled and the
-  // credential key matches the one the Python SDK derives.
-  const domain = getDomain(hostname, { allowPrivateDomains: false, detectIp: false });
+  // Public Suffix List, ICANN and private sections, so multi-label suffixes such as `co.uk` or
+  // `pvt.k12.ma.us` are handled and tenants of shared hosting suffixes stay apart
+  // (`alice.github.io`, not `github.io`). tldts is pinned to the version built from the list
+  // notte-core ships (`notte_core/data/public_suffix_list.dat`), so the credential key matches
+  // the one the Python SDK derives.
+  const domain = getDomain(hostname, { allowPrivateDomains: true, detectIp: false });
   if (domain) {
     return domain.toLowerCase();
   }
-  // Unknown suffix (intranet names, `localhost`): keep the hostname whole.
+  // Unknown suffix (intranet names, `localhost`) or a suffix host itself (`github.io`): keep the hostname whole.
   return hostname.toLowerCase();
 }
 

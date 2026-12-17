@@ -69,7 +69,7 @@
     }
   },
   "dependencies": {
-    "tldts": "^7.4.18",
+    "tldts": "7.6.9",
     "zod": "^4.6.6"
   },
   "peerDependencies": {
