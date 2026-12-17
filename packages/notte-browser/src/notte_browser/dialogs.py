@@ -10,8 +10,12 @@ The controls are tried in this order, and the next one only when the dialog is s
 
 1. a close, dismiss or decline control ("Close", "×", "Dismiss sign-in info.", "No thanks", "Reject all");
 2. the Escape key, unless the target is inside a popover of the page (a picker the caller opened), which Escape
-   would close too;
+   would close too, or the page is a touch page (a phone has no Escape key);
 3. an accept or acknowledge control ("Accept", "Agree", "Got it", "OK").
+
+A control is clicked with the pointer, or tapped on a touch page (`notte_browser.touch`). A click that cannot land
+in time is sent by script, unless its input was already dispatched (`click_was_delivered`): the page may be handling
+it. Each step is bounded, so a page that stops answering cannot hold the dismissal.
 
 Closing and declining come before accepting: cookies or terms are accepted on the caller's behalf only when the
 dialog offers no other way out. Several dialogs can stack (a promo sheet over a sign-in prompt): up to `MAX_DIALOGS`
@@ -28,11 +32,13 @@ from typing import Literal
 from notte_core.actions import ClickAction, FillAction, InteractionAction
 from notte_core.logging import logger
 
+from notte_browser.click_input import click_was_delivered
 from notte_browser.dom.locate import locate_element
-from notte_browser.driver import ElementHandle, Error, JSHandle
+from notte_browser.driver import ElementHandle, Error, JSHandle, Locator
 from notte_browser.driver import TimeoutError as PlaywrightTimeoutError
 from notte_browser.js import script
 from notte_browser.settle import LONG_GRACE_MS, PageSettle
+from notte_browser.touch import click_or_tap, is_touch_page
 from notte_browser.window import BrowserWindow
 
 _BLOCKING_DIALOG = script("blocking_dialog.js")
@@ -43,12 +49,15 @@ _IS_SHOWN = (
 
 # how long the target is waited for when looked at again (it was located once already)
 LOCATE_MS = 1_000
-# how long a dismiss control's click waits for the control to be clickable before a script click
+# how long a dismiss control's click waits for the control to be clickable before a script click, and how long the
+# script click or the Escape key may take
 CLICK_MS = 2_000
 # how long a dialog gets to go away (a fade-out transition) after a control was used
 GONE_MS = 1_500
 # how long looking at the page for a dialog may take, before the action's own failure stands
 LOOK_S = 5.0
+# how long a click whose pointer cannot reach its element looks for a dialog in the way (`blocked_by_dialog`)
+CHECK_S = 1.0
 _GONE_POLL_S = 0.1
 # the most dialogs dismissed before the action is retried
 MAX_DIALOGS = 3
@@ -113,6 +122,24 @@ def retries_after_dismissal(action: object) -> bool:
     return isinstance(action, (ClickAction, FillAction)) and not action.id and action.selectors is not None
 
 
+async def blocked_by_dialog(window: BrowserWindow, locator: Locator) -> bool:
+    """Whether a dialog the site opened blocks the element of `locator` (`js/blocking_dialog.js`), looked at within
+    `CHECK_S`. False when the page cannot tell in time, or the element is in a frame. A click on an element the pointer
+    cannot reach is then dismissed for rather than sent by script through the dialog."""
+    try:
+        async with asyncio.timeout(CHECK_S):
+            target = await locator.element_handle()
+            try:
+                if await target.owner_frame() != window.page.main_frame:
+                    return False
+                return bool(await window.page.evaluate(f"(target) => ({_BLOCKING_DIALOG})(target) !== null", target))
+            finally:
+                with suppress(Error):
+                    await target.dispose()
+    except (Error, TimeoutError):
+        return False
+
+
 async def _shown(dialog: ElementHandle) -> bool:
     try:
         return bool(await dialog.evaluate(_IS_SHOWN))
@@ -122,34 +149,48 @@ async def _shown(dialog: ElementHandle) -> bool:
 
 
 async def _gone(dialog: ElementHandle) -> bool:
-    """Whether the dialog goes away within `GONE_MS`."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + GONE_MS / 1000
-    while await _shown(dialog):
-        if loop.time() >= deadline:
-            return False
-        await asyncio.sleep(_GONE_POLL_S)
+    """Whether the dialog goes away within `GONE_MS`. A page that does not answer within it still shows the dialog."""
+    try:
+        async with asyncio.timeout(GONE_MS / 1000):
+            while await _shown(dialog):
+                await asyncio.sleep(_GONE_POLL_S)
+    except TimeoutError:
+        return False
     return True
 
 
+async def _script_click(control: ElementHandle) -> None:
+    async with asyncio.timeout(CLICK_MS / 1000):
+        await control.evaluate("(el) => el.click()")
+
+
 async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool) -> None:
-    """Click a dismiss control as a user would, by script when the pointer cannot reach it, and wait for the page's
-    reaction as after any click (a terms dialog's Agree can reload the page). Without `pointer`, the click is by
-    script from the start: a popover of the page that holds the target (a picker the caller opened) closes on a
-    pointer press outside it, and the retried action would then find no target."""
-    settle = await PageSettle.start(window.page, tabs=False)
+    """Click a dismiss control as a user would (a tap on a touch page), by script when the pointer cannot reach it,
+    and wait for the page's reaction as after any click (a terms dialog's Agree can reload the page). A click whose
+    input was dispatched before it timed out is not sent again: the page may be handling it (a consent choice that
+    starts a slow navigation). Without `pointer`, the click is by script from the start: a popover of the page that
+    holds the target (a picker the caller opened) closes on a pointer press outside it, and the retried action would
+    then find no target."""
+    settle = await PageSettle.start(window.page, tabs=False, timeout_ms=LONG_GRACE_MS)
     try:
         if pointer:
             try:
-                await control.click(timeout=CLICK_MS)
-            except PlaywrightTimeoutError:
-                await control.evaluate("(el) => el.click()")
+                await click_or_tap(window.page, control, CLICK_MS)
+            except PlaywrightTimeoutError as error:
+                # a tap that timed out never started (`tap_element`); a click may have dispatched its input
+                if not click_was_delivered(error):
+                    await _script_click(control)
         else:
-            await control.evaluate("(el) => el.click()")
+            await _script_click(control)
         settle.acted()
         await settle.wait(grace_ms=LONG_GRACE_MS, document="requests")
     finally:
         await settle.close()
+
+
+async def _press_escape(window: BrowserWindow) -> None:
+    async with asyncio.timeout(CLICK_MS / 1000):
+        await window.page.keyboard.press("Escape")
 
 
 async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismissal:
@@ -167,6 +208,8 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
     accept_name = str(await found["acceptName"].json_value())
     # a target in a popover the caller opened: no Escape, and clicks by script (see `_click`)
     in_popover = bool(await found["targetInPopover"].json_value())
+    # a phone has no Escape key
+    escape = not in_popover and not await is_touch_page(window.page)
 
     async def use(kind: How, name: str | None, control: ElementHandle | None) -> bool:
         """Use one control (Escape without one) and say whether the dialog went away. It is recorded before it is
@@ -175,10 +218,10 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
         record.tried.append((kind, name))
         try:
             if control is None:
-                await window.page.keyboard.press("Escape")
+                await _press_escape(window)
             else:
                 await _click(window, control, pointer=not in_popover)
-        except Error as e:
+        except (Error, TimeoutError) as e:
             logger.debug(f"Using a dialog's {kind} control failed: {type(e).__name__}")
         if not await _gone(dialog):
             return False
@@ -191,7 +234,7 @@ async def _dismiss(window: BrowserWindow, found: dict[str, JSHandle]) -> Dismiss
         for close, name, kind in zip(closes, names, kinds):
             if await use("decline" if kind == "decline" else "close", name, close):
                 return record
-        if not in_popover and await use("Escape", None, None):
+        if escape and await use("Escape", None, None):
             return record
         if accept is not None:
             _ = await use("accept", accept_name, accept)

@@ -63,8 +63,8 @@ from notte_browser.action_hooks import (
     run_before_click,
 )
 from notte_browser.captcha import solve_captcha
-from notte_browser.click_input import ClickInputReporter
-from notte_browser.dialogs import Dismissal, dismiss_blocking_dialogs, retries_after_dismissal
+from notte_browser.click_input import ClickInputReporter, click_was_delivered
+from notte_browser.dialogs import Dismissal, blocked_by_dialog, dismiss_blocking_dialogs, retries_after_dismissal
 from notte_browser.dom.locate import locate_element, selectors_through_shadow_dom
 from notte_browser.dom.parsing import parse_dom
 from notte_browser.driver import (
@@ -1383,11 +1383,6 @@ async def _find_again(window: BrowserWindow, observed: DomNode, snapshot: Browse
     return await resolve_selectors(matches[0])
 
 
-def _click_was_delivered(error: Exception) -> bool:
-    # The driver's dispatch entry must be a complete call-log line, not text embedded in the selector.
-    return any(line.strip() == "- performing click action" for line in str(error).splitlines())
-
-
 async def _pointer_click(
     locator: Locator, action: InteractionAction, budget: _ActionBudget, idle: IdleCheck | None, *, touch: bool = False
 ) -> bool:
@@ -1419,7 +1414,7 @@ async def _pointer_click(
                 )
                 return True
             except PlaywrightTimeoutError as error:
-                if _click_was_delivered(error):
+                if click_was_delivered(error):
                     return True
                 if left_ms <= slice_ms or idle is None:
                     raise
@@ -1523,6 +1518,21 @@ async def _interact(
                 except PlaywrightTimeoutError as e:
                     logger.warning(f"Failed to click on element: {e}, fallback to js click")
                     js_click = True
+                # With `dismiss_blocking_dialogs`, a click the pointer could not land because a dialog blocks its
+                # element is refused rather than sent by script through the dialog: `execute` dismisses the dialog and
+                # retries the click once. Its input was never dispatched (`_pointer_click`).
+                if (
+                    js_click
+                    and window.options.dismiss_blocking_dialogs
+                    and retries_after_dismissal(action)
+                    and await blocked_by_dialog(window, locator)
+                ):
+                    url = window.page.url
+                    raise _InTheWay(
+                        lambda in_the_way: ActionExecutionError(
+                            action.id, url, reason="Element is covered" + in_the_way
+                        )
+                    )
             if js_click:
                 if js_click_with_input is None:
                     await locator.evaluate(_SYNTHETIC_CLICK, touch, timeout=budget.remaining_ms())
@@ -1686,8 +1696,9 @@ async def execute(
     when nothing blocks the element the way a dialog does.
 
     Only a failure the page refused before it took the input is looked at (`_InTheWay`: a disabled element, a field
-    that did not keep the text). A timeout is not: the click or the Enter key may have reached the page before it,
-    and a dialog shown now can be its result."""
+    that did not keep the text, a click the pointer could not land because a dialog covers its element). A timeout is
+    not: the click or the Enter key may have reached the page before it, and a dialog shown now can be its result.
+    A retried click whose element a dialog still covers fails rather than being sent by script through the dialog."""
     try:
         return await _execute_once(
             window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets

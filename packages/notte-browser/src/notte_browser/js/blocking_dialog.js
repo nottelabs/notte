@@ -4,14 +4,17 @@
 // its center belongs to another element (a backdrop, the dialog itself). The dialog is found as `in_the_way.js` finds
 // it: a visible open `<dialog>`, `role=dialog`, `role=alertdialog` or `aria-modal=true` element that does not contain
 // the target and is over it (the element covering the target is in it, or is a wrapper that holds it and its
-// backdrop), or, for an inert target, the modal one outside the inert part. A banner or a header over the target and
-// another dialog that happens to be shown (a chat panel) are not dialogs that block it.
+// backdrop), or, for an inert target, the modal one beside the inert part (inside the inert element's parent, where
+// a modal that made its siblings inert sits). A banner or a header over the target and another dialog that happens to
+// be shown (a chat panel, a dialog away from a part of the page the page itself made inert) are not dialogs that block
+// it.
 //
 // Returns null when the target is not blocked that way. Otherwise an object with the dialog element, why the target
 // is blocked, a label for the dialog, all its text (what a quoted name is checked against), and its dismiss controls by
 // preference: `close0`, `close1`... (close, dismiss or decline controls, with `closeKinds` saying which of the two)
-// and `accept` (an accept, agree or acknowledge control). Links that lead somewhere and controls that sign in,
-// register, subscribe or open settings are never candidates.
+// and `accept` (an accept, agree or acknowledge control). Links that lead somewhere, controls that sign in, register,
+// subscribe or open settings, and controls that consent to something but are not a plain accept ("Accept selected and
+// close", "Save and close") are never candidates.
 (target) => {
     const DIALOGS = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
     const CONTROLS = 'button, [role="button"], a[href], input[type="button"], input[type="submit"], input[type="reset"]';
@@ -26,6 +29,8 @@
     // the most close and decline controls tried on one dialog
     const MAX_CLOSES = 3;
     const NEVER = /\b(sign|log ?in|login|register|subscribe|account|settings|preferences|customi[sz]e|manage|policy|terms|learn more|more info)\b/;
+    // a choice that is saved or agreed to: never a close, whatever else the name says ("Accept selected and close")
+    const CONSENTS = /\b(accept|agree|allow|consent|save|confirm|submit)\b/;
 
     const visible = (el) =>
         el instanceof Element &&
@@ -83,10 +88,17 @@
     }
     if (dialog === null && covering) dialog = [...covering.querySelectorAll(DIALOGS)].find(blocks) || null;
     if (dialog === null && reason === 'inert') {
+        // a modal makes the parts of the page beside it inert: the dialog sits in the inert element's parent
         const inert = target.closest('[inert]');
+        const beside = inert.parentElement;
         dialog =
             [...document.querySelectorAll(DIALOGS)].find(
-                (el) => blocks(el) && !inert.contains(el) && (el.matches(':modal') || el.getAttribute('aria-modal') === 'true')
+                (el) =>
+                    blocks(el) &&
+                    !inert.contains(el) &&
+                    beside !== null &&
+                    beside.contains(el) &&
+                    (el.matches(':modal') || el.getAttribute('aria-modal') === 'true')
             ) || null;
     }
     if (dialog === null) return null;
@@ -100,13 +112,14 @@
         const name = normalized(accessibleName(el));
         // a control whose name starts with closing closes ("Dismiss sign-in info." closes, whatever else it names)
         if (CLOSE_GLYPHS.has(name) || CLOSE_START.test(name)) {
-            // "Close and sign in" signs in
-            if (!NEVER.test(goesOnTo(name))) closesExact.push(el);
+            // "Close and sign in" signs in, "Close and accept all" accepts
+            const next = goesOnTo(name);
+            if (!NEVER.test(next) && !CONSENTS.test(next)) closesExact.push(el);
         } else if (ACCEPT.test(name)) {
             // before the looser close match: "Accept and close" accepts
             if (accept === null) accept = el;
-        } else if (NEVER.test(name)) {
-            // before the looser close match: "Sign in to close" signs in
+        } else if (NEVER.test(name) || CONSENTS.test(name)) {
+            // before the looser close match: "Sign in to close" signs in, "Accept selected and close" saves a choice
             continue;
         } else if (CLOSE_WORD.test(name)) {
             closesLoose.push(el);
@@ -129,7 +142,11 @@
         // A popover the caller opened that holds the target (a currency picker whose search box is the target) closes
         // on Escape and on a pointer press outside it, as the dialog's controls are: the dismissal then avoids both.
         // A combobox is not one: its input sits in the page (a search box wrapped in `role=combobox`).
-        targetInPopover: targetDialog !== null || target.closest('[role="menu"], [role="listbox"]') !== null,
+        // A native popover (`popover="auto"`) closes the same way.
+        targetInPopover:
+            targetDialog !== null ||
+            target.closest('[role="menu"], [role="listbox"]') !== null ||
+            (CSS.supports('selector(:popover-open)') && target.closest(':popover-open') !== null),
         close0: closes[0] || null,
         close1: closes[1] || null,
         close2: closes[2] || null,
