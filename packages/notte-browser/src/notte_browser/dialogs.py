@@ -143,8 +143,8 @@ async def blocked_by_dialog(window: BrowserWindow, locator: Locator) -> Reason |
                 )
                 return reason
             finally:
-                with suppress(Error):
-                    await target.dispose()
+                # bounded on its own: the deadline above may be over by now
+                await _dispose(target, within_s=CHECK_S)
     except (Error, TimeoutError):
         return None
 
@@ -227,10 +227,10 @@ async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool
                 await settle.close()
 
 
-async def _dispose(*handles: JSHandle | None) -> None:
-    """Dispose of `handles` within `LOOK_S` in all: the page, which a control's handler can hold, answers each."""
+async def _dispose(*handles: JSHandle | None, within_s: float = LOOK_S) -> None:
+    """Dispose of `handles` within `within_s` in all: the page, which a control's handler can hold, answers each."""
     with suppress(TimeoutError):
-        async with asyncio.timeout(LOOK_S):
+        async with asyncio.timeout(within_s):
             for handle in handles:
                 if handle is not None:
                     with suppress(Error):
@@ -311,15 +311,14 @@ async def _look(window: BrowserWindow, action: InteractionAction) -> dict[str, J
             return None
         found = await window.page.evaluate_handle(_BLOCKING_DIALOG, target)
     finally:
-        with suppress(Error):
-            await target.dispose()
+        # bounded on its own: the caller's deadline may be over by now
+        await _dispose(target)
     try:
         if await found.evaluate("(found) => found === null"):
             return None
         return await found.get_properties()
     finally:
-        with suppress(Error):
-            await found.dispose()
+        await _dispose(found)
 
 
 async def dismiss_blocking_dialogs(window: BrowserWindow, action: InteractionAction) -> list[Dismissal]:
