@@ -66,6 +66,8 @@ _LABEL_WORDS = 8
 _LABEL_CHARS = 80
 
 How = Literal["close", "decline", "Escape", "accept"]
+# how a dialog blocks the target: it made the target's part of the page inert, or it is over the target
+Reason = Literal["inert", "covered"]
 
 
 def _cut(text: str) -> str:
@@ -122,22 +124,26 @@ def retries_after_dismissal(action: object) -> bool:
     return isinstance(action, (ClickAction, FillAction)) and not action.id and action.selectors is not None
 
 
-async def blocked_by_dialog(window: BrowserWindow, locator: Locator) -> bool:
-    """Whether a dialog the site opened blocks the element of `locator` (`js/blocking_dialog.js`), looked at within
-    `CHECK_S`. False when the page cannot tell in time, or the element is in a frame. A click on an element the pointer
-    cannot reach is then dismissed for rather than sent by script through the dialog."""
+async def blocked_by_dialog(window: BrowserWindow, locator: Locator) -> Reason | None:
+    """How a dialog the site opened blocks the element of `locator` (`js/blocking_dialog.js`), looked at within
+    `CHECK_S`: `inert` or `covered`. None when no dialog blocks it, the page cannot tell in time, or the element is in a
+    frame. The action is then refused before any input and the dialog dismissed for (`execute`), rather than a click
+    sent by script through the dialog or text typed while the field cannot take focus."""
     try:
         async with asyncio.timeout(CHECK_S):
             target = await locator.element_handle()
             try:
                 if await target.owner_frame() != window.page.main_frame:
-                    return False
-                return bool(await window.page.evaluate(f"(target) => ({_BLOCKING_DIALOG})(target) !== null", target))
+                    return None
+                reason: Reason | None = await window.page.evaluate(
+                    f"(target) => ({_BLOCKING_DIALOG})(target)?.reason ?? null", target
+                )
+                return reason
             finally:
                 with suppress(Error):
                     await target.dispose()
     except (Error, TimeoutError):
-        return False
+        return None
 
 
 async def _shown(dialog: ElementHandle) -> bool:
@@ -185,7 +191,10 @@ async def _click(window: BrowserWindow, control: ElementHandle, *, pointer: bool
         settle.acted()
         await settle.wait(grace_ms=LONG_GRACE_MS, document="requests")
     finally:
-        await settle.close()
+        # its tracker's cleanup runs in the page, which a handler of the click can hold
+        with suppress(TimeoutError):
+            async with asyncio.timeout(CLICK_MS / 1000):
+                await settle.close()
 
 
 async def _press_escape(window: BrowserWindow) -> None:

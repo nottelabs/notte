@@ -3,11 +3,11 @@
 // Blocked means: the target is inside an `inert` subtree (a modal made the rest of the page inert), or the point at
 // its center belongs to another element (a backdrop, the dialog itself). The dialog is found as `in_the_way.js` finds
 // it: a visible open `<dialog>`, `role=dialog`, `role=alertdialog` or `aria-modal=true` element that does not contain
-// the target and is over it (the element covering the target is in it, or is a wrapper that holds it and its
-// backdrop), or, for an inert target, the modal one beside the inert part (inside the inert element's parent, where
-// a modal that made its siblings inert sits). A banner or a header over the target and another dialog that happens to
-// be shown (a chat panel, a dialog away from a part of the page the page itself made inert) are not dialogs that block
-// it.
+// the target and is over it (the element covering the target is in it, is a wrapper that holds it and its backdrop,
+// or is a viewport-wide backdrop beside its modal panel), or, for an inert target, the modal one beside the inert part
+// (inside the inert element's parent, where a modal that made its siblings inert sits). A banner or a header over the
+// target and another dialog that happens to be shown (a chat panel, a dialog away from a part of the page the page
+// itself made inert) are not dialogs that block it.
 //
 // Returns null when the target is not blocked that way. Otherwise an object with the dialog element, why the target
 // is blocked, a label for the dialog, all its text (what a quoted name is checked against), and its dismiss controls by
@@ -31,6 +31,8 @@
     const NEVER = /\b(sign|log ?in|login|register|subscribe|account|settings|preferences|customi[sz]e|manage|policy|terms|learn more|more info)\b/;
     // a choice that is saved or agreed to: never a close, whatever else the name says ("Accept selected and close")
     const CONSENTS = /\b(accept|agree|allow|consent|save|confirm|submit)\b/;
+    // a close named for accepting ("Close (accept all cookies)") accepts
+    const ACCEPTING = /\b(accept|agree|allow|consent)\b/;
 
     const visible = (el) =>
         el instanceof Element &&
@@ -87,6 +89,18 @@
         if (blocks(node)) dialog = node;
     }
     if (dialog === null && covering) dialog = [...covering.querySelectorAll(DIALOGS)].find(blocks) || null;
+    if (dialog === null && covering && covering.parentElement) {
+        // a backdrop over the whole viewport beside its modal panel, both in one overlay ("<div overlay>
+        // <div backdrop/><div role=dialog aria-modal>")
+        const box = covering.getBoundingClientRect();
+        const backdrop = box.width >= window.innerWidth * 0.9 && box.height >= window.innerHeight * 0.9;
+        if (backdrop) {
+            dialog =
+                [...covering.parentElement.children].find(
+                    (el) => el !== covering && blocks(el) && (el.matches(':modal') || el.getAttribute('aria-modal') === 'true')
+                ) || null;
+        }
+    }
     if (dialog === null && reason === 'inert') {
         // a modal makes the parts of the page beside it inert: the dialog sits in the inert element's parent
         const inert = target.closest('[inert]');
@@ -112,9 +126,9 @@
         const name = normalized(accessibleName(el));
         // a control whose name starts with closing closes ("Dismiss sign-in info." closes, whatever else it names)
         if (CLOSE_GLYPHS.has(name) || CLOSE_START.test(name)) {
-            // "Close and sign in" signs in, "Close and accept all" accepts
+            // "Close and sign in" signs in, "Close and accept all" and "Close (accept all cookies)" accept
             const next = goesOnTo(name);
-            if (!NEVER.test(next) && !CONSENTS.test(next)) closesExact.push(el);
+            if (!NEVER.test(next) && !CONSENTS.test(next) && !ACCEPTING.test(name)) closesExact.push(el);
         } else if (ACCEPT.test(name)) {
             // before the looser close match: "Accept and close" accepts
             if (accept === null) accept = el;

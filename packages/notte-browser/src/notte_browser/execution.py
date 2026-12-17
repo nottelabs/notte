@@ -1525,7 +1525,7 @@ async def _interact(
                     js_click
                     and window.options.dismiss_blocking_dialogs
                     and retries_after_dismissal(action)
-                    and await blocked_by_dialog(window, locator)
+                    and await blocked_by_dialog(window, locator) is not None
                 ):
                     url = window.page.url
                     raise _InTheWay(
@@ -1546,6 +1546,20 @@ async def _interact(
                             await element.dispose()
 
         case FillAction(value=value):
+            # With `dismiss_blocking_dialogs`, a field a dialog made inert is refused before typing: it cannot take
+            # focus, so the keys would go to the dialog's own field, or an append would change nothing and succeed.
+            # `execute` dismisses the dialog and retries the fill once.
+            if (
+                window.options.dismiss_blocking_dialogs
+                and retries_after_dismissal(action)
+                and await blocked_by_dialog(window, locator) == "inert"
+            ):
+                url = window.page.url
+                raise _InTheWay(
+                    lambda in_the_way: ActionExecutionError(
+                        "fill", url, reason="The field cannot take input" + in_the_way
+                    )
+                )
             in_editing_host: bool = await locator.evaluate(_FOCUS_EDITING_HOST, timeout=budget.remaining_ms())
             slider = await locator.evaluate(_SLIDER_VALUE, timeout=budget.remaining_ms())
             if slider is not None:

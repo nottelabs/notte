@@ -143,7 +143,8 @@ async def test_a_dialog_without_a_known_control_leaves_the_failure_as_it_was(on:
         state = await _state(session)
 
     assert not result.success
-    assert "The field stayed empty after typing" in result.message
+    # on: the field the dialog made inert is refused before typing
+    assert ("The field cannot take input" if on else "The field stayed empty after typing") in result.message
     if on:
         # Escape was pressed (the page ignores it); the links and the unknown control were not clicked
         assert (
@@ -598,6 +599,58 @@ async def test_a_dialog_on_a_touch_page_is_tapped_and_never_gets_escape() -> Non
     assert state == {"dismissed": "agree", "touched": "1", "value": "hello"}
     assert "Escape" not in result.message, result.message
     assert "accepted by its accept control 'Agree'" in result.message, result.message
+
+
+@pytest.mark.asyncio
+async def test_a_backdrop_beside_its_modal_panel_is_dismissed_for() -> None:
+    # one overlay holds the backdrop and the panel side by side: the hit test returns the backdrop
+    page = _url(
+        "<button id=\"go\" onclick=\"document.body.dataset.clicked = event.isTrusted ? 'pointer' : 'script'\">Go</button>"
+        f'<div id="overlay"><div {BACKDROP}></div>'
+        '<div role="dialog" aria-modal="true" style="position:fixed;top:30%;left:30%;width:200px;height:100px">'
+        '<h2>Welcome</h2><button aria-label="Close"'
+        " onclick=\"document.body.dataset.dismissed = 'close'; overlay.remove()\">X</button></div></div>"
+    )
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(page)
+        result = await session.aexecute(ClickAction(selector="css=#go", timeout=5000), raise_on_failure=False)
+        state = await session.window.page.evaluate("() => ({...document.body.dataset})")
+
+    assert result.success, result.message
+    assert state == {"dismissed": "close", "clicked": "pointer"}
+
+
+@pytest.mark.parametrize("clear", [True, False], ids=["replace", "append"])
+@pytest.mark.asyncio
+async def test_a_field_a_dialog_made_inert_gets_no_keys_before_the_dialog_is_dismissed(clear: bool) -> None:
+    # the dialog's own field has the focus: keys sent to the inert field would go there, and an append changes nothing
+    field = '<input id="email" autofocus oninput="document.body.dataset.email = this.value">'
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(field + CLOSE))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", clear_before_fill=clear, timeout=3000),
+            raise_on_failure=False,
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "close", "value": "hello"}
+    assert "closed by its close control 'Close welcome modal'" in result.message, result.message
+
+
+@pytest.mark.asyncio
+async def test_a_close_named_for_accepting_is_not_pressed_before_declining() -> None:
+    accepting = "<button onclick=\"dismiss('accept all')\">Close (accept all cookies)</button>"
+    reject = "<button onclick=\"dismiss('reject all')\">Reject all</button>"
+    async with NotteSession(headless=True, dismiss_blocking_dialogs=True) as session:
+        _ = await session.window.page.goto(_dialog(accepting + reject, links=""))
+        result = await session.aexecute(
+            FillAction(selector="css=#q", value="hello", timeout=3000), raise_on_failure=False
+        )
+        state = await _state(session)
+
+    assert result.success, result.message
+    assert state == {"dismissed": "reject all", "value": "hello"}
 
 
 def test_only_actions_on_a_selector_are_looked_at() -> None:
