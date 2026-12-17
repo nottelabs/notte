@@ -407,7 +407,14 @@ describe('getRootDomain uses the public suffix list', () => {
     ['https://portal.example.com.au', 'example.com.au'],
     ['https://www.parliament.gov.uk/', 'parliament.gov.uk'],
     ['https://school.pvt.k12.ma.us/', 'school.pvt.k12.ma.us'],
-    ['https://alice.github.io/', 'github.io'], // ICANN section only, like tldextract's default in Python
+    // private section too, like the Python SDK: shared hosting tenants are separate sites
+    ['https://alice.github.io/', 'alice.github.io'],
+    ['https://docs.alice.github.io/', 'alice.github.io'],
+    ['https://bob-attacker.github.io/login', 'bob-attacker.github.io'],
+    ['https://myapp.vercel.app', 'myapp.vercel.app'],
+    ['https://tenant1.netlify.app', 'tenant1.netlify.app'],
+    ['https://app1.herokuapp.com', 'app1.herokuapp.com'],
+    ['https://github.io/', 'github.io'],
     ['https://Mixed.Case.Example.COM', 'example.com'],
     ['https://intranet-host/', 'intranet-host'],
     ['https://localhost:8000/', 'localhost'],

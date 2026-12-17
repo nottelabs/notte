@@ -14,7 +14,9 @@ def _domain_extractor() -> "tldextract.TLDExtract":
     import tldextract
 
     # The public suffix list snapshot bundled with tldextract: no download on first use and no cache directory.
-    return tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
+    # Its private section keeps tenants of shared hosting suffixes apart: `alice.github.io` and
+    # `bob.github.io` are different sites, and a credential stored for one must not match the other.
+    return tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), include_psl_private_domains=True)
 
 
 def clean_url(url: str) -> str:
@@ -56,15 +58,24 @@ def is_valid_url(url: str, check_reachability: bool = True) -> bool:
 def get_root_domain(url: str) -> str:
     """Get the root domain of a URL.
 
+    The registrable domain uses both sections of the public suffix list, so a tenant of a shared
+    hosting suffix is its own root domain ("alice.github.io", not "github.io"). A private suffix
+    host itself ("https://github.io") is its own root domain.
+
     Args:
-        str: The root domain extracted from the URL (e.g., "example.com" from "https://www.example.com/path").
-        Returns an empty string for malformed URLs that start with a dot.
+        url: The URL to read the domain from.
 
     Returns:
-        the root domain of the URL
+        The root domain of the URL (e.g., "example.com" from "https://www.example.com/path"),
+        or an empty string for malformed URLs that start with a dot.
     """
     extracted = _domain_extractor()(url)
     if len(extracted.domain) == 0:
+        # A private suffix is also a host of its own (github.io): keep it whole, distinct from its tenants.
+        from tldextract.remote import lenient_netloc
+
+        if extracted.is_private and not lenient_netloc(url).startswith("."):
+            return extracted.suffix
         return ""
     extracted = ".".join((extracted.domain, extracted.suffix))
     if extracted[-1] == ".":

@@ -126,6 +126,44 @@ class TestBitwardenVaultGetCredentials:
         assert vault.has_credential("https://gist.github.com/other")
         assert not vault.has_credential("https://unknown-site.com")
 
+    @pytest.mark.parametrize(
+        ("stored", "page"),
+        [
+            ("https://alice.github.io", "https://bob-attacker.github.io/login"),
+            ("https://myapp.vercel.app/login", "https://evil.vercel.app/login"),
+            ("https://tenant1.netlify.app", "https://tenant2.netlify.app"),
+            ("https://app1.herokuapp.com", "https://app2.herokuapp.com"),
+            ("https://alice.github.io", "https://github.io"),
+        ],
+    )
+    def test_shared_hosting_tenants_do_not_share_credentials(self, client: MagicMock, stored: str, page: str) -> None:
+        value = {"url": stored, "password": "tenant-pass", "mfa_secret": SEED}  # pragma: allowlist secret
+        tenant = _secret("Tenant", json.dumps(value))
+        client.secrets.return_value.get_by_ids.return_value.data.data = [tenant]
+        with patch("bitwarden_sdk.BitwardenClient", return_value=client):
+            with BitwardenVault(access_token="test", organization_id=ORG_ID) as vault:
+                assert vault.get_credentials(page) is None
+                assert not vault.has_credential(page)
+                with pytest.raises(ValueError, match="No credentials found"):
+                    vault.delete_credentials(page)
+                client.secrets.return_value.delete.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("stored", "page"),
+        [
+            ("https://alice.github.io", "https://alice.github.io/repo/login"),
+            ("https://myapp.vercel.app/login", "https://preview.myapp.vercel.app"),
+            ("https://www.example.com", "https://login.example.com"),
+            ("http://example.com/login", "https://example.com/login"),
+        ],
+    )
+    def test_same_site_pages_still_share_credentials(self, client: MagicMock, stored: str, page: str) -> None:
+        site = _secret("Site", json.dumps({"url": stored, "password": "site-pass"}))  # pragma: allowlist secret
+        client.secrets.return_value.get_by_ids.return_value.data.data = [site]
+        with patch("bitwarden_sdk.BitwardenClient", return_value=client):
+            with BitwardenVault(access_token="test", organization_id=ORG_ID) as vault:
+                assert vault.get_credentials(page) == {"password": "site-pass"}  # pragma: allowlist secret
+
     def test_turns_mfa_secret_into_a_code(self, vault: BitwardenVault) -> None:
         creds = asyncio.run(vault.get_credentials_async("https://notte.cc"))
         assert creds is not None

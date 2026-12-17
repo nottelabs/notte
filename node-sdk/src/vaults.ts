@@ -74,14 +74,15 @@ export function getRootDomain(url: string): string {
   if (hostname.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
     return hostname;
   }
-  // Public Suffix List (ICANN section, like tldextract's default in Python), so
-  // multi-label suffixes such as `co.uk` or `pvt.k12.ma.us` are handled and the
-  // credential key matches the one the Python SDK derives.
-  const domain = getDomain(hostname, { allowPrivateDomains: false, detectIp: false });
+  // Public Suffix List, ICANN and private sections (like the Python SDK's extractor), so
+  // multi-label suffixes such as `co.uk` or `pvt.k12.ma.us` are handled, tenants of shared
+  // hosting suffixes stay apart (`alice.github.io`, not `github.io`), and the credential key
+  // matches the one the Python SDK derives.
+  const domain = getDomain(hostname, { allowPrivateDomains: true, detectIp: false });
   if (domain) {
     return domain.toLowerCase();
   }
-  // Unknown suffix (intranet names, `localhost`): keep the hostname whole.
+  // Unknown suffix (intranet names, `localhost`) or a suffix host itself (`github.io`): keep the hostname whole.
   return hostname.toLowerCase();
 }
 
