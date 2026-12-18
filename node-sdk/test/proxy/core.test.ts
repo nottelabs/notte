@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleProxyRequest } from '@/proxy/core';
 import type { NotteProxyConfig } from '@/proxy/types';
@@ -705,6 +707,315 @@ describe('handleProxyRequest', () => {
 
       const calledUrl = vi.mocked(globalThis.fetch).mock.calls[0]?.[0] as string;
       expect(calledUrl).toBe('https://custom.api.com/sessions');
+    });
+  });
+
+  describe('redirect handling', () => {
+    it.each([
+      ['GET /sessions', 'sessions', ['sessions'], 307],
+      ['GET /sessions/{id}/files/{file_id}', 'sessions/s1/files/f1', ['sessions', 's1', 'files', 'f1'], 307],
+      ['GET /sessions 302', 'sessions', ['sessions'], 302],
+    ])('strips auth and sensitive headers on cross-origin redirect for %s', async (_label, path, segments, status) => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status, headers: { location: 'https://storage.example.com/object?sig=1' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest(path, { headers: { cookie: 'session=secret' } }),
+        segments,
+        baseConfig({
+          forwardHeaders: ['content-type', 'accept', 'cookie'],
+          onBeforeRequest: ({ headers }) => {
+            headers.set('Proxy-Authorization', 'Basic secret');
+            headers.set('Host', 'mock-api.notte.cc');
+          },
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+      const hopHeaders = vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.headers as Headers;
+      expect(hopHeaders.has('Authorization')).toBe(false);
+      expect(hopHeaders.has('Proxy-Authorization')).toBe(false);
+      expect(hopHeaders.has('Cookie')).toBe(false);
+      expect(hopHeaders.has('Host')).toBe(false);
+      expect(hopHeaders.has('x-notte-api-key')).toBe(false);
+      expect(vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.redirect).toBe('manual');
+    });
+
+    it('preserves x-notte-api-key and replays body on hop-0 function execution 307, then strips it on hop 1', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'https://runner.example.com/execute' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'https://runner.example.com/second' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const payload = JSON.stringify({ variables: { city: 'Paris' } });
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: payload }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+
+      const hop1Init = vi.mocked(globalThis.fetch).mock.calls[1]?.[1] as RequestInit;
+      const hop1Headers = hop1Init.headers as Headers;
+      expect(hop1Headers.has('Authorization')).toBe(false);
+      expect(hop1Headers.get('x-notte-api-key')).toBe('test-api-key');
+      expect(new TextDecoder().decode(hop1Init.body as Uint8Array)).toBe(payload);
+
+      const hop2Headers = vi.mocked(globalThis.fetch).mock.calls[2]?.[1]?.headers as Headers;
+      expect(hop2Headers.has('Authorization')).toBe(false);
+      expect(hop2Headers.has('x-notte-api-key')).toBe(false);
+    });
+
+    it('strips x-notte-api-key on cross-origin 307 for POST /functions/{id}/runs/create', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'https://other.example.com/create' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/create', { method: 'POST' }),
+        ['functions', 'fn-1', 'runs', 'create'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(200);
+      const hopHeaders = vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.headers as Headers;
+      expect(hopHeaders.has('Authorization')).toBe(false);
+      expect(hopHeaders.has('x-notte-api-key')).toBe(false);
+    });
+
+    it('converts POST to GET and strips credentials on cross-origin 303', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 303, headers: { location: 'https://other.example.com/result' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: '{}' }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(200);
+      const hopInit = vi.mocked(globalThis.fetch).mock.calls[1]?.[1] as RequestInit;
+      const hopHeaders = hopInit.headers as Headers;
+      expect(hopInit.method).toBe('GET');
+      expect(hopInit.body).toBeUndefined();
+      expect(hopHeaders.has('content-type')).toBe(false);
+      expect(hopHeaders.has('Authorization')).toBe(false);
+      expect(hopHeaders.has('x-notte-api-key')).toBe(false);
+    });
+
+    it('keeps credentials on a hop-0 same-origin redirect', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 308, headers: { location: 'https://mock-api.notte.cc/v2/sessions' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+
+      expect(response.status).toBe(200);
+      const hopHeaders = vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.headers as Headers;
+      expect(hopHeaders.get('Authorization')).toBe('Bearer test-api-key');
+      expect(hopHeaders.get('x-notte-api-key')).toBe('test-api-key');
+    });
+
+    it('strips x-notte-api-key when an HTTPS API redirects a function run to http loopback', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'http://localhost:8000/execute' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: '{}' }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(200);
+      const hopHeaders = vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.headers as Headers;
+      expect(hopHeaders.has('Authorization')).toBe(false);
+      expect(hopHeaders.has('x-notte-api-key')).toBe(false);
+    });
+
+    it('refuses plaintext http redirects to non-loopback hosts', async () => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status: 307, headers: { location: 'http://insecure.example.com/steal' } }),
+      );
+
+      const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const body = await response.json();
+      expect(body.details).toContain('insecure URL');
+    });
+
+    it('refuses redirects containing URL credentials', async () => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status: 307, headers: { location: 'https://user:pass@other.example.com/steal' } }),
+      );
+
+      const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const body = await response.json();
+      expect(body.details).toContain('URL credentials');
+    });
+
+    it('caps redirect chains at 10 hops', async () => {
+      vi.mocked(globalThis.fetch).mockImplementation(async () =>
+        new Response('', { status: 307, headers: { location: 'https://mock-api.notte.cc/sessions' } }),
+      );
+
+      const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(11);
+      const body = await response.json();
+      expect(body.details).toContain('Too many API redirects');
+    });
+
+    it('returns 502 when a streamed non-handoff body receives a 307', async () => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status: 307, headers: { location: 'https://other.example.com/start' } }),
+      );
+
+      const response = await handleProxyRequest(
+        makeRequest('sessions/start', { method: 'POST', body: '{}' }),
+        ['sessions', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const body = await response.json();
+      expect(body.details).toContain('streamed request body');
+    });
+
+    it('does not leak x-notte-api-key over real fetch across local HTTP servers', async () => {
+      globalThis.fetch = originalFetch;
+
+      let received: {
+        method: string | undefined;
+        apiKey: string | string[] | undefined;
+        authorization: string | string[] | undefined;
+        body: string;
+      } | null = null;
+
+      const target = http.createServer((req, res) => {
+        let body = '';
+        req.on('data', chunk => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          received = {
+            method: req.method,
+            apiKey: req.headers['x-notte-api-key'],
+            authorization: req.headers.authorization,
+            body,
+          };
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+        });
+      });
+
+      const listen = (server: http.Server) =>
+        new Promise<number>(resolve => {
+          server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
+        });
+
+      const targetPort = await listen(target);
+      const api = http.createServer((req, res) => {
+        req.resume();
+        req.on('end', () => {
+          res.writeHead(307, { location: `http://127.0.0.1:${targetPort}/hop` });
+          res.end();
+        });
+      });
+      const apiPort = await listen(api);
+
+      try {
+        const getResponse = await handleProxyRequest(
+          makeRequest('sessions'),
+          ['sessions'],
+          baseConfig({ apiUrl: `http://127.0.0.1:${apiPort}` }),
+        );
+        expect(getResponse.status).toBe(200);
+        expect(received).toEqual({
+          method: 'GET',
+          apiKey: undefined,
+          authorization: undefined,
+          body: '',
+        });
+
+        received = null;
+        const payload = JSON.stringify({ variables: { run: 1 } });
+        const postResponse = await handleProxyRequest(
+          makeRequest('functions/fn-1/runs/start', { method: 'POST', body: payload }),
+          ['functions', 'fn-1', 'runs', 'start'],
+          baseConfig({ apiUrl: `http://127.0.0.1:${apiPort}` }),
+        );
+        expect(postResponse.status).toBe(200);
+        expect(received).toEqual({
+          method: 'POST',
+          apiKey: 'test-api-key',
+          authorization: undefined,
+          body: payload,
+        });
+      } finally {
+        api.closeAllConnections();
+        target.closeAllConnections();
+        await Promise.all([
+          new Promise<void>(resolve => api.close(() => resolve())),
+          new Promise<void>(resolve => target.close(() => resolve())),
+        ]);
+      }
     });
   });
 });
