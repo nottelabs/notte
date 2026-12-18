@@ -1,4 +1,5 @@
 {
+  "autoReview": [],
   "rules": [
     {
       "id": "sdk-parity",
