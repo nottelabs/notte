@@ -1,7 +1,8 @@
 import functools
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -43,6 +44,9 @@ def clean_url(url: str) -> str:
     return base
 
 
+_MALFORMED_PERCENT_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
+
+
 def is_valid_url(url: str, check_reachability: bool = True, timeout: float = 10.0) -> bool:
     """Check if the given URL is valid and points to a website.
 
@@ -60,7 +64,10 @@ def is_valid_url(url: str, check_reachability: bool = True, timeout: float = 10.
         hostname = parsed_url.hostname
         if parsed_url.scheme not in ["http", "https"] or not hostname:
             return False
-        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F or c in '<>"%\\^|{}`' for c in hostname):
+        if _MALFORMED_PERCENT_ESCAPE.search(hostname):
+            return False
+        decoded_hostname = unquote(hostname, errors="strict") if "%" in hostname else hostname
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F or c in '<>"%\\^|{}`' for c in decoded_hostname):
             return False
         _ = parsed_url.port
 

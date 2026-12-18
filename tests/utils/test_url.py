@@ -179,6 +179,7 @@ def test_every_rule_of_the_shipped_list_is_applied() -> None:
         "http://127.0.0.1:8000/ok",
         "http://[::1]:8000/",
         "https://bücher.example/path",
+        "https://b%C3%BCcher.example/path",
     ],
 )
 def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
@@ -197,6 +198,9 @@ def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
         "http://exa mple.com",
         "http://bad<host>.com",
         "http://bad`host.com",
+        "https://bad%20host.example",
+        "https://bad%ZZhost.example",
+        "https://bad%C3host.example",
         "https://example.com:notaport",
         "https://example.com:99999",
         "ftp://example.com",
