@@ -54,7 +54,7 @@ RESOURCES = {
     "search": ("Search", "Search the web."),
     "data": (
         "Data APIs",
-        "Structured data endpoints: products, companies, people, maps, news, YouTube, monitors and more.",
+        "Structured data endpoints: products, companies, people, maps, news, monitors and more.",
     ),
     "anything": ("Anything", "Start an Anything API run."),
     "payments": ("Payments", "Connect payment methods and manage agent payments."),
@@ -591,6 +591,11 @@ def main():
                 t = heading.group(1).strip()
             sections.append(with_examples(sec, method, path, op))
             rows.append(f"| {method.upper()} | `{path}` | [{t}](#{slug(t)}) |")
+        if res == "data":
+            # Keep the previous section anchor for bookmarks without listing a retired operation.
+            sections.append(
+                "## YouTube endpoint\n\nSee [YouTube retirement](/docs/data#youtube-retirement) for migration advice."
+            )
         related = ["reference/api"] + RELATED.get(res, []) + ["reference/errors"]
         fm = "\n".join(
             [

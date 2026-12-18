@@ -363,10 +363,6 @@
                 {
                   "title": "Company news",
                   "path": "data/news"
-                },
-                {
-                  "title": "YouTube",
-                  "path": "data/youtube"
                 }
               ]
             }
