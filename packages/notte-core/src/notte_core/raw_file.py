@@ -1,6 +1,7 @@
 import datetime as dt
 import mimetypes
 import re
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -74,21 +75,41 @@ def get_file_ext(headers: dict[str, Any] | None, url: str | None) -> str | None:
     return None
 
 
+def sanitize_download_filename(filename: str) -> str | None:
+    """Return a single safe basename across POSIX and Windows, or None if unsafe."""
+    cleaned = "".join(ch for ch in filename if ch.isprintable()).strip()
+    if not cleaned:
+        return None
+
+    while True:
+        next_name = PureWindowsPath(PurePosixPath(cleaned).name).name.strip()
+        if next_name == cleaned:
+            break
+        cleaned = next_name
+
+    if not cleaned or cleaned.strip(" .") == "" or cleaned.split(":", 1)[0].strip(" .") == "":
+        return None
+    if "/" in cleaned or "\\" in cleaned or "\x00" in cleaned:
+        return None
+    return cleaned
+
+
 def get_filename(headers: dict[str, Any], url: str) -> str:
-    match: re.Match[str] | None = None
+    raw_name: str | None = None
 
     if "content-disposition" in headers:
         match = re.search('filename="(.+)"', headers["content-disposition"])
+        if match:
+            raw_name = sanitize_download_filename(match.group(1))
 
-    if match:
-        filename = match.group(1)
-        filename = filename.replace("/", "-")
-    else:
+    if raw_name is None:
         host = urlparse(url).hostname
         ext = get_file_ext(headers, url)
-        filename = (host or "") + (f".{ext}" if ext else "")
+        fallback = (host or "") + (f".{ext}" if ext else "")
+        raw_name = sanitize_download_filename(fallback) or ""
+
     now = dt.datetime.now(dt.timezone.utc)
-    filename = f"{now.strftime('%Y_%m_%d_%H_%M_%S')}-{filename}"
+    filename = f"{now.strftime('%Y_%m_%d_%H_%M_%S')}-{raw_name}"
     return filename
 
 

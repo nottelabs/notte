@@ -12,7 +12,12 @@ from typing import TYPE_CHECKING, Any, cast
 
 from notte_core.actions import DownloadFileAction, UploadFileAction
 from notte_core.logging import logger
-from notte_core.raw_file import DEFAULT_RAW_FILE_SELECTORS, get_file_ext, get_filename
+from notte_core.raw_file import (
+    DEFAULT_RAW_FILE_SELECTORS,
+    get_file_ext,
+    get_filename,
+    sanitize_download_filename,
+)
 from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 
@@ -104,6 +109,19 @@ async def _resolve_locator_frame(locator: Locator) -> Frame:
 def _should_persist_download(*, manually_fetched: bool, captures_browser_downloads: bool) -> bool:
     """Return whether the file helper owns persistence for a downloaded file."""
     return manually_fetched or not captures_browser_downloads
+
+
+def _resolve_download_path(download_dir: str, filename: str) -> Path:
+    """Sanitize a download filename and ensure the resolved path stays inside `download_dir`."""
+    safe_name = sanitize_download_filename(filename)
+    if safe_name is None:
+        raise FailedToDownloadFileError()
+    download_root = Path(download_dir).resolve()
+    file_path = Path(download_dir) / safe_name
+    resolved = file_path.resolve()
+    if resolved == download_root or not resolved.is_relative_to(download_root):
+        raise FailedToDownloadFileError()
+    return file_path
 
 
 async def _evaluate_blob_expression(
@@ -243,8 +261,8 @@ async def download_file(
     manually_fetched = is_raw_file(window)
     if manually_fetched:
         file_content, filename = await download_raw_file(window)
-        logger.info(f"Saving raw file with this filename: {filename}")
-        file_path = Path(storage.download_dir) / filename
+        file_path = _resolve_download_path(storage.download_dir, filename)
+        logger.info(f"Saving raw file with this filename: {file_path.name}")
         with open(file_path, "wb") as f:
             _ = f.write(file_content)
 
@@ -308,11 +326,9 @@ async def download_file(
 
         # Sanitize: Playwright does not strip path separators from
         # Content-Disposition-derived filenames, so a malicious
-        # header can escape download_dir. Take basename only.
-        safe_name = Path(download.suggested_filename).name
-        if not safe_name:
-            raise FailedToDownloadFileError()
-        file_path = Path(storage.download_dir) / safe_name
+        # header can escape download_dir. Take basename only and
+        # verify the resolved path stays inside download_dir.
+        file_path = _resolve_download_path(storage.download_dir, download.suggested_filename)
         with open(file_path, "wb") as f:
             _ = f.write(file_bytes)
 
