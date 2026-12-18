@@ -76,6 +76,12 @@ def test_get_file_ext(url: str | None, expected_extension: str | None) -> None:
             "https://example.com/download",
             r"^2023_02_13_23_31_30-a\.pdf$",
         ),
+        # Test with escaped quotes inside filename and a following quoted parameter
+        (
+            {"content-disposition": r'attachment; filename="Budget \"Final\".pdf"; x="b"'},
+            "https://example.com/download",
+            r"^2023_02_13_23_31_30-Budget _Final_\.pdf$",
+        ),
         # Test with dot-only traversal filename - falls back to URL
         (
             {"content-disposition": r'attachment; filename="..\.."', "content-type": "application/pdf"},

@@ -98,9 +98,9 @@ def get_filename(headers: dict[str, Any], url: str) -> str:
     raw_name: str | None = None
 
     if "content-disposition" in headers:
-        match = re.search('filename="([^"]+)"', headers["content-disposition"])
+        match = re.search(r'filename="((?:\\.|[^"\\])+)"', headers["content-disposition"])
         if match:
-            raw_name = sanitize_download_filename(match.group(1))
+            raw_name = sanitize_download_filename(match.group(1).replace(r"\"", "_"))
 
     if raw_name is None:
         host = urlparse(url).hostname
