@@ -70,6 +70,12 @@ def test_get_file_ext(url: str | None, expected_extension: str | None) -> None:
             "https://example.com/download",
             r"^2023_02_13_23_31_30-evil\.txt$",
         ),
+        # Test with a quoted parameter following filename - stops at closing quote
+        (
+            {"content-disposition": 'attachment; filename="a.pdf"; x="b"'},
+            "https://example.com/download",
+            r"^2023_02_13_23_31_30-a\.pdf$",
+        ),
         # Test with dot-only traversal filename - falls back to URL
         (
             {"content-disposition": r'attachment; filename="..\.."', "content-type": "application/pdf"},
@@ -111,6 +117,12 @@ def test_get_file_ext(url: str | None, expected_extension: str | None) -> None:
             {"content-disposition": 'inline; filename="report (final).xlsx"'},
             "https://example.com/reports",
             r"^2023_02_13_23_31_30-report \(final\)\.xlsx$",
+        ),
+        # Test IPv6 URL fallback preserves inferred extension without colons
+        (
+            {"content-type": "application/pdf"},
+            "https://[2001:db8::1]/report.pdf",
+            r"^2023_02_13_23_31_30-file\.pdf$",
         ),
         # Test with PNG content type
         (
@@ -166,6 +178,7 @@ def test_get_filename_patterns(
         ("/", None),
         ("\\", None),
         ("C:", None),
+        ("ab:c.txt", None),
         ("..:stream", None),
     ],
 )
