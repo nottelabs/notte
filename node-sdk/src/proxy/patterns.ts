@@ -48,7 +48,6 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^data\/webhooks\/deliveries\/[^\/]+$/, // /data/webhooks/deliveries/{delivery_id}
   /^data\/webhooks\/deliveries\/[^\/]+\/attempts$/, // /data/webhooks/deliveries/{delivery_id}/attempts
   /^data\/webhooks\/deliveries\/[^\/]+\/retry$/, // /data/webhooks/deliveries/{delivery_id}/retry
-  /^data\/youtube\/extract$/, // /data/youtube/extract
 
   // Extensions endpoints
   /^extensions$/, // /extensions
