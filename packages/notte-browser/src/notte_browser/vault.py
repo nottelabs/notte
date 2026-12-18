@@ -808,9 +808,14 @@ async def _start_frame_watch(
             await watch.close()
             raise
     if type(frame).__module__.startswith("patchright."):
-        raw_val = cast(_JsonValue, await frame.evaluate(f"() => {expr}"))
-        readings, viewport, _ = _parse_frame_payload(raw_val)
-        return readings, viewport, _FrameWatchHandle(frame, token)
+        watch = _FrameWatchHandle(frame, token)
+        try:
+            raw_val = cast(_JsonValue, await frame.evaluate(f"() => {expr}"))
+            readings, viewport, _ = _parse_frame_payload(raw_val)
+            return readings, viewport, watch
+        except BaseException:
+            await watch.close()
+            raise
     readings, viewport, _ = await _read_frame_inputs(frame)
     return readings, viewport, None
 

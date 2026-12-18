@@ -2824,7 +2824,7 @@ async def test_finish_verified_typing_timeout_raises_instead_of_succeeding(
         never: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         return await never
 
-    monkeypatch.setattr(exec_mod, "_VERIFIED_READBACK_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(exec_mod, "_VERIFIED_READBACK_TIMEOUT_S", 0.5)
     monkeypatch.setattr(exec_mod, "is_touch_page", _stalled_touch)
 
     async with NotteSession(headless=True, vault=vault) as session:
@@ -2836,3 +2836,52 @@ async def test_finish_verified_typing_timeout_raises_instead_of_succeeding(
         assert res.success is False
         assert isinstance(res.exception, ActionExecutionError)
         assert "Timed out finishing typing" in str(res.exception)
+
+
+@pytest.mark.asyncio
+async def test_patchright_watch_setup_cancellation_cleans_up_watchers() -> None:
+    """Diffrey R4 #1: Cancellation after Patchright installs a watcher still stops and deletes it."""
+    origin_a = "https://victim.example.com/cancel-watch"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: f'<body><input id="pw" type="password" value="{SECRET_PASSWORD}" /></body>',
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+    _ = await vault.get_credentials_async(origin_a)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        page = session.window.page
+        await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page.goto(origin_a, wait_until="load")
+        frame = page.main_frame
+
+        orig_evaluate = frame.evaluate
+        installed = asyncio.Event()
+        release = asyncio.Event()
+        first_call = True
+
+        async def _eval_cancel_after_install(
+            expression: str,
+        ) -> vault_module._JsonValue:  # pyright: ignore[reportPrivateUsage]
+            nonlocal first_call
+            res = await orig_evaluate(expression)
+            if first_call and "__notteMaskWatches" in expression:
+                first_call = False
+                installed.set()
+                await release.wait()
+            return res
+
+        frame.evaluate = _eval_cancel_after_install  # type: ignore[method-assign]
+        try:
+            task = asyncio.create_task(
+                vault_module._start_frame_watch(frame)  # pyright: ignore[reportPrivateUsage]
+            )
+            await installed.wait()
+            # Watcher is now installed in the browser, while _start_frame_watch is still awaiting frame.evaluate.
+            assert await orig_evaluate("() => Object.keys(globalThis.__notteMaskWatches || {}).length") == 1
+            _ = task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                _ = await task
+            assert await orig_evaluate("() => Object.keys(globalThis.__notteMaskWatches || {}).length") == 0
+        finally:
+            frame.evaluate = orig_evaluate  # type: ignore[method-assign]
