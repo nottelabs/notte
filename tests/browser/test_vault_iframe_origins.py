@@ -2904,3 +2904,52 @@ async def test_patchright_watch_setup_cancellation_cleans_up_watchers() -> None:
                 except asyncio.CancelledError:
                     pass
             frame.evaluate = orig_evaluate  # type: ignore[method-assign]
+
+
+@pytest.mark.asyncio
+async def test_cdp_watch_close_detaches_session_after_stop_timeout() -> None:
+    """Diffrey R5: A CDP watch whose stop request exceeds its cleanup deadline still detaches its CDP session."""
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(f'<input id="pw" type="password" value="{SECRET_PASSWORD}" />')
+            _readings, _vp, watch = await vault_module._start_frame_watch(  # pyright: ignore[reportPrivateUsage]
+                page.main_frame  # pyright: ignore[reportArgumentType]
+            )
+            assert watch is not None
+            assert watch.cdp is not None
+            cdp = watch.cdp
+
+            stall = asyncio.Event()
+            stop_attempted = False
+            detach_completed = False
+            orig_send = cdp.send
+            orig_detach = cdp.detach
+
+            async def _stalled_send(
+                method: str,
+                params: dict[str, vault_module._JsonValue] | None = None,  # pyright: ignore[reportPrivateUsage]
+            ) -> dict[str, vault_module._JsonValue]:  # pyright: ignore[reportPrivateUsage]
+                nonlocal stop_attempted
+                if method == "Runtime.evaluate":
+                    stop_attempted = True
+                    await stall.wait()
+                return await orig_send(method, params)  # pyright: ignore[reportArgumentType]
+
+            async def _tracked_detach() -> None:
+                nonlocal detach_completed
+                await orig_detach()
+                detach_completed = True
+
+            cdp.send = _stalled_send  # type: ignore[method-assign]
+            cdp.detach = _tracked_detach  # type: ignore[method-assign]
+            try:
+                await watch.close(timeout_s=0.05)
+                assert stop_attempted is True
+                assert detach_completed is True
+                assert watch.cdp is None
+            finally:
+                stall.set()
+        finally:
+            await browser.close()
