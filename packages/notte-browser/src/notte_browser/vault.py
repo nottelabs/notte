@@ -41,6 +41,7 @@ def _url_origin(url: str) -> str | None:
 class _CdpFrameInfo(TypedDict, total=False):
     id: str
     url: str
+    urlFragment: str
     name: str
 
 
@@ -73,7 +74,7 @@ def _matching_cdp_frame_ids(tree: _CdpFrameTreeNode, frame_url: str, frame_name:
         info = node.get("frame")
         if info is not None:
             fid = info.get("id")
-            url = info.get("url", "")
+            url = f"{info.get('url', '')}{info.get('urlFragment', '')}"
             name = info.get("name", "")
             url_matches = url == frame_url or (frame_url == "about:blank" and url == "")
             name_matches = not frame_name or name == frame_name
@@ -234,6 +235,91 @@ async def locator_frame_origins(locator: Locator) -> tuple[str, ...]:
             await element.dispose()
 
 
+def _verify_top_level_origin(cred_key: str, lookup_url: str, current_page_url: str) -> None:
+    expected_top_origin = normalize_origin(lookup_url)
+    if expected_top_origin is not None:
+        current_top_origin = normalize_origin(current_page_url) or "null"
+        if current_top_origin != expected_top_origin:
+            raise CrossOriginCredentialError(
+                cred_key=cred_key,
+                page_origin=expected_top_origin,
+                frame_origin=current_top_origin,
+                in_iframe=False,
+            )
+    elif current_page_url != lookup_url:
+        raise CrossOriginCredentialError(
+            cred_key=cred_key,
+            page_origin=lookup_url if lookup_url == "about:blank" else "null",
+            frame_origin=normalize_origin(current_page_url) or "null",
+            in_iframe=False,
+        )
+
+
+def verify_form_fill_origin(action: FormFillAction, current_page_url: str) -> None:
+    """Verify every resolved login credential in a `FormFillAction` matches the current top-level page origin.
+
+    Prevents reusing a resolved `FormFillAction` after navigating to another origin; `CARD_FIELDS` (whose
+    `source_url` is `None`) remain exempt.
+    """
+    for value in action.value.values():
+        if not isinstance(value, ValueWithPlaceholder):
+            continue
+        cred_class = CredentialField.from_placeholder(value.placeholder_value)
+        if cred_class is None or cred_class in CARD_FIELDS:
+            continue
+        if value.source_url is not None:
+            _verify_top_level_origin(cred_class.alias, value.source_url, current_page_url)
+
+
+def _make_single_credential_verifier(
+    cred_key: str,
+    lookup_url: str,
+    allowed_iframe_origins: Collection[str],
+) -> Callable[[Locator], Awaitable[ElementHandle]]:
+    async def verify(locator: Locator) -> ElementHandle:
+        element = await locator.element_handle()
+        try:
+            _verify_top_level_origin(cred_key, lookup_url, locator.page.url)
+            frame_origins = await element_frame_origins(element)
+            if frame_origins:
+                validate_credential_frame_origins(
+                    cred_key=cred_key,
+                    page_url=lookup_url,
+                    frame_origins=frame_origins,
+                    allowed_iframe_origins=allowed_iframe_origins,
+                )
+        except BaseException:
+            with suppress(Error):
+                await element.dispose()
+            raise
+        return element
+
+    return verify
+
+
+def make_form_fill_field_verifiers(
+    action: FormFillAction,
+    allowed_iframe_origins: Collection[str],
+    fallback_page_url: str,
+) -> dict[str, Callable[[Locator], Awaitable[ElementHandle]]]:
+    """Return per-field pre-fill verifiers for every login credential in a `FormFillAction`.
+
+    Each verifier resolves and checks the target `ElementHandle` right before writing so navigation during
+    multi-field form filling cannot route a credential to another document. `CARD_FIELDS` remain exempt.
+    """
+    verifiers: dict[str, Callable[[Locator], Awaitable[ElementHandle]]] = {}
+    for field_name, value in action.value.items():
+        if not isinstance(value, ValueWithPlaceholder):
+            continue
+        cred_class = CredentialField.from_placeholder(value.placeholder_value)
+        if cred_class is None or cred_class in CARD_FIELDS:
+            continue
+        verifiers[field_name] = _make_single_credential_verifier(
+            cred_class.alias, value.source_url or fallback_page_url, allowed_iframe_origins
+        )
+    return verifiers
+
+
 def make_credential_locator_verifier(
     action: BaseAction,
     allowed_iframe_origins: Collection[str],
@@ -251,45 +337,9 @@ def make_credential_locator_verifier(
     if cred_class is None or cred_class in CARD_FIELDS:
         return None
 
-    cred_key = cred_class.alias
-    lookup_url = action.value.source_url or fallback_page_url
-    expected_top_origin = normalize_origin(lookup_url)
-
-    async def verify(locator: Locator) -> ElementHandle:
-        element = await locator.element_handle()
-        try:
-            current_page_url = locator.page.url
-            if expected_top_origin is not None:
-                current_top_origin = normalize_origin(current_page_url) or "null"
-                if current_top_origin != expected_top_origin:
-                    raise CrossOriginCredentialError(
-                        cred_key=cred_key,
-                        page_origin=expected_top_origin,
-                        frame_origin=current_top_origin,
-                        in_iframe=False,
-                    )
-            elif current_page_url != lookup_url:
-                raise CrossOriginCredentialError(
-                    cred_key=cred_key,
-                    page_origin=lookup_url if lookup_url == "about:blank" else "null",
-                    frame_origin=normalize_origin(current_page_url) or "null",
-                    in_iframe=False,
-                )
-            frame_origins = await element_frame_origins(element)
-            if frame_origins:
-                validate_credential_frame_origins(
-                    cred_key=cred_key,
-                    page_url=lookup_url,
-                    frame_origins=frame_origins,
-                    allowed_iframe_origins=allowed_iframe_origins,
-                )
-        except BaseException:
-            with suppress(Error):
-                await element.dispose()
-            raise
-        return element
-
-    return verify
+    return _make_single_credential_verifier(
+        cred_class.alias, action.value.source_url or fallback_page_url, allowed_iframe_origins
+    )
 
 
 class VaultSecretsScreenshotMask(ScreenshotMask):
