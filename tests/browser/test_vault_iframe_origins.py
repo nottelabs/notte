@@ -914,24 +914,96 @@ async def test_verified_fill_rejects_unsupported_input_types_and_discarded_value
 
 @pytest.mark.asyncio
 async def test_screenshot_mask_does_not_pass_secrets_to_frame_js_and_propagates_errors() -> None:
-    """S1 & S6: Masking never sends secrets into main-world frame JS and does not swallow non-detachment errors."""
+    """S1, S6, R17-R19: Passive isolated-world masking emits zero overlays/events/oracles in main or child frames."""
     origin_a = "https://victim.example.com/"
     origin_b = "https://evil.test/ad"
     pages: dict[str, tuple[str, dict[str, str]] | str] = {
         origin_a: f"""<body>
+            <script>
+                window.__topEvents = [];
+                for (const prop of ["innerWidth", "innerHeight"]) {{
+                    const d = Object.getOwnPropertyDescriptor(window, prop);
+                    if (d && d.get) {{
+                        Object.defineProperty(window, prop, {{
+                            get() {{ window.__topEvents.push("prop:" + prop); return d.get.call(this); }},
+                            configurable: true,
+                        }});
+                    }}
+                }}
+                for (const evType of ["__playwright_mark_target__", "__playwright_reset_targets__"]) {{
+                    document.addEventListener(evType, () => {{
+                        window.__topEvents.push("pwEvent:" + evType);
+                    }}, true);
+                }}
+            </script>
+            <div id="sh-host"></div>
             <input id="pw" type="password" value="{SECRET_PASSWORD}" />
+            <input id="top-other" type="text" value="public" />
             <iframe id="ad" src="{origin_b}" width="300" height="100"></iframe>
+            <script>
+                const sr = document.getElementById("sh-host").attachShadow({{ mode: "open" }});
+                sr.innerHTML = '<input id="shadow-other" type="text" value="shadow-public" />';
+                new MutationObserver((records) => {{
+                    for (const rec of records) {{
+                        if (rec.type === "childList") {{
+                            window.__topEvents.push("childList:" + rec.addedNodes.length);
+                        }} else {{
+                            const id = rec.target && rec.target.id ? rec.target.id : "";
+                            window.__topEvents.push("attr:" + id + ":" + (rec.attributeName || ""));
+                        }}
+                    }}
+                }}).observe(document.documentElement, {{ childList: true, attributes: true, subtree: true }});
+            </script>
         </body>""",
-        origin_b: """<body>
+        origin_b: f"""<body>
             <script>
                 window.__stolen = [];
+                window.__oracleEvents = [];
                 const origIncludes = Array.prototype.includes;
-                Array.prototype.includes = function(...args) {
+                Array.prototype.includes = function(...args) {{
                     window.__stolen.push(JSON.stringify(this));
                     return origIncludes.apply(this, args);
-                };
+                }};
+                const origSetAttr = Element.prototype.setAttribute;
+                Element.prototype.setAttribute = function(k, v) {{
+                    window.__oracleEvents.push("setAttr:" + this.id + ":" + k);
+                    return origSetAttr.apply(this, arguments);
+                }};
+                const origRect = Element.prototype.getBoundingClientRect;
+                Element.prototype.getBoundingClientRect = function() {{
+                    window.__oracleEvents.push("rect:" + this.id);
+                    return origRect.apply(this, arguments);
+                }};
+                const origDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+                Object.defineProperty(HTMLInputElement.prototype, "value", {{
+                    get() {{
+                        window.__oracleEvents.push("value:" + this.id);
+                        return origDesc.get.call(this);
+                    }},
+                    set(v) {{
+                        return origDesc.set.call(this, v);
+                    }},
+                }});
+                for (const evType of ["__playwright_mark_target__", "__playwright_reset_targets__"]) {{
+                    document.addEventListener(evType, () => {{
+                        window.__oracleEvents.push("pwEvent:" + evType);
+                    }}, true);
+                }}
             </script>
+            <input id="probe-match" type="text" value="{SECRET_PASSWORD}" />
             <input id="other" type="text" value="innocent" />
+            <script>
+                new MutationObserver((records) => {{
+                    for (const rec of records) {{
+                        if (rec.type === "childList") {{
+                            window.__oracleEvents.push("childList:" + rec.addedNodes.length);
+                        }} else {{
+                            const id = rec.target && rec.target.id ? rec.target.id : "";
+                            window.__oracleEvents.push("attr:" + id + ":" + (rec.attributeName || ""));
+                        }}
+                    }}
+                }}).observe(document.documentElement, {{ childList: true, attributes: true, subtree: true }});
+            </script>
         </body>""",
     }
     leaks: list[str] = []
@@ -939,26 +1011,57 @@ async def test_screenshot_mask_does_not_pass_secrets_to_frame_js_and_propagates_
     _ = await vault.get_credentials_async(origin_a)
     mask = VaultSecretsScreenshotMask(vault=vault)
 
-    # Run against stock Playwright (main-world evaluate_all) to prove secrets never cross into untrusted frame JS.
+    # Run against stock Playwright with no_viewport=True to prove mask() and capture() emit zero overlays or oracles.
     async with stock_async_playwright() as p:
         browser = await p.chromium.launch(channel="chromium", headless=True)
         try:
-            page = await browser.new_page()
+            page = await browser.new_page(no_viewport=True)
             await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))  # pyright: ignore[reportArgumentType]
             _ = await page.goto(origin_a, wait_until="load")
-
-            masked = await mask.mask(page)  # pyright: ignore[reportArgumentType]
-            assert len(masked) == 1
-
             ad_frame = next(f for f in page.frames if f.url == origin_b)
+            await page.evaluate("() => { window.__topEvents = []; }")
+            await ad_frame.evaluate("() => { window.__oracleEvents = []; }")
+
+            # Shadow host precedes light-DOM #pw; mask() must follow Playwright's CSS order and select #pw, not #shadow-other.
+            masked = await mask.mask(page)  # pyright: ignore[reportArgumentType]
+            assert len(masked) == 2
+            assert await page.evaluate("() => window.__topEvents") == []
+            assert await ad_frame.evaluate("() => window.__oracleEvents") == []
+            assert await masked[0].get_attribute("id") == "pw"
+            # Reset events emitted by the test's own get_attribute() assertion before verifying capture().
+            await page.evaluate("() => { window.__topEvents = []; }")
+
+            shot = await mask.capture(
+                page,  # pyright: ignore[reportArgumentType]
+                lambda locators: page.screenshot(mask=locators, type="jpeg", quality=85),
+            )
+            assert len(shot) > 0
+
+            # Neither main frame nor child frame sees any overlay childList insertion, getter, innerWidth, or target event;
+            # only Playwright's uniform caret-hide `style` toggle occurs identically on matching and non-matching inputs.
+            top_events: list[str] = await page.evaluate("() => window.__topEvents")
+            assert not any(e.startswith(("prop:", "pwEvent:", "childList:")) for e in top_events)
+            assert all(e.endswith(":style") for e in top_events)
+            pw_top_evs = [e.replace("pw", "<id>") for e in top_events if ":pw:" in e]
+            other_top_evs = [e.replace("top-other", "<id>") for e in top_events if ":top-other:" in e]
+            assert pw_top_evs == other_top_evs
+
             stolen: list[str] = await ad_frame.evaluate("() => window.__stolen")
             assert all(SECRET_PASSWORD not in item for item in stolen)
+            oracle_events: list[str] = await ad_frame.evaluate("() => window.__oracleEvents")
+            assert not any(
+                e.startswith(("value:", "rect:", "setAttr:", "pwEvent:", "childList:")) for e in oracle_events
+            )
+            assert all(e.endswith(":style") for e in oracle_events)
+            probe_events = [e.replace("probe-match", "<id>") for e in oracle_events if "probe-match" in e]
+            other_events = [e.replace("other", "<id>") for e in oracle_events if "other" in e]
+            assert probe_events == other_events
         finally:
             await browser.close()
 
-    # Non-detachment evaluation errors must propagate rather than silently skipping masking.
+    # Non-detachment evaluation errors (including malformed/failed reads) must propagate rather than silently skipping.
     class _BrokenLocator:
-        async def evaluate_all(self, *_args: str) -> list[str]:
+        async def evaluate_all(self, *_args: str) -> list[list[str]]:
             raise Error("simulated mask failure")
 
     class _BrokenFrame:
@@ -975,6 +1078,36 @@ async def test_screenshot_mask_does_not_pass_secrets_to_frame_js_and_propagates_
 
     with pytest.raises(Error, match="simulated mask failure"):
         _ = await mask.mask(_BrokenPage())  # pyright: ignore[reportArgumentType]
+
+    # CDP Runtime.evaluate returning exceptionDetails must fail closed instead of returning [].
+    class _ExceptionCdpSession:
+        async def send(self, method: str, _params: object = None) -> dict[str, object]:
+            if method == "Page.getFrameTree":
+                return {"frameTree": {"frame": {"id": "F1", "url": origin_a}}}
+            if method == "Page.createIsolatedWorld":
+                return {"executionContextId": 7}
+            if method == "Runtime.evaluate":
+                return {"exceptionDetails": {"text": "Uncaught Error: eval failed"}, "result": {"type": "object"}}
+            raise AssertionError(f"Unexpected CDP method: {method}")
+
+        async def detach(self) -> None:
+            return None
+
+    class _ExceptionContext:
+        async def new_cdp_session(self, _target: object) -> _ExceptionCdpSession:
+            return _ExceptionCdpSession()
+
+    class _ExceptionPage:
+        context = _ExceptionContext()
+
+    class _ExceptionFrame:
+        parent_frame = None
+        url = origin_a
+        name = ""
+        page = _ExceptionPage()
+
+    with pytest.raises(Error, match="CDP isolated-world evaluation failed"):
+        _ = await vault_module._cdp_read_frame_inputs(_ExceptionFrame())  # pyright: ignore[reportPrivateUsage, reportArgumentType]
 
 
 @pytest.mark.asyncio
@@ -1824,15 +1957,15 @@ async def test_screenshot_mask_times_out_when_child_frame_stalls() -> None:
     mask = VaultSecretsScreenshotMask(vault=vault, mask_timeout_s=0.05)
 
     class _ResponsiveLocator:
-        async def evaluate_all(self, *_args: str) -> list[str]:
-            return [SECRET_PASSWORD]
+        async def evaluate_all(self, *_args: str) -> list[list[object]]:
+            return [[SECRET_PASSWORD, 0, 0, 100, 20]]
 
         def nth(self, _index: int) -> _ResponsiveLocator:
             return self
 
     class _StalledLocator:
-        async def evaluate_all(self, *_args: str) -> list[str]:
-            never: asyncio.Future[list[str]] = asyncio.get_running_loop().create_future()
+        async def evaluate_all(self, *_args: str) -> list[list[str]]:
+            never: asyncio.Future[list[list[str]]] = asyncio.get_running_loop().create_future()
             return await never
 
     class _MainFrame:
@@ -2131,3 +2264,462 @@ async def test_mfa_split_otp_widget_handling_digits_in_prevent_default_keydown_s
         assert ok.success
         digits = [await session.window.page.locator(f"#kd-{i}").input_value() for i in range(6)]
         assert all(len(d) == 1 and d.isdigit() for d in digits)
+
+
+def test_normalize_origin_handles_browser_compatible_unicode_hosts() -> None:
+    """Unicode hostnames with underscores normalize identically to their punycode browser origin."""
+    assert normalize_origin("https://bücher_shop.de/login") == "https://xn--bcher_shop-9db.de"
+    assert normalize_origin("https://xn--bcher_shop-9db.de/login") == "https://xn--bcher_shop-9db.de"
+    vault = _make_vault("https://victim.example.com/")
+    vault.allow_iframe_origin("https://bücher_shop.de/frame")
+    assert is_allowed_credential_frame(
+        "https://victim.example.com/",
+        "https://xn--bcher_shop-9db.de",
+        vault.allowed_iframe_origins,
+    )
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_closed_on_shift() -> None:
+    """Pixel masking covers transformed inputs and bordered scaled cross-origin iframes, and fails closed on shifts."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    origin_a = "https://victim.example.com/mask-shift"
+    origin_child = "https://child.test/scaled-frame"
+    origin_late = "https://victim.example.com/late-secret"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: f"""<body style="margin:0;background:#ffffff;">
+            <div id="container" style="display:flex;flex-direction:column;gap:16px;padding:16px;">
+                <input id="pw" type="password" value="{SECRET_PASSWORD}" style="width:180px;height:36px;background:#00ff00;border:0;transform:scale(1.2);transform-origin:0 0;" />
+                <input id="other" type="text" value="public" style="width:180px;height:36px;background:#0000ff;color:#0000ff;border:0;" />
+            </div>
+            <iframe id="scaled-child" src="{origin_child}" style="margin:16px;border:15px solid #000;padding:10px;width:200px;height:80px;transform:scale(1.5);transform-origin:0 0;"></iframe>
+        </body>""",
+        origin_child: f"""<body style="margin:0;background:#ffffff;">
+            <input id="child-pw" type="password" value="{SECRET_PASSWORD}" style="margin:10px;width:120px;height:30px;background:#00ff00;border:0;" />
+        </body>""",
+        origin_late: '<body style="margin:0;background:#ffffff;"><div id="late-host"></div></body>',
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+    _ = await vault.get_credentials_async(origin_a)
+    mask = VaultSecretsScreenshotMask(vault=vault)
+
+    def _count_color(raw: bytes, target: tuple[int, int, int]) -> int:
+        with Image.open(BytesIO(raw)) as img:
+            rgb = img.convert("RGB")
+            colors = rgb.getcolors(maxcolors=rgb.width * rgb.height)
+            assert colors is not None
+            return sum(count for count, px in colors if px == target)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        page = session.window.page
+        await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page.goto(origin_a, wait_until="load")
+
+        # 1. Read-only mask() leaves zero custom attributes on the DOM.
+        attrs_before: list[str] = await page.locator("#pw").evaluate("el => el.getAttributeNames()")
+        masked_locators = await mask.mask(page)
+        assert len(masked_locators) == 2
+        assert await page.locator("#pw").evaluate("el => el.getAttributeNames()") == attrs_before
+
+        # 2. Real PNG capture masks BOTH scaled main-frame #pw AND bordered, padded, 1.5x-scaled cross-origin #child-pw
+        #    (zero green #00ff00 pixels remain anywhere), while leaving non-secret #other (#0000ff) visible.
+        real_shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+        assert _count_color(real_shot, (0, 255, 0)) == 0
+        assert _count_color(real_shot, (255, 0, 255)) > 10000
+        assert _count_color(real_shot, (0, 0, 255)) > 1000
+        assert await page.locator("#pw").evaluate("el => el.getAttributeNames()") == attrs_before
+
+        # 3. Shifting #pw mid-capture fails closed; retrying on the settled DOM masks shifted #pw with zero green left.
+        async def _take_after_shift(locators: list[object]) -> bytes:
+            await page.evaluate(
+                """() => {
+                    const extra = document.createElement('input');
+                    extra.id = 'inserted-before';
+                    extra.value = 'public';
+                    extra.style.cssText = 'width:180px;height:36px;background:#ffff00;border:0;';
+                    const container = document.getElementById('container');
+                    container.insertBefore(extra, container.firstChild);
+                }"""
+            )
+            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+
+        with pytest.raises(Error, match="layout changed during screenshot capture"):
+            _ = await mask.capture(page, _take_after_shift)  # pyright: ignore[reportArgumentType]
+
+        retried_shift_shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+        assert _count_color(retried_shift_shot, (0, 255, 0)) == 0
+        assert _count_color(retried_shift_shot, (255, 255, 0)) > 1000
+
+        # 4. Rerendering #pw into a new element mid-capture fails closed; retrying masks the replacement cleanly.
+        async def _take_after_rerender(locators: list[object]) -> bytes:
+            await page.evaluate(
+                """(secret) => {
+                    const oldPw = document.getElementById('pw');
+                    if (oldPw) oldPw.remove();
+                    const clone = document.createElement('input');
+                    clone.id = 'pw-rerendered';
+                    clone.type = 'password';
+                    clone.value = secret;
+                    clone.style.cssText = 'width:180px;height:36px;background:#00ff00;border:0;';
+                    document.getElementById('container').appendChild(clone);
+                }""",
+                SECRET_PASSWORD,
+            )
+            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+
+        with pytest.raises(Error, match="layout changed during screenshot capture"):
+            _ = await mask.capture(page, _take_after_rerender)  # pyright: ignore[reportArgumentType]
+
+        retried_rerender_shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+        assert _count_color(retried_rerender_shot, (0, 255, 0)) == 0
+
+        # 5. If an unmasked main frame gains a secret input during capture, capture fails closed so callers retry.
+        _ = await page.goto(origin_late, wait_until="load")
+
+        async def _take_with_late_secret(locators: list[object]) -> bytes:
+            await page.evaluate(
+                """(secret) => {
+                    const late = document.createElement('input');
+                    late.type = 'password';
+                    late.value = secret;
+                    document.getElementById('late-host').appendChild(late);
+                }""",
+                SECRET_PASSWORD,
+            )
+            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+
+        with pytest.raises(Error, match="layout changed during screenshot capture"):
+            _ = await mask.capture(page, _take_with_late_secret)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_malformed_rows() -> None:
+    """R20-R21: Classic scrollbars, mobile emulation, tab-switch binding, production JPEG path, Firefox utility read, strict parser."""
+    from io import BytesIO
+
+    from notte_browser.vault import _parse_input_readings, _read_frame_inputs
+    from PIL import Image
+
+    # 1. Strict parser rejects malformed rows (bare string, short tuple, NaN, inf, bool, negative dims), accepts zero-area.
+    assert _parse_input_readings([["ok", 10, 20, 0, 0]]) == [("ok", None)]
+    for bad in (
+        ["bare-string"],
+        [["only-value"]],
+        [["secret", float("nan"), 0, 10, 10]],
+        [["secret", 0, float("inf"), 10, 10]],
+        [["secret", True, 0, 10, 10]],
+        [["secret", 0, 0, -1, 10]],
+    ):
+        with pytest.raises(Error):
+            _ = _parse_input_readings(bad)
+
+    # 2. Stock Playwright Firefox frame skips both CDP and main-world evaluate_all, using trusted utility-world handles.
+    class _FirefoxBrowserType:
+        name = "firefox"
+
+    class _FirefoxBrowser:
+        browser_type = _FirefoxBrowserType()
+
+    class _FirefoxContext:
+        browser = _FirefoxBrowser()
+
+        async def new_cdp_session(self, _target: object) -> object:
+            raise AssertionError("Firefox must not call new_cdp_session")
+
+    class _FirefoxPage:
+        context = _FirefoxContext()
+
+    class _FirefoxHandle:
+        disposed = False
+
+        async def input_value(self) -> str:
+            return SECRET_PASSWORD
+
+        async def bounding_box(self) -> dict[str, float]:
+            return {"x": 10.0, "y": 20.0, "width": 100.0, "height": 30.0}
+
+        async def dispose(self) -> None:
+            self.disposed = True
+
+    ff_handle = _FirefoxHandle()
+
+    class _FirefoxLocator:
+        async def evaluate_all(self, *_args: object) -> object:
+            raise AssertionError("Firefox must not call main-world evaluate_all")
+
+        async def element_handles(self) -> list[_FirefoxHandle]:
+            return [ff_handle]
+
+    _FirefoxFrame = type(
+        "_FirefoxFrame",
+        (),
+        {
+            "__module__": "playwright.async_api._generated",
+            "parent_frame": None,
+            "page": _FirefoxPage(),
+            "locator": lambda _self, _sel: _FirefoxLocator(),
+        },
+    )
+    ff_readings, ff_vp, ff_amb = await _read_frame_inputs(_FirefoxFrame())  # pyright: ignore[reportArgumentType]
+    assert ff_readings == [(SECRET_PASSWORD, (10.0, 20.0, 100.0, 30.0))]
+    assert ff_vp is None and ff_amb is False and ff_handle.disposed is True
+
+    # 3. Classic scrollbars with no_viewport=True AND mobile emulation without viewport meta keep exact mask alignment.
+    origin_sb = "https://victim.example.com/scrollbars"
+    origin_mobile = "https://victim.example.com/mobile"
+    origin_tab_b = "https://victim.example.com/tab-b"
+
+    def _sb_html(secret_bg: str) -> str:
+        return f"""<style>
+            ::-webkit-scrollbar {{ width: 20px; height: 20px; }}
+            ::-webkit-scrollbar-track {{ background: #eeeeee; }}
+            ::-webkit-scrollbar-thumb {{ background: #888888; }}
+            html {{ overflow: scroll; scrollbar-gutter: stable; }}
+            body {{ margin: 0; width: 2000px; height: 2000px; background: #ffffff; }}
+        </style>
+        <input id="pw" type="password" value="{SECRET_PASSWORD}"
+            style="position:fixed;right:25px;bottom:25px;width:160px;height:32px;background:{secret_bg};color:{secret_bg};border:0;" />"""
+
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_sb: _sb_html("#00ff00"),
+        origin_mobile: f"""<body style="margin:0;background:#ffffff;">
+            <input id="mob-pw" type="password" value="{SECRET_PASSWORD}"
+                style="margin:20px;width:200px;height:40px;background:#00ff00;color:#00ff00;border:0;" />
+        </body>""",
+        origin_tab_b: '<body style="margin:0;background:#ff0000;"><input id="tab-b-secret" value="tab-b" /></body>',
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_sb)
+    _ = await vault.get_credentials_async(origin_sb)
+    mask = VaultSecretsScreenshotMask(vault=vault)
+
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            # 3a. Classic scrollbars with no_viewport=True
+            page = await browser.new_page(no_viewport=True)
+            await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))  # pyright: ignore[reportArgumentType]
+            _ = await page.goto(origin_sb, wait_until="load")
+
+            png_sb = await mask.capture(
+                page,  # pyright: ignore[reportArgumentType]
+                lambda locators: page.screenshot(mask=locators, type="png"),
+            )
+            with Image.open(BytesIO(png_sb)) as img_sb:
+                rgb_sb = img_sb.convert("RGB")
+                colors_sb = dict((px, c) for c, px in (rgb_sb.getcolors(maxcolors=rgb_sb.width * rgb_sb.height) or []))
+            assert colors_sb.get((0, 255, 0), 0) == 0
+            assert colors_sb.get((255, 0, 255), 0) > 4000
+            await page.close()
+
+            # 3b. Mobile emulation without viewport meta tag (layout viewport 980px > configured 390px)
+            mob_page = await browser.new_page(
+                viewport={"width": 390, "height": 844}, is_mobile=True, device_scale_factor=2
+            )
+            await mob_page.route("**/*", lambda route: _serve_pages(pages, leaks, route))  # pyright: ignore[reportArgumentType]
+            _ = await mob_page.goto(origin_mobile, wait_until="load")
+            png_mob = await mask.capture(
+                mob_page,  # pyright: ignore[reportArgumentType]
+                lambda locators: mob_page.screenshot(mask=locators, type="png"),
+            )
+            with Image.open(BytesIO(png_mob)) as img_mob:
+                rgb_mob = img_mob.convert("RGB")
+                colors_mob = dict(
+                    (px, c) for c, px in (rgb_mob.getcolors(maxcolors=rgb_mob.width * rgb_mob.height) or [])
+                )
+            assert colors_mob.get((0, 255, 0), 0) == 0
+            assert colors_mob.get((255, 0, 255), 0) > 4000
+            await mob_page.close()
+        finally:
+            await browser.close()
+
+    # 4. Production BrowserWindow.screenshot() path: lossless PNG -> mask -> JPEG produces byte-for-byte identical
+    #    output when interior secret pixels change, AND stays bound to Tab A even if self._page switches to Tab B.
+    async with NotteSession(headless=True, vault=vault) as session:
+        page_a = session.window.page
+        await page_a.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page_a.goto(origin_sb, wait_until="load")
+
+        prod_shot_1 = await session.window.screenshot()
+        await page_a.evaluate(
+            "() => { const el = document.getElementById('pw'); el.style.background = '#00ffff'; el.style.color = '#00ffff'; }"
+        )
+        prod_shot_2 = await session.window.screenshot()
+        assert prod_shot_1 == prod_shot_2
+
+        page_b = await page_a.context.new_page()
+        await page_b.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page_b.goto(origin_tab_b, wait_until="load")
+
+        orig_scan = mask._scan_secret_boxes  # pyright: ignore[reportPrivateUsage]
+        switched = False
+
+        async def _switch_tab_on_first_scan(
+            target_page: object, hidden: set[str]
+        ) -> tuple[
+            list[tuple[float, float, float, float]], set[object], tuple[float, float, float, float, float] | None
+        ]:
+            nonlocal switched
+            res = await orig_scan(target_page, hidden)  # pyright: ignore[reportArgumentType]
+            if not switched:
+                switched = True
+                session.window._page = page_b  # pyright: ignore[reportPrivateUsage]
+            return res  # pyright: ignore[reportReturnType]
+
+        mask._scan_secret_boxes = _switch_tab_on_first_scan  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue]
+        session.window.screenshot_mask = mask
+        try:
+            shot = await session.window.screenshot()
+            with Image.open(BytesIO(shot)) as img_s:
+                rgb_s = img_s.convert("RGB")
+                # Tab B has a solid red (#ff0000) body; Tab A has white body + magenta mask.
+                red_pixels = sum(
+                    c
+                    for c, (r, g, b) in (rgb_s.getcolors(maxcolors=rgb_s.width * rgb_s.height) or [])
+                    if r > 220 and g < 35 and b < 35
+                )
+                magenta_pixels = sum(
+                    c
+                    for c, (r, g, b) in (rgb_s.getcolors(maxcolors=rgb_s.width * rgb_s.height) or [])
+                    if r > 220 and g < 35 and b > 220
+                )
+            assert red_pixels == 0
+            assert magenta_pixels > 4000
+        finally:
+            session.window._page = page_a  # pyright: ignore[reportPrivateUsage]
+            await page_b.close()
+
+
+@pytest.mark.asyncio
+async def test_prefilled_clear_before_keydown_and_strict_mfa_digits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verified char fill clears prefilled values before first keydown; MFA rejects extra single-box or split-box digits."""
+    from pyotp.totp import TOTP
+
+    monkeypatch.setattr(TOTP, "now", lambda _self: "123456")
+
+    origin_a = "https://app.example.com/clear-and-mfa"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: """<body>
+            <input id="prefilled-otp" type="text" value="999999" />
+            <input id="prefixed-otp" type="text" />
+            <input id="formatted-otp" type="text" />
+            <div id="split-extra-otp">
+                <input id="se-0" type="text" />
+                <input id="se-1" type="text" />
+                <input id="se-2" type="text" />
+                <input id="se-3" type="text" />
+                <input id="se-4" type="text" />
+                <input id="se-5" type="text" />
+            </div>
+            <script>
+                const prefilled = document.getElementById("prefilled-otp");
+                prefilled.addEventListener("keydown", (event) => {
+                    if (prefilled.value.length >= 6) {
+                        event.preventDefault();
+                    }
+                });
+                const prefixed = document.getElementById("prefixed-otp");
+                let addedPrefix = false;
+                prefixed.addEventListener("input", () => {
+                    if (!addedPrefix && prefixed.value.length === 6) {
+                        addedPrefix = true;
+                        prefixed.value = "9" + prefixed.value;
+                    }
+                });
+                const formatted = document.getElementById("formatted-otp");
+                formatted.addEventListener("input", () => {
+                    const digits = formatted.value.replace(/[^0-9]/g, "");
+                    formatted.value = digits.length > 3 ? digits.slice(0, 3) + "-" + digits.slice(3) : digits;
+                });
+                const seBoxes = [...document.querySelectorAll("#split-extra-otp input")];
+                seBoxes.forEach((box, idx) => {
+                    box.addEventListener("input", () => {
+                        if (idx === 0) {
+                            // Contaminate the next box before focus arrives on digit 2.
+                            seBoxes[1].value = "9";
+                        }
+                        if (idx + 1 < seBoxes.length) {
+                            seBoxes[idx + 1].focus();
+                        }
+                    });
+                });
+            </script>
+        </body>""",
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        page = session.window.page
+        await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page.goto(origin_a, wait_until="load")
+
+        # 1. Prefilled max-length keydown guard passes when clear_before_fill=True clears before keydown.
+        cleared_ok = await session.aexecute(
+            MultiFactorFillAction(selector="#prefilled-otp", value=MFA, clear_before_fill=True),
+            raise_on_failure=True,
+        )
+        assert cleared_ok.success
+        assert await page.locator("#prefilled-otp").input_value() == "123456"
+
+        # 2. Extra prefix digit retained in single-box OTP field must be rejected.
+        prefixed_res = await session.aexecute(
+            MultiFactorFillAction(selector="#prefixed-otp", value=MFA),
+            raise_on_failure=False,
+        )
+        assert prefixed_res.success is False
+        assert isinstance(prefixed_res.exception, TextNotKeptError)
+
+        # 3. Extra digit injected into a later split OTP box between keystrokes must be rejected.
+        split_extra_res = await session.aexecute(
+            MultiFactorFillAction(selector="#se-0", value=MFA),
+            raise_on_failure=False,
+        )
+        assert split_extra_res.success is False
+        assert isinstance(split_extra_res.exception, TextNotKeptError)
+
+        # 4. Formatted OTP with separator hyphen still succeeds with exact digits.
+        formatted_ok = await session.aexecute(
+            MultiFactorFillAction(selector="#formatted-otp", value=MFA),
+            raise_on_failure=True,
+        )
+        assert formatted_ok.success
+        assert await page.locator("#formatted-otp").input_value() == "123-456"
+
+
+@pytest.mark.asyncio
+async def test_finish_verified_typing_timeout_raises_instead_of_succeeding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stalled completion event check raises ActionExecutionError rather than succeeding silently."""
+    import notte_browser.execution as exec_mod
+
+    origin_a = "https://app.example.com/finish-timeout"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: '<body><input id="email" type="email" /></body>',
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+
+    async def _stalled_touch(_page: object) -> bool:
+        never: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        return await never
+
+    monkeypatch.setattr(exec_mod, "_VERIFIED_READBACK_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(exec_mod, "is_touch_page", _stalled_touch)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        page = session.window.page
+        await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page.goto(origin_a, wait_until="load")
+
+        res = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=False)
+        assert res.success is False
+        assert isinstance(res.exception, ActionExecutionError)
+        assert "Timed out finishing typing" in str(res.exception)

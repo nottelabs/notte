@@ -738,19 +738,69 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     }} else {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
     }}
-    const targetRoot = target === liveEl ? state.root : target.getRootNode();
-    const targetIdentity = target === liveEl ? state.identity : fieldIdentity(target);
-    const tag = targetIdentity[0];
-    const isTextControl = tag === 'input' || tag === 'textarea';
-    const isEditable = !isTextControl && Boolean(target.isContentEditable);
+    const startedOnInitial = target === liveEl;
+    const targetRoot = startedOnInitial ? state.root : target.getRootNode();
+    const targetIdentity = startedOnInitial ? state.identity : fieldIdentity(target);
+    let tag = targetIdentity[0];
+    let isTextControl = tag === 'input' || tag === 'textarea';
+    let isEditable = !isTextControl && Boolean(target.isContentEditable);
     if (!isTextControl && !isEditable) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
     }}
-    if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win)) {{
+    let touchedEntry = state.touched.find((b) => b.el === target);
+    if (!touchedEntry && hasNamingIdentity(targetIdentity)) {{
+        const detachedMatches = state.touched.filter(
+            (b) => (!b.el || !b.el.isConnected) && b.root === targetRoot && sameIdentity(b.identity, targetIdentity)
+        );
+        if (detachedMatches.length === 1 && targetRoot && typeof targetRoot.querySelectorAll === 'function' && tag) {{
+            const liveMatches = [...targetRoot.querySelectorAll(tag)].filter(
+                (n) => n.isConnected && sameIdentity(fieldIdentity(n), targetIdentity)
+            );
+            if (liveMatches.length === 1 && liveMatches[0] === target) {{
+                touchedEntry = detachedMatches[0];
+            }}
+        }}
+    }}
+    const expectedForBox = touchedEntry
+        ? (touchedEntry.expected + args.ch)
+        : ((startedOnInitial && args.index === 0) ? ((args.clear ? '' : state.initialValue) + args.ch) : args.ch);
+    if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
-    const preBase = (args.index === 0 && args.clear) ? '' : (isTextControl ? String(target.value ?? '') : (target.textContent || ''));
-    let next = preBase + args.ch;
+    let currentVal = isTextControl ? String(target.value ?? '') : (target.textContent || '');
+    if (args.index === 0 && args.clear && currentVal.length > 0) {{
+        if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
+        }}
+        if (isTextControl) {{
+            const proto = tag === 'textarea'
+                ? (win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
+                : (win.HTMLInputElement && win.HTMLInputElement.prototype);
+            const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+            if (setter) setter.call(target, '');
+            else target.value = '';
+        }} else {{
+            target.textContent = '';
+        }}
+        target.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: null, inputType: 'deleteContentBackward' }}));
+        const liveAfterClear = findVerifiedElement(target, targetRoot, targetIdentity);
+        if (!liveAfterClear) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
+        }}
+        if (startedOnInitial) {{
+            state.el = liveAfterClear;
+        }}
+        target = liveAfterClear;
+        tag = target.tagName ? target.tagName.toLowerCase() : '';
+        isTextControl = tag === 'input' || tag === 'textarea';
+        isEditable = !isTextControl && Boolean(target.isContentEditable);
+        if (!isTextControl && !isEditable) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
+        }}
+        if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
+        }}
+    }}
     if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
@@ -765,14 +815,11 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
                 ? (win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
                 : (win.HTMLInputElement && win.HTMLInputElement.prototype);
             const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
-            const base = (args.index === 0 && args.clear) ? '' : String(target.value ?? '');
-            next = base + args.ch;
-            if (setter) setter.call(target, next);
-            else target.value = next;
+            const nextVal = String(target.value ?? '') + args.ch;
+            if (setter) setter.call(target, nextVal);
+            else target.value = nextVal;
         }} else {{
-            const base = (args.index === 0 && args.clear) ? '' : (target.textContent || '');
-            next = base + args.ch;
-            target.textContent = next;
+            target.textContent = (target.textContent || '') + args.ch;
         }}
         wrote = true;
         target.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.ch, inputType: 'insertText' }}));
@@ -790,42 +837,28 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     const finalStatus = findVerifiedElementWithStatus(lastKnown, targetRoot, targetIdentity);
     const finalLive = finalStatus.el;
     if (finalLive) lastKnown = finalLive;
-    if (target === liveEl) {{
+    if (startedOnInitial) {{
         state.el = lastKnown;
     }}
     state.lastTarget = lastKnown;
     state.lastRoot = targetRoot;
     state.lastIdentity = targetIdentity;
     state.lastIsEditable = isEditable;
-    let touchedEntry = state.touched.find((b) => b.el === target);
-    if (!touchedEntry && hasNamingIdentity(targetIdentity)) {{
-        const detachedMatches = state.touched.filter(
-            (b) => (!b.el || !b.el.isConnected) && b.root === targetRoot && sameIdentity(b.identity, targetIdentity)
-        );
-        if (detachedMatches.length === 1 && targetRoot && typeof targetRoot.querySelectorAll === 'function' && tag) {{
-            const liveMatches = [...targetRoot.querySelectorAll(tag)].filter(
-                (n) => n.isConnected && sameIdentity(fieldIdentity(n), targetIdentity)
-            );
-            if (liveMatches.length === 1 && liveMatches[0] === target) {{
-                touchedEntry = detachedMatches[0];
-            }}
-        }}
-    }}
     if (touchedEntry) {{
         touchedEntry.el = lastKnown;
-        touchedEntry.expected = next;
+        touchedEntry.expected = expectedForBox;
     }} else {{
         state.touched.push({{
             el: lastKnown,
             root: targetRoot,
             identity: targetIdentity,
             isEditable,
-            expected: next,
+            expected: expectedForBox,
         }});
     }}
     return {{
         ok: true,
-        expected: next,
+        expected: expectedForBox,
         actual: readLiveValue(finalLive, isEditable),
         stayedOnInitial: state.stayedOnInitial,
         wrote,
@@ -867,8 +900,21 @@ _READ_VERIFIED_TYPING_STATE_JS = f"""(state) => {{
 }}"""
 
 
-def _verified_value_kept(expected: str, actual: str, *, exact: bool) -> bool:
-    return actual == expected if exact else _field_keeps(expected, actual)
+def _mfa_value_kept(expected: str, actual: str) -> bool:
+    """Whether an MFA/OTP field holds `expected`: exact match or equal alphanumerics (ignoring separators), never allowing extra prefix or suffix digits."""
+    if actual == expected:
+        return True
+    expected_alnum = _alphanumerics(expected)
+    actual_alnum = _alphanumerics(actual)
+    return len(expected_alnum) > 0 and actual_alnum == expected_alnum
+
+
+def _verified_value_kept(expected: str, actual: str, *, exact: bool, mfa: bool = False) -> bool:
+    if exact:
+        return actual == expected
+    if mfa:
+        return _mfa_value_kept(expected, actual)
+    return _field_keeps(expected, actual)
 
 
 def _is_navigation_error(window: BrowserWindow, start_url: str, exc: Error) -> bool:
@@ -908,13 +954,34 @@ async def _read_verified_write_result(
         raise ActionExecutionError("fill", window.page.url, reason="Failed to verify field value after typing") from exc
 
 
-async def _finish_verified_typing(window: BrowserWindow, write_handle: JSHandle, text: str, *, last_key: bool) -> None:
-    """Dispatch the final keyup, change, and blur events inside the verified document, following replacements."""
+async def _finish_verified_typing(
+    window: BrowserWindow,
+    write_handle: JSHandle,
+    text: str,
+    *,
+    start_url: str,
+    last_key: bool,
+) -> bool:
+    """Dispatch the final keyup, change, and blur events inside the verified document, following replacements.
+
+    Returns `True` if the page navigated while finishing typing, `False` otherwise.
+    """
     key: str | None = text[-1] if (last_key and text[-1:] in _KEY_UP_CHARACTERS) else None
-    with suppress(Error, TimeoutError):
+    try:
         async with asyncio.timeout(_VERIFIED_READBACK_TIMEOUT_S):
             touch = await is_touch_page(window.page)
             await write_handle.evaluate(_FINISH_VERIFIED_TYPING_JS, {"key": key, "touch": touch})
+        return False
+    except TimeoutError as exc:
+        raise ActionExecutionError(
+            "fill", window.page.url, reason="Timed out finishing typing events on verified field"
+        ) from exc
+    except Error as exc:
+        if _is_navigation_error(window, start_url, exc):
+            return True
+        raise ActionExecutionError(
+            "fill", window.page.url, reason="Failed finishing typing events on verified field"
+        ) from exc
 
 
 async def _retype_verified_field(
@@ -1031,7 +1098,8 @@ async def _write_verified_field(
             else:
                 raise _not_kept(window, actual or "")
 
-        await _finish_verified_typing(window, write_handle, text, last_key=not retyped)
+        if await _finish_verified_typing(window, write_handle, text, start_url=start_url, last_key=not retyped):
+            return
 
         if isinstance(expected, str):
             navigated, post_actual = await _read_verified_write_result(
@@ -1055,6 +1123,7 @@ async def _type_verified_field_chars(
     delay_ms: float,
     allow_same_document_input: bool,
     exact: bool = False,
+    mfa: bool = False,
     settle: bool = False,
     allow_removal_on_last: bool = False,
 ) -> None:
@@ -1118,7 +1187,7 @@ async def _type_verified_field_chars(
                 if actual is None:
                     if not (allow_removal_on_last and is_last and wrote and removed and not ambiguous):
                         raise _not_kept(window, "")
-                elif not isinstance(actual, str) or not _verified_value_kept(expected, actual, exact=exact):
+                elif not isinstance(actual, str) or not _verified_value_kept(expected, actual, exact=exact, mfa=mfa):
                     raise _not_kept(window, actual if isinstance(actual, str) else "")
             if delay_ms > 0:
                 await window.page.wait_for_timeout(delay_ms)
@@ -1156,7 +1225,9 @@ async def _type_verified_field_chars(
                 box_actual = box.get("actual")
                 if not isinstance(box_actual, str):
                     raise _not_kept(window, "")
-                if isinstance(box_expected, str) and not _verified_value_kept(box_expected, box_actual, exact=exact):
+                if isinstance(box_expected, str) and not _verified_value_kept(
+                    box_expected, box_actual, exact=exact, mfa=mfa
+                ):
                     raise _not_kept(window, box_actual)
             return
         settled_actual = settled.get("actual")
@@ -1168,7 +1239,7 @@ async def _type_verified_field_chars(
             raise _not_kept(window, "")
         settled_expected = (prefix + text) if stayed_on_initial else last_expected
         if not isinstance(settled_actual, str) or not _verified_value_kept(
-            settled_expected, settled_actual, exact=exact
+            settled_expected, settled_actual, exact=exact, mfa=mfa
         ):
             raise _not_kept(window, settled_actual if isinstance(settled_actual, str) else "")
     finally:
@@ -2548,6 +2619,7 @@ async def _interact_located(
                 clear=action.clear_before_fill,
                 delay_ms=100,
                 allow_same_document_input=True,
+                mfa=True,
                 allow_removal_on_last=True,
             )
         case MultiFactorFillAction(value=value):

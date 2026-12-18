@@ -225,8 +225,18 @@ class BrowserWindowOptions(BaseModel):
 
 
 class ScreenshotMask:
+    captures_lossless_png: ClassVar[bool] = False
+
     async def mask(self, page: Page) -> list[Locator]:  # pyright: ignore[reportUnusedParameter]
         return []
+
+    async def capture(
+        self,
+        page: Page,
+        take_screenshot: Callable[[list[Locator]], Awaitable[bytes]],
+    ) -> bytes:
+        """Compute masks and run `take_screenshot`, allowing subclasses to verify and clean up around capture."""
+        return await take_screenshot(await self.mask(page))
 
 
 class BrowserWindow:
@@ -689,13 +699,34 @@ class BrowserWindow:
                 pw_start = time.monotonic()
                 try:
                     t_mask = time.monotonic()
-                    mask = await self.screenshot_mask.mask(self.page) if self.screenshot_mask is not None else None
-                    mask_ms = (time.monotonic() - t_mask) * 1000
-                    t_shot = time.monotonic()
-                    data = await self.page.screenshot(mask=mask, type="jpeg", quality=85)
-                    shot_ms = (time.monotonic() - t_shot) * 1000
+                    mask_ms = 0.0
+                    shot_ms = 0.0
+                    page = self.page
+                    if self.screenshot_mask is not None:
+                        capture_png = self.screenshot_mask.captures_lossless_png
+
+                        async def _take_masked_screenshot(mask: list[Locator]) -> bytes:
+                            nonlocal mask_ms, shot_ms
+                            mask_ms = (time.monotonic() - t_mask) * 1000
+                            t_shot = time.monotonic()
+                            if capture_png:
+                                raw = await page.screenshot(mask=mask, type="png")
+                            else:
+                                raw = await page.screenshot(mask=mask, type="jpeg", quality=85)
+                            shot_ms = (time.monotonic() - t_shot) * 1000
+                            return raw
+
+                        data = await self.screenshot_mask.capture(page, _take_masked_screenshot)
+                        if capture_png:
+                            from notte_browser.vault import encode_png_as_jpeg
+
+                            data = encode_png_as_jpeg(data, quality=85)
+                    else:
+                        t_shot = time.monotonic()
+                        data = await page.screenshot(mask=None, type="jpeg", quality=85)
+                        shot_ms = (time.monotonic() - t_shot) * 1000
                     logger.trace(
-                        f"Playwright screenshot for {self.page.url}: mask={mask_ms:.0f}ms shot={shot_ms:.0f}ms size={len(data)}B attempt={pw_attempt}"
+                        f"Playwright screenshot for {page.url}: mask={mask_ms:.0f}ms shot={shot_ms:.0f}ms size={len(data)}B attempt={pw_attempt}"
                     )
                     return data
                 except PlaywrightTimeoutError:

@@ -10,8 +10,8 @@ from collections.abc import Collection, Coroutine, Sequence
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
 from urllib.parse import urlparse
 
-import idna
 from pydantic import BaseModel, Field, model_serializer
+from pydantic_core import Url, ValidationError
 from pyotp import parse_uri
 from pyotp.totp import TOTP
 from typing_extensions import TypedDict, override
@@ -66,27 +66,21 @@ def normalize_origin(url: str) -> str | None:
     raw = url.strip()
     if not raw or raw == "null":
         return None
-    parsed = urlparse(raw)
+    try:
+        parsed = Url(raw)
+    except ValidationError:
+        return None
     scheme = parsed.scheme.lower()
     if scheme not in _DEFAULT_PORTS:
         return None
-    host = parsed.hostname
+    host = parsed.host
     if not host or "*" in host:
         return None
-    try:
-        port = parsed.port
-    except ValueError:
-        return None
     host_lower = host.lower()
-    if ":" not in host_lower and not host_lower.isascii():
-        try:
-            host_lower = idna.encode(host_lower, uts46=True).decode("ascii").lower()
-        except (idna.IDNAError, UnicodeError):
-            return None
-    host_formatted = f"[{host_lower}]" if ":" in host_lower else host_lower
+    port = parsed.port
     if port is None or port == _DEFAULT_PORTS[scheme]:
-        return f"{scheme}://{host_formatted}"
-    return f"{scheme}://{host_formatted}:{port}"
+        return f"{scheme}://{host_lower}"
+    return f"{scheme}://{host_lower}:{port}"
 
 
 def _origin_display(url: str) -> str:

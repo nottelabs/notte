@@ -1,6 +1,8 @@
 import asyncio
+import math
 from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
+from io import BytesIO
 from typing import ClassVar, TypedDict, cast
 
 from notte_core.actions import (
@@ -23,6 +25,7 @@ from notte_core.credentials.base import (
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import CrossOriginCredentialError
 from notte_core.snapshot import BrowserSnapshot
+from PIL import Image, ImageDraw
 from typing_extensions import override
 
 from notte_browser.driver import CDPSession, ElementHandle, Error, Frame, Locator, Page, error_types
@@ -57,7 +60,7 @@ class _CdpFrameTreeNode(TypedDict, total=False):
 
 
 class _CdpRemoteResult(TypedDict, total=False):
-    value: str
+    value: object
 
 
 _CdpValue = _CdpFrameTreeNode | _CdpRemoteResult | int
@@ -348,12 +351,358 @@ def make_credential_locator_verifier(
     )
 
 
+_MaskBox = tuple[float, float, float, float]
+_ViewportMetrics = tuple[float, float, float, float, float]
+_InputReading = tuple[str, _MaskBox | None]
+_MASK_COLOR = (255, 0, 255)
+
+_EVAL_ALL_READ_INPUTS_JS = (
+    "elements => elements.map(el => {"
+    " const r = el.getBoundingClientRect();"
+    " return [typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height];"
+    "})"
+)
+
+# Breadth-first per root (light-DOM inputs first, then open shadow roots) to match Playwright's CSS selector order.
+_ISOLATED_READ_FRAME_JS = """(() => {
+    if (!document) return { inputs: [], viewport: null };
+    const inputs = [];
+    const visit = (root) => {
+        for (const el of root.querySelectorAll('input')) {
+            const r = el.getBoundingClientRect();
+            inputs.push([
+                typeof el.value === 'string' ? el.value : '',
+                r.left,
+                r.top,
+                r.width,
+                r.height,
+            ]);
+        }
+        for (const el of root.querySelectorAll('*')) {
+            if (el.shadowRoot) visit(el.shadowRoot);
+        }
+    };
+    visit(document);
+    const vv = window.visualViewport;
+    const viewport = [
+        window.innerWidth,
+        window.innerHeight,
+        vv ? vv.offsetLeft : 0,
+        vv ? vv.offsetTop : 0,
+        vv ? vv.scale : 1,
+    ];
+    return { inputs, viewport };
+})()"""
+
+
+def _canonical_box(x: float, y: float, width: float, height: float) -> _MaskBox:
+    return (round(x, 2), round(y, 2), round(width, 2), round(height, 2))
+
+
+def _finite_number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Error("Malformed numeric coordinate while scanning for screenshot masking")
+    num = float(value)
+    if not math.isfinite(num):
+        raise Error("Non-finite coordinate while scanning for screenshot masking")
+    return num
+
+
+def _parse_input_readings(raw: object) -> list[_InputReading]:
+    if not isinstance(raw, list):
+        raise Error("Unexpected non-list result while reading inputs for screenshot masking")
+    readings: list[_InputReading] = []
+    for item in cast(list[object], raw):
+        if not isinstance(item, list):
+            raise Error("Malformed input reading while scanning for screenshot masking")
+        seq = cast(list[object], item)
+        if len(seq) != 5 or not isinstance(seq[0], str):
+            raise Error("Malformed input reading shape while scanning for screenshot masking")
+        val = seq[0]
+        x = _finite_number(seq[1])
+        y = _finite_number(seq[2])
+        width = _finite_number(seq[3])
+        height = _finite_number(seq[4])
+        if width < 0 or height < 0:
+            raise Error("Negative input dimensions while scanning for screenshot masking")
+        box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
+        readings.append((val, box))
+    return readings
+
+
+def _parse_viewport_metrics(raw: object) -> _ViewportMetrics:
+    if not isinstance(raw, list):
+        raise Error("Malformed viewport metrics while scanning for screenshot masking")
+    seq = cast(list[object], raw)
+    if len(seq) != 5:
+        raise Error("Malformed viewport metrics shape while scanning for screenshot masking")
+    width = _finite_number(seq[0])
+    height = _finite_number(seq[1])
+    offset_x = _finite_number(seq[2])
+    offset_y = _finite_number(seq[3])
+    scale = _finite_number(seq[4])
+    if width <= 0 or height <= 0 or scale <= 0:
+        raise Error("Invalid viewport dimensions while scanning for screenshot masking")
+    return (round(width, 2), round(height, 2), round(offset_x, 2), round(offset_y, 2), round(scale, 4))
+
+
+def _is_playwright_chromium(frame: Frame) -> bool:
+    if not type(frame).__module__.startswith("playwright."):
+        return False
+    browser = frame.page.context.browser
+    return browser is None or browser.browser_type.name == "chromium"
+
+
+async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Passively read `(value, rect)` and viewport metrics for `frame` inside a CDP isolated world.
+
+    Runs outside main-world JS, dispatches zero DOM or target-marker events, and fails closed on CDP errors.
+    """
+    cdp: CDPSession | None = None
+    own_session = False
+    current_frame: Frame | None = frame
+    while True:
+        target: Frame | Page = current_frame if current_frame is not None else frame.page
+        try:
+            cdp = await frame.page.context.new_cdp_session(target)
+            own_session = target is frame
+            break
+        except _DRIVER_ERRORS:
+            if current_frame is not None:
+                current_frame = current_frame.parent_frame
+            else:
+                raise
+
+    try:
+        tree_resp = await _cdp_send(cdp, "Page.getFrameTree")
+        root = tree_resp.get("frameTree")
+        if not isinstance(root, dict):
+            raise Error("Failed to read CDP frame tree for screenshot masking")
+        root_node = cast(_CdpFrameTreeNode, root)
+        if own_session:
+            root_frame = root_node.get("frame")
+            fid = root_frame.get("id") if root_frame is not None else None
+            frame_ids = [fid] if isinstance(fid, str) else []
+        else:
+            frame_ids = _matching_cdp_frame_ids(root_node, frame.url, frame.name)
+        if not frame_ids:
+            raise Error("Failed to resolve CDP frame ID for screenshot masking")
+
+        readings: list[_InputReading] = []
+        viewport: _ViewportMetrics | None = None
+        for fid in frame_ids:
+            world = await _cdp_send(cdp, "Page.createIsolatedWorld", {"frameId": fid, "worldName": "notte-mask-read"})
+            ctx_id = world.get("executionContextId")
+            if not isinstance(ctx_id, int):
+                raise Error("Failed to create CDP isolated world for screenshot masking")
+            eval_resp = await _cdp_send(
+                cdp,
+                "Runtime.evaluate",
+                {"contextId": ctx_id, "expression": _ISOLATED_READ_FRAME_JS, "returnByValue": True},
+            )
+            if "exceptionDetails" in eval_resp:
+                raise Error("CDP isolated-world evaluation failed during screenshot masking")
+            result = eval_resp.get("result")
+            if not isinstance(result, dict) or "value" not in result:
+                raise Error("Missing by-value CDP result during screenshot masking")
+            raw_val = cast(_CdpRemoteResult, result).get("value")
+            if not isinstance(raw_val, dict):
+                raise Error("Malformed CDP isolated-world payload during screenshot masking")
+            payload = cast(dict[str, object], raw_val)
+            readings.extend(_parse_input_readings(payload.get("inputs")))
+            if len(frame_ids) == 1 and payload.get("viewport") is not None:
+                viewport = _parse_viewport_metrics(payload.get("viewport"))
+        return readings, viewport, len(frame_ids) > 1
+    finally:
+        try:
+            await cdp.detach()
+        except _DRIVER_ERRORS:
+            pass
+
+
+async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
+    """Trusted utility-world read for non-Chromium stock Playwright (e.g. Firefox without CDP).
+
+    Uses Playwright's isolated utility world (`element_handles` + `input_value`) and driver layout (`bounding_box`)
+    so page-controlled main-world JavaScript cannot spoof values or geometry.
+    """
+    handles: list[ElementHandle] = []
+    readings: list[_InputReading] = []
+    try:
+        handles = await frame.locator("input").element_handles()
+        for handle in handles:
+            val = await handle.input_value()
+            raw_box = await handle.bounding_box()
+            if raw_box is not None:
+                x = _finite_number(raw_box["x"])
+                y = _finite_number(raw_box["y"])
+                width = _finite_number(raw_box["width"])
+                height = _finite_number(raw_box["height"])
+                if width < 0 or height < 0:
+                    raise Error("Negative input dimensions while scanning for screenshot masking")
+                box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
+            else:
+                box = None
+            readings.append((val, box))
+        return readings
+    finally:
+        for handle in handles:
+            try:
+                await handle.dispose()
+            except _DRIVER_ERRORS:
+                pass
+
+
+async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Passively read `(value, rect)` and viewport metrics for `frame` without sending secrets into JS."""
+    if _is_playwright_chromium(frame):
+        return await _cdp_read_frame_inputs(frame)
+    if type(frame).__module__.startswith("playwright."):
+        # Non-Chromium stock Playwright (e.g. Firefox): no CDP available; use trusted utility-world handles, not main-world evaluate_all.
+        return await _playwright_utility_read_frame_inputs(frame), None, False
+    if type(frame).__module__.startswith("patchright."):
+        raw_payload: object = await frame.evaluate(f"() => {_ISOLATED_READ_FRAME_JS}")
+        if not isinstance(raw_payload, dict):
+            raise Error("Malformed isolated-world payload during screenshot masking")
+        payload = cast(dict[str, object], raw_payload)
+        readings = _parse_input_readings(payload.get("inputs"))
+        raw_vp = payload.get("viewport")
+        viewport = _parse_viewport_metrics(raw_vp) if raw_vp is not None else None
+        return readings, viewport, False
+    # Test doubles without a Playwright/Patchright driver module.
+    raw: object = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
+    return _parse_input_readings(raw), None, False
+
+
+def _top_level_child_frame(frame: Frame) -> Frame:
+    """Walk up from a nested child frame to the direct child frame of the main frame."""
+    cur = frame
+    while cur.parent_frame is not None and cur.parent_frame.parent_frame is not None:
+        cur = cur.parent_frame
+    return cur
+
+
+def _apply_pixel_masks(
+    raw_bytes: bytes,
+    boxes: list[_MaskBox],
+    viewport_width: float,
+    viewport_height: float,
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    visual_scale: float = 1.0,
+) -> bytes:
+    with Image.open(BytesIO(raw_bytes)) as src:
+        img_format = src.format or "JPEG"
+        img = src.convert("RGBA") if img_format == "PNG" and "A" in src.getbands() else src.convert("RGB")
+    scale_x = (img.width / viewport_width) * visual_scale
+    scale_y = (img.height / viewport_height) * visual_scale
+    draw = ImageDraw.Draw(img)
+    fill: tuple[int, int, int] | tuple[int, int, int, int] = (*_MASK_COLOR, 255) if img.mode == "RGBA" else _MASK_COLOR
+    for x, y, width, height in boxes:
+        x0 = max(0, math.floor((x - offset_x) * scale_x))
+        y0 = max(0, math.floor((y - offset_y) * scale_y))
+        x1 = min(img.width, math.ceil((x - offset_x + width) * scale_x))
+        y1 = min(img.height, math.ceil((y - offset_y + height) * scale_y))
+        if x1 > x0 and y1 > y0:
+            draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=fill)
+    out = BytesIO()
+    if img_format == "JPEG":
+        img.save(out, format="JPEG", quality=85)
+    else:
+        img.save(out, format=img_format)
+    return out.getvalue()
+
+
+def encode_png_as_jpeg(png_bytes: bytes, *, quality: int = 85) -> bytes:
+    """Encode lossless PNG screenshot bytes as JPEG after masking."""
+    with Image.open(BytesIO(png_bytes)) as src:
+        rgb = src.convert("RGB")
+    out = BytesIO()
+    rgb.save(out, format="JPEG", quality=quality)
+    return out.getvalue()
+
+
 class VaultSecretsScreenshotMask(ScreenshotMask):
+    captures_lossless_png: ClassVar[bool] = True
     DEFAULT_MASK_TIMEOUT_S: ClassVar[float] = 5.0
 
     def __init__(self, vault: BaseVault, *, mask_timeout_s: float = DEFAULT_MASK_TIMEOUT_S) -> None:
         self.vault: BaseVault = vault
         self.mask_timeout_s: float = mask_timeout_s
+
+    def _resolve_capture_viewport(self, page: Page, isolated_vp: _ViewportMetrics | None) -> _ViewportMetrics:
+        """Use configured `page.viewport_size` when present (matching Playwright's mobile capture bounds),
+        falling back to isolated-world viewport metrics for `no_viewport=True`, and failing closed otherwise.
+        """
+        vp = page.viewport_size
+        if vp is not None and vp["width"] > 0 and vp["height"] > 0:
+            if isolated_vp is not None:
+                _, _, ox, oy, scale = isolated_vp
+                return (float(vp["width"]), float(vp["height"]), ox, oy, scale)
+            return (float(vp["width"]), float(vp["height"]), 0.0, 0.0, 1.0)
+        if isolated_vp is not None:
+            return isolated_vp
+        raise Error("Cannot determine trusted viewport bounds for vault screenshot masking")
+
+    async def _scan_secret_boxes(
+        self, page: Page, hidden_values: set[str]
+    ) -> tuple[list[_MaskBox], set[Frame], _ViewportMetrics | None]:
+        boxes: list[_MaskBox] = []
+        child_frames: set[Frame] = set()
+        masked_top_iframes: set[Frame] = set()
+        main_viewport: _ViewportMetrics | None = None
+        try:
+            async with asyncio.timeout(self.mask_timeout_s):
+                for frame in page.frames:
+                    if frame.parent_frame is not None and frame.is_detached():
+                        continue
+                    try:
+                        inputs, viewport, _ambiguous = await _read_frame_inputs(frame)
+                    except PlaywrightTimeoutError:
+                        raise
+                    except _DRIVER_ERRORS:
+                        if frame.parent_frame is not None and frame.is_detached():
+                            continue
+                        raise
+
+                    if frame.parent_frame is None:
+                        main_viewport = viewport
+                        for val, box in inputs:
+                            if val in hidden_values and box is not None:
+                                boxes.append(box)
+                    else:
+                        child_frames.add(frame)
+                        if any(val in hidden_values for val, _ in inputs):
+                            top_child = _top_level_child_frame(frame)
+                            if top_child in masked_top_iframes:
+                                continue
+                            masked_top_iframes.add(top_child)
+                            frame_el: ElementHandle | None = None
+                            try:
+                                # Redact the outermost iframe box in main-frame coordinates so cross-origin borders,
+                                # padding, and CSS transforms/scales are always covered without touching frame JS.
+                                frame_el = await top_child.frame_element()
+                                raw_box = await frame_el.bounding_box()
+                            except PlaywrightTimeoutError:
+                                raise
+                            except _DRIVER_ERRORS:
+                                if top_child.is_detached() or frame.is_detached():
+                                    continue
+                                raise
+                            finally:
+                                if frame_el is not None:
+                                    try:
+                                        await frame_el.dispose()
+                                    except _DRIVER_ERRORS:
+                                        pass
+                            if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
+                                boxes.append(
+                                    _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
+                                )
+        except TimeoutError as exc:
+            raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
+        boxes.sort()
+        return boxes, child_frames, main_viewport
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
@@ -369,20 +718,46 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                         continue
                     input_locator = frame.locator("input")
                     try:
-                        # Read values without sending tracked secrets into frame JS (main-world JS on stock Playwright).
-                        values: list[str] = await input_locator.evaluate_all(
-                            "elements => elements.map(el => typeof el.value === 'string' ? el.value : '')"
-                        )
+                        # Passive isolated-world read: no DOM mutations, no target-marker events, no secrets in JS.
+                        inputs, _viewport, ambiguous = await _read_frame_inputs(frame)
                     except PlaywrightTimeoutError:
                         raise
-                    except Error:
+                    except _DRIVER_ERRORS:
                         if frame.parent_frame is not None and frame.is_detached():
                             continue
                         raise
-                    locators.extend(input_locator.nth(i) for i, val in enumerate(values) if val in hidden_values)
+                    if ambiguous:
+                        if any(val in hidden_values for val, _ in inputs):
+                            locators.append(input_locator)
+                    else:
+                        locators.extend(
+                            input_locator.nth(i) for i, (val, _) in enumerate(inputs) if val in hidden_values
+                        )
         except TimeoutError as exc:
             raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
         return locators
+
+    @override
+    async def capture(
+        self,
+        page: Page,
+        take_screenshot: Callable[[list[Locator]], Awaitable[bytes]],
+    ) -> bytes:
+        hidden_values = set(self.vault.get_replacement_map())
+        if len(hidden_values) == 0:
+            return await take_screenshot([])
+
+        pre_boxes, pre_children, pre_vp = await self._scan_secret_boxes(page, hidden_values)
+        # Paint pixel masks in Python rather than injecting Playwright DOM overlays so neither the main document
+        # nor any child frame can observe a vault-match oracle.
+        raw_bytes = await take_screenshot([])
+        post_boxes, post_children, post_vp = await self._scan_secret_boxes(page, hidden_values)
+        if pre_boxes != post_boxes or pre_children != post_children or pre_vp != post_vp:
+            raise Error("Vault credential input layout changed during screenshot capture")
+        if not pre_boxes:
+            return raw_bytes
+        vw, vh, ox, oy, scale = self._resolve_capture_viewport(page, pre_vp)
+        return _apply_pixel_masks(raw_bytes, pre_boxes, vw, vh, ox, oy, scale)
 
 
 async def resolve_vault_action(
