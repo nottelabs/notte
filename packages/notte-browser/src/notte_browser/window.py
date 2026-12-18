@@ -712,7 +712,7 @@ class BrowserWindow:
                             mask_ms = (time.monotonic() - t_mask) * 1000
                             t_shot = time.monotonic()
                             if capture_png:
-                                raw = await page.screenshot(mask=mask, type="png")
+                                raw = await page.screenshot(mask=mask, type="png", caret="initial")
                             else:
                                 raw = await page.screenshot(mask=mask, type="jpeg", quality=85)
                             shot_ms = (time.monotonic() - t_shot) * 1000

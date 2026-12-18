@@ -13,7 +13,7 @@ import asyncio
 import pytest
 from notte_browser import execution
 from notte_browser import vault as vault_module
-from notte_browser.driver import ElementHandle, Error, Locator
+from notte_browser.driver import ElementHandle, Error, Frame, Locator, Page
 from notte_browser.driver import TimeoutError as PlaywrightTimeoutError
 from notte_browser.form_filling import FormFiller
 from notte_browser.session import NotteSession
@@ -1081,20 +1081,24 @@ async def test_screenshot_mask_does_not_pass_secrets_to_frame_js_and_propagates_
 
     # CDP Runtime.evaluate returning exceptionDetails must fail closed instead of returning [].
     class _ExceptionCdpSession:
-        async def send(self, method: str, _params: object = None) -> dict[str, object]:
+        async def send(
+            self,
+            method: str,
+            _params: dict[str, str | int | bool] | None = None,
+        ) -> dict[str, vault_module._CdpValue]:  # pyright: ignore[reportPrivateUsage]
             if method == "Page.getFrameTree":
                 return {"frameTree": {"frame": {"id": "F1", "url": origin_a}}}
             if method == "Page.createIsolatedWorld":
                 return {"executionContextId": 7}
             if method == "Runtime.evaluate":
-                return {"exceptionDetails": {"text": "Uncaught Error: eval failed"}, "result": {"type": "object"}}
+                return {"exceptionDetails": {"text": "Uncaught Error: eval failed"}, "result": {}}
             raise AssertionError(f"Unexpected CDP method: {method}")
 
         async def detach(self) -> None:
             return None
 
     class _ExceptionContext:
-        async def new_cdp_session(self, _target: object) -> _ExceptionCdpSession:
+        async def new_cdp_session(self, _target: Frame | Page) -> _ExceptionCdpSession:
             return _ExceptionCdpSession()
 
     class _ExceptionPage:
@@ -1957,7 +1961,7 @@ async def test_screenshot_mask_times_out_when_child_frame_stalls() -> None:
     mask = VaultSecretsScreenshotMask(vault=vault, mask_timeout_s=0.05)
 
     class _ResponsiveLocator:
-        async def evaluate_all(self, *_args: str) -> list[list[object]]:
+        async def evaluate_all(self, *_args: str) -> list[list[str | int | float]]:
             return [[SECRET_PASSWORD, 0, 0, 100, 20]]
 
         def nth(self, _index: int) -> _ResponsiveLocator:
@@ -2334,7 +2338,7 @@ async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_clo
         assert await page.locator("#pw").evaluate("el => el.getAttributeNames()") == attrs_before
 
         # 3. Shifting #pw mid-capture fails closed; retrying on the settled DOM masks shifted #pw with zero green left.
-        async def _take_after_shift(locators: list[object]) -> bytes:
+        async def _take_after_shift(locators: list[Locator]) -> bytes:
             await page.evaluate(
                 """() => {
                     const extra = document.createElement('input');
@@ -2345,17 +2349,17 @@ async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_clo
                     container.insertBefore(extra, container.firstChild);
                 }"""
             )
-            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+            return await page.screenshot(mask=locators, type="png")
 
         with pytest.raises(Error, match="layout changed during screenshot capture"):
-            _ = await mask.capture(page, _take_after_shift)  # pyright: ignore[reportArgumentType]
+            _ = await mask.capture(page, _take_after_shift)
 
         retried_shift_shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
         assert _count_color(retried_shift_shot, (0, 255, 0)) == 0
         assert _count_color(retried_shift_shot, (255, 255, 0)) > 1000
 
         # 4. Rerendering #pw into a new element mid-capture fails closed; retrying masks the replacement cleanly.
-        async def _take_after_rerender(locators: list[object]) -> bytes:
+        async def _take_after_rerender(locators: list[Locator]) -> bytes:
             await page.evaluate(
                 """(secret) => {
                     const oldPw = document.getElementById('pw');
@@ -2369,10 +2373,10 @@ async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_clo
                 }""",
                 SECRET_PASSWORD,
             )
-            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+            return await page.screenshot(mask=locators, type="png")
 
         with pytest.raises(Error, match="layout changed during screenshot capture"):
-            _ = await mask.capture(page, _take_after_rerender)  # pyright: ignore[reportArgumentType]
+            _ = await mask.capture(page, _take_after_rerender)
 
         retried_rerender_shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
         assert _count_color(retried_rerender_shot, (0, 255, 0)) == 0
@@ -2380,7 +2384,7 @@ async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_clo
         # 5. If an unmasked main frame gains a secret input during capture, capture fails closed so callers retry.
         _ = await page.goto(origin_late, wait_until="load")
 
-        async def _take_with_late_secret(locators: list[object]) -> bytes:
+        async def _take_with_late_secret(locators: list[Locator]) -> bytes:
             await page.evaluate(
                 """(secret) => {
                     const late = document.createElement('input');
@@ -2390,10 +2394,10 @@ async def test_screenshot_mask_paints_real_pixels_leaves_dom_clean_and_fails_clo
                 }""",
                 SECRET_PASSWORD,
             )
-            return await page.screenshot(mask=locators, type="png")  # type: ignore[arg-type]
+            return await page.screenshot(mask=locators, type="png")
 
         with pytest.raises(Error, match="layout changed during screenshot capture"):
-            _ = await mask.capture(page, _take_with_late_secret)  # pyright: ignore[reportArgumentType]
+            _ = await mask.capture(page, _take_with_late_secret)
 
 
 @pytest.mark.asyncio
@@ -2427,7 +2431,7 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
     class _FirefoxContext:
         browser = _FirefoxBrowser()
 
-        async def new_cdp_session(self, _target: object) -> object:
+        async def new_cdp_session(self, _target: Frame | Page) -> None:
             raise AssertionError("Firefox must not call new_cdp_session")
 
     class _FirefoxPage:
@@ -2448,7 +2452,7 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
     ff_handle = _FirefoxHandle()
 
     class _FirefoxLocator:
-        async def evaluate_all(self, *_args: object) -> object:
+        async def evaluate_all(self, *_args: str) -> list[list[str | int | float]]:
             raise AssertionError("Firefox must not call main-world evaluate_all")
 
         async def element_handles(self) -> list[_FirefoxHandle]:
@@ -2559,16 +2563,23 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
         switched = False
 
         async def _switch_tab_on_first_scan(
-            target_page: object, hidden: set[str]
+            target_page: Page,
+            hidden: set[str],
+            *,
+            start_watches: bool = False,
+            active_watches: dict[Frame, vault_module._FrameWatchHandle] | None = None,  # pyright: ignore[reportPrivateUsage]
         ) -> tuple[
-            list[tuple[float, float, float, float]], set[object], tuple[float, float, float, float, float] | None
+            list[vault_module._MaskBox],  # pyright: ignore[reportPrivateUsage]
+            set[Frame],
+            vault_module._ViewportMetrics | None,  # pyright: ignore[reportPrivateUsage]
+            bool,
         ]:
             nonlocal switched
-            res = await orig_scan(target_page, hidden)  # pyright: ignore[reportArgumentType]
+            res = await orig_scan(target_page, hidden, start_watches=start_watches, active_watches=active_watches)
             if not switched:
                 switched = True
                 session.window._page = page_b  # pyright: ignore[reportPrivateUsage]
-            return res  # pyright: ignore[reportReturnType]
+            return res
 
         mask._scan_secret_boxes = _switch_tab_on_first_scan  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue]
         session.window.screenshot_mask = mask
@@ -2592,6 +2603,108 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
         finally:
             session.window._page = page_a  # pyright: ignore[reportPrivateUsage]
             await page_b.close()
+
+
+@pytest.mark.asyncio
+async def test_transient_screenshot_time_layout_change_fails_closed_and_caret_initial_avoids_it() -> None:
+    """Diffrey R3 #1: Temporary screenshot-time layout shifts fail closed, and production uses caret='initial'."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    origin_a = "https://victim.example.com/transient-layout"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: f"""<style>
+            body {{ margin: 0; background: #ffffff; }}
+            #pw {{
+                position: fixed;
+                left: 20px;
+                top: 20px;
+                width: 180px;
+                height: 36px;
+                background: #00ff00;
+                color: #00ff00;
+                border: 0;
+            }}
+            /* Simulates a page rule triggered by Playwright's temporary caret='hide' inline style mutation. */
+            input[style] {{ transform: translateY(150px); }}
+        </style>
+        <body>
+            <input id="pw" type="password" value="{SECRET_PASSWORD}" />
+        </body>""",
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+    _ = await vault.get_credentials_async(origin_a)
+    mask = VaultSecretsScreenshotMask(vault=vault)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        page = session.window.page
+        await page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await page.goto(origin_a, wait_until="load")
+
+        # 1. Production BrowserWindow.screenshot() passes caret='initial', so Playwright never mutates `style`
+        #    and #pw stays stationary and fully masked (zero green pixels).
+        prod_shot = await session.window.screenshot()
+        with Image.open(BytesIO(prod_shot)) as img_prod:
+            rgb_prod = img_prod.convert("RGB")
+            green_px = sum(
+                c
+                for c, (r, g, b) in (rgb_prod.getcolors(maxcolors=rgb_prod.width * rgb_prod.height) or [])
+                if g > 200 and r < 50 and b < 50
+            )
+            magenta_px = sum(
+                c
+                for c, (r, g, b) in (rgb_prod.getcolors(maxcolors=rgb_prod.width * rgb_prod.height) or [])
+                if r > 220 and g < 35 and b > 220
+            )
+        assert green_px == 0
+        assert magenta_px > 4000
+
+        # 2. If a caller uses default caret='hide' (which injects and removes `style`, transiently shifting #pw),
+        #    the isolated-world layout watcher catches the transient displacement and fails closed.
+        with pytest.raises(Error, match="layout changed during screenshot capture"):
+            _ = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+
+        # 3. A temporary move-and-move-back during capture (restored before post-scan) is also caught and fails closed.
+        async def _take_with_temporary_move(locators: list[Locator]) -> bytes:
+            await page.evaluate("() => { document.getElementById('pw').classList.add('moved'); }")
+            await page.add_style_tag(content=".moved { top: 260px !important; }")
+            await page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            raw = await page.screenshot(mask=locators, type="png", caret="initial")
+            await page.evaluate("() => { document.getElementById('pw').classList.remove('moved'); }")
+            return raw
+
+        with pytest.raises(Error, match="layout changed during screenshot capture"):
+            _ = await mask.capture(page, _take_with_temporary_move)
+
+    # 4. Unnamed same-URL sibling iframes on stock Chromium must not collide on watch tokens and must succeed cleanly.
+    origin_siblings = "https://victim.example.com/same-url-siblings"
+    pages_sib: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_siblings: f"""<body style="margin:0;background:#ffffff;">
+            <iframe srcdoc='<input type="password" value="{SECRET_PASSWORD}" style="width:120px;height:30px;background:#00ff00;border:0;" />' width="200" height="80"></iframe>
+            <iframe srcdoc='<input type="text" value="public" />' width="200" height="80"></iframe>
+        </body>""",
+    }
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            sib_page = await browser.new_page()
+            await sib_page.route("**/*", lambda route: _serve_pages(pages_sib, leaks, route))  # pyright: ignore[reportArgumentType]
+            _ = await sib_page.goto(origin_siblings, wait_until="load")
+            sib_shot = await mask.capture(
+                sib_page,  # pyright: ignore[reportArgumentType]
+                lambda locators: sib_page.screenshot(mask=locators, type="png", caret="initial"),
+            )
+            with Image.open(BytesIO(sib_shot)) as img_sib:
+                rgb_sib = img_sib.convert("RGB")
+                colors_sib = dict(
+                    (px, c) for c, px in (rgb_sib.getcolors(maxcolors=rgb_sib.width * rgb_sib.height) or [])
+                )
+            assert colors_sib.get((0, 255, 0), 0) == 0
+            assert colors_sib.get((255, 0, 255), 0) > 4000
+        finally:
+            await browser.close()
 
 
 @pytest.mark.asyncio
@@ -2707,7 +2820,7 @@ async def test_finish_verified_typing_timeout_raises_instead_of_succeeding(
     leaks: list[str] = []
     vault = _make_vault(origin_a)
 
-    async def _stalled_touch(_page: object) -> bool:
+    async def _stalled_touch(_page: Page) -> bool:
         never: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         return await never
 

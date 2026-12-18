@@ -1,9 +1,11 @@
 import asyncio
+import json
 import math
+import secrets
 from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
 from io import BytesIO
-from typing import ClassVar, TypedDict, cast
+from typing import ClassVar, TypeAlias, TypedDict, cast
 
 from notte_core.actions import (
     BaseAction,
@@ -59,11 +61,15 @@ class _CdpFrameTreeNode(TypedDict, total=False):
     childFrames: list["_CdpFrameTreeNode"]
 
 
+_JsonScalar: TypeAlias = str | int | float | bool | None
+_JsonValue: TypeAlias = "_JsonScalar | list[_JsonValue] | dict[str, _JsonValue]"
+
+
 class _CdpRemoteResult(TypedDict, total=False):
-    value: object
+    value: _JsonValue
 
 
-_CdpValue = _CdpFrameTreeNode | _CdpRemoteResult | int
+_CdpValue: TypeAlias = _CdpFrameTreeNode | _CdpRemoteResult | int | dict[str, _JsonValue]
 
 
 async def _cdp_send(
@@ -351,9 +357,9 @@ def make_credential_locator_verifier(
     )
 
 
-_MaskBox = tuple[float, float, float, float]
-_ViewportMetrics = tuple[float, float, float, float, float]
-_InputReading = tuple[str, _MaskBox | None]
+_MaskBox: TypeAlias = tuple[float, float, float, float]
+_ViewportMetrics: TypeAlias = tuple[float, float, float, float, float]
+_InputReading: TypeAlias = tuple[str, _MaskBox | None]
 _MASK_COLOR = (255, 0, 255)
 
 _EVAL_ALL_READ_INPUTS_JS = (
@@ -364,19 +370,20 @@ _EVAL_ALL_READ_INPUTS_JS = (
 )
 
 # Breadth-first per root (light-DOM inputs first, then open shadow roots) to match Playwright's CSS selector order.
-_ISOLATED_READ_FRAME_JS = """(() => {
-    if (!document) return { inputs: [], viewport: null };
+_SNAP_FRAME_HELPER_JS = """const snapFrame = () => {
+    if (!document) return { inputs: [], frames: [], viewport: null, roots: [], key: '' };
     const inputs = [];
+    const frames = [];
+    const roots = [];
     const visit = (root) => {
+        roots.push(root);
         for (const el of root.querySelectorAll('input')) {
             const r = el.getBoundingClientRect();
-            inputs.push([
-                typeof el.value === 'string' ? el.value : '',
-                r.left,
-                r.top,
-                r.width,
-                r.height,
-            ]);
+            inputs.push([typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height]);
+        }
+        for (const el of root.querySelectorAll('iframe, frame')) {
+            const r = el.getBoundingClientRect();
+            frames.push([r.left, r.top, r.width, r.height]);
         }
         for (const el of root.querySelectorAll('*')) {
             if (el.shadowRoot) visit(el.shadowRoot);
@@ -391,15 +398,116 @@ _ISOLATED_READ_FRAME_JS = """(() => {
         vv ? vv.offsetTop : 0,
         vv ? vv.scale : 1,
     ];
-    return { inputs, viewport };
-})()"""
+    return { inputs, frames, viewport, roots, key: JSON.stringify([inputs, frames, viewport]) };
+};"""
+
+_ISOLATED_READ_FRAME_JS = f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const s = snapFrame();
+    return {{ inputs: s.inputs, viewport: s.viewport }};
+}})()"""
+
+
+def _start_watch_js(token: str) -> str:
+    token_lit = json.dumps(token)
+    return f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const initial = snapFrame();
+    const state = {{ changed: false, stopped: false, key: initial.key, rafId: 0, observers: [], cleanups: [] }};
+    const check = () => {{
+        if (state.stopped) return;
+        const cur = snapFrame();
+        if (cur.key !== state.key) state.changed = true;
+    }};
+    const hasTrackedNode = (node) => {{
+        if (!node || node.nodeType !== 1) return false;
+        const tag = node.tagName ? node.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'iframe' || tag === 'frame') return true;
+        return Boolean(node.querySelector && node.querySelector('input, iframe, frame'));
+    }};
+    if (typeof MutationObserver === 'function') {{
+        const mo = new MutationObserver((records) => {{
+            for (const rec of records) {{
+                if (rec.type === 'childList') {{
+                    for (const n of rec.addedNodes) {{ if (hasTrackedNode(n)) state.changed = true; }}
+                    for (const n of rec.removedNodes) {{ if (hasTrackedNode(n)) state.changed = true; }}
+                }}
+            }}
+            check();
+        }});
+        for (const r of initial.roots) {{
+            const target = r === document ? document.documentElement : r;
+            if (target) mo.observe(target, {{ attributes: true, childList: true, subtree: true }});
+        }}
+        state.observers.push(mo);
+    }}
+    if (typeof ResizeObserver === 'function') {{
+        const ro = new ResizeObserver(() => check());
+        for (const r of initial.roots) {{
+            for (const el of r.querySelectorAll('input, iframe, frame')) ro.observe(el);
+        }}
+        if (document.documentElement) ro.observe(document.documentElement);
+        state.observers.push(ro);
+    }}
+    const addListener = (target, type, opts) => {{
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, check, opts);
+        state.cleanups.push(() => target.removeEventListener(type, check, opts));
+    }};
+    if (document) {{
+        for (const ev of ['scroll', 'transitionrun', 'transitionstart', 'animationstart']) {{
+            addListener(document, ev, {{ capture: true, passive: true }});
+        }}
+    }}
+    if (window.visualViewport) {{
+        addListener(window.visualViewport, 'scroll', {{ passive: true }});
+        addListener(window.visualViewport, 'resize', {{ passive: true }});
+    }}
+    if (typeof requestAnimationFrame === 'function') {{
+        const tick = () => {{
+            if (state.stopped) return;
+            check();
+            state.rafId = requestAnimationFrame(tick);
+        }};
+        state.rafId = requestAnimationFrame(tick);
+    }}
+    const watches = globalThis.__notteMaskWatches || (globalThis.__notteMaskWatches = Object.create(null));
+    watches[{token_lit}] = state;
+    return {{ inputs: initial.inputs, viewport: initial.viewport }};
+}})()"""
+
+
+def _stop_watch_js(token: str) -> str:
+    token_lit = json.dumps(token)
+    return f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const watches = globalThis.__notteMaskWatches;
+    const state = watches ? watches[{token_lit}] : null;
+    if (watches) delete watches[{token_lit}];
+    let changed = true;
+    if (state) {{
+        state.stopped = true;
+        if (state.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(state.rafId);
+        for (const obs of state.observers) {{
+            try {{ obs.disconnect(); }} catch (_e) {{}}
+        }}
+        for (const fn of state.cleanups || []) {{
+            try {{ fn(); }} catch (_e) {{}}
+        }}
+        const finalSnap = snapFrame();
+        changed = Boolean(state.changed || finalSnap.key !== state.key);
+        return {{ inputs: finalSnap.inputs, viewport: finalSnap.viewport, changed }};
+    }}
+    const fallback = snapFrame();
+    return {{ inputs: fallback.inputs, viewport: fallback.viewport, changed: true }};
+}})()"""
 
 
 def _canonical_box(x: float, y: float, width: float, height: float) -> _MaskBox:
     return (round(x, 2), round(y, 2), round(width, 2), round(height, 2))
 
 
-def _finite_number(value: object) -> float:
+def _finite_number(value: _JsonValue) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise Error("Malformed numeric coordinate while scanning for screenshot masking")
     num = float(value)
@@ -408,21 +516,20 @@ def _finite_number(value: object) -> float:
     return num
 
 
-def _parse_input_readings(raw: object) -> list[_InputReading]:
+def _parse_input_readings(raw: _JsonValue) -> list[_InputReading]:
     if not isinstance(raw, list):
         raise Error("Unexpected non-list result while reading inputs for screenshot masking")
     readings: list[_InputReading] = []
-    for item in cast(list[object], raw):
+    for item in raw:
         if not isinstance(item, list):
             raise Error("Malformed input reading while scanning for screenshot masking")
-        seq = cast(list[object], item)
-        if len(seq) != 5 or not isinstance(seq[0], str):
+        if len(item) != 5 or not isinstance(item[0], str):
             raise Error("Malformed input reading shape while scanning for screenshot masking")
-        val = seq[0]
-        x = _finite_number(seq[1])
-        y = _finite_number(seq[2])
-        width = _finite_number(seq[3])
-        height = _finite_number(seq[4])
+        val = item[0]
+        x = _finite_number(item[1])
+        y = _finite_number(item[2])
+        width = _finite_number(item[3])
+        height = _finite_number(item[4])
         if width < 0 or height < 0:
             raise Error("Negative input dimensions while scanning for screenshot masking")
         box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
@@ -430,20 +537,31 @@ def _parse_input_readings(raw: object) -> list[_InputReading]:
     return readings
 
 
-def _parse_viewport_metrics(raw: object) -> _ViewportMetrics:
+def _parse_viewport_metrics(raw: _JsonValue) -> _ViewportMetrics:
     if not isinstance(raw, list):
         raise Error("Malformed viewport metrics while scanning for screenshot masking")
-    seq = cast(list[object], raw)
-    if len(seq) != 5:
+    if len(raw) != 5:
         raise Error("Malformed viewport metrics shape while scanning for screenshot masking")
-    width = _finite_number(seq[0])
-    height = _finite_number(seq[1])
-    offset_x = _finite_number(seq[2])
-    offset_y = _finite_number(seq[3])
-    scale = _finite_number(seq[4])
+    width = _finite_number(raw[0])
+    height = _finite_number(raw[1])
+    offset_x = _finite_number(raw[2])
+    offset_y = _finite_number(raw[3])
+    scale = _finite_number(raw[4])
     if width <= 0 or height <= 0 or scale <= 0:
         raise Error("Invalid viewport dimensions while scanning for screenshot masking")
     return (round(width, 2), round(height, 2), round(offset_x, 2), round(offset_y, 2), round(scale, 4))
+
+
+def _parse_frame_payload(raw_val: _JsonValue) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    if not isinstance(raw_val, dict):
+        raise Error("Malformed isolated-world payload during screenshot masking")
+    readings = _parse_input_readings(raw_val.get("inputs"))
+    raw_vp = raw_val.get("viewport")
+    viewport = _parse_viewport_metrics(raw_vp) if raw_vp is not None else None
+    raw_changed = raw_val.get("changed", False)
+    if not isinstance(raw_changed, bool):
+        raise Error("Malformed watch state during screenshot masking")
+    return readings, viewport, raw_changed
 
 
 def _is_playwright_chromium(frame: Frame) -> bool:
@@ -453,11 +571,21 @@ def _is_playwright_chromium(frame: Frame) -> bool:
     return browser is None or browser.browser_type.name == "chromium"
 
 
-async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
-    """Passively read `(value, rect)` and viewport metrics for `frame` inside a CDP isolated world.
+async def _cdp_eval_isolated(cdp: CDPSession, ctx_id: int, expression: str) -> _JsonValue:
+    eval_resp = await _cdp_send(
+        cdp,
+        "Runtime.evaluate",
+        {"contextId": ctx_id, "expression": expression, "returnByValue": True},
+    )
+    if "exceptionDetails" in eval_resp:
+        raise Error("CDP isolated-world evaluation failed during screenshot masking")
+    result = eval_resp.get("result")
+    if not isinstance(result, dict) or "value" not in result:
+        raise Error("Missing by-value CDP result during screenshot masking")
+    return cast(_CdpRemoteResult, result).get("value")
 
-    Runs outside main-world JS, dispatches zero DOM or target-marker events, and fails closed on CDP errors.
-    """
+
+async def _open_cdp_isolated_contexts(frame: Frame) -> tuple[CDPSession, list[int]]:
     cdp: CDPSession | None = None
     own_session = False
     current_frame: Frame | None = frame
@@ -488,31 +616,38 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
         if not frame_ids:
             raise Error("Failed to resolve CDP frame ID for screenshot masking")
 
-        readings: list[_InputReading] = []
-        viewport: _ViewportMetrics | None = None
+        ctx_ids: list[int] = []
         for fid in frame_ids:
             world = await _cdp_send(cdp, "Page.createIsolatedWorld", {"frameId": fid, "worldName": "notte-mask-read"})
             ctx_id = world.get("executionContextId")
             if not isinstance(ctx_id, int):
                 raise Error("Failed to create CDP isolated world for screenshot masking")
-            eval_resp = await _cdp_send(
-                cdp,
-                "Runtime.evaluate",
-                {"contextId": ctx_id, "expression": _ISOLATED_READ_FRAME_JS, "returnByValue": True},
-            )
-            if "exceptionDetails" in eval_resp:
-                raise Error("CDP isolated-world evaluation failed during screenshot masking")
-            result = eval_resp.get("result")
-            if not isinstance(result, dict) or "value" not in result:
-                raise Error("Missing by-value CDP result during screenshot masking")
-            raw_val = cast(_CdpRemoteResult, result).get("value")
-            if not isinstance(raw_val, dict):
-                raise Error("Malformed CDP isolated-world payload during screenshot masking")
-            payload = cast(dict[str, object], raw_val)
-            readings.extend(_parse_input_readings(payload.get("inputs")))
-            if len(frame_ids) == 1 and payload.get("viewport") is not None:
-                viewport = _parse_viewport_metrics(payload.get("viewport"))
-        return readings, viewport, len(frame_ids) > 1
+            ctx_ids.append(ctx_id)
+        return cdp, ctx_ids
+    except BaseException:
+        try:
+            await cdp.detach()
+        except _DRIVER_ERRORS:
+            pass
+        raise
+
+
+async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Passively read `(value, rect)` and viewport metrics for `frame` inside a CDP isolated world.
+
+    Runs outside main-world JS, dispatches zero DOM or target-marker events, and fails closed on CDP errors.
+    """
+    cdp, ctx_ids = await _open_cdp_isolated_contexts(frame)
+    try:
+        readings: list[_InputReading] = []
+        viewport: _ViewportMetrics | None = None
+        for ctx_id in ctx_ids:
+            raw_val = await _cdp_eval_isolated(cdp, ctx_id, _ISOLATED_READ_FRAME_JS)
+            ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+            readings.extend(ctx_readings)
+            if len(ctx_ids) == 1:
+                viewport = ctx_vp
+        return readings, viewport, len(ctx_ids) > 1
     finally:
         try:
             await cdp.detach()
@@ -561,17 +696,123 @@ async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Viewpo
         # Non-Chromium stock Playwright (e.g. Firefox): no CDP available; use trusted utility-world handles, not main-world evaluate_all.
         return await _playwright_utility_read_frame_inputs(frame), None, False
     if type(frame).__module__.startswith("patchright."):
-        raw_payload: object = await frame.evaluate(f"() => {_ISOLATED_READ_FRAME_JS}")
-        if not isinstance(raw_payload, dict):
-            raise Error("Malformed isolated-world payload during screenshot masking")
-        payload = cast(dict[str, object], raw_payload)
-        readings = _parse_input_readings(payload.get("inputs"))
-        raw_vp = payload.get("viewport")
-        viewport = _parse_viewport_metrics(raw_vp) if raw_vp is not None else None
+        raw_payload: _JsonValue = await frame.evaluate(f"() => {_ISOLATED_READ_FRAME_JS}")
+        readings, viewport, _ = _parse_frame_payload(raw_payload)
         return readings, viewport, False
     # Test doubles without a Playwright/Patchright driver module.
-    raw: object = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
+    raw: _JsonValue = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
     return _parse_input_readings(raw), None, False
+
+
+class _FrameWatchHandle:
+    """Active isolated-world layout watcher held across `take_screenshot` to catch transient screenshot-time shifts."""
+
+    def __init__(
+        self,
+        frame: Frame,
+        token: str,
+        *,
+        cdp: CDPSession | None = None,
+        ctx_ids: list[int] | None = None,
+    ) -> None:
+        self.frame: Frame = frame
+        self.token: str = token
+        self.cdp: CDPSession | None = cdp
+        self.ctx_ids: list[int] = ctx_ids if ctx_ids is not None else []
+        self._stopped_ctx_ids: set[int] = set()
+        self._patchright_stopped: bool = False
+
+    async def stop_and_read(self) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+        """Stop observers/rAF and return `(readings, viewport, changed)`."""
+        expr = _stop_watch_js(self.token)
+        if self.cdp is not None:
+            try:
+                readings: list[_InputReading] = []
+                viewport: _ViewportMetrics | None = None
+                changed = False
+                for ctx_id in self.ctx_ids:
+                    raw_val = await _cdp_eval_isolated(self.cdp, ctx_id, expr)
+                    self._stopped_ctx_ids.add(ctx_id)
+                    ctx_readings, ctx_vp, ctx_changed = _parse_frame_payload(raw_val)
+                    readings.extend(ctx_readings)
+                    if len(self.ctx_ids) == 1:
+                        viewport = ctx_vp
+                    changed = changed or ctx_changed
+                return readings, viewport, changed
+            finally:
+                await self.close()
+        raw_val = cast(_JsonValue, await self.frame.evaluate(f"() => {expr}"))
+        self._patchright_stopped = True
+        return _parse_frame_payload(raw_val)
+
+    async def close(self, *, timeout_s: float = 1.0) -> None:
+        """Bounded best-effort cleanup for any contexts/observers not yet stopped."""
+        if self.cdp is not None:
+            cdp = self.cdp
+            self.cdp = None
+            try:
+                async with asyncio.timeout(timeout_s):
+                    for ctx_id in self.ctx_ids:
+                        if ctx_id in self._stopped_ctx_ids:
+                            continue
+                        try:
+                            _ = await _cdp_send(
+                                cdp,
+                                "Runtime.evaluate",
+                                {"contextId": ctx_id, "expression": _stop_watch_js(self.token), "returnByValue": True},
+                            )
+                            self._stopped_ctx_ids.add(ctx_id)
+                        except _DRIVER_ERRORS:
+                            pass
+                    try:
+                        await cdp.detach()
+                    except _DRIVER_ERRORS:
+                        pass
+            except TimeoutError:
+                pass
+        elif (
+            not self._patchright_stopped
+            and type(self.frame).__module__.startswith("patchright.")
+            and not (self.frame.parent_frame is not None and self.frame.is_detached())
+        ):
+            try:
+                async with asyncio.timeout(timeout_s):
+                    _ = await self.frame.evaluate(f"() => {_stop_watch_js(self.token)}")
+                    self._patchright_stopped = True
+            except TimeoutError:
+                pass
+            except _DRIVER_ERRORS:
+                pass
+
+
+async def _start_frame_watch(
+    frame: Frame,
+) -> tuple[list[_InputReading], _ViewportMetrics | None, _FrameWatchHandle | None]:
+    """Start an isolated-world layout watcher with a per-frame unique token and return initial readings + watch handle."""
+    token = secrets.token_hex(12)
+    expr = _start_watch_js(token)
+    if _is_playwright_chromium(frame):
+        cdp, ctx_ids = await _open_cdp_isolated_contexts(frame)
+        watch = _FrameWatchHandle(frame, token, cdp=cdp, ctx_ids=ctx_ids)
+        try:
+            readings: list[_InputReading] = []
+            viewport: _ViewportMetrics | None = None
+            for ctx_id in ctx_ids:
+                raw_val = await _cdp_eval_isolated(cdp, ctx_id, expr)
+                ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+                readings.extend(ctx_readings)
+                if len(ctx_ids) == 1:
+                    viewport = ctx_vp
+            return readings, viewport, watch
+        except BaseException:
+            await watch.close()
+            raise
+    if type(frame).__module__.startswith("patchright."):
+        raw_val = cast(_JsonValue, await frame.evaluate(f"() => {expr}"))
+        readings, viewport, _ = _parse_frame_payload(raw_val)
+        return readings, viewport, _FrameWatchHandle(frame, token)
+    readings, viewport, _ = await _read_frame_inputs(frame)
+    return readings, viewport, None
 
 
 def _top_level_child_frame(frame: Frame) -> Frame:
@@ -635,20 +876,66 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
             return isolated_vp
         raise Error("Cannot determine trusted viewport bounds for vault screenshot masking")
 
+    async def _collect_iframe_box(self, frame: Frame, masked_top_iframes: set[Frame]) -> _MaskBox | None:
+        top_child = _top_level_child_frame(frame)
+        if top_child in masked_top_iframes:
+            return None
+        masked_top_iframes.add(top_child)
+        frame_el: ElementHandle | None = None
+        try:
+            # Redact the outermost iframe box in main-frame coordinates so cross-origin borders,
+            # padding, and CSS transforms/scales are always covered without touching frame JS.
+            frame_el = await top_child.frame_element()
+            raw_box = await frame_el.bounding_box()
+        except PlaywrightTimeoutError:
+            raise
+        except _DRIVER_ERRORS:
+            if top_child.is_detached() or frame.is_detached():
+                return None
+            raise
+        finally:
+            if frame_el is not None:
+                try:
+                    await frame_el.dispose()
+                except _DRIVER_ERRORS:
+                    pass
+        if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
+            return _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
+        return None
+
     async def _scan_secret_boxes(
-        self, page: Page, hidden_values: set[str]
-    ) -> tuple[list[_MaskBox], set[Frame], _ViewportMetrics | None]:
+        self,
+        page: Page,
+        hidden_values: set[str],
+        *,
+        start_watches: bool = False,
+        active_watches: dict[Frame, _FrameWatchHandle] | None = None,
+    ) -> tuple[list[_MaskBox], set[Frame], _ViewportMetrics | None, bool]:
         boxes: list[_MaskBox] = []
         child_frames: set[Frame] = set()
         masked_top_iframes: set[Frame] = set()
         main_viewport: _ViewportMetrics | None = None
+        any_changed = False
+        started_watches: list[_FrameWatchHandle] = []
         try:
             async with asyncio.timeout(self.mask_timeout_s):
                 for frame in page.frames:
                     if frame.parent_frame is not None and frame.is_detached():
                         continue
                     try:
-                        inputs, viewport, _ambiguous = await _read_frame_inputs(frame)
+                        if start_watches and active_watches is not None:
+                            inputs, viewport, watch = await _start_frame_watch(frame)
+                            if watch is not None:
+                                active_watches[frame] = watch
+                                started_watches.append(watch)
+                            changed = False
+                        elif active_watches is not None and frame in active_watches:
+                            watch = active_watches[frame]
+                            inputs, viewport, changed = await watch.stop_and_read()
+                            del active_watches[frame]
+                        else:
+                            inputs, viewport, _ambiguous = await _read_frame_inputs(frame)
+                            changed = False
                     except PlaywrightTimeoutError:
                         raise
                     except _DRIVER_ERRORS:
@@ -656,6 +943,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                             continue
                         raise
 
+                    any_changed = any_changed or changed
                     if frame.parent_frame is None:
                         main_viewport = viewport
                         for val, box in inputs:
@@ -664,36 +952,19 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     else:
                         child_frames.add(frame)
                         if any(val in hidden_values for val, _ in inputs):
-                            top_child = _top_level_child_frame(frame)
-                            if top_child in masked_top_iframes:
-                                continue
-                            masked_top_iframes.add(top_child)
-                            frame_el: ElementHandle | None = None
-                            try:
-                                # Redact the outermost iframe box in main-frame coordinates so cross-origin borders,
-                                # padding, and CSS transforms/scales are always covered without touching frame JS.
-                                frame_el = await top_child.frame_element()
-                                raw_box = await frame_el.bounding_box()
-                            except PlaywrightTimeoutError:
-                                raise
-                            except _DRIVER_ERRORS:
-                                if top_child.is_detached() or frame.is_detached():
-                                    continue
-                                raise
-                            finally:
-                                if frame_el is not None:
-                                    try:
-                                        await frame_el.dispose()
-                                    except _DRIVER_ERRORS:
-                                        pass
-                            if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
-                                boxes.append(
-                                    _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
-                                )
+                            iframe_box = await self._collect_iframe_box(frame, masked_top_iframes)
+                            if iframe_box is not None:
+                                boxes.append(iframe_box)
         except TimeoutError as exc:
+            for watch in started_watches:
+                await watch.close(timeout_s=min(1.0, self.mask_timeout_s))
             raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
+        except BaseException:
+            for watch in started_watches:
+                await watch.close(timeout_s=min(1.0, self.mask_timeout_s))
+            raise
         boxes.sort()
-        return boxes, child_frames, main_viewport
+        return boxes, child_frames, main_viewport, any_changed
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
@@ -738,12 +1009,32 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
         if len(hidden_values) == 0:
             return await take_screenshot([])
 
-        pre_boxes, pre_children, pre_vp = await self._scan_secret_boxes(page, hidden_values)
-        # Paint pixel masks in Python rather than injecting Playwright DOM overlays so neither the main document
-        # nor any child frame can observe a vault-match oracle.
-        raw_bytes = await take_screenshot([])
-        post_boxes, post_children, post_vp = await self._scan_secret_boxes(page, hidden_values)
-        if pre_boxes != post_boxes or pre_children != post_children or pre_vp != post_vp:
+        active_watches: dict[Frame, _FrameWatchHandle] = {}
+        try:
+            pre_boxes, pre_children, pre_vp, _ = await self._scan_secret_boxes(
+                page, hidden_values, start_watches=True, active_watches=active_watches
+            )
+            # Paint pixel masks in Python rather than injecting Playwright DOM overlays so neither the main document
+            # nor any child frame can observe a vault-match oracle.
+            raw_bytes = await take_screenshot([])
+            post_boxes, post_children, post_vp, transient_change = await self._scan_secret_boxes(
+                page, hidden_values, active_watches=active_watches
+            )
+            # Any watch left in `active_watches` belonged to a frame that detached during capture.
+            detached_during_capture = bool(active_watches)
+        finally:
+            cleanup_timeout = min(1.0, self.mask_timeout_s)
+            for watch in list(active_watches.values()):
+                await watch.close(timeout_s=cleanup_timeout)
+            active_watches.clear()
+
+        if (
+            transient_change
+            or detached_during_capture
+            or pre_boxes != post_boxes
+            or pre_children != post_children
+            or pre_vp != post_vp
+        ):
             raise Error("Vault credential input layout changed during screenshot capture")
         if not pre_boxes:
             return raw_bytes
