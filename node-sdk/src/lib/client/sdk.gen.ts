@@ -34,50 +34,6 @@ export const recommendLaunchPreset = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * List session tag limits
- */
-export const sessionTagLimitsList = <ThrowOnError extends boolean = false>(options?: Options<SessionTagLimitsListData, ThrowOnError>): RequestResult<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/session-tag-limits',
-    ...options
-});
-
-/**
- * Create a session tag limit
- */
-export const sessionTagLimitCreate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitCreateData, ThrowOnError>): RequestResult<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError> => (options.client ?? client).post<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/session-tag-limits',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a session tag limit
- */
-export const sessionTagLimitDelete = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitDeleteData, ThrowOnError>): RequestResult<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError> => (options.client ?? client).delete<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/session-tag-limits/{rule_id}',
-    ...options
-});
-
-/**
- * Update a session tag limit
- */
-export const sessionTagLimitUpdate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitUpdateData, ThrowOnError>): RequestResult<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/session-tag-limits/{rule_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Session Start
  */
 export const sessionStart = <ThrowOnError extends boolean = false>(options: Options<SessionStartData, ThrowOnError>): RequestResult<SessionStartResponses, SessionStartErrors, ThrowOnError> => (options.client ?? client).post<SessionStartResponses, SessionStartErrors, ThrowOnError>({
@@ -1691,6 +1647,58 @@ export const deleteSecret = <ThrowOnError extends boolean = false>(options: Opti
  * Shared Session
  */
 export const sharedSession = <ThrowOnError extends boolean = false>(options: Options<SharedSessionData, ThrowOnError>): RequestResult<SharedSessionResponses, SharedSessionErrors, ThrowOnError> => (options.client ?? client).get<SharedSessionResponses, SharedSessionErrors, ThrowOnError>({ url: '/session-shares/view', ...options });
+
+/**
+ * List session tag limits
+ *
+ * The workspace's per-tag concurrency limits.
+ */
+export const sessionTagLimitsList = <ThrowOnError extends boolean = false>(options?: Options<SessionTagLimitsListData, ThrowOnError>): RequestResult<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionTagLimitsListResponses, SessionTagLimitsListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits',
+    ...options
+});
+
+/**
+ * Create a session tag limit
+ *
+ * Cap the live sessions of each value of a tag key, or of one value.
+ */
+export const sessionTagLimitCreate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitCreateData, ThrowOnError>): RequestResult<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError> => (options.client ?? client).post<SessionTagLimitCreateResponses, SessionTagLimitCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a session tag limit
+ *
+ * Remove a rule: its tag values are no longer limited (the workspace limit still applies).
+ */
+export const sessionTagLimitDelete = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitDeleteData, ThrowOnError>): RequestResult<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError> => (options.client ?? client).delete<SessionTagLimitDeleteResponses, SessionTagLimitDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits/{rule_id}',
+    ...options
+});
+
+/**
+ * Update a session tag limit
+ *
+ * Change a rule's limit. Sessions already running keep running; new starts follow the new limit.
+ */
+export const sessionTagLimitUpdate = <ThrowOnError extends boolean = false>(options: Options<SessionTagLimitUpdateData, ThrowOnError>): RequestResult<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SessionTagLimitUpdateResponses, SessionTagLimitUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/session-tag-limits/{rule_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Sessions

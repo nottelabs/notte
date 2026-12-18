@@ -91,317 +91,6 @@
         "x-codeSamples": []
       }
     },
-    "/session-tag-limits": {
-      "get": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "List session tag limits",
-        "operationId": "session_tag_limits_list",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionTagLimitList"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "post": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "Create a session tag limit",
-        "operationId": "session_tag_limit_create",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionTagLimitCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionTagLimit"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
-    "/session-tag-limits/{rule_id}": {
-      "patch": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "Update a session tag limit",
-        "operationId": "session_tag_limit_update",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "rule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Rule Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionTagLimitUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionTagLimit"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      },
-      "delete": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "Delete a session tag limit",
-        "operationId": "session_tag_limit_delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "rule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Rule Id"
-            }
-          },
-          {
-            "name": "x-notte-request-origin",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Request-Origin"
-            }
-          },
-          {
-            "name": "x-notte-sdk-version",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Notte-Sdk-Version"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-codeSamples": []
-      }
-    },
     "/sessions/start": {
       "post": {
         "tags": [
@@ -15376,6 +15065,289 @@
         "summary": "Shared Session",
         "tags": [
           "session sharing"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/session-tag-limits": {
+      "get": {
+        "description": "The workspace's per-tag concurrency limits.",
+        "operationId": "session_tag_limits_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTagLimitList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List session tag limits",
+        "tags": [
+          "Sessions"
+        ],
+        "x-codeSamples": []
+      },
+      "post": {
+        "description": "Cap the live sessions of each value of a tag key, or of one value.",
+        "operationId": "session_tag_limit_create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTagLimitCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTagLimit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create a session tag limit",
+        "tags": [
+          "Sessions"
+        ],
+        "x-codeSamples": []
+      }
+    },
+    "/session-tag-limits/{rule_id}": {
+      "delete": {
+        "description": "Remove a rule: its tag values are no longer limited (the workspace limit still applies).",
+        "operationId": "session_tag_limit_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete a session tag limit",
+        "tags": [
+          "Sessions"
+        ],
+        "x-codeSamples": []
+      },
+      "patch": {
+        "description": "Change a rule's limit. Sessions already running keep running; new starts follow the new limit.",
+        "operationId": "session_tag_limit_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-request-origin",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Request-Origin",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-notte-sdk-version",
+            "required": false,
+            "schema": {
+              "title": "X-Notte-Sdk-Version",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTagLimitUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTagLimit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update a session tag limit",
+        "tags": [
+          "Sessions"
         ],
         "x-codeSamples": []
       }
@@ -32493,128 +32465,6 @@
         ],
         "title": "SessionResponse"
       },
-      "SessionTagLimit": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id",
-            "description": "The rule's id."
-          },
-          "key": {
-            "type": "string",
-            "title": "Key",
-            "description": "The tag key the rule applies to."
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value",
-            "description": "The one tag value the rule applies to, overriding the key's rule; null for every value of the key."
-          },
-          "max_active_sessions": {
-            "type": "integer",
-            "title": "Max Active Sessions",
-            "description": "Most live sessions each matching tag value may hold."
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "key",
-          "value",
-          "max_active_sessions",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "SessionTagLimit"
-      },
-      "SessionTagLimitCreateRequest": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_.-]{1,40}$",
-            "title": "Key",
-            "description": "The tag key, as sessions set it."
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value",
-            "description": "Limit only this value of the key, overriding the key's rule. Omit for every value."
-          },
-          "max_active_sessions": {
-            "type": "integer",
-            "maximum": 10000,
-            "minimum": 0,
-            "title": "Max Active Sessions",
-            "description": "Most active or authenticating sessions one tag value may hold. 0 refuses every start with it."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "key",
-          "max_active_sessions"
-        ],
-        "title": "SessionTagLimitCreateRequest"
-      },
-      "SessionTagLimitList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SessionTagLimit"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "SessionTagLimitList"
-      },
-      "SessionTagLimitUpdateRequest": {
-        "properties": {
-          "max_active_sessions": {
-            "type": "integer",
-            "maximum": 10000,
-            "minimum": 0,
-            "title": "Max Active Sessions",
-            "description": "Most active or authenticating sessions one tag value may hold. 0 refuses every start with it."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "max_active_sessions"
-        ],
-        "title": "SessionTagLimitUpdateRequest"
-      },
       "SessionWarning": {
         "properties": {
           "code": {
@@ -38368,6 +38218,122 @@
           "next_cursor"
         ],
         "title": "SessionStepsResponse",
+        "type": "object"
+      },
+      "SessionTagLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The rule's id.",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "description": "The tag key the rule applies to.",
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "The one tag value the rule applies to, overriding the key's rule; null for every value of the key.",
+            "title": "Value",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_active_sessions": {
+            "description": "Most live sessions each matching tag value may hold.",
+            "title": "Max Active Sessions",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "value",
+          "max_active_sessions",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SessionTagLimit",
+        "type": "object"
+      },
+      "SessionTagLimitCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The tag key, as sessions set it.",
+            "pattern": "^[A-Za-z0-9_.-]{1,40}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "Limit only this value of the key, overriding the key's rule. Omit for every value.",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Value",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_active_sessions": {
+            "description": "Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Max Active Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "max_active_sessions"
+        ],
+        "title": "SessionTagLimitCreateRequest",
+        "type": "object"
+      },
+      "SessionTagLimitList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionTagLimit"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SessionTagLimitList",
+        "type": "object"
+      },
+      "SessionTagLimitUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_active_sessions": {
+            "description": "Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Max Active Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_active_sessions"
+        ],
+        "title": "SessionTagLimitUpdateRequest",
         "type": "object"
       },
       "SharedSessionResponse": {
