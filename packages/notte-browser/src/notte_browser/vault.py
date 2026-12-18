@@ -27,7 +27,6 @@ from notte_core.credentials.base import (
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import CrossOriginCredentialError
 from notte_core.snapshot import BrowserSnapshot
-from PIL import Image, ImageDraw
 from typing_extensions import override
 
 from notte_browser.driver import CDPSession, ElementHandle, Error, Frame, Locator, Page, error_types
@@ -721,6 +720,7 @@ class _FrameWatchHandle:
         self.ctx_ids: list[int] = ctx_ids if ctx_ids is not None else []
         self._stopped_ctx_ids: set[int] = set()
         self._patchright_stopped: bool = False
+        self._patchright_closing: bool = False
 
     async def stop_and_read(self) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
         """Stop observers/rAF and return `(readings, viewport, changed)`."""
@@ -764,17 +764,23 @@ class _FrameWatchHandle:
                             self._stopped_ctx_ids.add(ctx_id)
                         except _DRIVER_ERRORS:
                             pass
-                    try:
-                        await cdp.detach()
-                    except _DRIVER_ERRORS:
-                        pass
             except TimeoutError:
                 pass
+            finally:
+                try:
+                    async with asyncio.timeout(min(0.5, timeout_s)):
+                        await cdp.detach()
+                except TimeoutError:
+                    pass
+                except _DRIVER_ERRORS:
+                    pass
         elif (
             not self._patchright_stopped
+            and not self._patchright_closing
             and type(self.frame).__module__.startswith("patchright.")
             and not (self.frame.parent_frame is not None and self.frame.is_detached())
         ):
+            self._patchright_closing = True
             try:
                 async with asyncio.timeout(timeout_s):
                     _ = await self.frame.evaluate(f"() => {_stop_watch_js(self.token)}")
@@ -783,6 +789,15 @@ class _FrameWatchHandle:
                 pass
             except _DRIVER_ERRORS:
                 pass
+            finally:
+                self._patchright_closing = False
+
+
+async def _close_watches(watches: Collection[_FrameWatchHandle], *, timeout_s: float) -> None:
+    """Close multiple frame watches concurrently within a shared bounded timeout."""
+    if not watches:
+        return
+    _ = await asyncio.gather(*(watch.close(timeout_s=timeout_s) for watch in watches))
 
 
 async def _start_frame_watch(
@@ -837,6 +852,8 @@ def _apply_pixel_masks(
     offset_y: float = 0.0,
     visual_scale: float = 1.0,
 ) -> bytes:
+    from PIL import Image, ImageDraw
+
     with Image.open(BytesIO(raw_bytes)) as src:
         img_format = src.format or "JPEG"
         img = src.convert("RGBA") if img_format == "PNG" and "A" in src.getbands() else src.convert("RGB")
@@ -961,12 +978,10 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                             if iframe_box is not None:
                                 boxes.append(iframe_box)
         except TimeoutError as exc:
-            for watch in started_watches:
-                await watch.close(timeout_s=min(1.0, self.mask_timeout_s))
+            await _close_watches(started_watches, timeout_s=min(1.0, self.mask_timeout_s))
             raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
         except BaseException:
-            for watch in started_watches:
-                await watch.close(timeout_s=min(1.0, self.mask_timeout_s))
+            await _close_watches(started_watches, timeout_s=min(1.0, self.mask_timeout_s))
             raise
         boxes.sort()
         return boxes, child_frames, main_viewport, any_changed
@@ -1028,9 +1043,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
             # Any watch left in `active_watches` belonged to a frame that detached during capture.
             detached_during_capture = bool(active_watches)
         finally:
-            cleanup_timeout = min(1.0, self.mask_timeout_s)
-            for watch in list(active_watches.values()):
-                await watch.close(timeout_s=cleanup_timeout)
+            await _close_watches(list(active_watches.values()), timeout_s=min(1.0, self.mask_timeout_s))
             active_watches.clear()
 
         if (

@@ -2841,6 +2841,9 @@ async def test_finish_verified_typing_timeout_raises_instead_of_succeeding(
 @pytest.mark.asyncio
 async def test_patchright_watch_setup_cancellation_cleans_up_watchers() -> None:
     """Diffrey R4 #1: Cancellation after Patchright installs a watcher still stops and deletes it."""
+    if config.browser_backend != BrowserBackend.PATCHRIGHT:
+        pytest.skip("Patchright-only watch cancellation test")
+
     origin_a = "https://victim.example.com/cancel-watch"
     pages: dict[str, tuple[str, dict[str, str]] | str] = {
         origin_a: f'<body><input id="pw" type="password" value="{SECRET_PASSWORD}" /></body>',
@@ -2872,11 +2875,20 @@ async def test_patchright_watch_setup_cancellation_cleans_up_watchers() -> None:
             return res
 
         frame.evaluate = _eval_cancel_after_install  # type: ignore[method-assign]
+        task = asyncio.create_task(
+            vault_module._start_frame_watch(frame)  # pyright: ignore[reportPrivateUsage]
+        )
         try:
-            task = asyncio.create_task(
-                vault_module._start_frame_watch(frame)  # pyright: ignore[reportPrivateUsage]
-            )
-            await installed.wait()
+            installed_wait = asyncio.create_task(installed.wait())
+            done, pending = await asyncio.wait({task, installed_wait}, timeout=5.0, return_when=asyncio.FIRST_COMPLETED)
+            if installed_wait in pending:
+                _ = installed_wait.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    _ = await installed_wait
+            if task in done:
+                _ = await task
+                pytest.fail("Patchright watch setup finished before pausing for cancellation")
+            assert installed.is_set(), "Timed out waiting for Patchright watcher installation"
             # Watcher is now installed in the browser, while _start_frame_watch is still awaiting frame.evaluate.
             assert await orig_evaluate("() => Object.keys(globalThis.__notteMaskWatches || {}).length") == 1
             _ = task.cancel()
@@ -2884,4 +2896,11 @@ async def test_patchright_watch_setup_cancellation_cleans_up_watchers() -> None:
                 _ = await task
             assert await orig_evaluate("() => Object.keys(globalThis.__notteMaskWatches || {}).length") == 0
         finally:
+            release.set()
+            if not task.done():
+                _ = task.cancel()
+                try:
+                    _ = await task
+                except asyncio.CancelledError:
+                    pass
             frame.evaluate = orig_evaluate  # type: ignore[method-assign]

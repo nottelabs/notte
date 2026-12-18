@@ -32,7 +32,6 @@ from notte_core.types import (
     LocalSessionStartRequest,
 )
 from notte_core.url import is_valid_url
-from PIL import Image
 from pydantic import BaseModel
 from typing_extensions import override
 
@@ -720,6 +719,8 @@ class BrowserWindow:
 
                         data = await self.screenshot_mask.capture(page, _take_masked_screenshot)
                         if capture_png:
+                            from PIL import Image
+
                             with Image.open(BytesIO(data)) as src:
                                 rgb = src.convert("RGB")
                             out = BytesIO()
