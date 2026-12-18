@@ -6231,90 +6231,6 @@ export type SessionResponse = {
 };
 
 /**
- * SessionTagLimit
- */
-export type SessionTagLimit = {
-    /**
-     * Id
-     *
-     * The rule's id.
-     */
-    id: string;
-    /**
-     * Key
-     *
-     * The tag key the rule applies to.
-     */
-    key: string;
-    /**
-     * Value
-     *
-     * The one tag value the rule applies to, overriding the key's rule; null for every value of the key.
-     */
-    value: string | null;
-    /**
-     * Max Active Sessions
-     *
-     * Most live sessions each matching tag value may hold.
-     */
-    max_active_sessions: number;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
-};
-
-/**
- * SessionTagLimitCreateRequest
- */
-export type SessionTagLimitCreateRequest = {
-    /**
-     * Key
-     *
-     * The tag key, as sessions set it.
-     */
-    key: string;
-    /**
-     * Value
-     *
-     * Limit only this value of the key, overriding the key's rule. Omit for every value.
-     */
-    value?: string | null;
-    /**
-     * Max Active Sessions
-     *
-     * Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.
-     */
-    max_active_sessions: number;
-};
-
-/**
- * SessionTagLimitList
- */
-export type SessionTagLimitList = {
-    /**
-     * Items
-     */
-    items: Array<SessionTagLimit>;
-};
-
-/**
- * SessionTagLimitUpdateRequest
- */
-export type SessionTagLimitUpdateRequest = {
-    /**
-     * Max Active Sessions
-     *
-     * Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.
-     */
-    max_active_sessions: number;
-};
-
-/**
  * SessionWarning
  */
 export type SessionWarning = {
@@ -9968,6 +9884,90 @@ export type SessionStepsResponse = {
 };
 
 /**
+ * SessionTagLimit
+ */
+export type SessionTagLimit = {
+    /**
+     * Id
+     *
+     * The rule's id.
+     */
+    id: string;
+    /**
+     * Key
+     *
+     * The tag key the rule applies to.
+     */
+    key: string;
+    /**
+     * Value
+     *
+     * The one tag value the rule applies to, overriding the key's rule; null for every value of the key.
+     */
+    value: string | null;
+    /**
+     * Max Active Sessions
+     *
+     * Most live sessions each matching tag value may hold.
+     */
+    max_active_sessions: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * SessionTagLimitCreateRequest
+ */
+export type SessionTagLimitCreateRequest = {
+    /**
+     * Key
+     *
+     * The tag key, as sessions set it.
+     */
+    key: string;
+    /**
+     * Value
+     *
+     * Limit only this value of the key, overriding the key's rule. Omit for every value.
+     */
+    value?: string | null;
+    /**
+     * Max Active Sessions
+     *
+     * Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.
+     */
+    max_active_sessions: number;
+};
+
+/**
+ * SessionTagLimitList
+ */
+export type SessionTagLimitList = {
+    /**
+     * Items
+     */
+    items: Array<SessionTagLimit>;
+};
+
+/**
+ * SessionTagLimitUpdateRequest
+ */
+export type SessionTagLimitUpdateRequest = {
+    /**
+     * Max Active Sessions
+     *
+     * Most active or authenticating sessions one tag value may hold. 0 refuses every start with it.
+     */
+    max_active_sessions: number;
+};
+
+/**
  * Response Shared Session Session Shares View Get
  */
 export type SharedSessionResponse = {
@@ -12699,156 +12699,6 @@ export type RecommendLaunchPresetResponses = {
 };
 
 export type RecommendLaunchPresetResponse = RecommendLaunchPresetResponses[keyof RecommendLaunchPresetResponses];
-
-export type SessionTagLimitsListData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/session-tag-limits';
-};
-
-export type SessionTagLimitsListErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SessionTagLimitsListError = SessionTagLimitsListErrors[keyof SessionTagLimitsListErrors];
-
-export type SessionTagLimitsListResponses = {
-    /**
-     * Successful Response
-     */
-    200: SessionTagLimitList;
-};
-
-export type SessionTagLimitsListResponse = SessionTagLimitsListResponses[keyof SessionTagLimitsListResponses];
-
-export type SessionTagLimitCreateData = {
-    body: SessionTagLimitCreateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/session-tag-limits';
-};
-
-export type SessionTagLimitCreateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SessionTagLimitCreateError = SessionTagLimitCreateErrors[keyof SessionTagLimitCreateErrors];
-
-export type SessionTagLimitCreateResponses = {
-    /**
-     * Successful Response
-     */
-    201: SessionTagLimit;
-};
-
-export type SessionTagLimitCreateResponse = SessionTagLimitCreateResponses[keyof SessionTagLimitCreateResponses];
-
-export type SessionTagLimitDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Rule Id
-         */
-        rule_id: string;
-    };
-    query?: never;
-    url: '/session-tag-limits/{rule_id}';
-};
-
-export type SessionTagLimitDeleteErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SessionTagLimitDeleteError = SessionTagLimitDeleteErrors[keyof SessionTagLimitDeleteErrors];
-
-export type SessionTagLimitDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type SessionTagLimitDeleteResponse = SessionTagLimitDeleteResponses[keyof SessionTagLimitDeleteResponses];
-
-export type SessionTagLimitUpdateData = {
-    body: SessionTagLimitUpdateRequest;
-    headers?: {
-        /**
-         * X-Notte-Request-Origin
-         */
-        'x-notte-request-origin'?: string | null;
-        /**
-         * X-Notte-Sdk-Version
-         */
-        'x-notte-sdk-version'?: string | null;
-    };
-    path: {
-        /**
-         * Rule Id
-         */
-        rule_id: string;
-    };
-    query?: never;
-    url: '/session-tag-limits/{rule_id}';
-};
-
-export type SessionTagLimitUpdateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SessionTagLimitUpdateError = SessionTagLimitUpdateErrors[keyof SessionTagLimitUpdateErrors];
-
-export type SessionTagLimitUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: SessionTagLimit;
-};
-
-export type SessionTagLimitUpdateResponse = SessionTagLimitUpdateResponses[keyof SessionTagLimitUpdateResponses];
 
 export type SessionStartData = {
     body: ApiSessionStartRequest;
@@ -19275,6 +19125,156 @@ export type SharedSessionResponses = {
 };
 
 export type SharedSessionResponse2 = SharedSessionResponses[keyof SharedSessionResponses];
+
+export type SessionTagLimitsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/session-tag-limits';
+};
+
+export type SessionTagLimitsListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SessionTagLimitsListError = SessionTagLimitsListErrors[keyof SessionTagLimitsListErrors];
+
+export type SessionTagLimitsListResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionTagLimitList;
+};
+
+export type SessionTagLimitsListResponse = SessionTagLimitsListResponses[keyof SessionTagLimitsListResponses];
+
+export type SessionTagLimitCreateData = {
+    body: SessionTagLimitCreateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/session-tag-limits';
+};
+
+export type SessionTagLimitCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SessionTagLimitCreateError = SessionTagLimitCreateErrors[keyof SessionTagLimitCreateErrors];
+
+export type SessionTagLimitCreateResponses = {
+    /**
+     * Successful Response
+     */
+    201: SessionTagLimit;
+};
+
+export type SessionTagLimitCreateResponse = SessionTagLimitCreateResponses[keyof SessionTagLimitCreateResponses];
+
+export type SessionTagLimitDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/session-tag-limits/{rule_id}';
+};
+
+export type SessionTagLimitDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SessionTagLimitDeleteError = SessionTagLimitDeleteErrors[keyof SessionTagLimitDeleteErrors];
+
+export type SessionTagLimitDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SessionTagLimitDeleteResponse = SessionTagLimitDeleteResponses[keyof SessionTagLimitDeleteResponses];
+
+export type SessionTagLimitUpdateData = {
+    body: SessionTagLimitUpdateRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/session-tag-limits/{rule_id}';
+};
+
+export type SessionTagLimitUpdateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SessionTagLimitUpdateError = SessionTagLimitUpdateErrors[keyof SessionTagLimitUpdateErrors];
+
+export type SessionTagLimitUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionTagLimit;
+};
+
+export type SessionTagLimitUpdateResponse = SessionTagLimitUpdateResponses[keyof SessionTagLimitUpdateResponses];
 
 export type ListSessionsData = {
     body?: never;
