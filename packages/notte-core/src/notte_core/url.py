@@ -53,17 +53,18 @@ def is_valid_url(url: str, check_reachability: bool = True) -> bool:
         bool: True if the URL is valid and reachable, False otherwise.
     """
     try:
-        # Parse the URL to ensure it has a valid scheme
+        # Parse the URL to ensure it has a valid scheme, hostname, and port
         parsed_url = urlparse(url)
-        if parsed_url.scheme not in ["http", "https"]:
+        if parsed_url.scheme not in ["http", "https"] or not parsed_url.hostname:
             return False
+        _ = parsed_url.port
 
         if not check_reachability:
             return True
         # Send a HEAD request to the URL
         response = requests.head(url, allow_redirects=True)
         return response.status_code < 400  # Valid if status code is less than 400
-    except requests.RequestException:
+    except (requests.RequestException, ValueError):
         return False
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from notte_core.credentials.base import BaseVault
 from notte_core.types import AddCredentialsRequest, DeleteCredentialsRequest, GetCredentialsRequest, validate_url
-from notte_core.url import PUBLIC_SUFFIX_LIST, get_root_domain
+from notte_core.url import PUBLIC_SUFFIX_LIST, get_root_domain, is_valid_url
 
 
 def test_get_root_domain_with_https():
@@ -167,3 +167,37 @@ def test_every_rule_of_the_shipped_list_is_applied() -> None:
         if (got := get_root_domain(f"https://{probe}/")) != expected:
             wrong.append((rule, got, expected))
     assert wrong == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com",
+        "http://example.com/path?q=1",
+        "HTTP://EXAMPLE.COM:8080/page",
+        "http://localhost:3000",
+        "http://127.0.0.1:8000/ok",
+        "http://[::1]:8000/",
+    ],
+)
+def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
+    assert is_valid_url(url, check_reachability=False) is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "http://",
+        "https://",
+        "https:///only-path",
+        "http://:8080/path",
+        "http://[invalid",
+        "https://example.com:notaport",
+        "https://example.com:99999",
+        "ftp://example.com",
+        "javascript:alert(1)",
+    ],
+)
+def test_is_valid_url_rejects_missing_host_or_malformed_authority(url: str) -> None:
+    assert is_valid_url(url, check_reachability=False) is False
