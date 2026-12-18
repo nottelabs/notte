@@ -1,9 +1,10 @@
+import ntpath
 import re
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from notte_core.raw_file import get_file_ext, get_filename
+from notte_core.raw_file import get_file_ext, get_filename, sanitize_download_filename
 
 
 @pytest.mark.parametrize(
@@ -57,11 +58,35 @@ def test_get_file_ext(url: str | None, expected_extension: str | None) -> None:
             "https://example.com/download",
             r"^2023_02_13_23_31_30-document\.pdf$",
         ),
-        # Test with content-disposition and forward slash
+        # Test with content-disposition and forward slash - takes basename
         (
             {"content-disposition": 'attachment; filename="folder/file.txt"'},
             "https://example.com/download",
-            r"^2023_02_13_23_31_30-folder-file\.txt$",
+            r"^2023_02_13_23_31_30-file\.txt$",
+        ),
+        # Test with content-disposition and backslash traversal
+        (
+            {"content-disposition": r'attachment; filename="..\..\evil.txt"'},
+            "https://example.com/download",
+            r"^2023_02_13_23_31_30-evil\.txt$",
+        ),
+        # Test with a quoted parameter following filename - stops at closing quote
+        (
+            {"content-disposition": 'attachment; filename="a.pdf"; x="b"'},
+            "https://example.com/download",
+            r"^2023_02_13_23_31_30-a\.pdf$",
+        ),
+        # Test with escaped quotes inside filename and a following quoted parameter
+        (
+            {"content-disposition": r'attachment; filename="Budget \"Final\".pdf"; x="b"'},
+            "https://example.com/download",
+            r"^2023_02_13_23_31_30-Budget _Final_\.pdf$",
+        ),
+        # Test with dot-only traversal filename - falls back to URL
+        (
+            {"content-disposition": r'attachment; filename="..\.."', "content-type": "application/pdf"},
+            "https://docs.example.com/report",
+            r"^2023_02_13_23_31_30-docs\.example\.com\.pdf$",
         ),
         # Test with filename*= encoding - should fall back to URL
         (
@@ -99,6 +124,12 @@ def test_get_file_ext(url: str | None, expected_extension: str | None) -> None:
             "https://example.com/reports",
             r"^2023_02_13_23_31_30-report \(final\)\.xlsx$",
         ),
+        # Test IPv6 URL fallback preserves inferred extension without colons
+        (
+            {"content-type": "application/pdf"},
+            "https://[2001:db8::1]/report.pdf",
+            r"^2023_02_13_23_31_30-file\.pdf$",
+        ),
         # Test with PNG content type
         (
             {"content-type": "image/png"},
@@ -122,3 +153,60 @@ def test_get_filename_patterns(
 
     # Verify timestamp is included
     assert result.startswith("2023_02_13_23_31_30-")
+
+
+@pytest.mark.parametrize(
+    "raw_name,expected",
+    [
+        ("report.pdf", "report.pdf"),
+        ("report (final).xlsx", "report (final).xlsx"),
+        (".env", ".env"),
+        ("folder/file.txt", "file.txt"),
+        (r"folder\file.txt", "file.txt"),
+        ("../../../evil.txt", "evil.txt"),
+        (r"..\..\..\evil.txt", "evil.txt"),
+        (r"a/b\..\c\evil.txt", "evil.txt"),
+        (r"C:\Windows\evil.txt", "evil.txt"),
+        ("C:evil.txt", "evil.txt"),
+        (r"a\C:evil.txt", "evil.txt"),
+        (r"a\ C:evil.txt", "evil.txt"),
+        (r"\\server\share\evil.txt", "evil.txt"),
+        ("evil\x00.txt", "evil.txt"),
+        ("foo\r\n..\\..\\evil.txt", "evil.txt"),
+        ("", None),
+        ("   ", None),
+        (".", None),
+        ("..", None),
+        ("../..", None),
+        (r"..\..", None),
+        (".. ", None),
+        ("...", None),
+        ("/", None),
+        ("\\", None),
+        ("C:", None),
+        ("ab:c.txt", None),
+        ("..:stream", None),
+    ],
+)
+def test_sanitize_download_filename(raw_name: str, expected: str | None) -> None:
+    assert sanitize_download_filename(raw_name) == expected
+
+
+@pytest.mark.parametrize(
+    "headers,url",
+    [
+        ({"content-disposition": r'attachment; filename="..\..\..\evil.txt"'}, "https://attacker.test/raw"),
+        ({"content-disposition": 'attachment; filename="C:evil.txt"'}, "https://attacker.test/raw"),
+        ({"content-disposition": r'attachment; filename="a\ C:evil.txt"'}, "https://attacker.test/raw"),
+        ({}, r"http://..\..\evil/raw"),
+    ],
+)
+def test_get_filename_stays_inside_windows_download_dir(headers: dict[str, str], url: str) -> None:
+    download_dir = r"C:\Users\victim\.notte\downloads"
+    filename = get_filename(headers, url)
+
+    assert "/" not in filename
+    assert "\\" not in filename
+    resolved = ntpath.normpath(ntpath.join(download_dir, filename))
+    assert ntpath.commonpath([download_dir, resolved]) == download_dir
+    assert resolved != download_dir
