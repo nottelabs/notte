@@ -375,22 +375,285 @@ async def _clear_focused_field(window: BrowserWindow, locator: Locator, budget: 
     await window.short_wait()
 
 
+_NON_TEXT_INPUT_TYPES = "'checkbox','radio','button','submit','reset','image','file','hidden','range','color'"
+
+_READ_VERIFIED_ACTUAL_JS = """function readActual(el, doc, tag, idAttr, nameAttr, isEditable) {
+    if (el.isConnected) {
+        return isEditable ? (el.textContent || '') : String(el.value ?? '');
+    }
+    const root = doc;
+    let matches = [];
+    if (idAttr) {
+        matches = [...root.querySelectorAll(tag)].filter((n) => n.id === idAttr);
+    } else if (nameAttr) {
+        matches = [...root.querySelectorAll(tag)].filter((n) => n.getAttribute('name') === nameAttr);
+    }
+    if (matches.length === 1) {
+        const rep = matches[0];
+        return isEditable ? (rep.textContent || '') : String(rep.value ?? '');
+    }
+    return '';
+}"""
+
+_WRITE_VERIFIED_FIELD_JS = f"""(el, args) => {{
+    {_READ_VERIFIED_ACTUAL_JS}
+    if (!el.isConnected) return {{ ok: false, expected: null, actual: null }};
+    const doc = el.ownerDocument;
+    const win = doc && doc.defaultView;
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    const idAttr = el.id || '';
+    const nameAttr = el.getAttribute ? (el.getAttribute('name') || '') : '';
+    if (tag === 'input' || tag === 'textarea') {{
+        if (el.disabled || el.readOnly) return {{ ok: false, expected: null, actual: null }};
+        const inputType = tag === 'input' ? String(el.type || 'text').toLowerCase() : '';
+        if (tag === 'input' && [{_NON_TEXT_INPUT_TYPES}].includes(inputType)) {{
+            return {{ ok: false, expected: null, actual: null }};
+        }}
+        const proto = tag === 'textarea'
+            ? (win && win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
+            : (win && win.HTMLInputElement && win.HTMLInputElement.prototype);
+        const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+        const next = args.clear ? args.text : String(el.value ?? '') + args.text;
+        el.focus();
+        if (setter) setter.call(el, next);
+        else el.value = next;
+        el.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.text, inputType: 'insertText' }}));
+        return {{
+            ok: true,
+            expected: next,
+            actual: readActual(el, doc, tag, idAttr, nameAttr, false),
+            tag,
+            idAttr,
+            nameAttr,
+            isEditable: false,
+        }};
+    }}
+    if (el.isContentEditable) {{
+        const next = args.clear ? args.text : (el.textContent || '') + args.text;
+        el.focus();
+        el.textContent = next;
+        el.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.text, inputType: 'insertText' }}));
+        return {{
+            ok: true,
+            expected: next,
+            actual: readActual(el, doc, tag, idAttr, nameAttr, true),
+            tag,
+            idAttr,
+            nameAttr,
+            isEditable: true,
+        }};
+    }}
+    return {{ ok: false, expected: null, actual: null }};
+}}"""
+
+_TYPE_VERIFIED_CHAR_JS = f"""(el, args) => {{
+    {_READ_VERIFIED_ACTUAL_JS}
+    if (!el.isConnected) return {{ ok: false, expected: null, actual: null }};
+    const doc = el.ownerDocument;
+    const win = doc && doc.defaultView;
+    if (!doc || !win) return {{ ok: false, expected: null, actual: null }};
+    if (args.index === 0) {{
+        el.focus();
+    }}
+    if (!doc.hasFocus()) return {{ ok: false, expected: null, actual: null }};
+    let active = doc.activeElement;
+    while (active && active.shadowRoot && active.shadowRoot.activeElement) {{
+        active = active.shadowRoot.activeElement;
+    }}
+    if (!active) return {{ ok: false, expected: null, actual: null }};
+    let target = el;
+    if (active === el) {{
+        target = el;
+    }} else if (args.index > 0 && args.allowSameDoc) {{
+        const activeTag = active.tagName ? active.tagName.toLowerCase() : '';
+        if (activeTag === 'iframe' || activeTag === 'frame') return {{ ok: false, expected: null, actual: null }};
+        if (activeTag !== 'input' && activeTag !== 'textarea' && !active.isContentEditable) {{
+            return {{ ok: false, expected: null, actual: null }};
+        }}
+        target = active;
+    }} else {{
+        return {{ ok: false, expected: null, actual: null }};
+    }}
+    const tag = target.tagName ? target.tagName.toLowerCase() : '';
+    const idAttr = target.id || '';
+    const nameAttr = target.getAttribute ? (target.getAttribute('name') || '') : '';
+    if (tag === 'input' || tag === 'textarea') {{
+        if (target.disabled || target.readOnly) return {{ ok: false, expected: null, actual: null }};
+        const inputType = tag === 'input' ? String(target.type || 'text').toLowerCase() : '';
+        if (tag === 'input' && [{_NON_TEXT_INPUT_TYPES}].includes(inputType)) {{
+            return {{ ok: false, expected: null, actual: null }};
+        }}
+        const proto = tag === 'textarea'
+            ? (win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
+            : (win.HTMLInputElement && win.HTMLInputElement.prototype);
+        const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+        const base = (args.index === 0 && args.clear) ? '' : String(target.value ?? '');
+        const next = base + args.ch;
+        target.dispatchEvent(new KeyboardEvent('keydown', {{ key: args.ch, bubbles: true, cancelable: true }}));
+        if (setter) setter.call(target, next);
+        else target.value = next;
+        target.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.ch, inputType: 'insertText' }}));
+        target.dispatchEvent(new KeyboardEvent('keyup', {{ key: args.ch, bubbles: true }}));
+        if (args.isLast && target.isConnected) target.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        return {{ ok: true, expected: next, actual: readActual(target, doc, tag, idAttr, nameAttr, false) }};
+    }}
+    if (target.isContentEditable) {{
+        const base = (args.index === 0 && args.clear) ? '' : (target.textContent || '');
+        const next = base + args.ch;
+        target.dispatchEvent(new KeyboardEvent('keydown', {{ key: args.ch, bubbles: true, cancelable: true }}));
+        target.textContent = next;
+        target.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.ch, inputType: 'insertText' }}));
+        target.dispatchEvent(new KeyboardEvent('keyup', {{ key: args.ch, bubbles: true }}));
+        if (args.isLast && target.isConnected) target.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        return {{ ok: true, expected: next, actual: readActual(target, doc, tag, idAttr, nameAttr, true) }};
+    }}
+    return {{ ok: false, expected: null, actual: null }};
+}}"""
+
+
+_READ_VERIFIED_FIELD_JS = f"""(el, args) => {{
+    {_READ_VERIFIED_ACTUAL_JS}
+    const doc = el.ownerDocument;
+    if (!doc) return '';
+    return readActual(el, doc, args.tag, args.idAttr, args.nameAttr, args.isEditable);
+}}"""
+
+
+async def _finish_verified_typing(field: ElementHandle, text: str) -> None:
+    """Dispatch the final keyup, change, and blur events on `field` inside its verified document.
+
+    Defers `change` and `blur` when `state['suggests']` is True so combobox/autocomplete popups stay open.
+    Non-typed inputs (e.g. `date`, `month`, `contentEditable`) still get `change` when not showing suggestions.
+    """
+    try:
+        state: dict[str, bool] = await field.evaluate(_TYPED_FIELD)
+    except Error:
+        return
+    if not state["typed"]:
+        if state["connected"] and not state["suggests"]:
+            with suppress(Error):
+                await field.evaluate("(el) => el.dispatchEvent(new Event('change', { bubbles: true }))")
+        return
+    if not state["focused"]:
+        return
+    if text[-1:] in _KEY_UP_CHARACTERS:
+        try:
+            await field.evaluate(
+                "(el, key) => el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }))",
+                text[-1],
+            )
+            state = await field.evaluate(_TYPED_FIELD)
+        except Error:
+            return
+        if not (state["connected"] and state["focused"]):
+            return
+    if state["suggests"]:
+        return
+    with suppress(Error):
+        await field.evaluate("(el) => el.dispatchEvent(new Event('change', { bubbles: true }))")
+        _ = await field.evaluate(_LEAVE_TYPED_FIELD)
+
+
+async def _write_verified_field(window: BrowserWindow, field: ElementHandle, text: str, *, clear: bool) -> None:
+    """Write `text` directly inside `field`'s verified document without touching page keyboard focus."""
+    try:
+        result: dict[str, bool | str | None] = await field.evaluate(
+            _WRITE_VERIFIED_FIELD_JS, {"text": text, "clear": clear}
+        )
+    except Error as exc:
+        raise ActionExecutionError(
+            "fill", window.page.url, reason="Target element detached or its document navigated before typing"
+        ) from exc
+    if not result.get("ok"):
+        raise ActionExecutionError(
+            "fill", window.page.url, reason="Target element cannot take input in its verified document"
+        )
+    expected = result.get("expected")
+    actual = result.get("actual")
+    if isinstance(expected, str) and isinstance(actual, str) and not _field_keeps(expected, actual):
+        raise _not_kept(window, actual).error("")
+    await _finish_verified_typing(field, text)
+    if isinstance(expected, str):
+        tag = result.get("tag")
+        id_attr = result.get("idAttr")
+        name_attr = result.get("nameAttr")
+        is_editable = result.get("isEditable")
+        if (
+            isinstance(tag, str)
+            and isinstance(id_attr, str)
+            and isinstance(name_attr, str)
+            and isinstance(is_editable, bool)
+        ):
+            try:
+                post_actual: str = await field.evaluate(
+                    _READ_VERIFIED_FIELD_JS,
+                    {"tag": tag, "idAttr": id_attr, "nameAttr": name_attr, "isEditable": is_editable},
+                )
+            except Error:
+                # Document navigated on change/blur (e.g. auto-submitting login form).
+                return
+            if not _field_keeps(expected, post_actual):
+                raise _not_kept(window, post_actual).error("")
+
+
+async def _type_verified_field_chars(
+    window: BrowserWindow,
+    field: ElementHandle,
+    text: str,
+    *,
+    clear: bool,
+    delay_ms: float,
+    allow_same_document_input: bool,
+) -> None:
+    """Atomically verify focus/document and write each character inside `field`'s verified document."""
+    last_index = len(text) - 1
+    for index, ch in enumerate(text):
+        try:
+            result: dict[str, bool | str | None] = await field.evaluate(
+                _TYPE_VERIFIED_CHAR_JS,
+                {
+                    "ch": ch,
+                    "index": index,
+                    "clear": clear,
+                    "allowSameDoc": allow_same_document_input,
+                    "isLast": index == last_index,
+                },
+            )
+        except Error as exc:
+            raise ActionExecutionError(
+                "fill", window.page.url, reason="Target element detached or its document navigated before typing"
+            ) from exc
+        if not result.get("ok"):
+            raise ActionExecutionError(
+                "fill", window.page.url, reason="Target element lost focus or detached before typing"
+            )
+        expected = result.get("expected")
+        actual = result.get("actual")
+        if isinstance(expected, str) and isinstance(actual, str) and not _field_keeps(expected, actual):
+            raise _not_kept(window, actual).error("")
+        if delay_ms > 0:
+            await window.page.wait_for_timeout(delay_ms)
+
+
 async def _select_custom_dropdown_option(
-    window: BrowserWindow, locator: Locator, value: str, budget: _ActionBudget
+    window: BrowserWindow, page: Page, target: Locator | ElementHandle, value: str, budget: _ActionBudget
 ) -> None:
     """Open a non-`<select>` dropdown and click the option matching `value`."""
     try:
-        await click_or_tap(locator.page, locator, budget.remaining_ms())
+        await click_or_tap(page, target, budget.remaining_ms())
     except Exception as e:
         raise ActionExecutionError("select_dropdown", window.page.url, reason="Invalid selector") from e
     # The options may render a little after the click (animation, lazy list).
     deadline = asyncio.get_running_loop().time() + min(budget.remaining_ms(), 2000) / 1000
     while True:
-        handle = await locator.evaluate_handle(_FIND_DROPDOWN_OPTION, value, timeout=budget.remaining_ms())
+        if isinstance(target, ElementHandle):
+            handle = await target.evaluate_handle(_FIND_DROPDOWN_OPTION, value)
+        else:
+            handle = await target.evaluate_handle(_FIND_DROPDOWN_OPTION, value, timeout=budget.remaining_ms())
         try:
             option = handle.as_element()
             if option is not None:
-                await click_or_tap(locator.page, option, budget.remaining_ms())
+                await click_or_tap(page, option, budget.remaining_ms())
                 return
         finally:
             with suppress(Error):  # the click may have navigated away
@@ -403,13 +666,17 @@ async def _select_custom_dropdown_option(
 
 
 async def _select_hidden_native_option(
-    window: BrowserWindow, locator: Locator, value: str, budget: _ActionBudget
+    window: BrowserWindow, target: Locator | ElementHandle, value: str, budget: _ActionBudget
 ) -> None:
     """Select `value` in a `<select>` the page hides behind its own widget (Bootstrap, select2, chosen): Playwright
     waits for a select to be visible, and such a select never is. The option is set in the page
     (`js/select_hidden_option.js`) once the select is enabled and has it (a dependent select gets both late); its
     input and change events let the widget follow."""
-    while not await locator.evaluate(_SELECT_HIDDEN_OPTION, value, timeout=budget.remaining_ms()):
+    while not (
+        await target.evaluate(_SELECT_HIDDEN_OPTION, value)
+        if isinstance(target, ElementHandle)
+        else await target.evaluate(_SELECT_HIDDEN_OPTION, value, timeout=budget.remaining_ms())
+    ):
         if budget.remaining_ms() <= 1:
             raise ActionExecutionError(
                 "select_dropdown", window.page.url, reason=f"The hidden select is disabled or has no option {value!r}"
@@ -1213,6 +1480,7 @@ async def execute_interaction_action(
     after_click: Callable[[bool], Awaitable[None]] | None = None,
     idle: IdleCheck | None = None,
     secrets: Collection[str] = (),
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
 ) -> bool:
     """Interact with an element within `action.timeout`.
 
@@ -1243,6 +1511,7 @@ async def execute_interaction_action(
                     before_click=before_click,
                     idle=idle,
                     located=located,
+                    verify_locator=verify_locator,
                 )
             except Error as error:
                 if (
@@ -1491,13 +1760,46 @@ async def _interact(
     before_click: Callable[[Locator], Awaitable[Callable[[ElementHandle], Awaitable[None]] | None]] | None = None,
     idle: IdleCheck | None = None,
     located: list[Locator] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
 ) -> None:
     assert action.selectors is not None
     # locate element (possibly in iframe)
     locator: Locator = await _locate(window, action, prev_snapshot, budget)
     if located is not None:
         located.append(locator)
+    verified_field: ElementHandle | None = await verify_locator(locator) if verify_locator is not None else None
+    try:
+        await _interact_located(
+            window,
+            action,
+            locator,
+            verified_field,
+            budget,
+            prev_snapshot,
+            storage=storage,
+            verbose=verbose,
+            before_click=before_click,
+            idle=idle,
+        )
+    finally:
+        if verified_field is not None:
+            with suppress(Error):
+                await verified_field.dispose()
 
+
+async def _interact_located(
+    window: BrowserWindow,
+    action: InteractionAction,
+    locator: Locator,
+    verified_field: ElementHandle | None,
+    budget: _ActionBudget,
+    prev_snapshot: BrowserSnapshot | None,
+    *,
+    storage: BaseStorage | None = None,
+    verbose: bool = False,
+    before_click: Callable[[Locator], Awaitable[Callable[[ElementHandle], Awaitable[None]] | None]] | None = None,
+    idle: IdleCheck | None = None,
+) -> None:
     match action:
         # Interaction actions
         case ClickAction():
@@ -1550,6 +1852,18 @@ async def _interact(
                         with suppress(Error):
                             await element.dispose()
 
+        case FillAction(value=value) if verified_field is not None:
+            try:
+                slider = await verified_field.evaluate(_SLIDER_VALUE)
+            except Error as exc:
+                raise ActionExecutionError(
+                    "fill", window.page.url, reason="Target element detached or its document navigated before typing"
+                ) from exc
+            if slider is not None:
+                raise ActionExecutionError(
+                    "fill", window.page.url, reason="Vault credentials cannot be filled into a slider"
+                )
+            await _write_verified_field(window, verified_field, get_str_value(value), clear=action.clear_before_fill)
         case FillAction(value=value):
             # With `dismiss_blocking_dialogs`, a field a dialog made inert is refused before typing: it cannot take
             # focus, so the keys would go to the dialog's own field, or an append would change nothing and succeed.
@@ -1617,6 +1931,16 @@ async def _interact(
             except _InTheWay as refused:
                 refused.retryable = refused.retryable or blocked is not None
                 raise
+        case MultiFactorFillAction(value=value) if verified_field is not None:
+            await click_or_tap(locator.page, verified_field, budget.remaining_ms())
+            await _type_verified_field_chars(
+                window,
+                verified_field,
+                get_str_value(value),
+                clear=action.clear_before_fill,
+                delay_ms=100,
+                allow_same_document_input=True,
+            )
         case MultiFactorFillAction(value=value):
             # click the locator, then fill in one number at a time
             await click_or_tap(locator.page, locator, budget.remaining_ms())
@@ -1626,6 +1950,17 @@ async def _interact(
             for num in get_str_value(value):
                 await window.page.keyboard.press(key=num)
                 await window.page.wait_for_timeout(100)
+        case FallbackFillAction(value=value) if verified_field is not None:
+            await click_or_tap(locator.page, verified_field, budget.remaining_ms())
+            await _type_verified_field_chars(
+                window,
+                verified_field,
+                get_str_value(value),
+                clear=action.clear_before_fill,
+                delay_ms=100,
+                allow_same_document_input=False,
+            )
+            await window.short_wait()
         case FallbackFillAction(value=value):
             await click_or_tap(locator.page, locator, budget.remaining_ms())
             if action.clear_before_fill:
@@ -1649,16 +1984,21 @@ async def _interact(
             if changes:
                 notify_pointer_moved(locator.page, None)
         case SelectDropdownOptionAction(value=value):
+            target: Locator | ElementHandle = verified_field if verified_field is not None else locator
             # Check if it's a standard HTML select
-            tag_name: str = await locator.evaluate("el => el.tagName.toLowerCase()", timeout=budget.remaining_ms())
+            tag_name: str = (
+                await verified_field.evaluate("el => el.tagName.toLowerCase()")
+                if verified_field is not None
+                else await locator.evaluate("el => el.tagName.toLowerCase()", timeout=budget.remaining_ms())
+            )
             if tag_name == "select":
                 # Handle standard HTML select
-                if await locator.is_visible():
-                    _ = await locator.select_option(get_str_value(value), timeout=budget.remaining_ms())
+                if await target.is_visible():
+                    _ = await target.select_option(get_str_value(value), timeout=budget.remaining_ms())
                 else:
-                    await _select_hidden_native_option(window, locator, get_str_value(value), budget)
+                    await _select_hidden_native_option(window, target, get_str_value(value), budget)
             else:
-                await _select_custom_dropdown_option(window, locator, get_str_value(value), budget)
+                await _select_custom_dropdown_option(window, locator.page, target, get_str_value(value), budget)
         case UploadFileAction():
             if await upload_file(
                 window,
@@ -1712,6 +2052,7 @@ async def execute(
     verbose: bool = False,
     secrets: Collection[str] = (),
     dismissed: list[str] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
 ) -> bool:
     """Execute `action` (`_execute_once`).
 
@@ -1727,7 +2068,13 @@ async def execute(
     A retried click whose element a dialog still covers fails rather than being sent by script through the dialog."""
     try:
         return await _execute_once(
-            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+            window,
+            action,
+            prev_snapshot=prev_snapshot,
+            storage=storage,
+            verbose=verbose,
+            secrets=secrets,
+            verify_locator=verify_locator,
         )
     except ActionExecutionError as error:
         # `raise ... from None` keeps the `_InTheWay` the failure was built from as its context
@@ -1748,7 +2095,13 @@ async def execute(
             raise _with_note(error, note) from None
     try:
         retval = await _execute_once(
-            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+            window,
+            action,
+            prev_snapshot=prev_snapshot,
+            storage=storage,
+            verbose=verbose,
+            secrets=secrets,
+            verify_locator=verify_locator,
         )
     except NotteBaseError as error:
         raise _with_note(error, note) from None
@@ -1766,10 +2119,17 @@ async def _execute_once(
     storage: BaseStorage | None,
     verbose: bool,
     secrets: Collection[str],
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
 ) -> bool:
     if not isinstance(action, ClickAction):
         return await _execute(
-            window, action, prev_snapshot=prev_snapshot, storage=storage, verbose=verbose, secrets=secrets
+            window,
+            action,
+            prev_snapshot=prev_snapshot,
+            storage=storage,
+            verbose=verbose,
+            secrets=secrets,
+            verify_locator=verify_locator,
         )
     # A click that opens a file chooser chooses no file: it fails. The page records the clicks that reach a file input
     # (Playwright reports the chooser after the click has returned); the chooser is intercepted, so that no native
@@ -1819,6 +2179,7 @@ async def _execute(
     storage: BaseStorage | None,
     verbose: bool,
     secrets: Collection[str] = (),
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
 ) -> bool:
     """Execute `action`, then wait until the page has reacted to it (`notte_browser.settle`): a navigation it started
     has rendered or loaded, a new tab it opened (after a click, a goto or a key press) is switched to and waited for.
@@ -1955,6 +2316,7 @@ async def _execute(
                         after_click=await_click_input if isinstance(action, ClickAction) else None,
                         idle=idle_ms if settle is not None and isinstance(action, ClickAction) else None,
                         secrets=secrets,
+                        verify_locator=verify_locator,
                     )
                 except Error as error:
                     # A click handler can close its own tab before the driver acknowledges the click. Continue

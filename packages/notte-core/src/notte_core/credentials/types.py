@@ -19,9 +19,10 @@ class ValueWithPlaceholder(SecretStr):
     filled into an action never appears in logs or traces. Use `get_secret_value()` to read the real value.
     """
 
-    def __init__(self, secret_value: str, placeholder_value: str):
+    def __init__(self, secret_value: str, placeholder_value: str, *, source_url: str | None = None):
         super().__init__(secret_value)
         self.placeholder_value: str = placeholder_value
+        self.source_url: str | None = source_url
 
     @staticmethod
     def _serialize_secret_field(
