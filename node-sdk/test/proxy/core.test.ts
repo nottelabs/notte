@@ -897,7 +897,7 @@ describe('handleProxyRequest', () => {
 
     it('refuses redirects containing URL credentials', async () => {
       vi.mocked(globalThis.fetch).mockResolvedValueOnce(
-        new Response('', { status: 307, headers: { location: 'https://user:pass@other.example.com/steal' } }),
+        new Response('', { status: 307, headers: { location: 'https://user:pass@other.example.com/steal' } }), // pragma: allowlist secret
       );
 
       const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
@@ -936,6 +936,131 @@ describe('handleProxyRequest', () => {
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
       const body = await response.json();
       expect(body.details).toContain('streamed request body');
+    });
+
+    it('returns 413 when a function execution request declares Content-Length over the 5 MiB limit', async () => {
+      const request = new Request('http://localhost:3000/api/notte/functions/fn-1/runs/start', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': String(5 * 1024 * 1024 + 1),
+        },
+        body: '{}',
+      });
+
+      const response = await handleProxyRequest(
+        request,
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(413);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
+    it('returns 413 and cancels the stream when a chunked function execution body exceeds 5 MiB', async () => {
+      let cancelled = false;
+      const chunk = new Uint8Array(1024 * 1024);
+      let emitted = 0;
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            emitted += 1;
+            controller.enqueue(chunk);
+          },
+          cancel() {
+            cancelled = true;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const request = new Request('http://localhost:3000/api/notte/functions/fn-1/runs/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit);
+
+      const response = await handleProxyRequest(
+        request,
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(413);
+      expect(cancelled).toBe(true);
+      expect(emitted).toBe(6);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
+    it('cancels buffering and settles when request.signal aborts during an active read', async () => {
+      let cancelled = false;
+      let readStarted!: () => void;
+      const reading = new Promise<void>(resolve => {
+        readStarted = resolve;
+      });
+      const controller = new AbortController();
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull() {
+            readStarted();
+            // Leave the read pending without enqueuing or closing.
+            return new Promise<void>(() => {});
+          },
+          cancel() {
+            cancelled = true;
+            // Verify the proxy settles even if stream cancellation itself never resolves.
+            return new Promise<void>(() => {});
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const request = new Request('http://localhost:3000/api/notte/functions/fn-1/runs/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: stream,
+        signal: controller.signal,
+        duplex: 'half',
+      } as RequestInit);
+
+      const pending = handleProxyRequest(
+        request,
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+      await reading;
+      controller.abort(new Error('client disconnected'));
+
+      const response = await pending;
+      expect(response.status).toBe(502);
+      expect(cancelled).toBe(true);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      const body = await response.json();
+      expect(body.details).toBe('client disconnected');
+    });
+
+    it('rejects a partially read function execution body instead of forwarding the remainder', async () => {
+      const request = makeRequest('functions/fn-1/runs/start', {
+        method: 'POST',
+        body: '{"hello":"world"}',
+      });
+
+      const response = await handleProxyRequest(
+        request,
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig({
+          onBeforeRequest: async ({ incomingRequest }) => {
+            const reader = incomingRequest.body!.getReader();
+            await reader.read();
+            reader.releaseLock();
+          },
+        }),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      const body = await response.json();
+      expect(body.details).toContain('already been used');
     });
 
     it('does not leak x-notte-api-key over real fetch across local HTTP servers', async () => {
@@ -1004,7 +1129,7 @@ describe('handleProxyRequest', () => {
         expect(postResponse.status).toBe(200);
         expect(received).toEqual({
           method: 'POST',
-          apiKey: 'test-api-key',
+          apiKey: 'test-api-key', // pragma: allowlist secret
           authorization: undefined,
           body: payload,
         });

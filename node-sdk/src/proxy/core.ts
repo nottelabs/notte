@@ -17,6 +17,118 @@ const BODY_HEADERS = [
 ];
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_REDIRECTS = 10;
+const MAX_HANDOFF_BODY_BYTES = 5 * 1024 * 1024;
+const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
+  Symbol.toStringTag,
+)?.get;
+
+function isUint8Array(value: unknown): value is Uint8Array {
+  try {
+    return TYPED_ARRAY_TAG?.call(value) === 'Uint8Array';
+  } catch {
+    return false;
+  }
+}
+
+class RequestBodyTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(`Request body exceeds the ${maxBytes}-byte limit`);
+    this.name = 'RequestBodyTooLargeError';
+  }
+}
+
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (request.bodyUsed) {
+    throw new TypeError('Body has already been used');
+  }
+
+  const signal = request.signal;
+  const abortError = () =>
+    signal?.reason instanceof Error ? signal.reason : new Error('Request aborted');
+
+  if (signal?.aborted) {
+    void request.body?.cancel(signal.reason).catch(() => {});
+    throw abortError();
+  }
+
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
+    if (Number(contentLength.trim()) > maxBytes) {
+      void request.body?.cancel().catch(() => {});
+      throw new RequestBodyTooLargeError(maxBytes);
+    }
+  }
+
+  if (!request.body) {
+    return new Uint8Array(0);
+  }
+
+  const reader = request.body.getReader();
+  let buffer = new Uint8Array(0);
+  let total = 0;
+
+  let cleanupAbort: (() => void) | undefined;
+  const abortPromise = signal
+    ? new Promise<never>((_, reject) => {
+        const onAbort = () => {
+          void reader.cancel(signal.reason).catch(() => {});
+          reject(abortError());
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        cleanupAbort = () => signal.removeEventListener('abort', onAbort);
+      })
+    : undefined;
+  abortPromise?.catch(() => {});
+
+  const readLoop = async (): Promise<Uint8Array<ArrayBuffer>> => {
+    for (;;) {
+      if (signal?.aborted) {
+        void reader.cancel(signal.reason).catch(() => {});
+        throw abortError();
+      }
+      const { done, value } = await reader.read();
+      if (done) {
+        if (signal?.aborted) {
+          throw abortError();
+        }
+        return buffer.subarray(0, total);
+      }
+      if (!isUint8Array(value)) {
+        void reader.cancel().catch(() => {});
+        throw new TypeError('Request body chunk must be a Uint8Array');
+      }
+      if (value.byteLength === 0) {
+        continue;
+      }
+      const nextTotal = total + value.byteLength;
+      if (nextTotal > maxBytes) {
+        void reader.cancel().catch(() => {});
+        throw new RequestBodyTooLargeError(maxBytes);
+      }
+      if (nextTotal > buffer.byteLength) {
+        const nextCapacity = Math.min(maxBytes, Math.max(4096, buffer.byteLength * 2, nextTotal));
+        const grown = new Uint8Array(nextCapacity);
+        grown.set(buffer.subarray(0, total));
+        buffer = grown;
+      }
+      buffer.set(value, total);
+      total = nextTotal;
+    }
+  };
+
+  try {
+    const loopPromise = readLoop();
+    if (abortPromise) {
+      loopPromise.catch(() => {});
+      return await Promise.race([loopPromise, abortPromise]);
+    }
+    return await loopPromise;
+  } finally {
+    cleanupAbort?.();
+    reader.releaseLock();
+  }
+}
 /**
  * Upstream response headers the client's retry policy reads (`retry.ts`): a
  * 529 marked `X-Error-Class: WorkerRequestTimeout` may already have been
@@ -160,7 +272,9 @@ export async function handleProxyRequest(
         !executionPath.endsWith('/create');
 
       const bufferedBody =
-        runtimeHandoff && hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined;
+        runtimeHandoff && hasBody
+          ? await readBoundedBody(request, MAX_HANDOFF_BODY_BYTES)
+          : undefined;
       let currentUrl = initialUrl;
       let currentMethod = request.method;
       let currentHeaders = forwardHeaders;
@@ -253,6 +367,18 @@ export async function handleProxyRequest(
         currentHeaders = nextHeaders;
       }
     } catch (fetchError) {
+      if (fetchError instanceof RequestBodyTooLargeError) {
+        return new Response(
+          JSON.stringify({
+            error: 'Request body too large',
+            details: fetchError.message,
+          }),
+          {
+            status: 413,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
       const errorMessage =
         fetchError instanceof Error
           ? fetchError.message
