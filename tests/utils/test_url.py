@@ -178,6 +178,7 @@ def test_every_rule_of_the_shipped_list_is_applied() -> None:
         "http://localhost:3000",
         "http://127.0.0.1:8000/ok",
         "http://[::1]:8000/",
+        "https://bücher.example/path",
     ],
 )
 def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
@@ -193,6 +194,9 @@ def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
         "https:///only-path",
         "http://:8080/path",
         "http://[invalid",
+        "http://exa mple.com",
+        "http://bad<host>.com",
+        "http://bad`host.com",
         "https://example.com:notaport",
         "https://example.com:99999",
         "ftp://example.com",
@@ -201,3 +205,20 @@ def test_is_valid_url_accepts_valid_http_urls(url: str) -> None:
 )
 def test_is_valid_url_rejects_missing_host_or_malformed_authority(url: str) -> None:
     assert is_valid_url(url, check_reachability=False) is False
+
+
+def test_is_valid_url_passes_timeout_when_checking_reachability(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    class _Resp:
+        status_code = 200
+
+    def _fake_head(url: str, *, allow_redirects: bool = False, timeout: float | None = None) -> _Resp:
+        captured["url"] = url
+        captured["allow_redirects"] = allow_redirects
+        captured["timeout"] = timeout
+        return _Resp()
+
+    monkeypatch.setattr("notte_core.url.requests.head", _fake_head)
+    assert is_valid_url("https://example.com", check_reachability=True, timeout=3.5) is True
+    assert captured == {"url": "https://example.com", "allow_redirects": True, "timeout": 3.5}
