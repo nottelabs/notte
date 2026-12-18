@@ -27,7 +27,7 @@ curl -X POST https://api.notte.cc/data/brand/retrieve \
 
 Every request needs your API key as a bearer token: `-H "Authorization: Bearer $NOTTE_API_KEY"`.
 
-## The 10 Data APIs
+## Available Data APIs
 
 | API | Endpoint | Use it to |
 | - | - | - |
@@ -39,10 +39,15 @@ Every request needs your API key as a bearer token: `-H "Authorization: Bearer $
 | [Maps businesses](/docs/data/maps) | `POST /data/maps/search` | Find local businesses on Google Maps |
 | [People enrichment](/docs/data/people) | `POST /data/people/enrich` | Enrich a person from a name, email or social profile |
 | [Company news](/docs/data/news) | `POST /data/news/search` | Search news articles about a company |
-| [YouTube](/docs/data/youtube) | `POST /data/youtube/extract` | Get a video's metadata and captions, or a channel's videos |
 | [Monitors](/docs/data/monitors) | `POST /data/monitors` | Watch a page on a schedule and get a webhook when it changes |
 
 List them at any time with `GET /data`.
+
+## YouTube retirement
+
+Standalone YouTube extraction is being retired. After retirement, authenticated calls to `POST /data/youtube/extract`, including calls from older SDKs, return HTTP `410 Gone` with `error_code` set to `YOUTUBE_EXTRACT_RETIRED`. Remove these calls and stop retrying them.
+
+If you only need page text, [Web Fetch](/docs/data/raw-fetch) can request Markdown with `"formats": {"markdown": true}`. Availability depends on the page. Fetch does not provide equivalent structured transcripts, video metadata or channel listings.
 
 ## Caching
 
@@ -51,7 +56,7 @@ Results are cached on the server. The default cache time depends on the API:
 | API | Default cache |
 | - | - |
 | Company enrichment | 7 days |
-| Styleguide, People, YouTube, Merchants | 24 hours |
+| Styleguide, People, Merchants | 24 hours |
 | Maps | 1 hour |
 | Fetch, Products | 15 minutes |
 | News | 5 minutes |
@@ -77,7 +82,7 @@ Some APIs accept these optional fields. Unsupported fields are rejected, so chec
 | `zdr` | `enabled` turns on zero data retention for the request. `disabled` is the default | Fetch, Styleguide, People |
 | `tags` | Free-form labels attached to the request | Fetch, Styleguide, Company enrichment, Merchant resolution, People, News, Monitors |
 
-Products, Maps and YouTube take none of them. Styleguide is a `GET`, so they are query parameters there (`timeoutOpts[milliseconds]`, `timeoutOpts[behavior]`, `zdr`, `tags`). For the others they go in the JSON body.
+Products and Maps take none of them. Styleguide is a `GET`, so they are query parameters there (`timeoutOpts[milliseconds]`, `timeoutOpts[behavior]`, `zdr`, `tags`). For the others they go in the JSON body.
 
 ## Errors
 

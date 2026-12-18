@@ -719,8 +719,5 @@
     "method": "update",
     "resource": "vaults",
     "telemetry": null
-  },
-  "youtube_endpoint": {
-    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
   }
 }
