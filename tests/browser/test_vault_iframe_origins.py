@@ -2090,3 +2090,44 @@ async def test_sol_r11_keydown_mutation_ambiguous_otp_same_name_boxes_unfocused_
         assert shadow_ok.success
         assert await session.window.page.locator("#shadow-mask-host >> #shadow-phone").input_value() == "4155550123"
         assert await session.window.page.locator("#outer-keyup-status").get_attribute("data-seen") == "true"
+
+
+@pytest.mark.asyncio
+async def test_mfa_split_otp_widget_handling_digits_in_prevent_default_keydown_succeeds() -> None:
+    """Diffrey R2 #1: Split OTP widgets that call preventDefault(), set the digit themselves, and advance focus pass."""
+    origin_a = "https://app.example.com/keydown-otp"
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        origin_a: """<body>
+            <div id="kd-otp">
+                <input id="kd-0" type="text" maxlength="1" />
+                <input id="kd-1" type="text" maxlength="1" />
+                <input id="kd-2" type="text" maxlength="1" />
+                <input id="kd-3" type="text" maxlength="1" />
+                <input id="kd-4" type="text" maxlength="1" />
+                <input id="kd-5" type="text" maxlength="1" />
+            </div>
+            <script>
+                const boxes = [...document.querySelectorAll('#kd-otp input')];
+                boxes.forEach((box, idx) => {
+                    box.addEventListener("keydown", (event) => {
+                        if (/^[0-9]$/.test(event.key)) {
+                            event.preventDefault();
+                            box.value = event.key;
+                            if (idx + 1 < boxes.length) boxes[idx + 1].focus();
+                        }
+                    });
+                });
+            </script>
+        </body>""",
+    }
+    leaks: list[str] = []
+    vault = _make_vault(origin_a)
+
+    async with NotteSession(headless=True, vault=vault) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(origin_a, wait_until="load")
+
+        ok = await session.aexecute(MultiFactorFillAction(selector="#kd-0", value=MFA), raise_on_failure=True)
+        assert ok.success
+        digits = [await session.window.page.locator(f"#kd-{i}").input_value() for i in range(6)]
+        assert all(len(d) == 1 and d.isdigit() for d in digits)

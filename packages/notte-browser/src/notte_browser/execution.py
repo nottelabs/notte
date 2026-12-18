@@ -747,14 +747,18 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
     }}
     if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win)) {{
-        return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+        return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
-    let next = '';
+    const preBase = (args.index === 0 && args.clear) ? '' : (isTextControl ? String(target.value ?? '') : (target.textContent || ''));
+    let next = preBase + args.ch;
+    if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
+        return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
+    }}
     const notCanceled = target.dispatchEvent(new KeyboardEvent('keydown', keyEventInit(args.ch, false)));
     let wrote = false;
     if (notCanceled) {{
         if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
-            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
         }}
         if (isTextControl) {{
             const proto = tag === 'textarea'
@@ -772,9 +776,6 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         }}
         wrote = true;
         target.dispatchEvent(new InputEvent('input', {{ bubbles: true, composed: true, data: args.ch, inputType: 'insertText' }}));
-    }} else {{
-        const base = (args.index === 0 && args.clear) ? '' : (isTextControl ? String(target.value ?? '') : (target.textContent || ''));
-        next = base + args.ch;
     }}
     const liveAfterInput = findVerifiedElement(target, targetRoot, targetIdentity);
     let lastKnown = liveAfterInput || target;
