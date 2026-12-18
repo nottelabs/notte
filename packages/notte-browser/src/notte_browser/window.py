@@ -7,6 +7,7 @@ import time
 import traceback
 from collections.abc import Awaitable
 from http import HTTPStatus
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Callable, ClassVar, Literal, Self
 from urllib.parse import urlsplit
@@ -31,6 +32,7 @@ from notte_core.types import (
     LocalSessionStartRequest,
 )
 from notte_core.url import is_valid_url
+from PIL import Image
 from pydantic import BaseModel
 from typing_extensions import override
 
@@ -718,9 +720,11 @@ class BrowserWindow:
 
                         data = await self.screenshot_mask.capture(page, _take_masked_screenshot)
                         if capture_png:
-                            from notte_browser.vault import encode_png_as_jpeg
-
-                            data = encode_png_as_jpeg(data, quality=85)
+                            with Image.open(BytesIO(data)) as src:
+                                rgb = src.convert("RGB")
+                            out = BytesIO()
+                            rgb.save(out, format="JPEG", quality=85)
+                            data = out.getvalue()
                     else:
                         t_shot = time.monotonic()
                         data = await page.screenshot(mask=None, type="jpeg", quality=85)

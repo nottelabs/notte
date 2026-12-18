@@ -613,15 +613,6 @@ def _apply_pixel_masks(
     return out.getvalue()
 
 
-def encode_png_as_jpeg(png_bytes: bytes, *, quality: int = 85) -> bytes:
-    """Encode lossless PNG screenshot bytes as JPEG after masking."""
-    with Image.open(BytesIO(png_bytes)) as src:
-        rgb = src.convert("RGB")
-    out = BytesIO()
-    rgb.save(out, format="JPEG", quality=quality)
-    return out.getvalue()
-
-
 class VaultSecretsScreenshotMask(ScreenshotMask):
     captures_lossless_png: ClassVar[bool] = True
     DEFAULT_MASK_TIMEOUT_S: ClassVar[float] = 5.0
