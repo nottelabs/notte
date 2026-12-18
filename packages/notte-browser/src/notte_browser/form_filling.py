@@ -573,7 +573,9 @@ class FormFiller:
                     # Handle select elements
                     tag_name = await field.evaluate("el => el.tagName.toLowerCase()")
                     if tag_name == "select":
-                        success = await self._fill_select_field(field, field_type, value)
+                        success = await self._fill_select_field(
+                            field, field_type, value, quote=field_type not in all_protected
+                        )
                         if success:
                             filled_count += 1
                             result[field_type] = field

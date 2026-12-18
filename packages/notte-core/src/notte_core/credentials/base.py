@@ -10,6 +10,7 @@ from collections.abc import Collection, Coroutine, Sequence
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
 from urllib.parse import urlparse
 
+import idna
 from pydantic import BaseModel, Field, model_serializer
 from pyotp import parse_uri
 from pyotp.totp import TOTP
@@ -77,6 +78,11 @@ def normalize_origin(url: str) -> str | None:
     except ValueError:
         return None
     host_lower = host.lower()
+    if ":" not in host_lower and not host_lower.isascii():
+        try:
+            host_lower = idna.encode(host_lower, uts46=True).decode("ascii").lower()
+        except (idna.IDNAError, UnicodeError):
+            return None
     host_formatted = f"[{host_lower}]" if ":" in host_lower else host_lower
     if port is None or port == _DEFAULT_PORTS[scheme]:
         return f"{scheme}://{host_formatted}"

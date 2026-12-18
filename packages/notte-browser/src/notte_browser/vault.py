@@ -1,6 +1,7 @@
+import asyncio
 from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
-from typing import TypedDict, cast
+from typing import ClassVar, TypedDict, cast
 
 from notte_core.actions import (
     BaseAction,
@@ -25,11 +26,16 @@ from notte_core.snapshot import BrowserSnapshot
 from typing_extensions import override
 
 from notte_browser.driver import CDPSession, ElementHandle, Error, Frame, Locator, Page, error_types
+from notte_browser.driver import TimeoutError as PlaywrightTimeoutError
 from notte_browser.window import ScreenshotMask
 
 _DRIVER_ERRORS = error_types()
 _INHERITED_ORIGIN_URLS = frozenset({"", "about:blank", "about:srcdoc"})
 _ELEMENT_FILL_ACTIONS = (FillAction, FallbackFillAction, MultiFactorFillAction, SelectDropdownOptionAction)
+
+
+def _is_inherited_origin_url(url: str) -> bool:
+    return url.split("#", 1)[0].split("?", 1)[0].lower() in _INHERITED_ORIGIN_URLS
 
 
 def _url_origin(url: str) -> str | None:
@@ -76,7 +82,7 @@ def _matching_cdp_frame_ids(tree: _CdpFrameTreeNode, frame_url: str, frame_name:
             fid = info.get("id")
             url = f"{info.get('url', '')}{info.get('urlFragment', '')}"
             name = info.get("name", "")
-            url_matches = url == frame_url or (frame_url == "about:blank" and url == "")
+            url_matches = url == frame_url or (url == "" and frame_url.split("#", 1)[0].lower() == "about:blank")
             name_matches = not frame_name or name == frame_name
             if isinstance(fid, str) and url_matches and name_matches:
                 matches.append(fid)
@@ -182,9 +188,9 @@ async def _frame_origin(frame: Frame) -> str:
         return "null"
 
     url = frame.url
-    if url in _INHERITED_ORIGIN_URLS:
+    if _is_inherited_origin_url(url):
         ancestor = frame.parent_frame
-        while ancestor is not None and ancestor.url in _INHERITED_ORIGIN_URLS:
+        while ancestor is not None and _is_inherited_origin_url(ancestor.url):
             ancestor = ancestor.parent_frame
         url_origin = _url_origin(ancestor.url) if ancestor is not None else None
     else:
@@ -343,8 +349,11 @@ def make_credential_locator_verifier(
 
 
 class VaultSecretsScreenshotMask(ScreenshotMask):
-    def __init__(self, vault: BaseVault) -> None:
+    DEFAULT_MASK_TIMEOUT_S: ClassVar[float] = 5.0
+
+    def __init__(self, vault: BaseVault, *, mask_timeout_s: float = DEFAULT_MASK_TIMEOUT_S) -> None:
         self.vault: BaseVault = vault
+        self.mask_timeout_s: float = mask_timeout_s
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
@@ -353,20 +362,26 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
             return []
 
         locators: list[Locator] = []
-        for frame in page.frames:
-            if frame.parent_frame is not None and frame.is_detached():
-                continue
-            input_locator = frame.locator("input")
-            try:
-                # Read values without sending tracked secrets into frame JS (main-world JS on stock Playwright).
-                values: list[str] = await input_locator.evaluate_all(
-                    "elements => elements.map(el => typeof el.value === 'string' ? el.value : '')"
-                )
-            except Error:
-                if frame.parent_frame is not None and frame.is_detached():
-                    continue
-                raise
-            locators.extend(input_locator.nth(i) for i, val in enumerate(values) if val in hidden_values)
+        try:
+            async with asyncio.timeout(self.mask_timeout_s):
+                for frame in page.frames:
+                    if frame.parent_frame is not None and frame.is_detached():
+                        continue
+                    input_locator = frame.locator("input")
+                    try:
+                        # Read values without sending tracked secrets into frame JS (main-world JS on stock Playwright).
+                        values: list[str] = await input_locator.evaluate_all(
+                            "elements => elements.map(el => typeof el.value === 'string' ? el.value : '')"
+                        )
+                    except PlaywrightTimeoutError:
+                        raise
+                    except Error:
+                        if frame.parent_frame is not None and frame.is_detached():
+                            continue
+                        raise
+                    locators.extend(input_locator.nth(i) for i, val in enumerate(values) if val in hidden_values)
+        except TimeoutError as exc:
+            raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
         return locators
 
 
