@@ -351,6 +351,74 @@ class CredentialFieldValidationError(CredentialReplacementError):
         )
 
 
+class CrossOriginCredentialError(CredentialReplacementError):
+    """Raised when a login credential placeholder targets an element inside a cross-origin or opaque iframe,
+    or when the top-level page origin no longer matches the site the credential was resolved for.
+
+    Login credentials are keyed by the top-level page URL and must not be substituted into an untrusted
+    cross-origin frame. Messages only report the field type and origins, never credential values or URL paths.
+    """
+
+    def __init__(
+        self,
+        cred_key: str,
+        page_origin: str,
+        frame_origin: str,
+        *,
+        in_iframe: bool = True,
+    ) -> None:
+        self.cred_key: str = cred_key
+        self.page_origin: str = page_origin
+        self.frame_origin: str = frame_origin
+        self.in_iframe: bool = in_iframe
+
+        if not in_iframe:
+            dev_message = (
+                f"Refused to fill vault credential {cred_key!r} resolved for {page_origin} into top-level page "
+                f"{frame_origin}. Re-observe the current page and resolve credentials for it instead of reusing a "
+                "credential resolved for another origin."
+            )
+            agent_message = (
+                f"Blocked filling credential {cred_key!r}: the current page ({frame_origin}) does not match the "
+                f"origin the credential was resolved for ({page_origin}). Observe the current page and retry."
+            )
+            user_message = (
+                f"Refused to fill vault credential {cred_key!r}: the page origin ({frame_origin}) does not match "
+                f"the site it was resolved for ({page_origin})."
+            )
+        elif frame_origin == "null":
+            dev_message = (
+                f"Refused to fill vault credential {cred_key!r} for {page_origin} into an opaque or sandboxed iframe. "
+                "Login credentials cannot be substituted into sandboxed or data: iframes; open the login page "
+                "directly in the main tab."
+            )
+            agent_message = (
+                f"Blocked filling credential {cred_key!r}: the targeted input is inside an opaque or sandboxed iframe "
+                f"that does not share the origin of {page_origin}. Do not retry this iframe; use the login form on "
+                "the main page or navigate directly to the site's login page."
+            )
+            user_message = f"Refused to fill vault credential {cred_key!r} into an opaque or sandboxed iframe."
+        else:
+            dev_message = (
+                f"Refused to fill vault credential {cred_key!r} for {page_origin} into cross-origin iframe "
+                f"{frame_origin}. Login credentials are only substituted into the top-level document or "
+                "same-origin/same-site HTTPS iframes. If you trust this iframe, explicitly allow it on your vault "
+                f"with `vault.allow_iframe_origin({frame_origin!r})` (or open the login page directly in the main tab)."
+            )
+            agent_message = (
+                f"Blocked filling credential {cred_key!r}: the targeted input is inside a cross-origin iframe "
+                f"({frame_origin}) that does not match {page_origin}. Do not retry this iframe; use the login form "
+                "on the main page or navigate directly to the site's login page."
+            )
+            user_message = f"Refused to fill vault credential {cred_key!r} into cross-origin iframe ({frame_origin})."
+
+        super().__init__(
+            agent_message=agent_message,
+            user_message=user_message,
+            dev_message=dev_message,
+        )
+
+
 # Structured extraction reads the page's text (as markdown), so values that only live in HTML
 # attributes never reach the model.
 SCRAPE_ATTRIBUTES_HINT = (

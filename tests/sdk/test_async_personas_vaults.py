@@ -51,6 +51,7 @@ OPERATION = dict(id="op-1", connection_id="c-1", source="sdk", phase="login", de
 
 # Public methods that do no I/O: the same plain method on both objects.
 NO_IO = {
+    "allow_iframe_origin",
     "contains_credentials",
     "credential_fields_to_dict",
     "credentials_dict_to_field",

@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import json
 import os
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Coroutine
+from collections.abc import Collection, Coroutine, Sequence
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, model_serializer
+from pydantic_core import Url, ValidationError
 from pyotp import parse_uri
 from pyotp.totp import TOTP
 from typing_extensions import TypedDict, override
@@ -26,6 +29,7 @@ from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import (
     CredentialFieldValidationError,
     CredentialReplacementError,
+    CrossOriginCredentialError,
     MissingCredentialFieldError,
     NoCredentialsFoundError,
     VaultLookupError,
@@ -50,10 +54,128 @@ class Vault(BaseModel):
     for_persona: bool = False
 
 
+_DEFAULT_PORTS: dict[str, int] = {"http": 80, "https": 443}
+
+
+def normalize_origin(url: str) -> str | None:
+    """Normalize an HTTP(S) URL or origin to lowercase `scheme://host[:port]` (default ports stripped).
+
+    Returns `None` for non-HTTP(S) schemes (`about:`, `data:`, `javascript:`, `file:`), opaque `"null"`
+    origins, wildcards, or malformed URLs.
+    """
+    raw = url.strip()
+    if not raw or raw == "null":
+        return None
+    try:
+        parsed = Url(raw)
+    except ValidationError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme not in _DEFAULT_PORTS:
+        return None
+    host = parsed.host
+    if not host or "*" in host:
+        return None
+    host_lower = host.lower()
+    port = parsed.port
+    if port is None or port == _DEFAULT_PORTS[scheme]:
+        return f"{scheme}://{host_lower}"
+    return f"{scheme}://{host_lower}:{port}"
+
+
+def _origin_display(url: str) -> str:
+    """Safe origin label for error messages (never includes URL path, query, or credentials)."""
+    normalized = normalize_origin(url)
+    if normalized is not None:
+        return normalized
+    stripped = url.strip()
+    if stripped == "about:blank":
+        return "about:blank"
+    scheme = urlparse(stripped).scheme.lower()
+    return f"{scheme}:" if scheme else "current page"
+
+
+def _is_ip_address(host: str) -> bool:
+    try:
+        _ = ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def is_allowed_credential_frame(
+    page_url: str,
+    frame_origin: str,
+    allowed_iframe_origins: Collection[str] = (),
+) -> bool:
+    """Whether a frame with `frame_origin` may receive login credentials resolved for `page_url`.
+
+    Opaque origins (`"null"`) are always rejected. Otherwise a frame is allowed when:
+    - its normalized origin is explicitly listed in `allowed_iframe_origins`,
+    - it has the exact same origin (`scheme://host[:port]`) as `page_url`, or
+    - both `page_url` and the frame use `https://` on the same port, are public/PSL hostnames (not IPs or
+      `localhost`), and share the same PSL-aware registrable root domain (`get_root_domain`).
+    """
+    normalized_frame = normalize_origin(frame_origin)
+    if normalized_frame is None:
+        return False
+    if normalized_frame in allowed_iframe_origins:
+        return True
+    top_origin = normalize_origin(page_url)
+    if top_origin is None:
+        return False
+    if normalized_frame == top_origin:
+        return True
+
+    top_parsed = urlparse(top_origin)
+    frame_parsed = urlparse(normalized_frame)
+    if top_parsed.scheme != "https" or frame_parsed.scheme != "https":
+        return False
+    top_port = _DEFAULT_PORTS["https"] if top_parsed.port is None else top_parsed.port
+    frame_port = _DEFAULT_PORTS["https"] if frame_parsed.port is None else frame_parsed.port
+    if top_port != frame_port:
+        return False
+    top_host = (top_parsed.hostname or "").lower()
+    frame_host = (frame_parsed.hostname or "").lower()
+    if not top_host or not frame_host or top_host == "localhost" or frame_host == "localhost":
+        return False
+    if _is_ip_address(top_host) or _is_ip_address(frame_host):
+        return False
+
+    top_root = get_root_domain(top_origin)
+    frame_root = get_root_domain(normalized_frame)
+    return bool(top_root) and "." in top_root and top_root == frame_root
+
+
+def validate_credential_frame_origins(
+    cred_key: str,
+    page_url: str,
+    frame_origins: Sequence[str],
+    allowed_iframe_origins: Collection[str] = (),
+) -> None:
+    """Validate every frame in `frame_origins` (target frame up through iframe ancestors).
+
+    Raises `CrossOriginCredentialError` on the first disallowed frame so nothing is typed into an untrusted
+    or opaque cross-origin frame (including `A -> evil -> A` nested iframe sandwiches).
+    """
+    page_origin = _origin_display(page_url)
+    for frame_origin in frame_origins:
+        if not is_allowed_credential_frame(page_url, frame_origin, allowed_iframe_origins):
+            reported = normalize_origin(frame_origin) or "null"
+            raise CrossOriginCredentialError(
+                cred_key=cred_key,
+                page_origin=page_origin,
+                frame_origin=reported,
+            )
+
+
 class LocatorAttributes(BaseModel):
     type: str | None
     autocomplete: str | None
     outerHTML: str | None
+    # Normalized origins (or `"null"` for opaque frames) from the element's frame up through its iframe ancestors.
+    # Empty when the element is in the top-level document (main frame).
+    frame_origins: tuple[str, ...] = ()
 
 
 class CredentialField(BaseModel, ABC, frozen=True):  # pyright: ignore[reportUnsafeMultipleInheritance]
@@ -303,6 +425,25 @@ class VaultState:
     def __init__(self):
         """Initialize the vault with an empty dictionary to track retrieved credentials."""
         self._retrieved_credentials: dict[str, CredentialsDict] = {}
+        self._allowed_iframe_origins: set[str] = set()
+
+    @property
+    def allowed_iframe_origins(self) -> frozenset[str]:
+        """Normalized cross-origin iframe origins explicitly permitted to receive login credentials."""
+        return frozenset(self._allowed_iframe_origins)
+
+    def allow_iframe_origin(self, origin: str) -> None:
+        """Explicitly allow login credentials from this vault to be filled into iframes at `origin`.
+
+        `origin` must be a concrete `http://` or `https://` origin (or URL whose origin will be extracted),
+        e.g. `'https://idmsa.apple.com'`. Opaque (`'null'`) and wildcard origins are rejected.
+        """
+        normalized = normalize_origin(origin)
+        if normalized is None:
+            raise ValueError(
+                f"Invalid iframe origin {origin!r}: expected a concrete http(s) origin such as 'https://auth.example.com'"
+            )
+        self._allowed_iframe_origins.add(normalized)
 
     @staticmethod
     def credentials_dict_to_field(dic: CredentialsDict) -> list[CredentialField]:
@@ -762,6 +903,17 @@ class BaseVault(VaultState, ABC):
                 # Preserve v2's ordinary-text behavior outside payment inputs.
                 continue
 
+            if not isinstance(action, FormFillAction) and cred_class not in CARD_FIELDS and attrs.frame_origins:
+                # Refuse cross-origin / opaque iframes before querying the vault so no secret is fetched or typed.
+                # Card fields are exempt: credit cards are vault-global and payment widgets (Stripe, Adyen, ...)
+                # legitimately live inside cross-origin PCI iframes.
+                validate_credential_frame_origins(
+                    cred_key=cred_key,
+                    page_url=snapshot.metadata.url,
+                    frame_origins=attrs.frame_origins,
+                    allowed_iframe_origins=self._allowed_iframe_origins,
+                )
+
             try:
                 cred_value = await self._resolve_credential(cred_class, snapshot.metadata.url)
             except (CredentialReplacementError, NoCredentialsFoundError) as e:
@@ -782,8 +934,9 @@ class BaseVault(VaultState, ABC):
                 # Raise so the literal placeholder is never typed into the page.
                 raise CredentialFieldValidationError(placeholder_value, cred_key, attrs.type, attrs.outerHTML)
 
+            source_url = None if cred_class in CARD_FIELDS else snapshot.metadata.url
             if not isinstance(action, FormFillAction):
-                action.value = ValueWithPlaceholder(cred_value, placeholder_value)
+                action.value = ValueWithPlaceholder(cred_value, placeholder_value, source_url=source_url)
 
                 # replace fill action if mfa but agent chose the wrong action
                 if cred_class is MFAField and isinstance(action, FillAction):
@@ -799,6 +952,6 @@ class BaseVault(VaultState, ABC):
                     )
             else:
                 assert isinstance(action.value, dict)
-                action.value[action_key] = ValueWithPlaceholder(cred_value, placeholder_value)  # pyright: ignore [reportArgumentType]
+                action.value[action_key] = ValueWithPlaceholder(cred_value, placeholder_value, source_url=source_url)  # pyright: ignore [reportArgumentType]
 
         return action

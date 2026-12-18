@@ -1,20 +1,990 @@
-from collections.abc import Awaitable, Callable
+import asyncio
+import json
+import math
+import secrets
+from collections.abc import Awaitable, Callable, Collection
+from contextlib import suppress
+from io import BytesIO
+from typing import ClassVar, TypeAlias, TypedDict, cast
 
-from notte_core.actions import BaseAction, FormFillAction
-from notte_core.credentials.base import (
-    BaseVault,
-    LocatorAttributes,
+from notte_core.actions import (
+    BaseAction,
+    FallbackFillAction,
+    FillAction,
+    FormFillAction,
+    MultiFactorFillAction,
+    SelectDropdownOptionAction,
 )
+from notte_core.config import BrowserBackend, config
+from notte_core.credentials.base import (
+    CARD_FIELDS,
+    BaseVault,
+    CredentialField,
+    LocatorAttributes,
+    normalize_origin,
+    validate_credential_frame_origins,
+)
+from notte_core.credentials.types import ValueWithPlaceholder
+from notte_core.errors import CrossOriginCredentialError
 from notte_core.snapshot import BrowserSnapshot
 from typing_extensions import override
 
-from notte_browser.driver import Locator, Page
+from notte_browser.driver import CDPSession, ElementHandle, Error, Frame, Locator, Page, error_types
+from notte_browser.driver import TimeoutError as PlaywrightTimeoutError
 from notte_browser.window import ScreenshotMask
+
+_DRIVER_ERRORS = error_types()
+_INHERITED_ORIGIN_URLS = frozenset({"", "about:blank", "about:srcdoc"})
+_ELEMENT_FILL_ACTIONS = (FillAction, FallbackFillAction, MultiFactorFillAction, SelectDropdownOptionAction)
+
+
+def _is_inherited_origin_url(url: str) -> bool:
+    return url.split("#", 1)[0].split("?", 1)[0].lower() in _INHERITED_ORIGIN_URLS
+
+
+def _url_origin(url: str) -> str | None:
+    if url.startswith("blob:"):
+        return normalize_origin(url.removeprefix("blob:"))
+    return normalize_origin(url)
+
+
+class _CdpFrameInfo(TypedDict, total=False):
+    id: str
+    url: str
+    urlFragment: str
+    name: str
+
+
+class _CdpFrameTreeNode(TypedDict, total=False):
+    frame: _CdpFrameInfo
+    childFrames: list["_CdpFrameTreeNode"]
+
+
+_JsonScalar: TypeAlias = str | int | float | bool | None
+_JsonValue: TypeAlias = "_JsonScalar | list[_JsonValue] | dict[str, _JsonValue]"
+
+
+class _CdpRemoteResult(TypedDict, total=False):
+    value: _JsonValue
+
+
+_CdpValue: TypeAlias = _CdpFrameTreeNode | _CdpRemoteResult | int | dict[str, _JsonValue]
+
+
+async def _cdp_send(
+    cdp: CDPSession, method: str, params: dict[str, str | int | bool] | None = None
+) -> dict[str, _CdpValue]:
+    if params is None:
+        return cast("dict[str, _CdpValue]", await cdp.send(method))  # pyright: ignore[reportUnknownMemberType]
+    return cast("dict[str, _CdpValue]", await cdp.send(method, params))  # pyright: ignore[reportUnknownMemberType]
+
+
+def _matching_cdp_frame_ids(tree: _CdpFrameTreeNode, frame_url: str, frame_name: str) -> list[str]:
+    """Collect CDP frame IDs in `tree` matching `frame_url` (and `frame_name` when set)."""
+    matches: list[str] = []
+    stack: list[_CdpFrameTreeNode] = [tree]
+    while stack:
+        node = stack.pop()
+        info = node.get("frame")
+        if info is not None:
+            fid = info.get("id")
+            url = f"{info.get('url', '')}{info.get('urlFragment', '')}"
+            name = info.get("name", "")
+            url_matches = url == frame_url or (url == "" and frame_url.split("#", 1)[0].lower() == "about:blank")
+            name_matches = not frame_name or name == frame_name
+            if isinstance(fid, str) and url_matches and name_matches:
+                matches.append(fid)
+        for child in node.get("childFrames", ()):
+            stack.append(child)
+    return matches
+
+
+async def _isolated_frame_origin(frame: Frame) -> str | None:
+    """Read a frame's effective origin from an isolated JS world, failing closed if unavailable.
+
+    On Patchright, `frame.evaluate` runs in an isolated world by default. On stock Playwright, `frame.evaluate`
+    runs in the page's main world (where page JS can spoof `window.origin`), so we create a CDP isolated world.
+    """
+    if config.browser_backend == BrowserBackend.PATCHRIGHT:
+        try:
+            js_origin: str = await frame.evaluate("() => window.origin")
+        except _DRIVER_ERRORS:
+            return None
+        return normalize_origin(js_origin)
+
+    cdp: CDPSession | None = None
+    own_session = False
+    current_frame: Frame | None = frame
+    while True:
+        target: Frame | Page = current_frame if current_frame is not None else frame.page
+        try:
+            cdp = await frame.page.context.new_cdp_session(target)
+            own_session = target is frame
+            break
+        except _DRIVER_ERRORS:
+            if current_frame is not None:
+                current_frame = current_frame.parent_frame
+            else:
+                return None
+
+    try:
+        tree_resp = await _cdp_send(cdp, "Page.getFrameTree")
+        root = tree_resp.get("frameTree")
+        if not isinstance(root, dict):
+            return None
+        root_node = cast(_CdpFrameTreeNode, root)
+        if own_session:
+            root_frame = root_node.get("frame")
+            fid = root_frame.get("id") if root_frame is not None else None
+            frame_ids = [fid] if isinstance(fid, str) else []
+        else:
+            frame_ids = _matching_cdp_frame_ids(root_node, frame.url, frame.name)
+        if not frame_ids:
+            return None
+
+        verified: str | None = None
+        for fid in frame_ids:
+            world = await _cdp_send(
+                cdp, "Page.createIsolatedWorld", {"frameId": fid, "worldName": "notte-origin-check"}
+            )
+            ctx_id = world.get("executionContextId")
+            if not isinstance(ctx_id, int):
+                return None
+            eval_resp = await _cdp_send(
+                cdp,
+                "Runtime.evaluate",
+                {"contextId": ctx_id, "expression": "window.origin", "returnByValue": True},
+            )
+            result = eval_resp.get("result")
+            raw_origin = cast(_CdpRemoteResult, result).get("value") if isinstance(result, dict) else None
+            origin = normalize_origin(raw_origin) if isinstance(raw_origin, str) else None
+            if origin is None:
+                return None
+            if verified is None:
+                verified = origin
+            elif verified != origin:
+                return None
+        return verified
+    except _DRIVER_ERRORS:
+        return None
+    finally:
+        try:
+            await cdp.detach()
+        except _DRIVER_ERRORS:
+            pass
+
+
+async def _frame_origin(frame: Frame) -> str:
+    """Resolve the verified origin of a child frame, failing closed (`'null'`) on sandboxed or inaccessible frames.
+
+    Combines browser-reported `frame.url` and the parent-frame `sandbox` attribute (unspoofable by iframe JS)
+    with an isolated-world `window.origin` cross-check (catches HTTP `Content-Security-Policy: sandbox` headers).
+    """
+    try:
+        owner = await frame.frame_element()
+    except Error:
+        return "null"
+    try:
+        sandbox = await owner.get_attribute("sandbox")
+    except Error:
+        return "null"
+    finally:
+        with suppress(Error):
+            await owner.dispose()
+
+    if sandbox is not None and "allow-same-origin" not in sandbox.lower().split():
+        return "null"
+
+    url = frame.url
+    if _is_inherited_origin_url(url):
+        ancestor = frame.parent_frame
+        while ancestor is not None and _is_inherited_origin_url(ancestor.url):
+            ancestor = ancestor.parent_frame
+        url_origin = _url_origin(ancestor.url) if ancestor is not None else None
+    else:
+        url_origin = _url_origin(url)
+
+    if url_origin is None:
+        return "null"
+
+    isolated_origin = await _isolated_frame_origin(frame)
+    if isolated_origin != url_origin:
+        return "null"
+    return url_origin
+
+
+async def element_frame_origins(element: ElementHandle) -> tuple[str, ...]:
+    """Verified origins of the frame owning `element` and each iframe ancestor up to (excluding) the main frame.
+
+    Returns `()` when the element lives in the top-level document, or `('null',)` if the frame cannot be determined.
+    """
+    try:
+        frame = await element.owner_frame()
+    except Error:
+        return ("null",)
+
+    if frame is None:
+        return ("null",)
+    if frame.parent_frame is None:
+        return ()
+
+    origins: list[str] = []
+    current: Frame = frame
+    while current.parent_frame is not None:
+        origins.append(await _frame_origin(current))
+        current = current.parent_frame
+    return tuple(origins)
+
+
+async def locator_frame_origins(locator: Locator) -> tuple[str, ...]:
+    """Verified origins of the frame owning `locator` and each iframe ancestor up to (excluding) the main frame."""
+    try:
+        element = await locator.element_handle()
+    except Error:
+        return ("null",)
+    try:
+        return await element_frame_origins(element)
+    finally:
+        with suppress(Error):
+            await element.dispose()
+
+
+def _verify_top_level_origin(cred_key: str, lookup_url: str, current_page_url: str) -> None:
+    expected_top_origin = normalize_origin(lookup_url)
+    if expected_top_origin is not None:
+        current_top_origin = normalize_origin(current_page_url) or "null"
+        if current_top_origin != expected_top_origin:
+            raise CrossOriginCredentialError(
+                cred_key=cred_key,
+                page_origin=expected_top_origin,
+                frame_origin=current_top_origin,
+                in_iframe=False,
+            )
+    elif current_page_url != lookup_url:
+        raise CrossOriginCredentialError(
+            cred_key=cred_key,
+            page_origin=lookup_url if lookup_url == "about:blank" else "null",
+            frame_origin=normalize_origin(current_page_url) or "null",
+            in_iframe=False,
+        )
+
+
+def verify_form_fill_origin(action: FormFillAction, current_page_url: str) -> None:
+    """Verify every resolved login credential in a `FormFillAction` matches the current top-level page origin.
+
+    Prevents reusing a resolved `FormFillAction` after navigating to another origin; `CARD_FIELDS` (whose
+    `source_url` is `None`) remain exempt.
+    """
+    for value in action.value.values():
+        if not isinstance(value, ValueWithPlaceholder):
+            continue
+        cred_class = CredentialField.from_placeholder(value.placeholder_value)
+        if cred_class is None or cred_class in CARD_FIELDS:
+            continue
+        if value.source_url is not None:
+            _verify_top_level_origin(cred_class.alias, value.source_url, current_page_url)
+
+
+def _make_single_credential_verifier(
+    cred_key: str,
+    lookup_url: str,
+    allowed_iframe_origins: Collection[str],
+) -> Callable[[Locator], Awaitable[ElementHandle]]:
+    async def verify(locator: Locator) -> ElementHandle:
+        element = await locator.element_handle()
+        try:
+            _verify_top_level_origin(cred_key, lookup_url, locator.page.url)
+            frame_origins = await element_frame_origins(element)
+            if frame_origins:
+                validate_credential_frame_origins(
+                    cred_key=cred_key,
+                    page_url=lookup_url,
+                    frame_origins=frame_origins,
+                    allowed_iframe_origins=allowed_iframe_origins,
+                )
+        except BaseException:
+            with suppress(Error):
+                await element.dispose()
+            raise
+        return element
+
+    return verify
+
+
+def make_form_fill_field_verifiers(
+    action: FormFillAction,
+    allowed_iframe_origins: Collection[str],
+    fallback_page_url: str,
+) -> dict[str, Callable[[Locator], Awaitable[ElementHandle]]]:
+    """Return per-field pre-fill verifiers for every login credential in a `FormFillAction`.
+
+    Each verifier resolves and checks the target `ElementHandle` right before writing so navigation during
+    multi-field form filling cannot route a credential to another document. `CARD_FIELDS` remain exempt.
+    """
+    verifiers: dict[str, Callable[[Locator], Awaitable[ElementHandle]]] = {}
+    for field_name, value in action.value.items():
+        if not isinstance(value, ValueWithPlaceholder):
+            continue
+        cred_class = CredentialField.from_placeholder(value.placeholder_value)
+        if cred_class is None or cred_class in CARD_FIELDS:
+            continue
+        verifiers[field_name] = _make_single_credential_verifier(
+            cred_class.alias, value.source_url or fallback_page_url, allowed_iframe_origins
+        )
+    return verifiers
+
+
+def make_credential_locator_verifier(
+    action: BaseAction,
+    allowed_iframe_origins: Collection[str],
+    fallback_page_url: str,
+) -> Callable[[Locator], Awaitable[ElementHandle]] | None:
+    """Return a pre-fill verifier for login credentials that binds execution to the verified `ElementHandle`.
+
+    Verifies exact origin equality for the top-level page against the URL the credential was originally resolved
+    for (`ValueWithPlaceholder.source_url`), and checks the element's full iframe ancestor chain against the
+    same-origin / same-site HTTPS / allowlist policy. Credit card fields (`CARD_FIELDS`) are exempt.
+    """
+    if not isinstance(action, _ELEMENT_FILL_ACTIONS) or not isinstance(action.value, ValueWithPlaceholder):
+        return None
+    cred_class = CredentialField.from_placeholder(action.value.placeholder_value)
+    if cred_class is None or cred_class in CARD_FIELDS:
+        return None
+
+    return _make_single_credential_verifier(
+        cred_class.alias, action.value.source_url or fallback_page_url, allowed_iframe_origins
+    )
+
+
+_MaskBox: TypeAlias = tuple[float, float, float, float]
+_ViewportMetrics: TypeAlias = tuple[float, float, float, float, float]
+_InputReading: TypeAlias = tuple[str, _MaskBox | None]
+_MASK_COLOR = (255, 0, 255)
+
+_EVAL_ALL_READ_INPUTS_JS = (
+    "elements => elements.map(el => {"
+    " const r = el.getBoundingClientRect();"
+    " return [typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height];"
+    "})"
+)
+
+# Breadth-first per root (light-DOM inputs first, then open shadow roots) to match Playwright's CSS selector order.
+_SNAP_FRAME_HELPER_JS = """const snapFrame = () => {
+    if (!document) return { inputs: [], frames: [], viewport: null, roots: [], key: '' };
+    const inputs = [];
+    const frames = [];
+    const roots = [];
+    const visit = (root) => {
+        roots.push(root);
+        for (const el of root.querySelectorAll('input')) {
+            const r = el.getBoundingClientRect();
+            inputs.push([typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height]);
+        }
+        for (const el of root.querySelectorAll('iframe, frame')) {
+            const r = el.getBoundingClientRect();
+            frames.push([r.left, r.top, r.width, r.height]);
+        }
+        for (const el of root.querySelectorAll('*')) {
+            if (el.shadowRoot) visit(el.shadowRoot);
+        }
+    };
+    visit(document);
+    const vv = window.visualViewport;
+    const viewport = [
+        window.innerWidth,
+        window.innerHeight,
+        vv ? vv.offsetLeft : 0,
+        vv ? vv.offsetTop : 0,
+        vv ? vv.scale : 1,
+    ];
+    return { inputs, frames, viewport, roots, key: JSON.stringify([inputs, frames, viewport]) };
+};"""
+
+_ISOLATED_READ_FRAME_JS = f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const s = snapFrame();
+    return {{ inputs: s.inputs, viewport: s.viewport }};
+}})()"""
+
+
+def _start_watch_js(token: str) -> str:
+    token_lit = json.dumps(token)
+    return f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const initial = snapFrame();
+    const state = {{ changed: false, stopped: false, key: initial.key, rafId: 0, observers: [], cleanups: [] }};
+    const check = () => {{
+        if (state.stopped) return;
+        const cur = snapFrame();
+        if (cur.key !== state.key) state.changed = true;
+    }};
+    const hasTrackedNode = (node) => {{
+        if (!node || node.nodeType !== 1) return false;
+        const tag = node.tagName ? node.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'iframe' || tag === 'frame') return true;
+        return Boolean(node.querySelector && node.querySelector('input, iframe, frame'));
+    }};
+    if (typeof MutationObserver === 'function') {{
+        const mo = new MutationObserver((records) => {{
+            for (const rec of records) {{
+                if (rec.type === 'childList') {{
+                    for (const n of rec.addedNodes) {{ if (hasTrackedNode(n)) state.changed = true; }}
+                    for (const n of rec.removedNodes) {{ if (hasTrackedNode(n)) state.changed = true; }}
+                }}
+            }}
+            check();
+        }});
+        for (const r of initial.roots) {{
+            const target = r === document ? document.documentElement : r;
+            if (target) mo.observe(target, {{ attributes: true, childList: true, subtree: true }});
+        }}
+        state.observers.push(mo);
+    }}
+    if (typeof ResizeObserver === 'function') {{
+        const ro = new ResizeObserver(() => check());
+        for (const r of initial.roots) {{
+            for (const el of r.querySelectorAll('input, iframe, frame')) ro.observe(el);
+        }}
+        if (document.documentElement) ro.observe(document.documentElement);
+        state.observers.push(ro);
+    }}
+    const addListener = (target, type, opts) => {{
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, check, opts);
+        state.cleanups.push(() => target.removeEventListener(type, check, opts));
+    }};
+    if (document) {{
+        for (const ev of ['scroll', 'transitionrun', 'transitionstart', 'animationstart']) {{
+            addListener(document, ev, {{ capture: true, passive: true }});
+        }}
+    }}
+    if (window.visualViewport) {{
+        addListener(window.visualViewport, 'scroll', {{ passive: true }});
+        addListener(window.visualViewport, 'resize', {{ passive: true }});
+    }}
+    if (typeof requestAnimationFrame === 'function') {{
+        const tick = () => {{
+            if (state.stopped) return;
+            check();
+            state.rafId = requestAnimationFrame(tick);
+        }};
+        state.rafId = requestAnimationFrame(tick);
+    }}
+    const watches = globalThis.__notteMaskWatches || (globalThis.__notteMaskWatches = Object.create(null));
+    watches[{token_lit}] = state;
+    return {{ inputs: initial.inputs, viewport: initial.viewport }};
+}})()"""
+
+
+def _stop_watch_js(token: str) -> str:
+    token_lit = json.dumps(token)
+    return f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    const watches = globalThis.__notteMaskWatches;
+    const state = watches ? watches[{token_lit}] : null;
+    if (watches) delete watches[{token_lit}];
+    let changed = true;
+    if (state) {{
+        state.stopped = true;
+        if (state.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(state.rafId);
+        for (const obs of state.observers) {{
+            try {{ obs.disconnect(); }} catch (_e) {{}}
+        }}
+        for (const fn of state.cleanups || []) {{
+            try {{ fn(); }} catch (_e) {{}}
+        }}
+        const finalSnap = snapFrame();
+        changed = Boolean(state.changed || finalSnap.key !== state.key);
+        return {{ inputs: finalSnap.inputs, viewport: finalSnap.viewport, changed }};
+    }}
+    const fallback = snapFrame();
+    return {{ inputs: fallback.inputs, viewport: fallback.viewport, changed: true }};
+}})()"""
+
+
+def _canonical_box(x: float, y: float, width: float, height: float) -> _MaskBox:
+    return (round(x, 2), round(y, 2), round(width, 2), round(height, 2))
+
+
+def _finite_number(value: _JsonValue) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Error("Malformed numeric coordinate while scanning for screenshot masking")
+    num = float(value)
+    if not math.isfinite(num):
+        raise Error("Non-finite coordinate while scanning for screenshot masking")
+    return num
+
+
+def _parse_input_readings(raw: _JsonValue) -> list[_InputReading]:
+    if not isinstance(raw, list):
+        raise Error("Unexpected non-list result while reading inputs for screenshot masking")
+    readings: list[_InputReading] = []
+    for item in raw:
+        if not isinstance(item, list):
+            raise Error("Malformed input reading while scanning for screenshot masking")
+        if len(item) != 5 or not isinstance(item[0], str):
+            raise Error("Malformed input reading shape while scanning for screenshot masking")
+        val = item[0]
+        x = _finite_number(item[1])
+        y = _finite_number(item[2])
+        width = _finite_number(item[3])
+        height = _finite_number(item[4])
+        if width < 0 or height < 0:
+            raise Error("Negative input dimensions while scanning for screenshot masking")
+        box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
+        readings.append((val, box))
+    return readings
+
+
+def _parse_viewport_metrics(raw: _JsonValue) -> _ViewportMetrics:
+    if not isinstance(raw, list):
+        raise Error("Malformed viewport metrics while scanning for screenshot masking")
+    if len(raw) != 5:
+        raise Error("Malformed viewport metrics shape while scanning for screenshot masking")
+    width = _finite_number(raw[0])
+    height = _finite_number(raw[1])
+    offset_x = _finite_number(raw[2])
+    offset_y = _finite_number(raw[3])
+    scale = _finite_number(raw[4])
+    if width <= 0 or height <= 0 or scale <= 0:
+        raise Error("Invalid viewport dimensions while scanning for screenshot masking")
+    return (round(width, 2), round(height, 2), round(offset_x, 2), round(offset_y, 2), round(scale, 4))
+
+
+def _parse_frame_payload(raw_val: _JsonValue) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    if not isinstance(raw_val, dict):
+        raise Error("Malformed isolated-world payload during screenshot masking")
+    readings = _parse_input_readings(raw_val.get("inputs"))
+    raw_vp = raw_val.get("viewport")
+    viewport = _parse_viewport_metrics(raw_vp) if raw_vp is not None else None
+    raw_changed = raw_val.get("changed", False)
+    if not isinstance(raw_changed, bool):
+        raise Error("Malformed watch state during screenshot masking")
+    return readings, viewport, raw_changed
+
+
+def _is_playwright_chromium(frame: Frame) -> bool:
+    if not type(frame).__module__.startswith("playwright."):
+        return False
+    browser = frame.page.context.browser
+    return browser is None or browser.browser_type.name == "chromium"
+
+
+async def _cdp_eval_isolated(cdp: CDPSession, ctx_id: int, expression: str) -> _JsonValue:
+    eval_resp = await _cdp_send(
+        cdp,
+        "Runtime.evaluate",
+        {"contextId": ctx_id, "expression": expression, "returnByValue": True},
+    )
+    if "exceptionDetails" in eval_resp:
+        raise Error("CDP isolated-world evaluation failed during screenshot masking")
+    result = eval_resp.get("result")
+    if not isinstance(result, dict) or "value" not in result:
+        raise Error("Missing by-value CDP result during screenshot masking")
+    return cast(_CdpRemoteResult, result).get("value")
+
+
+async def _open_cdp_isolated_contexts(frame: Frame) -> tuple[CDPSession, list[int]]:
+    cdp: CDPSession | None = None
+    own_session = False
+    current_frame: Frame | None = frame
+    while True:
+        target: Frame | Page = current_frame if current_frame is not None else frame.page
+        try:
+            cdp = await frame.page.context.new_cdp_session(target)
+            own_session = target is frame
+            break
+        except _DRIVER_ERRORS:
+            if current_frame is not None:
+                current_frame = current_frame.parent_frame
+            else:
+                raise
+
+    try:
+        tree_resp = await _cdp_send(cdp, "Page.getFrameTree")
+        root = tree_resp.get("frameTree")
+        if not isinstance(root, dict):
+            raise Error("Failed to read CDP frame tree for screenshot masking")
+        root_node = cast(_CdpFrameTreeNode, root)
+        if own_session:
+            root_frame = root_node.get("frame")
+            fid = root_frame.get("id") if root_frame is not None else None
+            frame_ids = [fid] if isinstance(fid, str) else []
+        else:
+            frame_ids = _matching_cdp_frame_ids(root_node, frame.url, frame.name)
+        if not frame_ids:
+            raise Error("Failed to resolve CDP frame ID for screenshot masking")
+
+        ctx_ids: list[int] = []
+        for fid in frame_ids:
+            world = await _cdp_send(cdp, "Page.createIsolatedWorld", {"frameId": fid, "worldName": "notte-mask-read"})
+            ctx_id = world.get("executionContextId")
+            if not isinstance(ctx_id, int):
+                raise Error("Failed to create CDP isolated world for screenshot masking")
+            ctx_ids.append(ctx_id)
+        return cdp, ctx_ids
+    except BaseException:
+        try:
+            await cdp.detach()
+        except _DRIVER_ERRORS:
+            pass
+        raise
+
+
+async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Passively read `(value, rect)` and viewport metrics for `frame` inside a CDP isolated world.
+
+    Runs outside main-world JS, dispatches zero DOM or target-marker events, and fails closed on CDP errors.
+    """
+    cdp, ctx_ids = await _open_cdp_isolated_contexts(frame)
+    try:
+        readings: list[_InputReading] = []
+        viewport: _ViewportMetrics | None = None
+        for ctx_id in ctx_ids:
+            raw_val = await _cdp_eval_isolated(cdp, ctx_id, _ISOLATED_READ_FRAME_JS)
+            ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+            readings.extend(ctx_readings)
+            if len(ctx_ids) == 1:
+                viewport = ctx_vp
+        return readings, viewport, len(ctx_ids) > 1
+    finally:
+        try:
+            await cdp.detach()
+        except _DRIVER_ERRORS:
+            pass
+
+
+async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
+    """Trusted utility-world read for non-Chromium stock Playwright (e.g. Firefox without CDP).
+
+    Uses Playwright's isolated utility world (`element_handles` + `input_value`) and driver layout (`bounding_box`)
+    so page-controlled main-world JavaScript cannot spoof values or geometry.
+    """
+    handles: list[ElementHandle] = []
+    readings: list[_InputReading] = []
+    try:
+        handles = await frame.locator("input").element_handles()
+        for handle in handles:
+            val = await handle.input_value()
+            raw_box = await handle.bounding_box()
+            if raw_box is not None:
+                x = _finite_number(raw_box["x"])
+                y = _finite_number(raw_box["y"])
+                width = _finite_number(raw_box["width"])
+                height = _finite_number(raw_box["height"])
+                if width < 0 or height < 0:
+                    raise Error("Negative input dimensions while scanning for screenshot masking")
+                box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
+            else:
+                box = None
+            readings.append((val, box))
+        return readings
+    finally:
+        for handle in handles:
+            try:
+                await handle.dispose()
+            except _DRIVER_ERRORS:
+                pass
+
+
+async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Passively read `(value, rect)` and viewport metrics for `frame` without sending secrets into JS."""
+    if _is_playwright_chromium(frame):
+        return await _cdp_read_frame_inputs(frame)
+    if type(frame).__module__.startswith("playwright."):
+        # Non-Chromium stock Playwright (e.g. Firefox): no CDP available; use trusted utility-world handles, not main-world evaluate_all.
+        return await _playwright_utility_read_frame_inputs(frame), None, False
+    if type(frame).__module__.startswith("patchright."):
+        raw_payload: _JsonValue = await frame.evaluate(f"() => {_ISOLATED_READ_FRAME_JS}")
+        readings, viewport, _ = _parse_frame_payload(raw_payload)
+        return readings, viewport, False
+    # Test doubles without a Playwright/Patchright driver module.
+    raw: _JsonValue = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
+    return _parse_input_readings(raw), None, False
+
+
+class _FrameWatchHandle:
+    """Active isolated-world layout watcher held across `take_screenshot` to catch transient screenshot-time shifts."""
+
+    def __init__(
+        self,
+        frame: Frame,
+        token: str,
+        *,
+        cdp: CDPSession | None = None,
+        ctx_ids: list[int] | None = None,
+    ) -> None:
+        self.frame: Frame = frame
+        self.token: str = token
+        self.cdp: CDPSession | None = cdp
+        self.ctx_ids: list[int] = ctx_ids if ctx_ids is not None else []
+        self._stopped_ctx_ids: set[int] = set()
+        self._patchright_stopped: bool = False
+        self._patchright_closing: bool = False
+
+    async def stop_and_read(self) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+        """Stop observers/rAF and return `(readings, viewport, changed)`."""
+        expr = _stop_watch_js(self.token)
+        if self.cdp is not None:
+            try:
+                readings: list[_InputReading] = []
+                viewport: _ViewportMetrics | None = None
+                changed = False
+                for ctx_id in self.ctx_ids:
+                    raw_val = await _cdp_eval_isolated(self.cdp, ctx_id, expr)
+                    self._stopped_ctx_ids.add(ctx_id)
+                    ctx_readings, ctx_vp, ctx_changed = _parse_frame_payload(raw_val)
+                    readings.extend(ctx_readings)
+                    if len(self.ctx_ids) == 1:
+                        viewport = ctx_vp
+                    changed = changed or ctx_changed
+                return readings, viewport, changed
+            finally:
+                await self.close()
+        raw_val = cast(_JsonValue, await self.frame.evaluate(f"() => {expr}"))
+        self._patchright_stopped = True
+        return _parse_frame_payload(raw_val)
+
+    async def close(self, *, timeout_s: float = 1.0) -> None:
+        """Bounded best-effort cleanup for any contexts/observers not yet stopped."""
+        if self.cdp is not None:
+            cdp = self.cdp
+            self.cdp = None
+            try:
+                async with asyncio.timeout(timeout_s):
+                    for ctx_id in self.ctx_ids:
+                        if ctx_id in self._stopped_ctx_ids:
+                            continue
+                        try:
+                            _ = await _cdp_send(
+                                cdp,
+                                "Runtime.evaluate",
+                                {"contextId": ctx_id, "expression": _stop_watch_js(self.token), "returnByValue": True},
+                            )
+                            self._stopped_ctx_ids.add(ctx_id)
+                        except _DRIVER_ERRORS:
+                            pass
+            except TimeoutError:
+                pass
+            finally:
+                try:
+                    async with asyncio.timeout(min(0.5, timeout_s)):
+                        await cdp.detach()
+                except TimeoutError:
+                    pass
+                except _DRIVER_ERRORS:
+                    pass
+        elif (
+            not self._patchright_stopped
+            and not self._patchright_closing
+            and type(self.frame).__module__.startswith("patchright.")
+            and not (self.frame.parent_frame is not None and self.frame.is_detached())
+        ):
+            self._patchright_closing = True
+            try:
+                async with asyncio.timeout(timeout_s):
+                    _ = await self.frame.evaluate(f"() => {_stop_watch_js(self.token)}")
+                    self._patchright_stopped = True
+            except TimeoutError:
+                pass
+            except _DRIVER_ERRORS:
+                pass
+            finally:
+                self._patchright_closing = False
+
+
+async def _close_watches(watches: Collection[_FrameWatchHandle], *, timeout_s: float) -> None:
+    """Close multiple frame watches concurrently within a shared bounded timeout."""
+    if not watches:
+        return
+    _ = await asyncio.gather(*(watch.close(timeout_s=timeout_s) for watch in watches))
+
+
+async def _start_frame_watch(
+    frame: Frame,
+) -> tuple[list[_InputReading], _ViewportMetrics | None, _FrameWatchHandle | None]:
+    """Start an isolated-world layout watcher with a per-frame unique token and return initial readings + watch handle."""
+    token = secrets.token_hex(12)
+    expr = _start_watch_js(token)
+    if _is_playwright_chromium(frame):
+        cdp, ctx_ids = await _open_cdp_isolated_contexts(frame)
+        watch = _FrameWatchHandle(frame, token, cdp=cdp, ctx_ids=ctx_ids)
+        try:
+            readings: list[_InputReading] = []
+            viewport: _ViewportMetrics | None = None
+            for ctx_id in ctx_ids:
+                raw_val = await _cdp_eval_isolated(cdp, ctx_id, expr)
+                ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+                readings.extend(ctx_readings)
+                if len(ctx_ids) == 1:
+                    viewport = ctx_vp
+            return readings, viewport, watch
+        except BaseException:
+            await watch.close()
+            raise
+    if type(frame).__module__.startswith("patchright."):
+        watch = _FrameWatchHandle(frame, token)
+        try:
+            raw_val = cast(_JsonValue, await frame.evaluate(f"() => {expr}"))
+            readings, viewport, _ = _parse_frame_payload(raw_val)
+            return readings, viewport, watch
+        except BaseException:
+            await watch.close()
+            raise
+    readings, viewport, _ = await _read_frame_inputs(frame)
+    return readings, viewport, None
+
+
+def _top_level_child_frame(frame: Frame) -> Frame:
+    """Walk up from a nested child frame to the direct child frame of the main frame."""
+    cur = frame
+    while cur.parent_frame is not None and cur.parent_frame.parent_frame is not None:
+        cur = cur.parent_frame
+    return cur
+
+
+def _apply_pixel_masks(
+    raw_bytes: bytes,
+    boxes: list[_MaskBox],
+    viewport_width: float,
+    viewport_height: float,
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    visual_scale: float = 1.0,
+) -> bytes:
+    from PIL import Image, ImageDraw
+
+    with Image.open(BytesIO(raw_bytes)) as src:
+        img_format = src.format or "JPEG"
+        img = src.convert("RGBA") if img_format == "PNG" and "A" in src.getbands() else src.convert("RGB")
+    scale_x = (img.width / viewport_width) * visual_scale
+    scale_y = (img.height / viewport_height) * visual_scale
+    draw = ImageDraw.Draw(img)
+    fill: tuple[int, int, int] | tuple[int, int, int, int] = (*_MASK_COLOR, 255) if img.mode == "RGBA" else _MASK_COLOR
+    for x, y, width, height in boxes:
+        x0 = max(0, math.floor((x - offset_x) * scale_x))
+        y0 = max(0, math.floor((y - offset_y) * scale_y))
+        x1 = min(img.width, math.ceil((x - offset_x + width) * scale_x))
+        y1 = min(img.height, math.ceil((y - offset_y + height) * scale_y))
+        if x1 > x0 and y1 > y0:
+            draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=fill)
+    out = BytesIO()
+    if img_format == "JPEG":
+        img.save(out, format="JPEG", quality=85)
+    else:
+        img.save(out, format=img_format)
+    return out.getvalue()
 
 
 class VaultSecretsScreenshotMask(ScreenshotMask):
-    def __init__(self, vault: BaseVault) -> None:
+    captures_lossless_png: ClassVar[bool] = True
+    DEFAULT_MASK_TIMEOUT_S: ClassVar[float] = 5.0
+
+    def __init__(self, vault: BaseVault, *, mask_timeout_s: float = DEFAULT_MASK_TIMEOUT_S) -> None:
         self.vault: BaseVault = vault
+        self.mask_timeout_s: float = mask_timeout_s
+
+    def _resolve_capture_viewport(self, page: Page, isolated_vp: _ViewportMetrics | None) -> _ViewportMetrics:
+        """Use configured `page.viewport_size` when present (matching Playwright's mobile capture bounds),
+        falling back to isolated-world viewport metrics for `no_viewport=True`, and failing closed otherwise.
+        """
+        vp = page.viewport_size
+        if vp is not None and vp["width"] > 0 and vp["height"] > 0:
+            if isolated_vp is not None:
+                _, _, ox, oy, scale = isolated_vp
+                return (float(vp["width"]), float(vp["height"]), ox, oy, scale)
+            return (float(vp["width"]), float(vp["height"]), 0.0, 0.0, 1.0)
+        if isolated_vp is not None:
+            return isolated_vp
+        raise Error("Cannot determine trusted viewport bounds for vault screenshot masking")
+
+    async def _collect_iframe_box(self, frame: Frame, masked_top_iframes: set[Frame]) -> _MaskBox | None:
+        top_child = _top_level_child_frame(frame)
+        if top_child in masked_top_iframes:
+            return None
+        masked_top_iframes.add(top_child)
+        frame_el: ElementHandle | None = None
+        try:
+            # Redact the outermost iframe box in main-frame coordinates so cross-origin borders,
+            # padding, and CSS transforms/scales are always covered without touching frame JS.
+            frame_el = await top_child.frame_element()
+            raw_box = await frame_el.bounding_box()
+        except PlaywrightTimeoutError:
+            raise
+        except _DRIVER_ERRORS:
+            if top_child.is_detached() or frame.is_detached():
+                return None
+            raise
+        finally:
+            if frame_el is not None:
+                try:
+                    await frame_el.dispose()
+                except _DRIVER_ERRORS:
+                    pass
+        if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
+            return _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
+        return None
+
+    async def _scan_secret_boxes(
+        self,
+        page: Page,
+        hidden_values: set[str],
+        *,
+        start_watches: bool = False,
+        active_watches: dict[Frame, _FrameWatchHandle] | None = None,
+    ) -> tuple[list[_MaskBox], set[Frame], _ViewportMetrics | None, bool]:
+        boxes: list[_MaskBox] = []
+        child_frames: set[Frame] = set()
+        masked_top_iframes: set[Frame] = set()
+        main_viewport: _ViewportMetrics | None = None
+        any_changed = False
+        started_watches: list[_FrameWatchHandle] = []
+        try:
+            async with asyncio.timeout(self.mask_timeout_s):
+                for frame in page.frames:
+                    if frame.parent_frame is not None and frame.is_detached():
+                        continue
+                    try:
+                        if start_watches and active_watches is not None:
+                            inputs, viewport, watch = await _start_frame_watch(frame)
+                            if watch is not None:
+                                active_watches[frame] = watch
+                                started_watches.append(watch)
+                            changed = False
+                        elif active_watches is not None and frame in active_watches:
+                            watch = active_watches[frame]
+                            inputs, viewport, changed = await watch.stop_and_read()
+                            del active_watches[frame]
+                        else:
+                            inputs, viewport, _ambiguous = await _read_frame_inputs(frame)
+                            changed = False
+                    except PlaywrightTimeoutError:
+                        raise
+                    except _DRIVER_ERRORS:
+                        if frame.parent_frame is not None and frame.is_detached():
+                            continue
+                        raise
+
+                    any_changed = any_changed or changed
+                    if frame.parent_frame is None:
+                        main_viewport = viewport
+                        for val, box in inputs:
+                            if val in hidden_values and box is not None:
+                                boxes.append(box)
+                    else:
+                        child_frames.add(frame)
+                        if any(val in hidden_values for val, _ in inputs):
+                            iframe_box = await self._collect_iframe_box(frame, masked_top_iframes)
+                            if iframe_box is not None:
+                                boxes.append(iframe_box)
+        except TimeoutError as exc:
+            await _close_watches(started_watches, timeout_s=min(1.0, self.mask_timeout_s))
+            raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
+        except BaseException:
+            await _close_watches(started_watches, timeout_s=min(1.0, self.mask_timeout_s))
+            raise
+        boxes.sort()
+        return boxes, child_frames, main_viewport, any_changed
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
@@ -22,13 +992,72 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
         if len(hidden_values) == 0:
             return []
 
-        input_locator = page.locator("input")
-        hidden_values_list = list(hidden_values)
-        matching_indices: list[int] = await input_locator.evaluate_all(
-            "(elements, hiddenValues) => elements.flatMap((el, i) => hiddenValues.includes(el.value) ? [i] : [])",
-            hidden_values_list,
-        )
-        return [input_locator.nth(i) for i in matching_indices]
+        locators: list[Locator] = []
+        try:
+            async with asyncio.timeout(self.mask_timeout_s):
+                for frame in page.frames:
+                    if frame.parent_frame is not None and frame.is_detached():
+                        continue
+                    input_locator = frame.locator("input")
+                    try:
+                        # Passive isolated-world read: no DOM mutations, no target-marker events, no secrets in JS.
+                        inputs, _viewport, ambiguous = await _read_frame_inputs(frame)
+                    except PlaywrightTimeoutError:
+                        raise
+                    except _DRIVER_ERRORS:
+                        if frame.parent_frame is not None and frame.is_detached():
+                            continue
+                        raise
+                    if ambiguous:
+                        if any(val in hidden_values for val, _ in inputs):
+                            locators.append(input_locator)
+                    else:
+                        locators.extend(
+                            input_locator.nth(i) for i, (val, _) in enumerate(inputs) if val in hidden_values
+                        )
+        except TimeoutError as exc:
+            raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
+        return locators
+
+    @override
+    async def capture(
+        self,
+        page: Page,
+        take_screenshot: Callable[[list[Locator]], Awaitable[bytes]],
+    ) -> bytes:
+        hidden_values = set(self.vault.get_replacement_map())
+        if len(hidden_values) == 0:
+            return await take_screenshot([])
+
+        active_watches: dict[Frame, _FrameWatchHandle] = {}
+        try:
+            pre_boxes, pre_children, pre_vp, _ = await self._scan_secret_boxes(
+                page, hidden_values, start_watches=True, active_watches=active_watches
+            )
+            # Paint pixel masks in Python rather than injecting Playwright DOM overlays so neither the main document
+            # nor any child frame can observe a vault-match oracle.
+            raw_bytes = await take_screenshot([])
+            post_boxes, post_children, post_vp, transient_change = await self._scan_secret_boxes(
+                page, hidden_values, active_watches=active_watches
+            )
+            # Any watch left in `active_watches` belonged to a frame that detached during capture.
+            detached_during_capture = bool(active_watches)
+        finally:
+            await _close_watches(list(active_watches.values()), timeout_s=min(1.0, self.mask_timeout_s))
+            active_watches.clear()
+
+        if (
+            transient_change
+            or detached_during_capture
+            or pre_boxes != post_boxes
+            or pre_children != post_children
+            or pre_vp != post_vp
+        ):
+            raise Error("Vault credential input layout changed during screenshot capture")
+        if not pre_boxes:
+            return raw_bytes
+        vw, vh, ox, oy, scale = self._resolve_capture_viewport(page, pre_vp)
+        return _apply_pixel_masks(raw_bytes, pre_boxes, vw, vh, ox, oy, scale)
 
 
 async def resolve_vault_action(
@@ -49,5 +1078,6 @@ async def resolve_vault_action(
             type=await locator.get_attribute("type"),
             autocomplete=await locator.get_attribute("autocomplete"),
             outerHTML=await locator.evaluate("el => el.outerHTML"),
+            frame_origins=await locator_frame_origins(locator),
         )
     return await vault.replace_credentials(action, attrs, snapshot)

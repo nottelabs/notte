@@ -1,11 +1,14 @@
 import asyncio
 import random
+from collections.abc import Awaitable, Callable, Collection, Mapping
+from contextlib import suppress
 
+from notte_core.errors import CrossOriginCredentialError
 from notte_core.logging import logger
 
 from notte_browser.action_hooks import notify_pointer_moved
+from notte_browser.driver import ElementHandle, Locator, Page
 from notte_browser.driver import Error as PlaywrightError
-from notte_browser.driver import Locator, Page
 from notte_browser.js import script
 from notte_browser.touch import is_touch_page
 
@@ -301,16 +304,22 @@ class FormFiller:
         self.page: Page = page
         self._found_fields: dict[str, Locator] = {}
 
-    async def _detect_name_field_conflicts(self, data: dict[str, str]) -> dict[str, str]:
+    async def _detect_name_field_conflicts(
+        self, data: dict[str, str], protected_fields: Collection[str] = ()
+    ) -> dict[str, str]:
         """
         Detect and resolve conflicts between individual name fields and full name field.
 
         Args:
             data: Original form data
+            protected_fields: Field keys holding vault secrets that must not be merged or logged
 
         Returns:
             Modified data with name field conflicts resolved
         """
+        if any(name in protected_fields for name in ("first_name", "last_name", "full_name")):
+            return data
+
         # Check if we have name-related data
         has_first_name = bool(data.get("first_name"))
         has_last_name = bool(data.get("last_name"))
@@ -486,18 +495,32 @@ class FormFiller:
 
         return None
 
-    async def fill_form(self, data: dict[str, str]) -> dict[str, Locator | str]:
+    async def fill_form(
+        self,
+        data: dict[str, str],
+        *,
+        field_verifiers: Mapping[str, Callable[[Locator], Awaitable[ElementHandle]]] | None = None,
+        verified_input_writer: Callable[[ElementHandle, str, str], Awaitable[None]] | None = None,
+        protected_fields: Collection[str] | None = None,
+    ) -> dict[str, Locator | str]:
         """
         Fill form fields with the provided data.
 
         Args:
             data: Dictionary containing form data with keys matching FIELD_SELECTORS
+            field_verifiers: Optional per-field origin verifiers returning a verified `ElementHandle` for
+                vault login credentials
+            verified_input_writer: Optional document-bound input writer used with `field_verifiers`
+            protected_fields: Optional field keys holding vault secrets that must not be merged or logged
 
         Returns:
             Dictionary mapping field types to either Locator (success) or failure type string
         """
-        # Detect and resolve name field conflicts before filling
-        data = await self._detect_name_field_conflicts(data)
+        # Detect and resolve name field conflicts before filling (never merge or log protected credentials)
+        all_protected: set[str] = set(field_verifiers.keys()) if field_verifiers is not None else set()
+        if protected_fields is not None:
+            all_protected.update(protected_fields)
+        data = await self._detect_name_field_conflicts(data, protected_fields=all_protected)
 
         result: dict[str, Locator | str] = {}
         filled_count = 0
@@ -521,26 +544,56 @@ class FormFiller:
                 continue
 
             try:
-                # Handle select elements
-                tag_name: str = await field.evaluate("el => el.tagName.toLowerCase()")
-                if tag_name == "select":
-                    success = await self._fill_select_field(field, field_type, value)
-                    if success:
-                        filled_count += 1
-                        result[field_type] = field
-                    else:
-                        failed_fields.append(field_type)
-                        result[field_type] = "select_option_not_found"
-                # Handle input elements
+                verifier = field_verifiers.get(field_type) if field_verifiers is not None else None
+                if verifier is not None:
+                    verified_handle = await verifier(field)
+                    try:
+                        tag_name: str = await verified_handle.evaluate("el => el.tagName.toLowerCase()")
+                        if tag_name == "select":
+                            success = await self._fill_select_field(verified_handle, field_type, value, quote=False)
+                            if success:
+                                filled_count += 1
+                                result[field_type] = field
+                            else:
+                                failed_fields.append(field_type)
+                                result[field_type] = "select_option_not_found"
+                        else:
+                            if not await verified_handle.is_visible():
+                                failed_fields.append(field_type)
+                                result[field_type] = "input_fill_failed"
+                            else:
+                                assert verified_input_writer is not None
+                                await verified_input_writer(verified_handle, field_type, value)
+                                filled_count += 1
+                                result[field_type] = field
+                    finally:
+                        with suppress(PlaywrightError):
+                            await verified_handle.dispose()
                 else:
-                    success = await self._fill_input_field(field, field_type, value)
-                    if success:
-                        filled_count += 1
-                        result[field_type] = field
+                    # Handle select elements
+                    tag_name = await field.evaluate("el => el.tagName.toLowerCase()")
+                    if tag_name == "select":
+                        success = await self._fill_select_field(
+                            field, field_type, value, quote=field_type not in all_protected
+                        )
+                        if success:
+                            filled_count += 1
+                            result[field_type] = field
+                        else:
+                            failed_fields.append(field_type)
+                            result[field_type] = "select_option_not_found"
+                    # Handle input elements
                     else:
-                        failed_fields.append(field_type)
-                        result[field_type] = "input_fill_failed"
+                        success = await self._fill_input_field(field, field_type, value)
+                        if success:
+                            filled_count += 1
+                            result[field_type] = field
+                        else:
+                            failed_fields.append(field_type)
+                            result[field_type] = "input_fill_failed"
 
+            except CrossOriginCredentialError:
+                raise
             except Exception as e:
                 logger.warning(f"Failed to fill {field_type} field: {str(e)}")
                 failed_fields.append(field_type)
@@ -569,7 +622,9 @@ class FormFiller:
 
         return result
 
-    async def _fill_select_field(self, field: Locator, field_type: str, value: str) -> bool:
+    async def _fill_select_field(
+        self, field: Locator | ElementHandle, field_type: str, value: str, *, quote: bool = True
+    ) -> bool:
         """Fill a select field with the given value."""
         try:
             # Try exact match first
@@ -600,7 +655,10 @@ class FormFiller:
                         await asyncio.sleep(random.uniform(0.1, 0.5))
                         return True
 
-                logger.warning(f"Failed to fill {field_type} field: No matching option found for '{value}'")
+                if quote:
+                    logger.warning(f"Failed to fill {field_type} field: No matching option found for '{value}'")
+                else:
+                    logger.warning(f"Failed to fill {field_type} field: No matching option found")
                 return False
             except Exception as e:
                 logger.warning(f"Failed to fill {field_type} field (case-insensitive match): {str(e)}")

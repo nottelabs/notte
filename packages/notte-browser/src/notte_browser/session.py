@@ -140,7 +140,7 @@ from notte_browser.playwright import connect, launch
 from notte_browser.resolution import resolve, resolve_selectors
 from notte_browser.scrape import default_extractor, scrape_page
 from notte_browser.settle import PageSettle, page_script
-from notte_browser.vault import VaultSecretsScreenshotMask, resolve_vault_action
+from notte_browser.vault import VaultSecretsScreenshotMask, make_credential_locator_verifier, resolve_vault_action
 from notte_browser.window import BrowserWindow, BrowserWindowOptions
 
 if TYPE_CHECKING:
@@ -916,6 +916,11 @@ class NotteSession(AsyncResource, SyncResource):
                         raise InboxActionNotSupportedLocallyError(resolved_action)
                     case _:
                         resolved_action = await self._action_with_vault(resolved_action)
+                        verify_locator = make_credential_locator_verifier(
+                            resolved_action,
+                            self.vault.allowed_iframe_origins if self.vault is not None else (),
+                            self._snapshot.metadata.url if self._snapshot is not None else self.window.page.url,
+                        )
                         # Remember before typing: even a failed fill may put a credential on the page. Retain it
                         # after the vault is replaced or detached, using the session's existing privacy state.
                         privacy = self._act_history.privacy
@@ -939,6 +944,7 @@ class NotteSession(AsyncResource, SyncResource):
                             verbose=self._verbose,
                             secrets=privacy.replacements,
                             dismissed=dismissed,
+                            verify_locator=verify_locator,
                         )
                         if success and dismissed:
                             message = f"{message}. {' '.join(dismissed)}"

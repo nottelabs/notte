@@ -1,0 +1,19 @@
+---
+title: "allow_iframe_origin"
+description: "Explicitly allow login credentials from this vault to be filled into iframes at `origin`"
+---
+
+
+
+`origin` must be a concrete `http://` or `https://` origin (or URL whose origin will be extracted),
+e.g. `'https://idmsa.apple.com'`. Opaque (`'null'`) and wildcard origins are rejected
+
+
+## Parameters
+
+<ParamField path="origin" type="str" required>
+</ParamField>
+
+## Returns
+
+`None`
