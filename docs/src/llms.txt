@@ -256,7 +256,6 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [GET Runs](https://docs.notte.cc/api-reference/data-apis/runs.md)
 - [GET Summary](https://docs.notte.cc/api-reference/data-apis/summary.md)
 - [PATCH Update](https://docs.notte.cc/api-reference/data-apis/update.md)
-- [POST Youtube Endpoint](https://docs.notte.cc/api-reference/data-apis/youtube-endpoint.md)
 
 ## Managed Checkout
 
