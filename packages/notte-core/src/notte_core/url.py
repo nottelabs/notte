@@ -1,7 +1,8 @@
 import functools
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -43,27 +44,39 @@ def clean_url(url: str) -> str:
     return base
 
 
-def is_valid_url(url: str, check_reachability: bool = True) -> bool:
+_MALFORMED_PERCENT_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
+
+
+def is_valid_url(url: str, check_reachability: bool = True, timeout: float = 10.0) -> bool:
     """Check if the given URL is valid and points to a website.
 
     Args:
         url (str): The URL to check.
+        check_reachability (bool): Whether to send a HEAD request to verify reachability.
+        timeout (float): Request timeout in seconds when checking reachability.
 
     Returns:
         bool: True if the URL is valid and reachable, False otherwise.
     """
     try:
-        # Parse the URL to ensure it has a valid scheme
+        # Parse the URL to ensure it has a valid scheme, hostname, and port
         parsed_url = urlparse(url)
-        if parsed_url.scheme not in ["http", "https"]:
+        hostname = parsed_url.hostname
+        if parsed_url.scheme not in ["http", "https"] or not hostname:
             return False
+        if _MALFORMED_PERCENT_ESCAPE.search(hostname):
+            return False
+        decoded_hostname = unquote(hostname, errors="strict") if "%" in hostname else hostname
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F or c in '<>"%\\^|{}`' for c in decoded_hostname):
+            return False
+        _ = parsed_url.port
 
         if not check_reachability:
             return True
         # Send a HEAD request to the URL
-        response = requests.head(url, allow_redirects=True)
+        response = requests.head(url, allow_redirects=True, timeout=timeout)
         return response.status_code < 400  # Valid if status code is less than 400
-    except requests.RequestException:
+    except (requests.RequestException, ValueError):
         return False
 
 
