@@ -5,6 +5,7 @@ any log line, and that a placeholder that cannot be replaced fails instead of be
 """
 
 import asyncio
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -45,10 +46,25 @@ def capture_logs() -> Iterator[list[str]]:
         logger.remove(handler_id)
 
 
+def _leaks(secret: str, text: str) -> bool:
+    if not secret.isdigit():
+        return secret in text
+    # A short numeric secret (a CVV) also appears in timings ("after 5.849 seconds") and other numbers: only a
+    # standalone number is the secret, never the digits of a longer number or of a decimal's fraction.
+    return re.search(rf"(?<![\d.]){secret}(?!\d)", text) is not None
+
+
 def assert_no_secret(texts: list[str], secrets: tuple[str, ...] = SECRETS) -> None:
     for text in texts:
         for secret in secrets:
-            assert secret not in text
+            assert not _leaks(secret, text), f"secret leaked: {text!r}"
+
+
+def test_a_numeric_secret_in_a_timing_is_not_a_leak() -> None:
+    assert_no_secret(["function aexecute took 1.0849 seconds", "timed out after 5.849 seconds", "id 18490"], ("849",))
+    for leaked in ("CVV 849", "849", "cvv=849;", "849 seconds"):
+        with pytest.raises(AssertionError):
+            assert_no_secret([leaked], ("849",))
 
 
 def test_redaction_capture_ignores_numeric_log_metadata() -> None:
