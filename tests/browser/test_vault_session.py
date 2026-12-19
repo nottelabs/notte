@@ -1,9 +1,12 @@
+from io import BytesIO
+
 import pytest
 from notte_browser.session import NotteSession
 from notte_browser.vault import VaultSecretsScreenshotMask
 from notte_core.actions import FillAction
 from notte_core.credentials import EMAIL, PASSWORD
 from notte_core.errors import CredentialFieldValidationError
+from PIL import Image
 
 from tests.mock.mock_vault import MockVault
 
@@ -80,7 +83,8 @@ async def test_plain_text_that_looks_like_a_placeholder_is_typed_as_given() -> N
 
 
 HIDDEN_IFRAMES_PAGE = (
-    '<html><body><input id="email" type="email">'
+    '<html><body style="margin:0;background:#ffffff"><input id="email" type="email" '
+    'style="width:180px;height:36px;border:0;background:#00ff00;color:#00ff00">'
     '<iframe style="display:none" srcdoc="<p>hidden</p>"></iframe>'
     '<iframe width="0" height="0" style="border:0" srcdoc="<p>zero</p>"></iframe>'
     "</body></html>"
@@ -102,4 +106,10 @@ async def test_hidden_iframes_do_not_break_the_masked_screenshot() -> None:
         assert len(session.window.page.frames) == 3
 
         screenshot = await session.ascreenshot()
-        assert screenshot.raw
+        # The input is still painted over with the mask color: no green left, a 180x36 magenta box.
+        with Image.open(BytesIO(screenshot.raw)) as img:
+            pixels = list(img.convert("RGB").getdata())
+        green = sum(1 for r, g, b in pixels if g > 200 and r < 60 and b < 60)
+        magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
+        assert green == 0
+        assert magenta > 5000
