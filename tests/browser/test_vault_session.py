@@ -77,3 +77,29 @@ async def test_plain_text_that_looks_like_a_placeholder_is_typed_as_given() -> N
         result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
         assert result.success
         assert await session.window.page.locator("#email").input_value() == SECRET_EMAIL
+
+
+HIDDEN_IFRAMES_PAGE = (
+    '<html><body><input id="email" type="email">'
+    '<iframe style="display:none" srcdoc="<p>hidden</p>"></iframe>'
+    '<iframe width="0" height="0" style="border:0" srcdoc="<p>zero</p>"></iframe>'
+    "</body></html>"
+)
+
+
+@pytest.mark.asyncio
+async def test_hidden_iframes_do_not_break_the_masked_screenshot() -> None:
+    # A hidden iframe (display:none or 0x0, common for tracking) reports a 0x0 viewport. The mask only uses
+    # the top frame's viewport, so a child frame's must not fail the masked screenshot.
+    vault = MockVault({"about:blank": {"email": SECRET_EMAIL}})
+    async with NotteSession(headless=True, vault=vault) as session:
+        mask = session.window.screenshot_mask
+        assert isinstance(mask, VaultSecretsScreenshotMask)
+
+        await session.window.page.set_content(HIDDEN_IFRAMES_PAGE)
+        result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
+        assert result.success
+        assert len(session.window.page.frames) == 3
+
+        screenshot = await session.ascreenshot()
+        assert screenshot.raw
