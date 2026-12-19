@@ -551,12 +551,17 @@ def _parse_viewport_metrics(raw: _JsonValue) -> _ViewportMetrics:
     return (round(width, 2), round(height, 2), round(offset_x, 2), round(offset_y, 2), round(scale, 4))
 
 
-def _parse_frame_payload(raw_val: _JsonValue) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+def _parse_frame_payload(
+    raw_val: _JsonValue, *, top_frame: bool
+) -> tuple[list[_InputReading], _ViewportMetrics | None, bool]:
+    """Readings, viewport and watch state of one frame. Only the top frame's viewport is read: the pixel masks use
+    it alone, and a hidden child iframe (`display:none`, 0x0) reports a 0x0 viewport that must not fail the capture.
+    """
     if not isinstance(raw_val, dict):
         raise Error("Malformed isolated-world payload during screenshot masking")
     readings = _parse_input_readings(raw_val.get("inputs"))
     raw_vp = raw_val.get("viewport")
-    viewport = _parse_viewport_metrics(raw_vp) if raw_vp is not None else None
+    viewport = _parse_viewport_metrics(raw_vp) if top_frame and raw_vp is not None else None
     raw_changed = raw_val.get("changed", False)
     if not isinstance(raw_changed, bool):
         raise Error("Malformed watch state during screenshot masking")
@@ -642,7 +647,7 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
         viewport: _ViewportMetrics | None = None
         for ctx_id in ctx_ids:
             raw_val = await _cdp_eval_isolated(cdp, ctx_id, _ISOLATED_READ_FRAME_JS)
-            ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+            ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val, top_frame=frame.parent_frame is None)
             readings.extend(ctx_readings)
             if len(ctx_ids) == 1:
                 viewport = ctx_vp
@@ -696,7 +701,7 @@ async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Viewpo
         return await _playwright_utility_read_frame_inputs(frame), None, False
     if type(frame).__module__.startswith("patchright."):
         raw_payload: _JsonValue = await frame.evaluate(f"() => {_ISOLATED_READ_FRAME_JS}")
-        readings, viewport, _ = _parse_frame_payload(raw_payload)
+        readings, viewport, _ = _parse_frame_payload(raw_payload, top_frame=frame.parent_frame is None)
         return readings, viewport, False
     # Test doubles without a Playwright/Patchright driver module.
     raw: _JsonValue = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
@@ -733,7 +738,9 @@ class _FrameWatchHandle:
                 for ctx_id in self.ctx_ids:
                     raw_val = await _cdp_eval_isolated(self.cdp, ctx_id, expr)
                     self._stopped_ctx_ids.add(ctx_id)
-                    ctx_readings, ctx_vp, ctx_changed = _parse_frame_payload(raw_val)
+                    ctx_readings, ctx_vp, ctx_changed = _parse_frame_payload(
+                        raw_val, top_frame=self.frame.parent_frame is None
+                    )
                     readings.extend(ctx_readings)
                     if len(self.ctx_ids) == 1:
                         viewport = ctx_vp
@@ -743,7 +750,7 @@ class _FrameWatchHandle:
                 await self.close()
         raw_val = cast(_JsonValue, await self.frame.evaluate(f"() => {expr}"))
         self._patchright_stopped = True
-        return _parse_frame_payload(raw_val)
+        return _parse_frame_payload(raw_val, top_frame=self.frame.parent_frame is None)
 
     async def close(self, *, timeout_s: float = 1.0) -> None:
         """Bounded best-effort cleanup for any contexts/observers not yet stopped."""
@@ -814,7 +821,7 @@ async def _start_frame_watch(
             viewport: _ViewportMetrics | None = None
             for ctx_id in ctx_ids:
                 raw_val = await _cdp_eval_isolated(cdp, ctx_id, expr)
-                ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val)
+                ctx_readings, ctx_vp, _ = _parse_frame_payload(raw_val, top_frame=frame.parent_frame is None)
                 readings.extend(ctx_readings)
                 if len(ctx_ids) == 1:
                     viewport = ctx_vp
@@ -826,7 +833,7 @@ async def _start_frame_watch(
         watch = _FrameWatchHandle(frame, token)
         try:
             raw_val = cast(_JsonValue, await frame.evaluate(f"() => {expr}"))
-            readings, viewport, _ = _parse_frame_payload(raw_val)
+            readings, viewport, _ = _parse_frame_payload(raw_val, top_frame=frame.parent_frame is None)
             return readings, viewport, watch
         except BaseException:
             await watch.close()

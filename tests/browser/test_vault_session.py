@@ -1,9 +1,12 @@
+from io import BytesIO
+
 import pytest
 from notte_browser.session import NotteSession
 from notte_browser.vault import VaultSecretsScreenshotMask
 from notte_core.actions import FillAction
 from notte_core.credentials import EMAIL, PASSWORD
 from notte_core.errors import CredentialFieldValidationError
+from PIL import Image
 
 from tests.mock.mock_vault import MockVault
 
@@ -77,3 +80,36 @@ async def test_plain_text_that_looks_like_a_placeholder_is_typed_as_given() -> N
         result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
         assert result.success
         assert await session.window.page.locator("#email").input_value() == SECRET_EMAIL
+
+
+HIDDEN_IFRAMES_PAGE = (
+    '<html><body style="margin:0;background:#ffffff"><input id="email" type="email" '
+    'style="width:180px;height:36px;border:0;background:#00ff00;color:#00ff00">'
+    '<iframe style="display:none" srcdoc="<p>hidden</p>"></iframe>'
+    '<iframe width="0" height="0" style="border:0" srcdoc="<p>zero</p>"></iframe>'
+    "</body></html>"
+)
+
+
+@pytest.mark.asyncio
+async def test_hidden_iframes_do_not_break_the_masked_screenshot() -> None:
+    # A hidden iframe (display:none or 0x0, common for tracking) reports a 0x0 viewport. The mask only uses
+    # the top frame's viewport, so a child frame's must not fail the masked screenshot.
+    vault = MockVault({"about:blank": {"email": SECRET_EMAIL}})
+    async with NotteSession(headless=True, vault=vault) as session:
+        mask = session.window.screenshot_mask
+        assert isinstance(mask, VaultSecretsScreenshotMask)
+
+        await session.window.page.set_content(HIDDEN_IFRAMES_PAGE)
+        result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
+        assert result.success
+        assert len(session.window.page.frames) == 3
+
+        screenshot = await session.ascreenshot()
+        # The input is still painted over with the mask color: no green left, a 180x36 magenta box.
+        with Image.open(BytesIO(screenshot.raw)) as img:
+            pixels = list(img.convert("RGB").getdata())
+        green = sum(1 for r, g, b in pixels if g > 200 and r < 60 and b < 60)
+        magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
+        assert green == 0
+        assert magenta > 5000
