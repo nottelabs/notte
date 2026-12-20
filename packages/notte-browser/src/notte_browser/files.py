@@ -25,6 +25,7 @@ from notte_browser.action_hooks import notify_pointer_moved
 from notte_browser.dom.locate import locate_element, locate_file_upload_element, selectors_through_shadow_dom
 from notte_browser.driver import CDPSession, Frame, Locator, evaluate_in_main_world
 from notte_browser.errors import (
+    DownloadRedirectedError,
     FailedToDownloadFileError,
     FailedToGetFileError,
     FailedToUploadFileError,
@@ -51,10 +52,21 @@ def is_raw_file(window: BrowserWindow) -> bool:
     )
 
 
+def _raise_on_redirect(url: str, status: int) -> None:
+    """Reject a redirect when re-fetching a download.
+
+    `page.url` and `download.url` are already the final URLs the browser landed on, so the
+    re-fetch (`max_redirects=0`) must not move on to another URL with the page's cookies.
+    """
+    if 300 <= status < 400:
+        raise DownloadRedirectedError(url, status)
+
+
 async def download_raw_file(window: BrowserWindow) -> tuple[bytes, str]:
     if not is_raw_file(window):
         raise ValueError("Page is not a file")
-    resp = await window.page.request.get(window.page.url)
+    resp = await window.page.request.get(window.page.url, max_redirects=0)
+    _raise_on_redirect(window.page.url, resp.status)
 
     headers = resp.headers
     filename = get_filename(headers, window.page.url)
@@ -308,7 +320,8 @@ async def download_file(
             else:
                 # page.request shares cookies/auth with the page, so
                 # same-origin protected downloads work.
-                resp = await window.page.request.get(dl_url)
+                resp = await window.page.request.get(dl_url, max_redirects=0)
+                _raise_on_redirect(dl_url, resp.status)
                 if resp.status >= 400:
                     raise FailedToDownloadFileError()
                 file_bytes = await resp.body()

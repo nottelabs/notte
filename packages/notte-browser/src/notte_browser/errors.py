@@ -462,6 +462,21 @@ class FailedToDownloadFileError(NotteBaseError):
         )
 
 
+class DownloadRedirectedError(NotteBaseError):
+    def __init__(self, url: str, status: int) -> None:
+        super().__init__(
+            dev_message=(
+                f"Re-fetching the download from {url} returned HTTP {status}. The download URL is already final,"
+                " so the redirect was not followed."
+            ),
+            user_message=f"Download from {url} failed: the server answered with a redirect (HTTP {status}).",
+            agent_message=(
+                f"The download from {url} failed because the server redirected the request (HTTP {status})."
+                " Hint: navigate to the file's final URL, or click the download link on the page instead."
+            ),
+        )
+
+
 # #######################################################
 # ################## Captcha errors #####################
 # #######################################################
