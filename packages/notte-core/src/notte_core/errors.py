@@ -376,6 +376,34 @@ class NonWebCredentialPageError(CredentialReplacementError):
         )
 
 
+class InsecurePageCredentialError(CredentialReplacementError):
+    """Raised when a login credential placeholder is used on a plain `http://` page.
+
+    Login credentials are only filled over HTTPS, so they are never sent in clear text. `http://` pages on
+    localhost, a loopback address or a literal IP address are exempt. Messages only name the host, never
+    credential values or URL paths.
+    """
+
+    def __init__(self, cred_key: str, host: str) -> None:
+        self.cred_key: str = cred_key
+        self.host: str = host
+        dev_message = (
+            f"Refused to fill vault credential {cred_key!r} on http://{host}: the page isn't https, so the "
+            "credentials weren't filled. Login credentials are only filled on https pages (or on http pages "
+            "served from localhost, a loopback address or an IP address)."
+        )
+        agent_message = (
+            f"Blocked filling credential {cred_key!r}: the page (http://{host}) isn't https, so the vault "
+            "credentials weren't filled. Navigate to the site's https:// login page and retry."
+        )
+        user_message = f"Vault credential {cred_key!r} was not filled because the page (http://{host}) isn't https."
+        super().__init__(
+            agent_message=agent_message,
+            user_message=user_message,
+            dev_message=dev_message,
+        )
+
+
 class CrossOriginCredentialError(CredentialReplacementError):
     """Raised when a login credential placeholder targets an element inside a cross-origin or opaque iframe,
     or when the top-level page origin no longer matches the site the credential was resolved for.

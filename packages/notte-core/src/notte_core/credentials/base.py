@@ -30,6 +30,7 @@ from notte_core.errors import (
     CredentialFieldValidationError,
     CredentialReplacementError,
     CrossOriginCredentialError,
+    InsecurePageCredentialError,
     MissingCredentialFieldError,
     NoCredentialsFoundError,
     NonWebCredentialPageError,
@@ -104,6 +105,29 @@ def _is_ip_address(host: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _is_local_host(host: str) -> bool:
+    """Whether `host` is localhost, a loopback address or a literal IP address."""
+    host = host.lower().rstrip(".")
+    return host == "localhost" or host.endswith(".localhost") or _is_ip_address(host)
+
+
+def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
+    """Refuse to fill a login credential on a plain `http://` page.
+
+    Vaults match login credentials on the site's root domain whatever the scheme, so a credential saved for
+    `https://example.com` would otherwise be typed into `http://example.com` and sent in clear text. `http://`
+    pages on localhost, a loopback address or a literal IP address (local development, intranet appliances)
+    are still filled. Card fields are not checked here.
+    """
+    parsed = urlparse(page_url.strip())
+    if parsed.scheme.lower() != "http":
+        return
+    host = parsed.hostname or ""
+    if _is_local_host(host):
+        return
+    raise InsecurePageCredentialError(cred_key, host)
 
 
 def is_allowed_credential_frame(
@@ -921,6 +945,10 @@ class BaseVault(VaultState, ABC):
                     frame_origins=attrs.frame_origins,
                     allowed_iframe_origins=self._allowed_iframe_origins,
                 )
+
+            if cred_class not in CARD_FIELDS:
+                # Refuse plain-http pages before querying the vault so no login secret is fetched or typed.
+                validate_login_credential_scheme(cred_key, snapshot.metadata.url)
 
             try:
                 cred_value = await self._resolve_credential(cred_class, snapshot.metadata.url)
