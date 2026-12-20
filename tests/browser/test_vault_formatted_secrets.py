@@ -1,0 +1,112 @@
+"""Screenshots and observations hide a vault secret the page reformatted, and the secret in a textarea or an
+editable element, not only an `<input>` holding it exactly."""
+
+from collections.abc import AsyncIterator
+from io import BytesIO
+
+import pytest
+import pytest_asyncio
+from notte_browser.driver import Page
+from notte_browser.session import NotteSession
+from notte_browser.vault import VaultSecretsScreenshotMask
+from PIL import Image
+from playwright.async_api import async_playwright as stock_async_playwright
+
+from tests.mock.mock_vault import MockVault
+
+CARD = "4111111111111111"
+CARD_PLACEHOLDER = "[CardNumberPlaceholder]"
+NOTE = "s3cr3t-recovery-phrase"  # pragma: allowlist secret
+SECRETS = {CARD: CARD_PLACEHOLDER, NOTE: "{{note}}"}
+
+_BOX = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#00ff00;color:#00ff00;font-size:12px"
+# Masked elements are green: the mask paints them magenta. Unrelated values are blue and stay visible.
+_KEEP = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#0000ff;color:#0000ff;font-size:12px"
+PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="host"></div>
+<div id="rich" contenteditable="true" style="{_BOX}">{NOTE}</div>
+<input id="spaced" value="4111 1111 1111 1111" style="{_BOX}">
+<input id="dashed" value="4111-1111-1111-1111" style="{_BOX}">
+<textarea id="area" style="{_BOX};resize:none">{NOTE}</textarea>
+<input id="other-card" value="4111 1111 1111 1112" style="{_KEEP}">
+<textarea id="other-area" style="{_KEEP};resize:none">public notes</textarea>
+<div id="other-rich" contenteditable="true" style="{_KEEP}">hello</div>
+<script>
+  // a shadow root before the secrets: Playwright lists its fields after the host's light-DOM children
+  const root = document.getElementById("host").attachShadow({{ mode: "open" }});
+  root.innerHTML = '<input id="shadow-other" value="shadow public" style="{_KEEP}"><slot></slot>';
+  document.getElementById("host").innerHTML = '<textarea id="light-child" style="{_BOX}">{NOTE}</textarea>';
+</script>
+</body></html>"""
+MASKED_IDS = ["light-child", "rich", "spaced", "dashed", "area"]
+
+
+def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: dict(SECRETS))
+    return vault
+
+
+def _colors(raw: bytes) -> tuple[int, int, int]:
+    with Image.open(BytesIO(raw)) as img:
+        pixels = list(img.convert("RGB").getdata())
+    green = sum(1 for r, g, b in pixels if g > 200 and r < 60 and b < 60)
+    blue = sum(1 for r, g, b in pixels if b > 200 and r < 60 and g < 60)
+    magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
+    return green, blue, magenta
+
+
+async def _assert_masked(mask: VaultSecretsScreenshotMask, page: Page) -> None:
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == MASKED_IDS
+
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    # every element holding a secret is painted over; the unrelated ones stay visible
+    assert green == 0
+    assert magenta >= len(MASKED_IDS) * 200 * 25
+    assert blue >= 4 * 200 * 25
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def session(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[NotteSession]:
+    async with NotteSession(headless=True, vault=_vault(monkeypatch)) as session:
+        await session.window.page.set_content(PAGE)
+        yield session
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_formatted_secrets_textarea_and_contenteditable(session: NotteSession) -> None:
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    await _assert_masked(mask, session.window.page)
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_formatted_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    # stock Playwright Chromium reads the page from a CDP isolated world
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(PAGE)
+            await _assert_masked(mask, page)  # pyright: ignore[reportArgumentType]
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_formatted_card_number(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-formatted.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    assert "4111 1111 1111 1111" not in states
+    assert "4111-1111-1111-1111" not in states
+    assert NOTE not in states
+    assert CARD_PLACEHOLDER in states
+    # unrelated values are kept
+    assert "4111 1111 1111 1112" in states
