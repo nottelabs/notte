@@ -40,7 +40,8 @@ async def test_launch_owns_browser_and_driver(monkeypatch: pytest.MonkeyPatch) -
     context_args = browser.new_context.call_args.kwargs
     assert context_args["viewport"] == {"width": 800, "height": 600}
     assert context_args["user_agent"] == "test-agent"
-    assert context_args["permissions"] == ["clipboard-read", "clipboard-write"]
+    # No clipboard grant: it would let every visited origin read and overwrite the OS clipboard.
+    assert "permissions" not in context_args
     events: list[str] = []
     browser.close.side_effect = lambda: events.append("browser")
     driver.stop.side_effect = lambda: events.append("driver")

@@ -132,13 +132,6 @@ async def _new_page(options: BrowserWindowOptions, browser: Browser) -> Page:
             # no viewport should be False for headless browsers
             no_viewport=not options.headless,
             viewport=viewport,  # pyright: ignore[reportArgumentType]
-            permissions=[
-                # Needed for clipboard copy/paste to respect tabs / new lines for chromium browsers
-                "clipboard-read",
-                "clipboard-write",
-            ]
-            if options.browser_type in ["chromium", "chrome"]
-            else [],
             proxy=options.proxy,
             user_agent=options.user_agent,
             extra_http_headers=options.extra_http_headers,
