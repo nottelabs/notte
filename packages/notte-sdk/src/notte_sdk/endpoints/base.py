@@ -4,13 +4,14 @@ import json
 import os
 import re
 import threading
+import unicodedata
 import weakref
 from abc import ABC
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Mapping, Sequence
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from json import JSONDecodeError
 from typing import IO, TYPE_CHECKING, Any, ClassVar, Generic, Literal, Self, TypeVar, cast
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 from notte_core import __version__ as notte_core_version
@@ -54,6 +55,23 @@ if TYPE_CHECKING:
     from notte_sdk.client import AsyncNotteClient, NotteClient
 
 TResponse = TypeVar("TResponse", bound=BaseModel, covariant=True)
+
+
+def path_segment(value: str) -> str:
+    """Encode a caller-supplied ID as exactly one URL path segment.
+
+    Every character that could end the segment or change the URL (`/`, `?`, `#`,
+    `:`, `%`, ...) is percent-encoded. The dot segments `.` and `..` survive
+    encoding and would climb the path when the URL is resolved, so they are
+    rejected, as are empty IDs and IDs containing control characters.
+    """
+    if value in ("", ".", ".."):
+        raise ValueError(f"Invalid path parameter {value!r}: an ID cannot be empty, '.' or '..'")
+    if any(unicodedata.category(char) == "Cc" for char in value):
+        raise ValueError(f"Invalid path parameter {value!r}: an ID cannot contain control characters")
+    return quote(value, safe="")
+
+
 # The client that owns a resource client: `NotteClient` or `AsyncNotteClient`.
 TRoot = TypeVar("TRoot")
 # A local file to upload: its path, or `(filename, path)` to send it under another name.
@@ -559,8 +577,28 @@ class _ClientCore(ABC, Generic[TRoot]):
 
         # Add the endpoint path, removing any leading slashes
         endpoint_path = endpoint.path.lstrip("/")
-        path = urljoin(path, endpoint_path)
-        return path
+        url = urljoin(path, endpoint_path)
+        self._check_request_url(url, urlsplit(path).path, endpoint)
+        return url
+
+    def _check_request_url(self, url: str, base_path: str, endpoint: NotteEndpoint[TResponse]) -> None:
+        """Raise unless `url` keeps `server_url`'s scheme and host and stays under `base_path`.
+
+        `base_path` is where the endpoint's path was resolved from: the server's own path,
+        plus the client's base endpoint path for relative endpoint paths. The request carries
+        the API key, so a path that resolves to another origin (an absolute URL) or climbs
+        above its base (`..` segments) must never be sent.
+        """
+        server = urlsplit(self.server_url)
+        target = urlsplit(url)
+        if (
+            target.scheme.lower() != server.scheme.lower()
+            or target.netloc.lower() != server.netloc.lower()
+            or not target.path.startswith(base_path)
+        ):
+            raise ValueError(
+                f"Endpoint path {endpoint.path!r} resolves to {url!r}, outside the API server {self.server_url!r}"
+            )
 
     def _error_path(self, endpoint: NotteEndpoint[TResponse]) -> str:
         """The endpoint's path for error messages, e.g. `personas/<id>`."""

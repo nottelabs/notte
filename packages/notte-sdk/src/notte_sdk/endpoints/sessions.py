@@ -88,7 +88,7 @@ from notte_sdk._generated.public import (
 from notte_sdk._generated.resources import AsyncSessionsOperations, SessionsOperations
 from notte_sdk._transport import TransportError
 from notte_sdk.client_info import client_user_agent
-from notte_sdk.endpoints.base import NotteEndpoint
+from notte_sdk.endpoints.base import NotteEndpoint, path_segment
 from notte_sdk.endpoints.files import AsyncRemoteFileStorage, RemoteFileStorage
 from notte_sdk.endpoints.page import AsyncPageClient, PageClient
 from notte_sdk.errors import NotteAPIError, SessionClosedError
@@ -223,7 +223,7 @@ class SessionsClient(SessionsOperations):
         """
         path = SessionsClient.SESSION_DEBUG_TAB
         if session_id is not None:
-            path = path.format(session_id=session_id)
+            path = path.format(session_id=path_segment(session_id))
         return NotteEndpoint(
             path=path,
             response=TabSessionDebugResponse,
@@ -448,7 +448,7 @@ def _debug_tab_endpoint(session_id: str, tab_idx: int | None) -> NotteEndpoint[T
 
 def _steps_endpoint(session_id: str, cursor: str | None, limit: int | None) -> NotteEndpoint[SessionStepsResponse]:
     return NotteEndpoint(
-        path=SessionsClient.SESSION_STEPS.format(session_id=session_id),
+        path=SessionsClient.SESSION_STEPS.format(session_id=path_segment(session_id)),
         response=SessionStepsResponse,
         method="GET",
         params=SessionStepsRequest(cursor=cursor, limit=limit),
