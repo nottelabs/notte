@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from notte_sdk._retry import DEFAULT_MAX_RETRIES
 from notte_sdk._transport import (
+    RUNTIME_HANDOFF_EXTENSION,
     AsyncSharedHttpClient,
     SharedHttpClient,
     aiter_lines,
@@ -183,12 +184,23 @@ def _json_post(
     endpoint: NotteEndpoint[TResponse],
     *,
     url: str,
+    api_url: str,
     headers: dict[str, str],
     timeout: float,
 ) -> httpx.Request:
-    """The POST that `_request_once` and `_stream_lines` send: the request model as JSON."""
+    """The POST that `_request_once` and `_stream_lines` send: the request model as JSON.
+
+    `api_url`, the configured API, lets a function-run POST's first redirect hand its runtime key on.
+    """
     content = endpoint.request.model_dump_json(exclude_none=True) if endpoint.request is not None else ""
-    return client.build_request("POST", url, headers=headers, content=content, timeout=timeout)
+    return client.build_request(
+        "POST",
+        url,
+        headers=headers,
+        content=content,
+        timeout=timeout,
+        extensions={RUNTIME_HANDOFF_EXTENSION: api_url},
+    )
 
 
 def _upload_paths(files: Mapping[str, UploadFile]) -> Iterator[tuple[str, str | None, str | os.PathLike[str]]]:
@@ -921,7 +933,14 @@ class BaseClient(_ClientCore["NotteClient"]):
     ) -> httpx.Request:
         """The POST that `_request_once` and `_stream_lines` send: the request model as JSON."""
         headers = self.headers(headers={**headers, "Content-Type": "application/json"})
-        return _json_post(self.http, endpoint, url=self.request_path(endpoint), headers=headers, timeout=timeout)
+        return _json_post(
+            self.http,
+            endpoint,
+            url=self.request_path(endpoint),
+            api_url=self.server_url,
+            headers=headers,
+            timeout=timeout,
+        )
 
     def _request_file(
         self, endpoint: NotteEndpoint[TResponse], file_type: str, output_file: str | None = None
@@ -1100,7 +1119,14 @@ class AsyncBaseClient(_ClientCore["AsyncNotteClient"]):
     ) -> httpx.Request:
         """The POST that `_request_once` and `_stream_lines` send: the request model as JSON."""
         headers = self.headers(headers={**headers, "Content-Type": "application/json"})
-        return _json_post(self.http, endpoint, url=self.request_path(endpoint), headers=headers, timeout=timeout)
+        return _json_post(
+            self.http,
+            endpoint,
+            url=self.request_path(endpoint),
+            api_url=self.server_url,
+            headers=headers,
+            timeout=timeout,
+        )
 
     async def request_download(self, url: str, file_path: str) -> bool:
         """Downloads `url` (no API credentials) to `file_path`, writing the file off the event loop."""

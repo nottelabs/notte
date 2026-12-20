@@ -53,8 +53,8 @@ from notte_sdk.errors import (
     NotteTooManyRedirectsError,
 )
 
-# requests' redirect limit (httpx defaults to 20).
-MAX_REDIRECTS = 30
+# At most this many redirects per call, as in the Node SDK (requests allowed 30).
+MAX_REDIRECTS = 10
 # requests opened a connection per call, so concurrency was never capped; keep
 # at most 20 idle connections, closed after 5 s idle so the server never does it first.
 _LIMITS = httpx.Limits(max_connections=None, max_keepalive_connections=20, keepalive_expiry=5.0)
@@ -73,9 +73,81 @@ class _ClientOptions(TypedDict):
 
 # trust_env applies HTTP(S)_PROXY, ALL_PROXY and NO_PROXY, as in requests.
 # No default timeout: like requests, every call passes its own.
+# httpx never follows redirects itself: `stream()` and `astream()` follow them under the policy below.
 _CLIENT_OPTIONS = _ClientOptions(
-    trust_env=True, limits=_LIMITS, timeout=None, follow_redirects=True, max_redirects=MAX_REDIRECTS
+    trust_env=True, limits=_LIMITS, timeout=None, follow_redirects=False, max_redirects=MAX_REDIRECTS
 )
+
+# ---------------------------------------------------------------------------
+# Redirect policy, shared with the Node SDK: only HTTPS destinations (plain HTTP only on loopback),
+# never URL credentials, and the API's own headers never leave its origin.
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+# The caller's API key for the function runtime, set by `functions.run_start`.
+RUNTIME_KEY_HEADER = "x-notte-api-key"
+# Dropped on every hop to another origin. httpx keeps custom headers there, and keeps
+# Authorization on an http-to-https upgrade of the same host.
+_ORIGIN_BOUND_HEADERS = ("authorization", "cookie", "x-db-preview", "x-notte-auth-capability", RUNTIME_KEY_HEADER)
+# Request extension holding the configured API URL. On the function-run POST to that API, the
+# first redirect is the runtime handoff: the one hop that may take the runtime key to another origin.
+RUNTIME_HANDOFF_EXTENSION = "notte_runtime_handoff"
+
+
+def _same_origin(a: httpx.URL, b: httpx.URL) -> bool:
+    # httpx reports a scheme's default port as None, so explicit and implicit defaults compare equal.
+    return (a.scheme, a.host, a.port) == (b.scheme, b.host, b.port)
+
+
+def _is_loopback(url: httpx.URL) -> bool:
+    return url.host in _LOOPBACK_HOSTS
+
+
+def _is_runtime_handoff(request: httpx.Request) -> bool:
+    """Whether `request` is a function-run POST (`functions/{id}/runs/{run_id}`) to the configured API."""
+    api_url = request.extensions.get(RUNTIME_HANDOFF_EXTENSION)
+    if request.method != "POST" or not isinstance(api_url, str):
+        return False
+    api = httpx.URL(api_url)
+    if not _same_origin(api, request.url):
+        return False
+    prefix = api.path.rstrip("/") + "/functions/"
+    # The escaped path: an ID containing an encoded "/" must not change the shape.
+    path = request.url.raw_path.split(b"?", 1)[0].decode("ascii")
+    if not path.startswith(prefix):
+        return False
+    parts = path[len(prefix) :].split("/")
+    return len(parts) == 3 and all(parts) and parts[1] == "runs" and parts[2] != "create"
+
+
+def _redirect_request(initial: httpx.Request, response: httpx.Response, hop: int) -> httpx.Request:
+    """The request that follows redirect number `hop` (from 0), with the headers it may not carry removed.
+
+    Raises `NotteTooManyRedirectsError` past `MAX_REDIRECTS`, and `NotteInvalidURLError` for a
+    destination that is not HTTPS (plain HTTP is allowed on loopback only) or that has URL credentials.
+    """
+    request = response.next_request
+    assert request is not None
+    if hop >= MAX_REDIRECTS:
+        raise NotteTooManyRedirectsError("Exceeded maximum allowed redirects.")
+    url = request.url
+    if url.scheme != "https" and not (url.scheme == "http" and _is_loopback(url)):
+        raise NotteInvalidURLError(
+            f"Refusing to follow a redirect to an insecure URL: {url.scheme}://{url.netloc.decode('ascii')}"
+        )
+    if url.userinfo:
+        raise NotteInvalidURLError("Refusing to follow a redirect containing URL credentials")
+    if not _same_origin(url, response.request.url):
+        # The runtime handoff keeps the key, only on its first hop and only to HTTPS, or between
+        # loopback HTTP servers for local development.
+        secure = url.scheme == "https" or (initial.url.scheme == "http" and _is_loopback(initial.url))
+        handoff = hop == 0 and secure and _is_runtime_handoff(initial)
+        for name in _ORIGIN_BOUND_HEADERS:
+            if not (handoff and name == RUNTIME_KEY_HEADER):
+                _ = request.headers.pop(name, None)
+    if hop > 0:
+        # A runtime cannot hand the key on, even to another path of its own origin.
+        _ = request.headers.pop(RUNTIME_KEY_HEADER, None)
+    return request
 
 
 class _RetryRequest(Protocol):
@@ -349,12 +421,32 @@ def translate_errors(*, body: bool = False) -> Generator[None]:
         raise translate_error(error, body=body) from error
 
 
+def _send_following(client: httpx.Client, request: httpx.Request, *, follow_redirects: bool) -> httpx.Response:
+    """Send `request` and, if asked, follow its redirects one at a time under the redirect policy.
+
+    Without `follow_redirects`, a redirect response is returned as is (its `next_request` unchecked).
+    """
+    response = client.send(request, stream=True, follow_redirects=False)
+    history: list[httpx.Response] = []
+    while follow_redirects and response.next_request is not None:
+        try:
+            next_request = _redirect_request(request, response, len(history))
+            # Read the redirect's body, as httpx does, so its connection returns to the pool.
+            _ = response.read()
+        finally:
+            response.close()
+        history.append(response)
+        response = client.send(next_request, stream=True, follow_redirects=False)
+    response.history = history
+    return response
+
+
 @contextmanager
 def stream(client: httpx.Client, request: httpx.Request, *, follow_redirects: bool = True) -> Generator[httpx.Response]:
     """Send a request and yield the response before its body is read; always closes it."""
     token = _CALL_COOKIES.set(httpx.Cookies())
     try:
-        response = client.send(request, stream=True, follow_redirects=follow_redirects)
+        response = _send_following(client, request, follow_redirects=follow_redirects)
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise translate_error(error) from error
     finally:
@@ -869,6 +961,23 @@ class AsyncSharedHttpClient:
             )
 
 
+async def _asend_following(
+    client: httpx.AsyncClient, request: httpx.Request, *, follow_redirects: bool
+) -> httpx.Response:
+    response = await client.send(request, stream=True, follow_redirects=False)
+    history: list[httpx.Response] = []
+    while follow_redirects and response.next_request is not None:
+        try:
+            next_request = _redirect_request(request, response, len(history))
+            _ = await response.aread()
+        finally:
+            await response.aclose()
+        history.append(response)
+        response = await client.send(next_request, stream=True, follow_redirects=False)
+    response.history = history
+    return response
+
+
 @asynccontextmanager
 async def astream(
     client: httpx.AsyncClient, request: httpx.Request, *, follow_redirects: bool = True
@@ -876,7 +985,7 @@ async def astream(
     """Send a request and yield the response before its body is read; always closes it."""
     token = _CALL_COOKIES.set(httpx.Cookies())
     try:
-        response = await client.send(request, stream=True, follow_redirects=follow_redirects)
+        response = await _asend_following(client, request, follow_redirects=follow_redirects)
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise translate_error(error) from error
     finally:

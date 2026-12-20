@@ -108,7 +108,8 @@ class Raising(httpx.SyncByteStream):
 # Redirects
 
 
-def test_redirects_are_followed_and_capped_at_requests_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_redirects_are_followed_and_capped_at_ten(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Ten, as in the Node SDK (requests allowed 30).
     hops = {"count": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -118,10 +119,10 @@ def test_redirects_are_followed_and_capped_at_requests_limit(monkeypatch: pytest
         return httpx.Response(200, json={"step": step})
 
     seen = serve(monkeypatch, handler)
-    hops["count"] = 30
-    assert api()._request(endpoint()) == {"step": 30}
-    assert len(seen) == 31
-    hops["count"] = 31
+    hops["count"] = 10
+    assert api()._request(endpoint()) == {"step": 10}
+    assert len(seen) == 11
+    hops["count"] = 11
     with pytest.raises(requests.TooManyRedirects) as error:
         _ = api()._request(endpoint())
     assert isinstance(error.value, NotteTooManyRedirectsError)
