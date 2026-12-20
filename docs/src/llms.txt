@@ -264,10 +264,10 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Sessions
 
-- [POST Create a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-create.md)
-- [DELETE Delete a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-delete.md)
-- [GET List session tag limits](https://docs.notte.cc/api-reference/sessions/session-tag-limits-list.md)
-- [PATCH Update a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-update.md)
+- [POST Create a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-create.md): Cap the live sessions of each value of a tag key, or of one value.
+- [DELETE Delete a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-delete.md): Remove a rule: its tag values are no longer limited (the workspace limit still applies).
+- [GET List session tag limits](https://docs.notte.cc/api-reference/sessions/session-tag-limits-list.md): The workspace's per-tag concurrency limits.
+- [PATCH Update a session tag limit](https://docs.notte.cc/api-reference/sessions/session-tag-limit-update.md): Change a rule's limit. Sessions already running keep running; new starts follow the new limit.
 
 ## Anything
 
