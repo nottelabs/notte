@@ -32,6 +32,7 @@ from notte_core.errors import (
 
 from tests.mock.mock_vault import MockVault
 from tests.mock.snapshot_factory import make_snapshot
+from tests.mock.web_page import WEB_PAGE_URL, serve_page
 from tests.test_vault_credential_redaction import assert_no_secret, capture_logs, error_texts
 
 URL = "https://example.com"
@@ -281,7 +282,7 @@ def test_placeholders_are_replaced_when_the_vault_has_credentials() -> None:
     assert_no_secret(logs + [repr(updated), updated.model_dump_json()], SECRETS)
 
 
-PAGE_URL = "about:blank"
+PAGE_URL = WEB_PAGE_URL
 FORM_PAGE = """
 <form>
     <input id="name" type="text" />
@@ -313,7 +314,7 @@ async def test_session_without_credentials_fills_ordinary_values_and_fails_place
 ) -> None:
     with capture_logs() as logs:
         async with NotteSession(headless=True, vault=vault) as session:
-            await session.window.page.set_content(FORM_PAGE)
+            await serve_page(session.window.page, FORM_PAGE)
 
             fills = {
                 "#name": CARD_HOLDER_NAME,
@@ -349,7 +350,7 @@ async def test_session_with_credentials_replaces_placeholders() -> None:
     vault = full_vault(PAGE_URL)
     with capture_logs() as logs:
         async with NotteSession(headless=True, vault=vault) as session:
-            await session.window.page.set_content(FORM_PAGE)
+            await serve_page(session.window.page, FORM_PAGE)
 
             fills = {
                 "#email": (EMAIL, SECRET_EMAIL),

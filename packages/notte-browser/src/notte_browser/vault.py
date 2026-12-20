@@ -260,10 +260,12 @@ def _verify_top_level_origin(cred_key: str, lookup_url: str, current_page_url: s
                 frame_origin=current_top_origin,
                 in_iframe=False,
             )
-    elif current_page_url != lookup_url:
+    else:
+        # Login credentials are only resolved for http(s) pages: a credential bound to any other URL
+        # (file:, data:, about:, an extension page) is never filled, even back on that same URL.
         raise CrossOriginCredentialError(
             cred_key=cred_key,
-            page_origin=lookup_url if lookup_url == "about:blank" else "null",
+            page_origin="null",
             frame_origin=normalize_origin(current_page_url) or "null",
             in_iframe=False,
         )

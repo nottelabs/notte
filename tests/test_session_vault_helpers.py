@@ -13,6 +13,7 @@ from notte_core.errors import CredentialFieldValidationError, MissingCredentialF
 
 from tests.mock.mock_vault import MockVault
 from tests.mock.snapshot_factory import make_snapshot
+from tests.mock.web_page import WEB_PAGE_URL, serve_page
 from tests.test_session_persona_helpers import StubPersona
 
 
@@ -362,9 +363,9 @@ LOGIN_PAGE = """
 async def test_session_password_placeholder_on_label_is_not_typed_into_page() -> None:
     """Filling a <label> retargets to its associated input in the browser, so without the
     validation error the literal password placeholder would be typed into the password field."""
-    vault = MockVault({"about:blank": {"username": "real_user", "password": "s3cr3t"}})
+    vault = MockVault({WEB_PAGE_URL: {"username": "real_user", "password": "s3cr3t"}})
     async with NotteSession(headless=True, vault=vault) as session:
-        await session.window.page.set_content(LOGIN_PAGE)
+        await serve_page(session.window.page, LOGIN_PAGE)
 
         result = await session.aexecute(type="fill", selector="#pw-label", value=PASSWORD, raise_on_failure=False)
 
@@ -380,9 +381,9 @@ async def test_session_password_placeholder_on_label_is_not_typed_into_page() ->
 
 @pytest.mark.asyncio
 async def test_session_password_placeholder_on_password_input_types_secret() -> None:
-    vault = MockVault({"about:blank": {"username": "real_user", "password": "s3cr3t"}})
+    vault = MockVault({WEB_PAGE_URL: {"username": "real_user", "password": "s3cr3t"}})
     async with NotteSession(headless=True, vault=vault) as session:
-        await session.window.page.set_content(LOGIN_PAGE)
+        await serve_page(session.window.page, LOGIN_PAGE)
 
         username = await session.aexecute(type="fill", selector="#user", value=USERNAME, raise_on_failure=True)
         password = await session.aexecute(type="fill", selector="#pw", value=PASSWORD, raise_on_failure=True)

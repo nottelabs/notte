@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from notte_core.credentials.base import BaseVault
 from notte_core.types import AddCredentialsRequest, DeleteCredentialsRequest, GetCredentialsRequest, validate_url
-from notte_core.url import PUBLIC_SUFFIX_LIST, get_root_domain
+from notte_core.url import PUBLIC_SUFFIX_LIST, get_root_domain, url_host
 
 
 def test_get_root_domain_with_https():
@@ -167,3 +167,51 @@ def test_every_rule_of_the_shipped_list_is_applied() -> None:
         if (got := get_root_domain(f"https://{probe}/")) != expected:
             wrong.append((rule, got, expected))
     assert wrong == []
+
+
+# The host a browser loads the page from, not the one a naive parser sees: `\\` ends the host of http(s) URLs,
+# the userinfo before the last `@` is dropped, and `?` / `#` end the authority.
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("https://evil.com\\@github.com/login", "evil.com"),
+        ("https://evil.com\\.github.com/", "evil.com"),
+        ("http:\\\\github.com\\login", "github.com"),
+        ("https:github.com/login", "github.com"),
+        ("https://github.com@evil.com/", "evil.com"),
+        ("https://user:pw@github.com/", "github.com"),  # pragma: allowlist secret
+        ("https://evil.com?@github.com", "evil.com"),
+        ("https://github.com#@evil.com", "github.com"),
+        ("HTTPS://GitHub.COM:443/", "github.com"),
+        ("https://exa%6dple.com/", "example.com"),
+        ("  https://example.com/\n", "example.com"),
+        ("https://exa\tmple.com/", "example.com"),
+        ("https://[::1]:8080/", "[::1]"),
+        ("wss://chat.example.com/socket", "chat.example.com"),
+        ("file:///etc/passwd", ""),
+        ("file://server.example.com/share", "server.example.com"),
+        # a non-special scheme keeps `\\` in the host, as browsers do
+        ("chrome-extension://abcdef/popup.html", "abcdef"),
+        ("example.com/login", "example.com"),
+        ("example.com:8080/path", "example.com"),
+        ("about:blank", None),
+        ("data:text/html,hi", None),
+        ("mailto:jane@example.com", None),
+    ],
+)
+def test_url_host_parses_like_a_browser(url: str, host: str | None) -> None:
+    assert url_host(url) == host
+
+
+@pytest.mark.parametrize(
+    ("url", "domain"),
+    [
+        ("https://evil.com\\@github.com/login", "evil.com"),
+        ("https://evil.com\\.github.com/", "evil.com"),
+        ("https://attacker.github.io\\@alice.github.io/", "attacker.github.io"),
+        ("https://github.com@evil.com/login", "evil.com"),
+        ("http:\\\\github.com\\login", "github.com"),
+    ],
+)
+def test_get_root_domain_uses_the_host_a_browser_loads(url: str, domain: str) -> None:
+    assert get_root_domain(url) == domain
