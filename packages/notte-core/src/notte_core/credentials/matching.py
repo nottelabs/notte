@@ -392,9 +392,9 @@ class SecretMatcher:
         parts read together give it back.
 
         A secret matches the values joined in order, as typed or formatted (see the module docstring); only a match
-        that takes letters or digits from at least two values counts, and only for a secret matched also formatted
-        (`MIN_FORMATTED_SECRET_LENGTH` letters and digits): a shorter one would match parts of unrelated fields
-        side by side too often. The match must also start and end at the edge of a field or of a word: an expiry
+        that takes characters of the secret from at least two values counts, and only for a secret matched also
+        formatted (`MIN_FORMATTED_SECRET_LENGTH` characters, its symbols counted when it has fewer letters and
+        digits): a shorter one would match parts of unrelated fields side by side too often. The match must also start and end at the edge of a field or of a word: an expiry
         `12/28` is not in `Apt 12` followed by the ZIP code `28202`. A secret inside a single value is left to
         `contains_secret` and `replace`."""
         found: list[list[tuple[int, int, str]]] = [[] for _ in values]
