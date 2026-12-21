@@ -193,6 +193,11 @@ def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -
         "div", ElementState(value="4111 1111 1111 4111"), [_text("4111 1111 1111 4111")], contenteditable="true"
     )
     assert _line(card, CARD) == "I1[:]<div>{{card_number}}</div>"
+    # an editor with an explicit text-entry role holds its value as text too
+    search = _control(
+        "div", ElementState(value="Canary-Password-91ab!"), [_text("Canary-Password-91ab!")], role="searchbox"
+    )
+    assert _line(search, CARD).split("[:]", 1)[1] == '<div role="searchbox">{{password}}</div>'
     space = build_action_space(card, secrets=CARD)
     assert "4111" not in space.model_dump_json()
 

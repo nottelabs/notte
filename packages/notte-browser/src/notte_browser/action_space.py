@@ -105,6 +105,9 @@ OFFSCREEN_NAME_ATTRIBUTES: frozenset[str] = frozenset(["aria_label", "title", "a
 OFFSCREEN_STATE_FLAGS = ("checked", "pressed", "selected", "expanded")
 LIVE_STATE_FLAGS = ("checked", "mixed", "pressed", "selected", "expanded")
 
+# ARIA widgets whose `ElementState.value` is their `aria-valuetext` / `aria-valuenow`, not their text
+RANGE_ROLES = frozenset(["slider", "spinbutton"])
+
 # a rendered live value is one attribute of its line: quotes, angle brackets and line breaks are escaped
 _ATTRIBUTE_ESCAPES = str.maketrans(
     {"&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;", "\n": "&#10;", "\r": "&#13;"}
@@ -147,8 +150,9 @@ def render_node(
     else:
         # Action descriptions used childless copies with text=inner_text(), without attribute truncation.
         children_str = node.inner_text().strip() if node.get_role_str() == "text" else ""
-    if state is not None and state.value is not None and live_value is None and node.get_role_str() == "textbox":
-        # a contenteditable element (an editing host, a textbox) holds what was typed as its text, not a `value`
+    if state is not None and state.value is not None and live_value is None and node.get_role_str() not in RANGE_ROLES:
+        # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
+        # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
         children_str = _mask_secrets(children_str, secrets)
     if tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
