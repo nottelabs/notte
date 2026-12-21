@@ -2,6 +2,7 @@ from collections.abc import Mapping
 
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
+from notte_core.credentials.matching import SecretMatcher
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.errors import InvalidInternalCheckError
 from notte_core.logging import logger
@@ -21,7 +22,9 @@ def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None =
     With `secrets` (a value -> placeholder map, the vault's `get_replacement_map()`; `{}` without a vault), the
     controls with an id are rendered with what they hold (`B2[:]<input type="checkbox" checked></input>`,
     `I1[:]<input type="text" value="a@b.co"></input>`), each secret replaced by its placeholder. Without it,
-    they are rendered without their live state.
+    they are rendered without their live state. A secret is also replaced wherever else the page shows it, as typed
+    or reformatted (`SecretMatcher`): the text of a contenteditable element, a label or attribute that repeats what
+    was typed, and the label and description of each action.
     """
     description = render_interactions(
         dom_node,
@@ -31,11 +34,20 @@ def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None =
     )
     return ActionSpace(
         description=description,
-        interaction_actions=[_interaction_action(node) for node in dom_node.interaction_nodes()],
+        interaction_actions=[_interaction_action(node, secrets) for node in dom_node.interaction_nodes()],
     )
 
 
-def _interaction_action(node: DomNode) -> InteractionAction:
+def mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
+    """`text` with every secret of `secrets` (a value -> placeholder map) replaced by its placeholder, as typed or as
+    the page reformatted it, like the element states (`ElementState.masked`) and screenshots."""
+    if not secrets or not text:
+        return text
+    # built per text, as `ElementState.masked` does: no secret outlives the call (`re` caches the pattern)
+    return SecretMatcher(secrets).replace(text, secrets)
+
+
+def _interaction_action(node: DomNode, secrets: Mapping[str, str] | None = None) -> InteractionAction:
     assert node.id is not None, "Interaction nodes must have an id"
     if node.computed_attributes.selectors is None:
         raise InvalidInternalCheckError(
@@ -68,8 +80,11 @@ def _interaction_action(node: DomNode) -> InteractionAction:
         param = None
         action = ClickAction(id=node.id, text_label=label)
     action.selector = node.computed_attributes.selectors
-    action.accessible_name = node.accessible_name
-    action.description = render_node(node, include_children=False)
+    action.accessible_name = None if node.accessible_name is None else mask_secrets(node.accessible_name, secrets)
+    # without live state (no `secrets` given to the render), but with what the page shows of a secret masked
+    action.description = mask_secrets(render_node(node, include_children=False), secrets)
+    if action.text_label:
+        action.text_label = mask_secrets(action.text_label, secrets)
     action.category = "Interaction action"
     action.param = param
     return action
@@ -122,7 +137,8 @@ def render_node(
     A control without an id (disabled or off-screen) says whether it is checked, pressed, selected or expanded. A
     control with an id says what it holds when `secrets` is given (the page description, not the per-action
     descriptions): those flags and `mixed`, and its current value (`value="..."`, a `<select>`'s selected options),
-    with every secret replaced by its placeholder. A password field never shows a value."""
+    with every secret replaced by its placeholder. A password field never shows a value. With `secrets`, a secret in
+    the element's text or attributes is replaced too (a contenteditable element shows what was typed as its text)."""
     if node.id is None and not node.disabled and not node.offscreen:
         raise InvalidInternalCheckError(
             check="Node should have an id, or be disabled or off-screen",
@@ -142,6 +158,8 @@ def render_node(
     else:
         # Action descriptions used childless copies with text=inner_text(), without attribute truncation.
         children_str = node.inner_text().strip() if node.get_role_str() == "text" else ""
+    # a contenteditable element holds what was typed as its text, not as a `value`
+    children_str = mask_secrets(children_str, secrets)
     if tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
@@ -152,16 +170,25 @@ def render_node(
             include_attributes = include_attributes | OFFSCREEN_NAME_ATTRIBUTES
             if not _named_by_attributes(node):
                 # only images or icons inside: their name (`<a><img alt="Home"></a>` is rendered `<a>Home</a>`)
-                children_str = (node.accessible_name or "").strip()
+                children_str = mask_secrets((node.accessible_name or "").strip(), secrets)
     if live_value is not None or _is_password(attrs):
         # the `value` attribute is the value the page was served with: replaced by the live one, and never shown
         # for a password field
         include_attributes = include_attributes - {"value"}
     attrs_str = ""
-    attrs_relevant = attrs.relevant_attrs(
-        include_attributes=include_attributes,
-        max_len_per_attribute=max_len_per_attribute,
-    )
+    if secrets:
+        # masked before the cut: a secret can sit across it
+        attrs_relevant = {
+            key: _cut_attribute(mask_secrets(value, secrets), max_len_per_attribute)
+            if isinstance(value, str)
+            else value
+            for key, value in attrs.relevant_attrs(include_attributes=include_attributes).items()
+        }
+    else:
+        attrs_relevant = attrs.relevant_attrs(
+            include_attributes=include_attributes,
+            max_len_per_attribute=max_len_per_attribute,
+        )
     if len(attrs_relevant) > 0:
         attrs_str = " " + " ".join([f'{key}="{value}"' for key, value in attrs_relevant.items()])
     if node.disabled:
@@ -180,6 +207,11 @@ def render_node(
     if state is not None and live_value:
         attrs_str += f' value="{_attribute_value(live_value, max_len_per_attribute, state.value_truncated)}"'
     return f"<{attrs.tag_name}{attrs_str}>{children_str}</{attrs.tag_name}>"
+
+
+def _cut_attribute(value: str, max_len: int | None) -> str:
+    """An attribute value cut like `DomAttributes.relevant_attrs` cuts it."""
+    return value[:max_len] + "..." if max_len is not None and len(value) > max_len else value
 
 
 def _is_password(attrs: DomAttributes) -> bool:
@@ -211,7 +243,7 @@ def format_node(
             )
         # Add text only if it doesn't have a highlighted parent
         if not is_parent_interaction and len(node.text.strip()) > 0:
-            node_texts.append(f"_[:]{node.text.strip()}")
+            node_texts.append(f"_[:]{mask_secrets(node.text.strip(), secrets)}")
     else:
         # Add element with highlight_index
         if node.id is not None:
@@ -221,7 +253,8 @@ def format_node(
         elif node.disabled or (node.offscreen and not _unnamed_offscreen(node)):
             # described (with its text) like an interactive element, but without an id to act on
             is_parent_interaction = True
-            node_texts.append(f"_[:]{render_node(node, max_len_per_attribute)}")
+            # no live state without an id: `secrets` only masks what it shows
+            node_texts.append(f"_[:]{render_node(node, max_len_per_attribute, secrets=secrets)}")
 
         # Process children regardless
         for child in node.children:
@@ -294,7 +327,7 @@ def render_interactions(
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{component_node.get_role_str()}' component with text '{component_node.text}'
+### Content of '{component_node.get_role_str()}' component with text '{mask_secrets(component_node.text, secrets)}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

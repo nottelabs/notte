@@ -202,6 +202,9 @@ The page description also renders what controls with an id hold: bare `checked`,
 text-like inputs, textareas and selects (the selected option labels). The live value
 replaces the served `value` attribute, is masked with the vault's replacement map
 (`build_action_space(..., secrets=...)`), and is never rendered for password fields.
+Everything else the action space shows (element and page text, attributes, action labels and descriptions)
+is masked with the same `SecretMatcher`: a contenteditable element holds what was typed as its text, not as a
+value, and pages repeat typed values in labels.
 Per-action descriptions stay without it. Act shows state from `page.states`, so its
 html labels and page text drop the inline state (`without_live_state`).
 

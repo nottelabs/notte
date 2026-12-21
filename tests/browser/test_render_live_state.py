@@ -175,6 +175,60 @@ def test_a_secret_the_vault_typed_is_rendered_as_its_placeholder() -> None:
     assert "s3cr" not in line and line == 'I1[:]<input type="text" value="note: {{password}}..."></input>'
 
 
+CARD = {"4111111111114111": "{{card_number}}", "Canary-Password-91ab!": "{{password}}"}  # pragma: allowlist secret
+
+
+def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -> None:
+    """A contenteditable element holds what was typed as its text, not as a `value` the description renders."""
+    password = _control(
+        "div",
+        ElementState(value="Canary-Password-91ab!"),
+        [_text("Canary-Password-91ab!")],
+        type="password",
+        contenteditable="true",
+    )
+    assert _line(password, CARD) == 'I1[:]<div type="password">{{password}}</div>'
+    # reformatted by the page, as the element state is
+    card = _control(
+        "div", ElementState(value="4111 1111 1111 4111"), [_text("4111 1111 1111 4111")], contenteditable="true"
+    )
+    assert _line(card, CARD) == "I1[:]<div>{{card_number}}</div>"
+    space = build_action_space(card, secrets=CARD)
+    assert "4111" not in space.model_dump_json()
+
+
+def test_a_secret_the_page_repeats_elsewhere_is_masked() -> None:
+    """A label, an attribute or a line of text that repeats what was typed shows the placeholder, in the description
+    and in the action's label and description."""
+    button = _control(
+        "button", None, [_text("Pay with 4111-1111-1111-4111")], aria_label="Card " + "x" * 50 + "4111111111114111"
+    )
+    space = build_action_space(button, secrets=CARD)
+    assert "4111" not in space.model_dump_json()
+    # masked before the attribute is cut at 60 characters, where the secret straddled the cut
+    assert space.description.endswith(
+        f'B1[:]<button aria_label="Card {"x" * 50}{{{{car...">Pay with {{{{card_number}}}}</button>'
+    )
+    [action] = space.interaction_actions
+    assert action.text_label == "Pay with {{card_number}}"
+    assert action.description is not None and "{{card_number}}" in action.description
+    # plain text next to the controls
+    nodes: dict[str, RawNode] = {
+        "0": _element("div", "/body/div", ["1", "2"]),
+        "1": _text("Card 4111 1111 1111 4111 saved"),
+        "2": _element("button", "/body/div/button", ["3"], highlight=0),
+        "3": _text("Continue"),
+    }
+    root = build_dom_tree(_frame(nodes, "0"), url="https://example.com")
+    assert root is not None
+    assert format_node(root, [], max_len_per_attribute=60, secrets=CARD) == [
+        "_[:]Card {{card_number}} saved",
+        "B1[:]<button>Continue</button>",
+    ]
+    # without a vault, the page is rendered as it is
+    assert format_node(root, [], max_len_per_attribute=60, secrets={})[0] == "_[:]Card 4111 1111 1111 4111 saved"
+
+
 def test_act_shows_the_live_state_once() -> None:
     """Act's html labels and page text leave the rendered state out: its elements carry it from `page.states`."""
     assert (
@@ -238,6 +292,34 @@ async def test_a_typed_password_or_vault_credential_never_appears_in_the_descrip
         obs = await session.aobserve()
         assert "typed-by-hand" not in obs.model_dump_json()
         assert '<input type="password" name="password"></input>' in obs.space.description
+
+
+EDITABLE_PAGE = """
+<div id="pw" type="password" contenteditable="true">x</div>
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_vault_credential_typed_into_a_contenteditable_element_never_appears_in_the_observation() -> None:
+    from notte_core.actions import FillAction
+    from notte_core.credentials import PASSWORD
+
+    from tests.mock.mock_vault import MockVault
+
+    url = "https://private.test/"
+    credentials = {"email": "real-user@example.com", "password": "Canary-Password-91ab!"}  # pragma: allowlist secret
+    async with NotteSession(headless=True) as session:
+        page = session.window.page
+        _ = await page.route(url, lambda route: route.fulfill(body=EDITABLE_PAGE, content_type="text/html"))
+        _ = await page.goto(url)
+        session.vault = MockVault({url: credentials})  # pyright: ignore[reportArgumentType]
+        result = await session.aexecute(FillAction(selector="#pw", value=PASSWORD), raise_on_failure=True)
+        assert result.success
+        assert await page.inner_text("#pw") == credentials["password"]
+
+        obs = await session.aobserve()
+        assert credentials["password"] not in obs.model_dump_json()
+        assert f'<div type="password">{PASSWORD}</div>' in obs.space.description
 
 
 @pytest.mark.asyncio
