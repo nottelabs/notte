@@ -77,9 +77,16 @@ def _storage(download_dir: Path) -> BaseStorage:
 
 def test_redirect_error_does_not_leak_download_url() -> None:
     error = DownloadRedirectedError("https://user:pw@files.example.com:8443/s/TOKEN123/a.pdf?sig=SECRET#frag", 302)
+    # Only the host and port: no userinfo, path, query or fragment.
+    assert (
+        error.user_message
+        == "Download from files.example.com:8443 failed: the server answered with a redirect (HTTP 302)."
+    )
+    assert error.agent_message.startswith(
+        "The download from files.example.com:8443 failed because the server redirected the request (HTTP 302)."
+    )
+    assert error.dev_message.startswith("Re-fetching the download from files.example.com:8443 returned HTTP 302.")
     for message in (error.dev_message, error.user_message, error.agent_message):
-        assert "files.example.com:8443" in message
-        assert "HTTP 302" in message
         for secret in ("user", "pw", "TOKEN123", "a.pdf", "SECRET", "frag"):
             assert secret not in message
 
