@@ -17,11 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from notte_core.credentials.matching import (
     SecretMatcher,
-    content_size,
     formatted_keeps_symbols,
     formatted_prefix,
-    formatted_skeleton_size,
-    formatted_start_length,
+    formatted_start,
     formatted_suffix,
     holds_content,
 )
@@ -162,20 +160,21 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
     # as rendered text shows it (a field's error message), or as the page formatted it (a card number typed as
     # digits and shown in groups), as `SecretMatcher` matches it. Both are kept: when the formatted one is skipped
     # (a whole secret with separators after it), the shorter exact one can still be a start of the same secret.
-    starts: list[tuple[int, str, bool]] = []
+    # (length, secret, matched formatted, holds all of the secret's formatted characters)
+    starts: list[tuple[int, str, bool, bool]] = []
     for literal in literals:
         exact = max(_cut_prefix_length(text, shown) for shown in (literal, " ".join(literal.split())))
-        spelled = formatted_start_length(text, literal, MIN_CUT_SECRET_PREFIX)
+        spelled, complete = formatted_start(text, literal, MIN_CUT_SECRET_PREFIX)
         if exact > 0:
-            starts.append((exact, literal, False))
+            starts.append((exact, literal, False, False))
         if spelled > exact:
-            starts.append((spelled, literal, True))
+            starts.append((spelled, literal, True, complete))
     spans = matcher.spans(text)
     covered = bytearray(len(text))
     for match_start, match_end in spans:
         covered[match_start:match_end] = b"\x01" * (match_end - match_start)
     # the longest start first (a shorter secret's start can end a longer one's), the longer secret on a tie
-    for length, cut_secret, formatted in sorted(starts, key=lambda found: -found[0]):
+    for length, cut_secret, formatted, complete in sorted(starts, key=lambda found: -found[0]):
         start = len(text) - length
         # A start whose every character of a secret is already in whole secrets (an exact username, then a space;
         # a username and a PIN side by side) is those whole secrets, which keep their own placeholders: a shorter
@@ -188,8 +187,7 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
             if prefix and text.startswith(prefix, start):
                 own_end = start + len(prefix)
             # its trailing symbols come only after all of it: `?` after `alice` is not the start of `aliceX??`'s
-            keep = formatted_keeps_symbols(cut_secret) is not False
-            if content_size(text[own_end:], keep) >= formatted_skeleton_size(cut_secret):
+            if complete:
                 own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
         if not any(
             not covered[index]

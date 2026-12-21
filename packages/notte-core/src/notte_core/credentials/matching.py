@@ -61,24 +61,11 @@ def formatted_prefix(secret: str) -> str:
     return "" if formatted is None else formatted.prefix
 
 
-def formatted_skeleton_size(secret: str) -> int:
-    """How many characters of `secret` its formatted spellings match (separators and its own leading and trailing
-    symbols left out), or 0 when it is matched only exactly."""
-    formatted = _formatted(secret)
-    return 0 if formatted is None else len(formatted.skeleton)
-
-
 def formatted_suffix(secret: str) -> str:
     """The characters of `secret` after the last one its formatted spellings match (`??` of `abcd??`): kept as they
     are typed when the page shows them, so they are the secret's own."""
     formatted = _formatted(secret)
     return "" if formatted is None else formatted.suffix
-
-
-def content_size(text: str, keep_symbols: bool = True) -> int:
-    """How many characters a secret can hold `text` has once normalized (`ﬃ` is three), as formatted spellings are
-    matched: separators, whitespace and invisible characters left out (symbols too without `keep_symbols`)."""
-    return sum(part not in _NOT_CONTENT for char in text for part in _normalize_char(char, keep_symbols))
 
 
 def formatted_keeps_symbols(secret: str) -> bool | None:
@@ -234,13 +221,14 @@ def _gap_end(text: str, position: int) -> int | None:
     return position if separators <= MAX_SEPARATOR_GAP else None
 
 
-def formatted_start_length(text: str, secret: str, min_length: int) -> int:
+def formatted_start(text: str, secret: str, min_length: int) -> tuple[int, bool]:
     """The length of the end of `text` that is a formatted spelling (see the module docstring) of the start of
-    `secret`, from `min_length` of its skeleton characters, or 0. A value the browser cut can end inside a secret
-    the page reformatted: `... 4111 1111 1111 111` is the start of `4111111111111111`."""
+    `secret`, from `min_length` of its skeleton characters (0 when there is none), and whether it holds all of them.
+    A value the browser cut can end inside a secret the page reformatted: `... 4111 1111 1111 111` is the start of
+    `4111111111111111`."""
     formatted = _formatted(secret)
     if formatted is None:
-        return 0
+        return 0, False
     shown = _normalize(text, formatted.keep_symbols)
     normalized, skeleton = shown.text, formatted.skeleton
     end = len(normalized)
@@ -264,11 +252,11 @@ def formatted_start_length(text: str, secret: str, min_length: int) -> int:
                         before -= 1
                     if text.endswith(formatted.prefix, 0, shown.end(before)):
                         origin = shown.end(before) - len(formatted.prefix)
-                return len(text) - origin
+                return len(text) - origin, matched == len(skeleton)
             if matched == len(skeleton) or normalized[gap] != skeleton[matched]:
                 break
             position, matched = gap + 1, matched + 1
-    return 0
+    return 0, False
 
 
 class SecretMatcher:

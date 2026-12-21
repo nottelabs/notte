@@ -450,3 +450,9 @@ def test_a_secret_s_own_trailing_symbols_at_the_cut_stay_masked() -> None:
     # all of the secret, counted as normalized: the ligature `ﬃ` is its three letters `ffi`
     ligature = ElementState(value="x" * 195 + "o\ufb03ce?", value_truncated=True)
     assert ligature.masked({"office??": "<X>"}).value == "x" * 195 + "<X>"
+    # a start from inside the ligature matches only `fice` of `ficeX??`: the `?` is not its own
+    split = {"office": "<U>", "ficeX??": "<P>"}
+    cut = "x" * 195 + "o\ufb03ce?"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(split)
+    assert masked.value == "x" * 195 + "<U>?" and masked.error == "x" * 195 + "<U>?"
