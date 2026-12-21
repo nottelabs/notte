@@ -8,7 +8,12 @@ from notte_core.actions import FillAction, FormFillAction
 from notte_core.credentials import CARD_CVV, EMAIL, PASSWORD
 from notte_core.credentials.base import CredentialsDict, LocatorAttributes
 from notte_core.credentials.types import ValueWithPlaceholder
-from notte_core.errors import CrossOriginCredentialError, NoCredentialsFoundError, NonWebCredentialPageError
+from notte_core.errors import (
+    CrossOriginCredentialError,
+    InsecurePageCredentialError,
+    NoCredentialsFoundError,
+    NonWebCredentialPageError,
+)
 from notte_core.url import get_root_domain
 
 from tests.mock.mock_vault import MockVault
@@ -72,15 +77,25 @@ def test_form_fill_login_credentials_are_refused_on_non_web_pages(page_url: str)
     assert vault.lookups == []
 
 
-@pytest.mark.parametrize("page_url", ["https://github.com/login", "http://github.com/login", "HTTPS://GitHub.com/"])
-def test_login_credentials_resolve_on_http_and_https_pages(page_url: str) -> None:
-    # credentials stored for an https site still resolve on its http pages (that policy is unchanged here)
+@pytest.mark.parametrize("page_url", ["https://github.com/login", "HTTPS://GitHub.com/"])
+def test_login_credentials_resolve_on_https_pages(page_url: str) -> None:
     vault = RootDomainVault({"https://github.com": {"password": SECRET_PASSWORD}})
     replaced = asyncio.run(
         vault.replace_credentials(FillAction(selector="#pw", value=PASSWORD), PASSWORD_ATTRS, make_snapshot(page_url))
     )
     assert isinstance(replaced, FillAction) and isinstance(replaced.value, ValueWithPlaceholder)
     assert replaced.value.get_secret_value() == SECRET_PASSWORD
+
+
+def test_login_credentials_of_an_https_site_are_refused_on_its_http_pages() -> None:
+    # the site's credentials are keyed by root domain whatever the scheme; plain http would send them in clear text
+    vault = RootDomainVault({"https://github.com": {"password": SECRET_PASSWORD}})
+    with pytest.raises(InsecurePageCredentialError):
+        _ = asyncio.run(
+            vault.replace_credentials(
+                FillAction(selector="#pw", value=PASSWORD), PASSWORD_ATTRS, make_snapshot("http://github.com/login")
+            )
+        )
 
 
 def test_card_fields_still_resolve_on_non_web_pages() -> None:
