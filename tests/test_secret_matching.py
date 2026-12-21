@@ -135,3 +135,28 @@ def test_a_secret_with_a_long_separator_run_matches_itself(secret: str) -> None:
     assert matcher.replace(f"shown: {secret}", {secret: "{{password}}", "1111": "{{pin}}"}) == "shown: {{password}}"
     state = ElementState(value=secret)
     assert state.masked({secret: "{{password}}"}).value == "{{password}}"
+
+
+@pytest.mark.parametrize(("secret", "shown"), [("a!b!c", "a ! b ! c"), ("!@#$", "! @ # $"), ("x#y%", "x-#-y-%")])
+def test_a_secret_with_few_letters_and_digits_keeps_its_symbols(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.contains_secret(shown)
+    assert matcher.contains_secret(secret)
+    assert matcher.replace(f"[{shown}]", {secret: "{{password}}"}) == "[{{password}}]"
+    # its symbols are required: other symbols in their place do not match
+    assert not matcher.contains_secret(shown.replace("!", "/").replace("#", "/"))
+
+
+def test_replace_covers_a_combining_mark_after_the_last_character() -> None:
+    secrets = {"café": "{{password}}"}
+    matcher = SecretMatcher(secrets)
+    assert matcher.replace("cafe\u0301!", secrets) == "{{password}}!"
+    assert matcher.replace("caf\u00e9!", secrets) == "{{password}}!"
+
+
+def test_many_occurrences_are_all_replaced() -> None:
+    secrets = {"123": "{{cvv}}", CARD: CARD_PLACEHOLDER}
+    text = "123 " * 16_384
+    matcher = SecretMatcher(secrets)
+    assert matcher.contains_secret(text)
+    assert matcher.replace(text, secrets) == "{{cvv}} " * 16_384
