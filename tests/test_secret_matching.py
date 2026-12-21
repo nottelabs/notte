@@ -357,3 +357,13 @@ def test_whole_secrets_side_by_side_at_the_cut_keep_their_own_placeholders() -> 
     # a start with characters no whole secret covers is still the longer secret's
     partly = ElementState(value="x" * 190 + "alice12345", value_truncated=True)
     assert partly.masked(secrets).value == "x" * 190 + "[W]"
+
+
+def test_a_secret_s_own_leading_symbol_at_the_cut_stays_masked() -> None:
+    # `-abcd 1` is the formatted start of `-abcd12`: its `-` is the secret's own, even though `abcd` and `1` are
+    # whole secrets and `-` is a separator elsewhere
+    secrets = {"-abcd12": "<S>", "abcd": "<A>", "1": "<O>"}
+    cut = "x" * 192 + " -abcd 1"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 192 + " <S>" and masked.error == "x" * 192 + " <S>"
