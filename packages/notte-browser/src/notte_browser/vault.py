@@ -717,12 +717,18 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
+# Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods. This
+# runs in the page's world, which can also break the prototypes: then the element's own box is kept.
 _TEXT_EXTENT_JS = """el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const t = range.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    return [t.left - r.left, t.top - r.top, t.width, t.height];
+    try {
+        const range = document.createRange();
+        Range.prototype.selectNodeContents.call(range, el);
+        const t = Range.prototype.getBoundingClientRect.call(range);
+        const r = Element.prototype.getBoundingClientRect.call(el);
+        return [t.left - r.left, t.top - r.top, t.width, t.height];
+    } catch (_e) {
+        return [0, 0, 0, 0];
+    }
 }"""
 
 

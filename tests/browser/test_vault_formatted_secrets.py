@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from notte_browser.driver import Page
 from notte_browser.session import NotteSession
-from notte_browser.vault import VaultSecretsScreenshotMask
+from notte_browser.vault import VaultSecretsScreenshotMask, _grow_to_text_extent  # pyright: ignore[reportPrivateUsage]
 from PIL import Image
 from playwright.async_api import async_playwright as stock_async_playwright
 
@@ -172,6 +172,34 @@ async def test_stock_playwright_screenshot_masks_secret_text_overflowing_an_edit
     green, _blue, magenta = await _stock_page_capture(monkeypatch, OVERFLOW_PAGE)
     assert green == 0
     assert magenta > 20 * 30
+
+
+@pytest.mark.asyncio
+async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> None:
+    # the Firefox utility path measures editable elements in the page's world: a form's named controls shadow its
+    # methods there, and a page that breaks the prototypes leaves the element's own box
+    content = f"""<html><body style="margin:0">
+    <form id="f" contenteditable="true" style="width:20px;height:30px;white-space:nowrap;font-size:40px;line-height:30px">
+      {NOTE}<input name="getBoundingClientRect" style="width:10px"><input name="firstElementChild" style="width:10px">
+    </form></body></html>"""
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(content)
+            handle = await page.query_selector("#f")
+            assert handle is not None
+            box = await handle.bounding_box()
+            assert box is not None
+            _x, _y, width, _height = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert width > box["width"]  # grown to the overflowing text
+            _ = await page.evaluate(
+                "() => { Range.prototype.getBoundingClientRect = () => { throw new Error('no'); }; }"
+            )
+            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert grown == (box["x"], box["y"], box["width"], box["height"])
+        finally:
+            await browser.close()
 
 
 @pytest.mark.asyncio
