@@ -167,14 +167,18 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
         if spelled > exact:
             starts.append((spelled, literal, True))
     spans = matcher.spans(text)
+    covered = bytearray(len(text))
+    for match_start, match_end in spans:
+        covered[match_start:match_end] = b"\x01" * (match_end - match_start)
     # the longest start first (a shorter secret's start can end a longer one's), the longer secret on a tie
     for length, cut_secret, formatted in sorted(starts, key=lambda found: -found[0]):
         start = len(text) - length
-        # A start that begins in a whole secret and has only separators after it (an exact username, then a space)
-        # is that whole secret, which keeps its own placeholder: a later start, past it, may still be a secret's
-        if any(
-            match_start <= start < match_end and _only_separators(text[match_end:], cut_secret, formatted)
-            for match_start, match_end in spans
+        # A start whose every character of a secret is already in whole secrets (an exact username, then a space;
+        # a username and a PIN side by side) is those whole secrets, which keep their own placeholders: a shorter
+        # start, past them, may still be a secret's
+        if not any(
+            not covered[index] and not _is_separator(text[index], cut_secret, formatted)
+            for index in range(start, len(text))
         ):
             continue
         # a whole secret that runs into the masked end is masked with it, not split in two
@@ -185,12 +189,12 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
     return matcher.replace(text, secrets)
 
 
-def _only_separators(rest: str, secret: str, formatted: bool) -> bool:
-    """Whether `rest`, the end of a start of `secret`, holds only separators: of its formatted spelling (spaces, `-`,
-    `/`...) when it was matched formatted; an exact start has only whitespace as separators."""
+def _is_separator(char: str, secret: str, formatted: bool) -> bool:
+    """Whether `char`, in a start of `secret`, is a separator: of its formatted spelling (spaces, `-`, `/`...) when
+    it was matched formatted; an exact start has only whitespace as separators."""
     if not formatted:
-        return not rest.strip()
-    return not holds_content(rest, formatted_keeps_symbols(secret) is not False)
+        return char.isspace()
+    return not holds_content(char, formatted_keeps_symbols(secret) is not False)
 
 
 def _cut_prefix_length(value: str, literal: str) -> int:

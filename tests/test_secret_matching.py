@@ -345,3 +345,15 @@ def test_an_exact_secret_start_is_kept_when_its_formatted_start_is_a_whole_secre
     masked = state.masked(secrets)
     expected = "x" * 192 + "{{username}}{{password}}"
     assert masked.value == expected and masked.error == expected
+
+
+def test_whole_secrets_side_by_side_at_the_cut_keep_their_own_placeholders() -> None:
+    # `alice123456` is the start of the longer secret, but the username and the PIN already cover all of it
+    secrets = {"alice": "[U]", "123456": "[P]", "alice123456789": "[W]"}
+    cut = "x" * 189 + "alice123456"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 189 + "[U][P]" and masked.error == "x" * 189 + "[U][P]"
+    # a start with characters no whole secret covers is still the longer secret's
+    partly = ElementState(value="x" * 190 + "alice12345", value_truncated=True)
+    assert partly.masked(secrets).value == "x" * 190 + "[W]"
