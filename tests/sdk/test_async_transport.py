@@ -14,7 +14,7 @@ import ssl
 import threading
 import time
 import warnings
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -693,6 +693,9 @@ async def test_streamed_responses_are_closed() -> None:
 # ---------------------------------------------------------------------------
 # Request paths: caller IDs stay one escaped segment on the configured server
 
+# What `ok()` answers, as `_request` decodes it.
+OkBody = dict[str, bool]
+
 
 def _id_endpoints(value: str) -> list[NotteEndpoint[BaseModel]]:
     """A hand-written and a generated endpoint built from the caller's ID `value` (no resource base path here)."""
@@ -709,11 +712,12 @@ def _id_endpoints(value: str) -> list[NotteEndpoint[BaseModel]]:
 async def test_ids_are_sent_as_one_escaped_segment(monkeypatch: pytest.MonkeyPatch) -> None:
     endpoints = _id_endpoints("../../vaults/V/card#")
 
-    def run(api: Any) -> Any:
+    def run(api: BaseClient | AsyncBaseClient) -> list[OkBody] | Awaitable[list[OkBody]]:
         if isinstance(api, AsyncBaseClient):
+            async_api = api
 
-            async def each() -> list[Any]:
-                return [await api._request(item) for item in endpoints]
+            async def each() -> list[OkBody]:
+                return [await async_api._request(item) for item in endpoints]
 
             return each()
         return [api._request(item) for item in endpoints]
@@ -728,7 +732,7 @@ async def test_ids_are_sent_as_one_escaped_segment(monkeypatch: pytest.MonkeyPat
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", ["", ".", "..", "id\n"])
 async def test_invalid_ids_send_no_request(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    def run(api: Any) -> Any:
+    def run(api: BaseClient | AsyncBaseClient) -> OkBody | Awaitable[OkBody]:
         return api._request(_id_endpoints(value)[0])
 
     result = await same(monkeypatch, sequence(ok()), run)
