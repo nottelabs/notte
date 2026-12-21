@@ -364,8 +364,10 @@ _ViewportMetrics: TypeAlias = tuple[float, float, float, float, float]
 _InputReading: TypeAlias = tuple[str, _MaskBox | None]
 _MASK_COLOR = (255, 0, 255)
 
-# Every element that can show text the vault typed: form fields and rich-text editors.
-_MASKABLE_SELECTOR = "input, textarea, [contenteditable]"
+# Every element that can show text the vault typed: form fields and rich-text editors. `:read-write` matches every
+# element the browser lets the user edit (`isContentEditable`, which the fill path checks), also without a
+# `contenteditable` attribute: the whole document under `document.designMode = "on"`, and the children of an editor.
+_MASKABLE_SELECTOR = "input, textarea, [contenteditable], :read-write"
 # The text an element shows: a form field's value, or the text content of an editable element.
 _ELEMENT_TEXT_JS = "(el => typeof el.value === 'string' ? el.value : el.textContent || '')"
 

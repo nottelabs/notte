@@ -96,6 +96,33 @@ async def test_stock_playwright_screenshot_masks_formatted_secrets(monkeypatch: 
             await browser.close()
 
 
+# An element editable through `document.designMode`, with no `contenteditable` attribute.
+DESIGN_MODE_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="design" style="{_BOX}">{NOTE}</div>
+<script>document.designMode = "on";</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_a_design_mode_document(monkeypatch: pytest.MonkeyPatch) -> None:
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(DESIGN_MODE_PAGE)
+            assert await page.locator("[contenteditable]").count() == 0
+            locators = await mask.mask(page)  # pyright: ignore[reportArgumentType]
+            assert "design" in [await locator.get_attribute("id") for locator in locators]
+
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            green, _blue, magenta = _colors(shot)
+            assert green == 0
+            assert magenta >= 200 * 25
+        finally:
+            await browser.close()
+
+
 # A form whose controls are named after the DOM properties a walk reads: they shadow the form's own properties.
 CLOBBER_PAGE = f"""<html><body style="margin:0;background:#ffffff">
 <form id="login">
