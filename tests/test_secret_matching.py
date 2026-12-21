@@ -251,3 +251,106 @@ def test_overlapping_secrets_leave_no_character_visible(secrets: dict[str, str],
 def test_secrets_that_do_not_overlap_keep_their_own_placeholders(shown: str, masked: str) -> None:
     secrets = {"abc": "<A>", "cde": "<C>", CARD: CARD_PLACEHOLDER, "1111": "<N>"}
     assert SecretMatcher(secrets).replace(shown, secrets) == masked
+
+
+@pytest.mark.parametrize(
+    ("cut", "kept"),
+    [
+        # the page grouped the digits and the 200-character cut fell inside the last group
+        ("A" * 182 + "4111 1111 1111 111", "A" * 182),
+        ("A" * 186 + "4111-1111-11", "A" * 186),
+        # the cut fell right after a separator
+        ("A" * 185 + "4111 1111 1111 ", "A" * 185),
+        # error messages collapse whitespace; dots are a separator too
+        ("x" * 140 + " card 4111.111", "x" * 140 + " card "),
+        # three characters of the secret are masked, as for an unformatted cut
+        ("x" * 196 + " 41 1", "x" * 196 + " "),
+    ],
+)
+def test_a_formatted_secret_across_the_cut_is_masked(cut: str, kept: str) -> None:
+    state = ElementState(value=cut, value_truncated=True, value_digest="d", error=cut, error_truncated=True)
+    masked = state.masked({CARD: CARD_PLACEHOLDER})
+    assert masked.value == kept + CARD_PLACEHOLDER
+    assert masked.error == kept + CARD_PLACEHOLDER
+    assert masked.value_digest is None
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        # fewer than three of its characters: they match ordinary text too often
+        "x" * 197 + " 41",
+        # not a start of the secret
+        "x" * 182 + "4111 1111 1111 112",
+    ],
+)
+def test_a_cut_value_without_a_formatted_secret_start_is_left_as_it_is(cut: str) -> None:
+    state = ElementState(value=cut, value_truncated=True)
+    assert state.masked({CARD: CARD_PLACEHOLDER}).value == cut
+
+
+def test_a_short_secret_across_the_cut_only_matches_as_typed() -> None:
+    # under four characters, a secret has no formatted spelling: `7 3 7` is ordinary text
+    state = ElementState(value="x" * 195 + "7 3 7", value_truncated=True)
+    assert state.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 195 + "7 3 7"
+    exact = ElementState(value="x" * 197 + "737", value_truncated=True)
+    assert exact.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 197 + "[CardCVVPlaceholder]"
+
+
+@pytest.mark.parametrize("cut", ["A" * 182 + "4111 1111 1111 111", "A" * 185 + "411111111111111"])
+def test_a_secret_inside_a_cut_start_does_not_break_it_up(cut: str) -> None:
+    # replacing the pin inside the card number's groups first would leave the card's other digits visible
+    secrets = {CARD: CARD_PLACEHOLDER, "1111": "{{pin}}"}
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    kept = cut[: cut.index("4")]
+    assert masked.value == kept + CARD_PLACEHOLDER and masked.error == kept + CARD_PLACEHOLDER
+
+
+def test_the_longest_cut_start_over_all_secrets_is_masked() -> None:
+    # the email's start `1.1.1` also ends the cut card number: the card's longer start is the one masked
+    secrets = {"1.1.1@example.org": "{{email}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 185 + "411111111111111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 185 + CARD_PLACEHOLDER
+
+
+def test_a_whole_secret_running_into_a_cut_start_is_masked_with_it() -> None:
+    # the code `abc4111` ends with the start of the card number cut after it: the masked end starts at the code,
+    # so no part of the code is left visible
+    secrets = {"abc4111": "{{code}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 186 + "abc4111 1111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 186 + CARD_PLACEHOLDER
+    # a secret before the cut start stays masked on its own
+    before = ElementState(value="x" * 180 + "abc4111 then 4111 11", value_truncated=True)
+    assert before.masked(secrets).value == "x" * 180 + "{{code}} then " + CARD_PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    ("cut", "kept"),
+    [
+        # every spelling `SecretMatcher` matches: other separators, full-width digits, invisible characters
+        ("A" * 182 + "4111/1111/1111/111", "A" * 182),
+        ("A" * 182 + "４１１１ １１１１ １１１１ １１１", "A" * 182),
+        ("A" * 180 + "4111\u200b1111\u200b1111\u200b111", "A" * 180),
+        ("A" * 180 + "4111 \u200b 1111 - 1111 1", "A" * 180),
+    ],
+)
+def test_every_formatted_spelling_of_a_secret_across_the_cut_is_masked(cut: str, kept: str) -> None:
+    state = ElementState(value=cut, value_truncated=True)
+    assert state.masked({CARD: CARD_PLACEHOLDER}).value == kept + CARD_PLACEHOLDER
+
+
+def test_a_cut_start_keeps_the_leading_symbols_of_the_secret() -> None:
+    secrets = {"!pass-word-2024": "{{password}}"}
+    state = ElementState(value="x" * 190 + " !pass word", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 190 + " {{password}}"
+
+
+def test_a_cut_start_that_overlaps_whole_secrets_leaves_none_of_them_visible() -> None:
+    # `abc` and `cdef` are whole, `efg` is the start of `efghij` the cut ends in: replacing the whole ones first
+    # erased the start of the cut one, and choosing between overlapping ones left `ab` or `g` visible
+    secrets = {"abc": "<A>", "cdef": "<C>", "efghij": "<E>"}
+    cut = "x" * 193 + "abcdefg"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 193 + "<E>" and masked.error == "x" * 193 + "<E>"
