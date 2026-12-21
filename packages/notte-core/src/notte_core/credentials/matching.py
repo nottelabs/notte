@@ -296,9 +296,9 @@ class SecretMatcher:
             return True
         return next(self._formatted_matches(text), None) is not None
 
-    def _spans(self, text: str, keep: Callable[[int, int], bool] | None = None) -> list[tuple[int, int, str]]:
-        """Where secrets are in `text`: non-overlapping `(start, end, secret)`, of the matches `keep(start, end)` keeps
-        (all by default).
+    def _spans(self, text: str, keep: Callable[[int, int, str], bool] | None = None) -> list[tuple[int, int, str]]:
+        """Where secrets are in `text`: non-overlapping `(start, end, secret)`, of the matches `keep(start, end, secret)`
+        keeps (all by default).
 
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
@@ -314,7 +314,7 @@ class SecretMatcher:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
-            if keep is not None and not keep(start, end):
+            if keep is not None and not keep(start, end, secret):
                 return
             candidates.append((start, end, formatted, priority[secret], secret, literal))
 
@@ -411,12 +411,20 @@ class SecretMatcher:
             offset += len(value)
         edges = {*starts, len(joined)}
 
-        def at_edges(start: int, end: int) -> bool:
-            return (start in edges or not joined[start - 1].isalnum()) and (end in edges or not joined[end].isalnum())
+        def keep(start: int, end: int, secret: str) -> bool:
+            # a match inside one value is a whole secret there: it competes with the split ones, so a split secret
+            # overlapping it never replaces a part of it that its own masking would then miss
+            if bisect_right(starts, start) == bisect_right(starts, end - 1):
+                return True
+            return (
+                secret in long_enough
+                and (start in edges or not joined[start - 1].isalnum())
+                and (end in edges or not joined[end].isalnum())
+            )
 
-        for start, end, secret in self._spans(joined, at_edges):
-            if secret not in long_enough:
-                continue
+        # A range over several values holds a split match kept above (matches inside one value never reach another):
+        # all of it is masked, with the placeholder of the widest secret in it
+        for start, end, secret in self._spans(joined, keep):
             parts: list[tuple[int, int, int]] = []
             # only the values the match covers, from the last one starting at or before it
             index = bisect_right(starts, start) - 1

@@ -540,3 +540,16 @@ def test_element_states_mask_a_secret_split_over_fields() -> None:
     assert masked["I7"] == states["I7"]
     assert masked["I8"] == states["I8"]
     assert mask_states(states, {}) == states
+
+
+def test_a_split_secret_overlapping_a_whole_secret_leaves_neither_visible() -> None:
+    from notte_core.element_state import mask_states
+
+    passphrase = "private-passphrase 482"  # pragma: allowlist secret
+    secrets = {passphrase: "[Passphrase]", MFA: "[MfaPlaceholder]"}
+    # a field holding the passphrase right after a letter, the code's last digits in the next field
+    states = {"I1": ElementState(value="x" + passphrase), "I2": ElementState(value="913")}
+    values = [state.value or "" for state in mask_states(states, secrets).values()]
+    assert not any("private" in value or "482" in value or "913" in value for value in values)
+    # a short whole secret that wins over a split one masks the split one's parts with it
+    assert SecretMatcher(["1-2-3", "3456"]).split_indices(["x1-2-3", "456"]) == {0, 1}
