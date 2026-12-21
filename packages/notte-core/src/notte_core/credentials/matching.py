@@ -47,6 +47,17 @@ def _is_content(char: str) -> bool:
     return any(part not in _NOT_CONTENT for part in _normalize_char(char, True))
 
 
+def _shows_content(text: str, covered: bytearray, start: int, end: int) -> bool:
+    """Whether `text[start:end]` has a character of a secret at a position `covered` does not mark. Only the
+    positions left uncovered are read (`bytearray.find`), so a candidate inside covered text costs one search."""
+    index = covered.find(0, start, end)
+    while index >= 0:
+        if _is_content(text[index]):
+            return True
+        index = covered.find(0, index + 1, end)
+    return False
+
+
 def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 
@@ -235,11 +246,7 @@ class SecretMatcher:
         # (the end of one secret is the start of another, `abc` and `cdef` in `abcdef`; or a spelling that bridges
         # two occurrences, `111 1` in `1111 1111`), that character would stay visible: the candidate is replaced
         # together with the winners it overlaps, by the placeholder of the widest of them.
-        extra = [
-            (start, end)
-            for start, end in left
-            if any(not covered[index] and _is_content(text[index]) for index in range(start, end))
-        ]
+        extra = [(start, end) for start, end in left if _shows_content(text, covered, start, end)]
         if not extra:
             return found
         # (start, end, rank among the winners: the widest first, None for an extra candidate)
