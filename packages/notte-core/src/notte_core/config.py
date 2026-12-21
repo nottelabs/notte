@@ -277,7 +277,7 @@ def write_private_file(path: Path, content: str) -> None:
     # Resolve the directory once for both files: mkstemp collapses a `..` after a symlinked
     # directory itself, unlike the kernel does for `path`, and would put the temp file elsewhere.
     directory = path.parent.resolve(strict=True)
-    fd, temp_name = tempfile.mkstemp(dir=directory, prefix=f".{path.name}.", suffix=".tmp")
+    fd, temp_name = tempfile.mkstemp(dir=directory, prefix=".notte-cookies.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             _ = f.write(content)

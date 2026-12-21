@@ -86,7 +86,7 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
   // put the temp file elsewhere (or at a drive root for `C:cookies.json`).
   const directory = await realpath(dirname(path));
   const target = join(directory, basename(path));
-  const temp = join(directory, `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`);
+  const temp = join(directory, `.notte-cookies.${randomBytes(6).toString('hex')}.tmp`);
   const handle = await open(temp, 'wx', 0o600);
   try {
     try {
