@@ -276,7 +276,11 @@ export class NotteClient {
         if (hop >= 10) throw new InvalidRequestError('Too many API redirects');
         const location = new URL(response.headers.get('location')!, currentUrl);
         const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-        if (location.protocol !== 'https:' && !(location.protocol === 'http:' && loopback)) {
+        // Plain HTTP only from one loopback HTTP server to another: never as a downgrade
+        // from HTTPS, where a 307/308 would replay the body in plaintext.
+        const fromLoopbackHttp = currentUrl.protocol === 'http:' &&
+          ['localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname);
+        if (location.protocol !== 'https:' && !(location.protocol === 'http:' && loopback && fromLoopbackHttp)) {
           throw new InvalidRequestError(`Refusing to follow a redirect to an insecure URL: ${location.origin}`);
         }
         if (location.username || location.password) {

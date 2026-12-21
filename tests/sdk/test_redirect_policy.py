@@ -7,13 +7,14 @@ on to the function runtime.
 
 import inspect
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Generic, TypeVar
 
 import httpx
 import pytest
 import requests
+from notte_core.types import FunctionRunResponse
 from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk._transport import AsyncSharedHttpClient, SharedHttpClient, async_http_client, http_client
 from notte_sdk.endpoints.base import AsyncBaseClient, BaseClient, NotteEndpoint
@@ -30,12 +31,15 @@ RUN_RESULT = {"function_id": "f-1", "function_run_id": "r-1", "session_id": "s-1
 
 Handler = Callable[[httpx.Request], httpx.Response]
 Client = NotteClient | AsyncNotteClient
+# What `_request` decodes from the JSON bodies these tests send.
+Body = dict[str, int]
+T = TypeVar("T")
 
 
 @dataclass
-class Exchange:
+class Exchange(Generic[T]):
     requests: list[httpx.Request] = field(default_factory=list)
-    result: Any = None
+    result: T | None = None
     error: BaseException | None = None
 
 
@@ -54,10 +58,14 @@ def kind(request: pytest.FixtureRequest) -> str:
 
 
 async def exchange(
-    kind: str, monkeypatch: pytest.MonkeyPatch, handler: Handler, call: Callable[[Client], Any], server: str = SERVER
-) -> Exchange:
+    kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+    handler: Handler,
+    call: Callable[[Client], T | Awaitable[T]],
+    server: str = SERVER,
+) -> Exchange[T]:
     """Run `call` against a client whose requests `handler` answers; record every request sent."""
-    seen = Exchange()
+    seen: Exchange[T] = Exchange()
 
     def record(request: httpx.Request) -> httpx.Response:
         _ = request.read()
@@ -82,12 +90,12 @@ async def exchange(
     return seen
 
 
-def resource(client: Client, headers: dict[str, str] | None = None) -> Any:
+def resource(client: Client, headers: dict[str, str] | None = None) -> Body | Awaitable[Body]:
     endpoint = NotteEndpoint(path="resource", response=BaseModel, method="GET")  # pyright: ignore[reportArgumentType]
     return client.functions._request(endpoint, headers=headers)  # pyright: ignore[reportPrivateUsage]
 
 
-def run_start(client: Client, stream: bool = False) -> Any:
+def run_start(client: Client, stream: bool = False) -> FunctionRunResponse | Awaitable[FunctionRunResponse]:
     return client.functions.run_start("r-1", function_id="f-1", stream=stream)
 
 
@@ -178,6 +186,18 @@ async def test_https_to_http_downgrade_of_the_runtime_handoff_is_refused(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("location", ["http://127.0.0.1:9000/invoke", "http://localhost/invoke"])
+async def test_https_to_loopback_http_downgrade_is_refused(
+    kind: str, monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    # A 307/308 would replay the body in plaintext, so loopback is no exception from HTTPS.
+    result = await exchange(kind, monkeypatch, lambda _: redirect(location), run_start)
+    assert isinstance(result.error, NotteInvalidURLError)
+    assert "insecure URL" in str(result.error)
+    assert len(result.requests) == 1
+
+
+@pytest.mark.asyncio
 async def test_plain_http_is_followed_between_loopback_servers(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.port == 8000:
@@ -230,13 +250,32 @@ async def test_a_hop_back_to_the_api_does_not_restore_its_headers(kind: str, mon
 
 
 @pytest.mark.asyncio
+async def test_cookies_stay_stripped_after_leaving_the_api(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The API sets a cookie its domain shares with the runtime. The first runtime hop drops it, and
+    # a later same-origin runtime hop must not rebuild it from the call's cookie jar.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.example.test":
+            response = redirect(f"{RUNTIME}/invoke")
+            response.headers["set-cookie"] = "session=api; Domain=example.test; Path=/; Secure"
+            return response
+        if request.url == httpx.URL(f"{RUNTIME}/invoke"):
+            return redirect(f"{RUNTIME}/again")
+        return run_response(request)
+
+    result = await exchange(kind, monkeypatch, handler, run_start)
+    assert result.error is None, result.error
+    assert [request.url.path for request in result.requests] == ["/functions/f-1/runs/r-1", "/invoke", "/again"]
+    assert all("cookie" not in request.headers for request in result.requests[1:])
+
+
+@pytest.mark.asyncio
 async def test_other_posts_never_hand_the_key_on(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.example.test":
             return redirect(f"{RUNTIME}/invoke")
         return httpx.Response(200, json={})
 
-    def create(client: Client) -> Any:
+    def create(client: Client) -> Body | Awaitable[Body]:
         endpoint = NotteEndpoint(path="f-1/runs/create", response=BaseModel, method="POST")  # pyright: ignore[reportArgumentType]
         return client.functions._request_once(endpoint, headers={"x-notte-api-key": KEY}, timeout=5)  # pyright: ignore[reportPrivateUsage]
 
@@ -263,6 +302,7 @@ async def test_function_run_hands_its_key_to_the_runtime(
 
     result = await exchange(kind, monkeypatch, handler, lambda c: run_start(c, stream=stream))
     assert result.error is None, result.error
+    assert result.result is not None
     assert result.result.result == "1"
     start, runtime = result.requests
     assert (start.method, start.url.path) == ("POST", "/functions/f-1/runs/r-1")
@@ -271,6 +311,21 @@ async def test_function_run_hands_its_key_to_the_runtime(
     assert runtime.content == start.content
     assert runtime.headers["x-notte-api-key"] == KEY
     assert [name for name in API_HEADERS if name in runtime.headers] == ["x-notte-api-key"]
+
+
+@pytest.mark.asyncio
+async def test_handoff_matches_an_escaped_api_path(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The configured API path and the request path compare in the same (escaped) form.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.example.test":
+            return redirect(f"{RUNTIME}/invoke")
+        return run_response(request)
+
+    result = await exchange(kind, monkeypatch, handler, run_start, server=f"{SERVER}/team%20one")
+    assert result.error is None, result.error
+    start, runtime = result.requests
+    assert start.url.raw_path == b"/team%20one/functions/f-1/runs/r-1"
+    assert runtime.headers["x-notte-api-key"] == KEY
 
 
 @pytest.mark.asyncio

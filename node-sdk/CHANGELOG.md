@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: no HTTPS-to-HTTP redirect, even to loopback
+
+An API redirect from HTTPS to plain HTTP now throws `InvalidRequestError` even when it points at
+`localhost`, `127.0.0.1` or `[::1]`: a 307 or 308 would resend the request body in plaintext. Plain HTTP
+is still followed from one loopback HTTP server to another for local development. Python's SDK follows
+the same rule.
+
 ## Unreleased: `session.fetch` takes a credentials mode
 
 `session.fetch(url, { credentials })` takes `'include' | 'same-origin' | 'omit'` (type

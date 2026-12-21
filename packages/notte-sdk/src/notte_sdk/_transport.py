@@ -110,8 +110,9 @@ def _is_runtime_handoff(request: httpx.Request) -> bool:
     api = httpx.URL(api_url)
     if not _same_origin(api, request.url):
         return False
-    prefix = api.path.rstrip("/") + "/functions/"
-    # The escaped path: an ID containing an encoded "/" must not change the shape.
+    # Both paths escaped: an ID containing an encoded "/" must not change the shape, and an API
+    # path such as `/team%20one` must match the request path it prefixes.
+    prefix = api.raw_path.split(b"?", 1)[0].decode("ascii").rstrip("/") + "/functions/"
     path = request.url.raw_path.split(b"?", 1)[0].decode("ascii")
     if not path.startswith(prefix):
         return False
@@ -119,27 +120,37 @@ def _is_runtime_handoff(request: httpx.Request) -> bool:
     return len(parts) == 3 and all(parts) and parts[1] == "runs" and parts[2] != "create"
 
 
-def _redirect_request(initial: httpx.Request, response: httpx.Response, hop: int) -> httpx.Request:
-    """The request that follows redirect number `hop` (from 0), with the headers it may not carry removed.
+def _is_loopback_http(url: httpx.URL) -> bool:
+    return url.scheme == "http" and _is_loopback(url)
+
+
+def _redirect_request(initial: httpx.Request, response: httpx.Response, history: list[httpx.Response]) -> httpx.Request:
+    """The request that follows `response`, after the redirects in `history`, without the headers it may not carry.
 
     Raises `NotteTooManyRedirectsError` past `MAX_REDIRECTS`, and `NotteInvalidURLError` for a
-    destination that is not HTTPS (plain HTTP is allowed on loopback only) or that has URL credentials.
+    destination that is not HTTPS (plain HTTP only from one loopback HTTP server to another, never
+    as a downgrade from HTTPS) or that has URL credentials.
     """
     request = response.next_request
     assert request is not None
+    hop = len(history)
     if hop >= MAX_REDIRECTS:
         raise NotteTooManyRedirectsError("Exceeded maximum allowed redirects.")
     url = request.url
-    if url.scheme != "https" and not (url.scheme == "http" and _is_loopback(url)):
+    issuer = response.request.url
+    if url.scheme != "https" and not (_is_loopback_http(url) and _is_loopback_http(issuer)):
         raise NotteInvalidURLError(
             f"Refusing to follow a redirect to an insecure URL: {url.scheme}://{url.netloc.decode('ascii')}"
         )
     if url.userinfo:
         raise NotteInvalidURLError("Refusing to follow a redirect containing URL credentials")
-    if not _same_origin(url, response.request.url):
+    # Once a chain has left the API's origin, the headers stay stripped on every later hop, even
+    # a same-origin one or one back to the API: httpx rebuilds `Cookie` from the call's jar on each hop.
+    chain = [*(previous.request.url for previous in history), issuer, url]
+    if any(not _same_origin(hop_url, initial.url) for hop_url in chain):
         # The runtime handoff keeps the key, only on its first hop and only to HTTPS, or between
         # loopback HTTP servers for local development.
-        secure = url.scheme == "https" or (initial.url.scheme == "http" and _is_loopback(initial.url))
+        secure = url.scheme == "https" or _is_loopback_http(initial.url)
         handoff = hop == 0 and secure and _is_runtime_handoff(initial)
         for name in _ORIGIN_BOUND_HEADERS:
             if not (handoff and name == RUNTIME_KEY_HEADER):
@@ -430,7 +441,7 @@ def _send_following(client: httpx.Client, request: httpx.Request, *, follow_redi
     history: list[httpx.Response] = []
     while follow_redirects and response.next_request is not None:
         try:
-            next_request = _redirect_request(request, response, len(history))
+            next_request = _redirect_request(request, response, history)
             # Read the redirect's body, as httpx does, so its connection returns to the pool.
             _ = response.read()
         finally:
@@ -968,7 +979,7 @@ async def _asend_following(
     history: list[httpx.Response] = []
     while follow_redirects and response.next_request is not None:
         try:
-            next_request = _redirect_request(request, response, len(history))
+            next_request = _redirect_request(request, response, history)
             _ = await response.aread()
         finally:
             await response.aclose()
