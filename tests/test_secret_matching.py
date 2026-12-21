@@ -239,6 +239,16 @@ def test_overlapping_secrets_leave_no_character_visible(secrets: dict[str, str],
     assert ElementState(value=shown, error=shown).masked(secrets) == ElementState(value=masked, error=masked)
 
 
+def test_a_separator_between_two_replaced_secrets_is_not_read_as_a_secret() -> None:
+    # `de/12` is the formatted `de12`, for which `/` is a separator: with `abcde` and `123456` replaced, only that
+    # separator is left between them, and it is no reason to replace all three as one
+    secrets = {"abcde": "<A>", "de12": "<D>", "123456": "<N>"}
+    assert SecretMatcher(secrets).replace("abcde/123456", secrets) == "<A>/<N>"
+    # a symbol the secret holds itself (`de@12` typed exactly) is part of it
+    held = {"abcde": "<A>", "de@12": "<D>", "123456": "<N>"}
+    assert SecretMatcher(held).replace("abcde@123456", held) == "<N>"
+
+
 @pytest.mark.parametrize(
     ("shown", "masked"),
     [
@@ -359,10 +369,13 @@ def test_a_cut_start_that_overlaps_whole_secrets_leaves_none_of_them_visible() -
 def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
     # `johnsmith` is the username, whole, and also the formatted start of the password `john!smith`
     secrets = {"johnsmith": "{{username}}", "john!smith": "{{password}}"}
-    cut = "x" * 191 + "johnsmith"
-    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
-    masked = state.masked(secrets)
-    assert masked.value == "x" * 191 + "{{username}}" and masked.error == "x" * 191 + "{{username}}"
+    for end in ("", " ", " - ", ".\u200b"):
+        cut = "x" * (191 - len(end)) + "johnsmith" + end
+        state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+        masked = state.masked(secrets)
+        # separators after it are not part of a secret: they stay
+        expected = "x" * (191 - len(end)) + "{{username}}" + end
+        assert masked.value == expected and masked.error == expected
     # a start of both, with no whole secret at the end: the longer secret's placeholder, as before
     longer = ElementState(value="x" * 190 + "john smi", value_truncated=True)
     assert longer.masked(secrets).value == "x" * 190 + "{{password}}"

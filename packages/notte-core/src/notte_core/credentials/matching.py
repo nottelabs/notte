@@ -42,17 +42,24 @@ _SYMBOL_SEPARATORS = frozenset(".-")
 _GAP = rf"\x00*+(?:(?> [ \x00]*+|\x01\x00*+)){{0,{MAX_SEPARATOR_GAP}}}"
 
 
-def _is_content(char: str) -> bool:
-    """Whether `char` is a letter, a digit or a symbol a secret can hold (not a separator or invisible)."""
-    return any(part not in _NOT_CONTENT for part in _normalize_char(char, True))
+def _is_content(char: str, keep_symbols: bool = True) -> bool:
+    """Whether `char` is a letter, a digit or (with `keep_symbols`) a symbol a secret can hold: not a separator,
+    whitespace or an invisible character."""
+    return any(part not in _NOT_CONTENT for part in _normalize_char(char, keep_symbols))
 
 
-def _shows_content(text: str, covered: bytearray, start: int, end: int) -> bool:
-    """Whether `text[start:end]` has a character of a secret at a position `covered` does not mark. Only the
-    positions left uncovered are read (`bytearray.find`), so a candidate inside covered text costs one search."""
+def holds_content(text: str) -> bool:
+    """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters."""
+    return any(_is_content(char) for char in text)
+
+
+def _shows_content(text: str, covered: bytearray, start: int, end: int, keep_symbols: bool) -> bool:
+    """Whether `text[start:end]` has a character of a secret at a position `covered` does not mark, as a candidate
+    matched with `keep_symbols` reads it. Only the positions left uncovered are read (`bytearray.find`), so a
+    candidate inside covered text costs one search."""
     index = covered.find(0, start, end)
     while index >= 0:
-        if _is_content(text[index]):
+        if _is_content(text[index], keep_symbols):
             return True
         index = covered.find(0, index + 1, end)
     return False
@@ -290,20 +297,23 @@ class SecretMatcher:
 
         found: list[tuple[int, int, str]] = []
         covered = bytearray(len(text))
-        left: list[tuple[int, int]] = []
-        for start, end, _formatted_match, _priority, secret in sorted(
+        # (start, end, whether symbols are content): as the candidate was matched, exactly (every symbol is the
+        # secret's) or formatted (only symbols its skeleton keeps)
+        left: list[tuple[int, int, bool]] = []
+        for start, end, formatted_match, rank, secret in sorted(
             candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[0])
         ):
             if not any(covered[start:end]):
                 covered[start:end] = b"\x01" * (end - start)
                 found.append((start, end, secret))
             else:
-                left.append((start, end))
+                how = self._formatted[rank] if formatted_match else None
+                left.append((start, end, True if how is None else how.keep_symbols))
         # A candidate left out overlaps one that won. When it holds a character of a secret that no winner covers
         # (the end of one secret is the start of another, `abc` and `cdef` in `abcdef`; or a spelling that bridges
         # two occurrences, `111 1` in `1111 1111`), that character would stay visible: the candidate is replaced
         # together with the winners it overlaps, by the placeholder of the widest of them.
-        extra = [(start, end) for start, end in left if _shows_content(text, covered, start, end)]
+        extra = [(start, end) for start, end, symbols in left if _shows_content(text, covered, start, end, symbols)]
         if not extra:
             return found
         # (start, end, rank among the winners: the widest first, None for an extra candidate)
