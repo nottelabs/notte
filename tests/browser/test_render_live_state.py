@@ -197,31 +197,8 @@ def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -
     assert "4111" not in space.model_dump_json()
 
 
-def test_a_secret_the_page_repeats_elsewhere_is_masked() -> None:
-    """A label, an attribute or a line of text that repeats what was typed shows the placeholder, in the description
-    and in the action's label and description."""
-    button = _control(
-        "button", None, [_text("Pay with 4111-1111-1111-4111")], aria_label="Card " + "x" * 50 + "4111111111114111"
-    )
-    space = build_action_space(button, secrets=CARD)
-    assert "4111" not in space.model_dump_json()
-    # masked before the attribute is cut at 60 characters, where the secret straddled the cut
-    assert space.description.endswith(
-        f'B1[:]<button aria_label="Card {"x" * 50}{{{{car...">Pay with {{{{card_number}}}}</button>'
-    )
-    [action] = space.interaction_actions
-    assert action.text_label == "Pay with {{card_number}}"
-    assert action.description is not None and "{{card_number}}" in action.description
-    # a secret that is also a tag or attribute name masks the page's text, never the markup
-    field = _control("input", ElementState(value="input"), type="text", aria_label="input")
-    tag_secret = build_action_space(field, secrets={"input": "{{username}}"})
-    assert tag_secret.description.endswith(
-        '\nI1[:]<input type="text" aria_label="{{username}}" value="{{username}}"></input>'
-    )
-    assert [a.description for a in tag_secret.interaction_actions] == [
-        '<input type="text" aria_label="{{username}}"></input>'
-    ]
-    # the vault can choose an option too: the select's value is its selected option label
+def test_a_secret_the_vault_chose_in_a_select_is_masked() -> None:
+    """The vault can choose an option too: the select's value is its selected option label."""
     expiry = _control(
         "select",
         ElementState(value="2031", options=(SelectOption(value="2031", label="2031", selected=True),)),
@@ -231,21 +208,16 @@ def test_a_secret_the_page_repeats_elsewhere_is_masked() -> None:
         _line(expiry, {"2031": "{{card_expiry_year}}"})
         == 'I1[:]<select name="exp-year" value="{{card_expiry_year}}"></select>'
     )
-    # plain text next to the controls
-    nodes: dict[str, RawNode] = {
-        "0": _element("div", "/body/div", ["1", "2"]),
-        "1": _text("Card 4111 1111 1111 4111 saved"),
-        "2": _element("button", "/body/div/button", ["3"], highlight=0),
-        "3": _text("Continue"),
-    }
-    root = build_dom_tree(_frame(nodes, "0"), url="https://example.com")
-    assert root is not None
-    assert format_node(root, [], max_len_per_attribute=60, secrets=CARD) == [
-        "_[:]Card {{card_number}} saved",
-        "B1[:]<button>Continue</button>",
-    ]
-    # without a vault, the page is rendered as it is
-    assert format_node(root, [], max_len_per_attribute=60, secrets={})[0] == "_[:]Card 4111 1111 1111 4111 saved"
+
+
+def test_text_outside_the_element_holding_a_secret_is_left_as_the_page_shows_it() -> None:
+    """Only what an element holds is masked: labels and attributes keep the page's own text (a short secret would
+    otherwise alter roles, types and unrelated words)."""
+    secrets = {"li": "{{username}}"}
+    slider = _control("div", ElementState(value="5"), [_text("Volume list")], role="slider", aria_label="li")
+    assert _line(slider, secrets).split("[:]", 1)[1] == '<div role="slider" aria_label="li">Volume list</div>'
+    space = build_action_space(slider, secrets=secrets)
+    assert [a.description for a in space.interaction_actions] == ['<div role="slider" aria_label="li"></div>']
 
 
 def test_act_shows_the_live_state_once() -> None:
