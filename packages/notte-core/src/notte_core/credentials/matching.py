@@ -22,6 +22,7 @@ text; only a text with a character that expands (a ligature, a Hangul syllable) 
 import re
 import unicodedata
 from array import array
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple
@@ -417,10 +418,14 @@ class SecretMatcher:
             if secret not in long_enough:
                 continue
             parts: list[tuple[int, int, int]] = []
-            for index, (value, value_start) in enumerate(zip(values, starts)):
-                part_start, part_end = max(start, value_start), min(end, value_start + len(value))
+            # only the values the match covers, from the last one starting at or before it
+            index = bisect_right(starts, start) - 1
+            while index < len(values) and starts[index] < end:
+                value_start = starts[index]
+                part_start, part_end = max(start, value_start), min(end, value_start + len(values[index]))
                 if part_start < part_end and holds_content(joined[part_start:part_end]):
                     parts.append((index, part_start - value_start, part_end - value_start))
+                index += 1
             if len(parts) >= 2:
                 for index, part_start, part_end in parts:
                     found[index].append((part_start, part_end, secret))
