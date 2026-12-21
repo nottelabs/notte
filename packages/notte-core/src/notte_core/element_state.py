@@ -19,6 +19,7 @@ from notte_core.credentials.matching import (
     SecretMatcher,
     formatted_keeps_symbols,
     formatted_prefix,
+    formatted_skeleton_size,
     formatted_start_length,
     formatted_suffix,
     holds_content,
@@ -185,7 +186,11 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
             prefix, suffix = formatted_prefix(cut_secret), formatted_suffix(cut_secret)
             if prefix and text.startswith(prefix, start):
                 own_end = start + len(prefix)
-            own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
+            # its trailing symbols come only after all of it: `?` after `alice` is not the start of `aliceX??`'s
+            keep = formatted_keeps_symbols(cut_secret) is not False
+            matched = sum(holds_content(char, keep) for char in text[own_end:])
+            if matched >= formatted_skeleton_size(cut_secret):
+                own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
         if not any(
             not covered[index]
             and (
