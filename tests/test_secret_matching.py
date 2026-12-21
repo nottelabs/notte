@@ -220,6 +220,58 @@ def test_a_hangul_secret_does_not_match_other_syllables_with_the_same_initials()
 
 
 @pytest.mark.parametrize(
+    ("secrets", "shown", "masked"),
+    [
+        # the end of one secret is the start of the next: replacing only the widest one left `ab` and `hij` visible
+        ({"abc": "<A>", "cdefg": "<C>", "ghij": "<G>"}, "x abcdefghij y", "x <C> y"),
+        ({"abc": "<A>", "cdef": "<C>"}, "abcdef", "<C>"),
+        # two occurrences of one secret that overlap
+        ({"aaa": "<P>"}, "aaaa", "<P>"),
+        # as the page formatted it: `jane4111` ends with the start of the card number shown after it
+        ({"jane4111": "<U>", CARD: CARD_PLACEHOLDER}, "jane4111 1111 1111 1111", CARD_PLACEHOLDER),
+        # a spelling that bridges two occurrences (`111 1`) is wider than each: alone it left `1` and `111` visible
+        ({"1111": "<N>"}, "pin 1111 1111", "pin <N>"),
+        ({"1111": "<N>"}, "codes 1111-1111.", "codes <N>."),
+    ],
+)
+def test_overlapping_secrets_leave_no_character_visible(secrets: dict[str, str], shown: str, masked: str) -> None:
+    assert SecretMatcher(secrets).replace(shown, secrets) == masked
+    assert ElementState(value=shown, error=shown).masked(secrets) == ElementState(value=masked, error=masked)
+
+
+def test_a_separator_between_two_replaced_secrets_is_not_read_as_a_secret() -> None:
+    # `de/12` is the formatted `de12`, for which `/` is a separator: with `abcde` and `123456` replaced, only that
+    # separator is left between them, and it is no reason to replace all three as one
+    secrets = {"abcde": "<A>", "de12": "<D>", "123456": "<N>"}
+    assert SecretMatcher(secrets).replace("abcde/123456", secrets) == "<A>/<N>"
+    # still a separator when the secret also starts with `/`: its own symbols count only where they matched
+    leading = {"abcde": "<A>", "/de12": "<D>", "123456": "<N>"}
+    assert SecretMatcher(leading).replace("abcde/123456", leading) == "<A>/<N>"
+    # a symbol the secret holds itself, typed exactly, is part of it: `.` and `-` too, full-width ones as well
+    for symbol in "@.-\uff0e\uff0d":
+        held = {"abcde": "<A>", f"de{symbol}12": "<D>", "123456": "<N>"}
+        assert SecretMatcher(held).replace(f"abcde{symbol}123456", held) == "<N>"
+    # as are the secret's own leading and trailing symbols around its formatted spelling: `?` of `!abcd?` (the `!`
+    # before `x` is not part of it, `x` is between them)
+    own = {"xabcd": "<X>", "!abcd?": "<B>"}
+    assert SecretMatcher(own).replace("!xabcd?", own) == "!<X>"
+
+
+@pytest.mark.parametrize(
+    ("shown", "masked"),
+    [
+        # secrets next to each other, a secret inside another one and secrets apart keep their own placeholders
+        ("abc cde abccde", "<A> <C> <A><C>"),
+        ("pay 4111 1111 1111 1111 pin 1111", f"pay {CARD_PLACEHOLDER} pin <N>"),
+        ("1111 and 1111", "<N> and <N>"),
+    ],
+)
+def test_secrets_that_do_not_overlap_keep_their_own_placeholders(shown: str, masked: str) -> None:
+    secrets = {"abc": "<A>", "cde": "<C>", CARD: CARD_PLACEHOLDER, "1111": "<N>"}
+    assert SecretMatcher(secrets).replace(shown, secrets) == masked
+
+
+@pytest.mark.parametrize(
     ("cut", "kept"),
     [
         # the page grouped the digits and the 200-character cut fell inside the last group
@@ -310,6 +362,19 @@ def test_a_cut_start_keeps_the_leading_symbols_of_the_secret() -> None:
     secrets = {"!pass-word-2024": "{{password}}"}
     state = ElementState(value="x" * 190 + " !pass word", value_truncated=True)
     assert state.masked(secrets).value == "x" * 190 + " {{password}}"
+
+
+def test_a_cut_start_that_overlaps_whole_secrets_leaves_none_of_them_visible() -> None:
+    # `abc` and `cdef` are whole, `efg` is the start of `efghij` the cut ends in: replacing the whole ones first
+    # erased the start of the cut one, and choosing between overlapping ones left `ab` or `g` visible
+    secrets = {"abc": "<A>", "cdef": "<C>", "efghij": "<E>"}
+    cut = "x" * 193 + "abcdefg"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 193 + "<E>" and masked.error == "x" * 193 + "<E>"
+    # the same chain with the cut secret as long as the whole ones
+    chain = {"abc": "<A>", "cdef": "<C>", "efgh": "<E>"}
+    assert ElementState(value=cut, value_truncated=True).masked(chain).value == "x" * 193 + "<E>"
 
 
 def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
