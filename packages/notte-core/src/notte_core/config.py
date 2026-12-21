@@ -249,8 +249,13 @@ def create_or_append_cookies_to_file(cookie_file: Path, cookies: list[CookieDict
     logger.info(f"🍪 Automatically saving cookies to {cookie_file}")
     _refuse_symlink(cookie_file)
     existing: list[CookieDict] = []
-    if cookie_file.exists():
-        with cookie_file.open("r", encoding="utf-8") as f:
+    try:
+        # O_NOFOLLOW: a symlink swapped in after the check above is refused, not read.
+        fd = os.open(cookie_file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        pass
+    else:
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
             existing = json.load(f)
     merged = {_cookie_identity(cookie): cookie for cookie in [*existing, *cookies]}
     write_private_file(cookie_file, json.dumps(list(merged.values())))
@@ -271,7 +276,7 @@ def write_private_file(path: Path, content: str) -> None:
     _refuse_symlink(path)
     # Resolve the directory once for both files: mkstemp collapses a `..` after a symlinked
     # directory itself, unlike the kernel does for `path`, and would put the temp file elsewhere.
-    directory = path.parent.resolve()
+    directory = path.parent.resolve(strict=True)
     fd, temp_name = tempfile.mkstemp(dir=directory, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

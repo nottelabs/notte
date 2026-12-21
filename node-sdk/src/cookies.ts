@@ -3,6 +3,7 @@
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
 import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
 import { lstat, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Cookie } from '@/lib/client/types.gen';
@@ -10,7 +11,11 @@ import { InvalidRequestError } from '@/errors';
 
 /** Read a JSON cookie file (a list of cookies, like `session.getCookies()` returns). */
 export async function readCookiesFile(cookieFile: string): Promise<Cookie[]> {
-  const cookies: unknown = JSON.parse(await readFile(cookieFile, 'utf-8'));
+  return parseCookies(cookieFile, await readFile(cookieFile, 'utf-8'));
+}
+
+function parseCookies(cookieFile: string, text: string): Cookie[] {
+  const cookies: unknown = JSON.parse(text);
   if (!Array.isArray(cookies)) {
     throw new InvalidRequestError(`Cookie file ${cookieFile} must contain a JSON list of cookies`);
   }
@@ -37,7 +42,9 @@ export async function createOrAppendCookiesToFile(cookieFile: string, cookies: C
     await refuseSymlink(cookieFile);
     let existing: Cookie[] = [];
     try {
-      existing = await readCookiesFile(cookieFile);
+      // O_NOFOLLOW: a symlink swapped in after the check above is refused, not read.
+      const flag = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+      existing = parseCookies(cookieFile, await readFile(cookieFile, { encoding: 'utf-8', flag }));
     } catch (error) {
       if (!isNotFound(error)) {
         throw error;
