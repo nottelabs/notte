@@ -354,3 +354,15 @@ def test_a_cut_start_that_overlaps_whole_secrets_leaves_none_of_them_visible() -
     state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
     masked = state.masked(secrets)
     assert masked.value == "x" * 193 + "<E>" and masked.error == "x" * 193 + "<E>"
+
+
+def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
+    # `johnsmith` is the username, whole, and also the formatted start of the password `john!smith`
+    secrets = {"johnsmith": "{{username}}", "john!smith": "{{password}}"}
+    cut = "x" * 191 + "johnsmith"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 191 + "{{username}}" and masked.error == "x" * 191 + "{{username}}"
+    # a start of both, with no whole secret at the end: the longer secret's placeholder, as before
+    longer = ElementState(value="x" * 190 + "john smi", value_truncated=True)
+    assert longer.masked(secrets).value == "x" * 190 + "{{password}}"

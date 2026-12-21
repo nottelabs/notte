@@ -163,8 +163,13 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
     if cut_secret is None:
         return matcher.replace(text, secrets)
     start = len(text) - length
+    spans = matcher.spans(text)
+    # a whole secret that already covers the end is replaced as a whole, with its own placeholder (a username the
+    # text holds exactly, not the password whose formatted start it also is)
+    if any(match_start <= start and match_end == len(text) for match_start, match_end in spans):
+        return matcher.replace(text, secrets)
     # a whole secret that runs into the masked end is masked with it, not split in two
-    for match_start, match_end in matcher.spans(text):
+    for match_start, match_end in spans:
         if match_start < start < match_end:
             start = match_start
     return matcher.replace(text[:start], secrets) + secrets[cut_secret]
