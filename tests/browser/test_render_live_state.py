@@ -211,7 +211,7 @@ async def test_a_typed_password_or_vault_credential_never_appears_in_the_descrip
 
     from tests.mock.mock_vault import MockVault
 
-    url = "http://private.test/"
+    url = "https://private.test/"
     credentials = {"email": "real-user@example.com", "password": "s3cr3t-pw"}  # pragma: allowlist secret
     async with NotteSession(headless=True) as session:
         page = session.window.page

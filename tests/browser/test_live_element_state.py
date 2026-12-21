@@ -240,7 +240,7 @@ async def test_observation_carries_the_live_state_and_fingerprint(session: Notte
     assert any(state.value == "typed" for state in (obs.element_states or {}).values())
 
 
-VAULT_URL = "http://vault.test/"
+VAULT_URL = "https://vault.test/"
 VAULT_PAGE = """<html><body><form>
 <input id="email" type="email" name="email">
 <input id="user" name="username">
