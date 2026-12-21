@@ -40,7 +40,7 @@ from notte_core.logging import logger
 from notte_core.profiling import profiler
 from notte_core.schema import TResponseFormat
 from notte_core.snapshot import BrowserSnapshot
-from notte_core.url import get_root_domain
+from notte_core.url import get_root_domain, url_host
 
 
 class Credential(BaseModel):
@@ -121,10 +121,12 @@ def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
     pages on localhost, a loopback address or a literal IP address (local development, intranet appliances)
     are still filled. Card fields are not checked here.
     """
-    parsed = urlparse(page_url.strip())
-    if parsed.scheme.lower() != "http":
+    if urlsplit(page_url.strip()).scheme.lower() != "http":
         return
-    host = parsed.hostname or ""
+    # the host the browser loads the page from: `http://evil.com\\@localhost/` is on `evil.com`
+    host = url_host(page_url) or ""
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
     if _is_local_host(host):
         return
     raise InsecurePageCredentialError(cred_key, host)

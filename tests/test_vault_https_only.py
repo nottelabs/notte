@@ -74,6 +74,19 @@ def test_form_fill_refused_on_http_public_host() -> None:
     assert vault.lookups == 0
 
 
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [("http://evil.com\\@localhost/login", "evil.com"), ("http://evil.com\\@127.0.0.1/", "evil.com")],
+)
+def test_http_host_is_read_like_a_browser(url: str, host: str) -> None:
+    # a naive parser reads the host after the `@`; a browser loads this page from the host before the `\\`
+    vault = CountingVault()
+    with pytest.raises(InsecurePageCredentialError) as exc_info:
+        _ = _fill(vault, EMAIL, url, EMPTY_ATTRS)
+    assert exc_info.value.host == host
+    assert vault.lookups == 0
+
+
 @pytest.mark.parametrize("url", ["https://example.com/login", "https://intranet.corp:8443/"])
 def test_login_credentials_filled_on_https(url: str) -> None:
     vault = CountingVault()
