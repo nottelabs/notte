@@ -113,7 +113,8 @@ async def test_stock_playwright_screenshot_masks_a_design_mode_document(monkeypa
             await page.set_content(DESIGN_MODE_PAGE)
             assert await page.locator("[contenteditable]").count() == 0
             locators = await mask.mask(page)  # pyright: ignore[reportArgumentType]
-            assert "design" in [await locator.get_attribute("id") for locator in locators]
+            # the whole document is the editor
+            assert [await locator.evaluate("el => el === document.documentElement") for locator in locators] == [True]
 
             shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
             green, _blue, magenta = _colors(shot)
@@ -227,6 +228,38 @@ async def test_stock_playwright_screenshot_mask_stops_at_a_scrolled_editor_box(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_PAGE)
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+# The secret is in a child paragraph of a scrolled editor, hidden below its box where the control below it is.
+SCROLLED_CHILD_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="editor" contenteditable="true" style="display:block;margin:4px;width:220px;height:60px;border:0;padding:0;
+  overflow:auto;color:#00ff00;background:#00ff00;font-size:12px;line-height:20px">
+{'<p style="margin:0">more</p>' * 3}<p id="hidden" style="margin:0">{NOTE}</p>{'<p style="margin:0">more</p>' * 20}
+</div>
+<div id="below" style="{_KEEP}"></div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_of_a_child_paragraph_stops_at_its_editor_box(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SCROLLED_CHILD_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    assert [await locator.get_attribute("id") for locator in await mask.mask(page)] == ["editor"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, _magenta = _colors(shot)
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_mask_of_a_child_paragraph_stops_at_its_editor_box(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_CHILD_PAGE)
     assert green == 0
     assert blue >= 200 * 25
 

@@ -142,8 +142,9 @@ async def test_vault_secret_typed_into_a_design_mode_document_is_masked() -> Non
         assert result.success
         assert SECRET_PASSWORD in (await page.locator("#pw").text_content() or "")
 
+        # the whole document is the editor
         masked = await mask.mask(page)
-        assert "pw" in [await locator.get_attribute("id") for locator in masked]
+        assert [await locator.evaluate("el => el === document.documentElement") for locator in masked] == [True]
 
         # The whole document is the editor, so it is painted over, `#pw` with it.
         screenshot = await session.ascreenshot()
