@@ -15,6 +15,8 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from notte_core.credentials.matching import SecretMatcher
+
 
 class SelectOption(BaseModel):
     """One `<option>` of a `<select>`: the value submitted and the label shown."""
@@ -100,20 +102,18 @@ class ElementState(BaseModel):
 
     def masked(self, secrets: Mapping[str, str]) -> "ElementState":
         """A copy with every occurrence of a secret (`secrets` maps a value to its placeholder, e.g. a vault's
-        replacement map) replaced in the field value: what the vault typed into the element.
+        replacement map) replaced in the field value: what the vault typed into the element. A secret the page
+        reformatted (spaces, dashes or dots added or removed, see `SecretMatcher`) is replaced too.
 
         Select options are left as they are: they are the page's own content (already in the rendered
         description), and their values identify the option to select, so they must stay exact."""
         literals = sorted((s for s in secrets if s), key=len, reverse=True)
         if not literals:
             return self
+        matcher = SecretMatcher(literals)
 
         def mask(text: str | None) -> str | None:
-            if text is None:
-                return None
-            for literal in literals:
-                text = text.replace(literal, secrets[literal])
-            return text
+            return None if text is None else matcher.replace(text, secrets)
 
         value = mask(self.value)
         # an error message can repeat what was typed ("'x@y' is not a valid email")

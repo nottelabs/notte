@@ -24,6 +24,7 @@ from notte_core.credentials.base import (
     normalize_origin,
     validate_credential_frame_origins,
 )
+from notte_core.credentials.matching import SecretMatcher
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import CrossOriginCredentialError
 from notte_core.snapshot import BrowserSnapshot
@@ -363,34 +364,132 @@ _ViewportMetrics: TypeAlias = tuple[float, float, float, float, float]
 _InputReading: TypeAlias = tuple[str, _MaskBox | None]
 _MASK_COLOR = (255, 0, 255)
 
+# Every element that can show text the vault typed: form fields and rich-text editors.
+_MASKABLE_SELECTOR = "input, textarea, [contenteditable]"
+# The text an element shows: a form field's value, or the text content of an editable element.
+_ELEMENT_TEXT_JS = "(el => typeof el.value === 'string' ? el.value : el.textContent || '')"
+
 _EVAL_ALL_READ_INPUTS_JS = (
     "elements => elements.map(el => {"
     " const r = el.getBoundingClientRect();"
-    " return [typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height];"
+    f" return [{_ELEMENT_TEXT_JS}(el), r.left, r.top, r.width, r.height];"
     "})"
 )
 
-# Breadth-first per root (light-DOM inputs first, then open shadow roots) to match Playwright's CSS selector order.
-_SNAP_FRAME_HELPER_JS = """const snapFrame = () => {
-    if (!document) return { inputs: [], frames: [], viewport: null, roots: [], key: '' };
+# The extent of the text an editable element renders, in viewport coordinates, or null when it renders none. Its text can
+# overflow its box (`overflow: visible`), so the extent can be larger than the box. On each axis where the element
+# clips its own overflow (`hidden`, `auto`, `scroll`, `clip`), the extent is cut to its box, so a scrolled editor's
+# hidden text does not cover the page around it. That is skipped when the editor holds positioned content
+# (`absolute`, `fixed`), which can escape its clip. Ancestors' clips are never applied: positioned content escapes them
+# too, so a larger mask is kept. Reads go through the prototypes: a `<form>`'s named controls shadow its own
+# properties and methods.
+_VISIBLE_TEXT_EXTENT_JS = """const visibleTextExtent = (el) => {
+        const range = document.createRange();
+        Range.prototype.selectNodeContents.call(range, el);
+        const t = Range.prototype.getBoundingClientRect.call(range);
+        if (!(t.width > 0 && t.height > 0)) return null;
+        let left = t.left, top = t.top, right = t.right, bottom = t.bottom;
+        const style = getComputedStyle(el);
+        const clipsX = style.overflowX !== 'visible';
+        const clipsY = style.overflowY !== 'visible';
+        if (clipsX || clipsY) {
+            let escapes = false;
+            for (const d of Element.prototype.querySelectorAll.call(el, '*')) {
+                const position = getComputedStyle(d).position;
+                if (position === 'absolute' || position === 'fixed') {
+                    escapes = true;
+                    break;
+                }
+            }
+            if (!escapes) {
+                const box = Element.prototype.getBoundingClientRect.call(el);
+                if (clipsX) {
+                    left = Math.max(left, box.left);
+                    right = Math.min(right, box.right);
+                }
+                if (clipsY) {
+                    top = Math.max(top, box.top);
+                    bottom = Math.min(bottom, box.bottom);
+                }
+            }
+        }
+        return right > left && bottom > top ? [left, top, right, bottom] : null;
+    };"""
+
+# DOM reads the page cannot redirect: a `<form>` exposes its controls as properties named after their `name` or `id`,
+# and they win over its own properties and methods, also in an isolated world (`<input name="firstElementChild">` makes
+# `form.firstElementChild` that input). Every read below goes through the prototype that defines it, as
+# `js/buildDomNode.js` does.
+_NATIVE_DOM_JS = (
+    _VISIBLE_TEXT_EXTENT_JS
+    + """
+    const nativeGetter = (proto, name) => {
+        const get = Object.getOwnPropertyDescriptor(proto, name).get;
+        return (node) => get.call(node);
+    };
+    const firstElementChildOf = nativeGetter(Element.prototype, 'firstElementChild');
+    const nextElementSiblingOf = nativeGetter(Element.prototype, 'nextElementSibling');
+    const fragmentFirstElementChildOf = nativeGetter(DocumentFragment.prototype, 'firstElementChild');
+    const shadowRootOf = nativeGetter(Element.prototype, 'shadowRoot');
+    const documentElementOf = nativeGetter(Document.prototype, 'documentElement');
+    const textContentOf = nativeGetter(Node.prototype, 'textContent');
+    const inputValueOf = nativeGetter(HTMLInputElement.prototype, 'value');
+    const textareaValueOf = nativeGetter(HTMLTextAreaElement.prototype, 'value');
+    const matches = (el, selector) => Element.prototype.matches.call(el, selector);
+    const rectOf = (el) => Element.prototype.getBoundingClientRect.call(el);
+    // The text an element shows: a form field's value, or the text content of an editable element.
+    const elementText = (el) => {
+        if (el instanceof HTMLInputElement) return inputValueOf(el);
+        if (el instanceof HTMLTextAreaElement) return textareaValueOf(el);
+        return textContentOf(el) || '';
+    };
+    // Where an element shows its text. A form field clips its text to its box; the text of an editable element can
+    // overflow it (`overflow: visible`), so its box is grown to the extent of the text it renders.
+    const textBox = (el) => {
+        const r = rectOf(el);
+        let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+        if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
+            const t = visibleTextExtent(el);
+            if (t) {
+                left = Math.min(left, t[0]);
+                top = Math.min(top, t[1]);
+                right = Math.max(right, t[2]);
+                bottom = Math.max(bottom, t[3]);
+            }
+        }
+        return [left, top, right - left, bottom - top];
+    };"""
+)
+
+# Playwright returns the matches of a selector list (`_MASKABLE_SELECTOR`) in DOM order, a shadow host's light-DOM
+# children before its open shadow root's (its `sortInDOMOrder`). Walk the same order so `locator(...).nth(i)` is the
+# i-th reading.
+_SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
+    if (!document) return {{ inputs: [], frames: [], viewport: null, roots: [], key: '' }};
+    {_NATIVE_DOM_JS}
     const inputs = [];
     const frames = [];
-    const roots = [];
-    const visit = (root) => {
-        roots.push(root);
-        for (const el of root.querySelectorAll('input')) {
-            const r = el.getBoundingClientRect();
-            inputs.push([typeof el.value === 'string' ? el.value : '', r.left, r.top, r.width, r.height]);
-        }
-        for (const el of root.querySelectorAll('iframe, frame')) {
-            const r = el.getBoundingClientRect();
+    const roots = [document];
+    const root = documentElementOf(document);
+    const stack = root ? [root] : [];
+    while (stack.length > 0) {{
+        const el = stack.pop();
+        if (matches(el, '{_MASKABLE_SELECTOR}')) {{
+            inputs.push([elementText(el), ...textBox(el)]);
+        }}
+        if (matches(el, 'iframe, frame')) {{
+            const r = rectOf(el);
             frames.push([r.left, r.top, r.width, r.height]);
-        }
-        for (const el of root.querySelectorAll('*')) {
-            if (el.shadowRoot) visit(el.shadowRoot);
-        }
-    };
-    visit(document);
+        }}
+        const children = [];
+        for (let c = firstElementChildOf(el); c; c = nextElementSiblingOf(c)) children.push(c);
+        const shadow = shadowRootOf(el);
+        if (shadow) {{
+            roots.push(shadow);
+            for (let c = fragmentFirstElementChildOf(shadow); c; c = nextElementSiblingOf(c)) children.push(c);
+        }}
+        for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }}
     const vv = window.visualViewport;
     const viewport = [
         window.innerWidth,
@@ -399,8 +498,8 @@ _SNAP_FRAME_HELPER_JS = """const snapFrame = () => {
         vv ? vv.offsetTop : 0,
         vv ? vv.scale : 1,
     ];
-    return { inputs, frames, viewport, roots, key: JSON.stringify([inputs, frames, viewport]) };
-};"""
+    return {{ inputs, frames, viewport, roots, key: JSON.stringify([inputs, frames, viewport]) }};
+}};"""
 
 _ISOLATED_READ_FRAME_JS = f"""(() => {{
     {_SNAP_FRAME_HELPER_JS}
@@ -420,11 +519,12 @@ def _start_watch_js(token: str) -> str:
         const cur = snapFrame();
         if (cur.key !== state.key) state.changed = true;
     }};
+    const trackedSelector = '{_MASKABLE_SELECTOR}, iframe, frame';
     const hasTrackedNode = (node) => {{
-        if (!node || node.nodeType !== 1) return false;
-        const tag = node.tagName ? node.tagName.toLowerCase() : '';
-        if (tag === 'input' || tag === 'iframe' || tag === 'frame') return true;
-        return Boolean(node.querySelector && node.querySelector('input, iframe, frame'));
+        if (!(node instanceof Element)) return false;
+        // through `Element.prototype`: a form's named controls shadow its own methods
+        if (Element.prototype.matches.call(node, trackedSelector)) return true;
+        return Element.prototype.querySelector.call(node, trackedSelector) !== null;
     }};
     if (typeof MutationObserver === 'function') {{
         const mo = new MutationObserver((records) => {{
@@ -438,14 +538,14 @@ def _start_watch_js(token: str) -> str:
         }});
         for (const r of initial.roots) {{
             const target = r === document ? document.documentElement : r;
-            if (target) mo.observe(target, {{ attributes: true, childList: true, subtree: true }});
+            if (target) mo.observe(target, {{ attributes: true, characterData: true, childList: true, subtree: true }});
         }}
         state.observers.push(mo);
     }}
     if (typeof ResizeObserver === 'function') {{
         const ro = new ResizeObserver(() => check());
         for (const r of initial.roots) {{
-            for (const el of r.querySelectorAll('input, iframe, frame')) ro.observe(el);
+            for (const el of r.querySelectorAll('{_MASKABLE_SELECTOR}, iframe, frame')) ro.observe(el);
         }}
         if (document.documentElement) ro.observe(document.documentElement);
         state.observers.push(ro);
@@ -661,6 +761,43 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
+# Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods. This
+# runs in the page's world, which can also break the prototypes: then the element's own box is kept.
+_TEXT_EXTENT_JS = f"""el => {{
+    try {{
+        {_VISIBLE_TEXT_EXTENT_JS}
+        const t = visibleTextExtent(el);
+        if (!t) return [0, 0, 0, 0];
+        const r = Element.prototype.getBoundingClientRect.call(el);
+        return [t[0] - r.left, t[1] - r.top, t[2] - t[0], t[3] - t[1]];
+    }} catch (_e) {{
+        return [0, 0, 0, 0];
+    }}
+}}"""
+
+
+async def _grow_to_text_extent(
+    handle: ElementHandle, x: float, y: float, width: float, height: float
+) -> tuple[float, float, float, float]:
+    """Grow an editable element's box (page coordinates) to the text it renders outside it (`overflow: visible`).
+
+    The text extent is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
+    page can only change what that measurement reports, and the result is the union with the driver's box, so the
+    mask never shrinks below the element.
+    """
+    raw = cast(_JsonValue, await handle.evaluate(_TEXT_EXTENT_JS))
+    if not isinstance(raw, list) or len(raw) != 4:
+        raise Error("Malformed text extent while scanning for screenshot masking")
+    dx, dy, text_width, text_height = (_finite_number(v) for v in raw)
+    if text_width <= 0 or text_height <= 0:
+        return x, y, width, height
+    left = min(x, x + dx)
+    top = min(y, y + dy)
+    right = max(x + width, x + dx + text_width)
+    bottom = max(y + height, y + dy + text_height)
+    return left, top, right - left, bottom - top
+
+
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
     """Trusted utility-world read for non-Chromium stock Playwright (e.g. Firefox without CDP).
 
@@ -670,9 +807,15 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
     handles: list[ElementHandle] = []
     readings: list[_InputReading] = []
     try:
-        handles = await frame.locator("input").element_handles()
+        handles = await frame.locator(_MASKABLE_SELECTOR).element_handles()
         for handle in handles:
-            val = await handle.input_value()
+            editable = False
+            try:
+                val = await handle.input_value()
+            except _DRIVER_ERRORS:
+                # not a form field: an editable element, whose text the utility world reads
+                val = await handle.text_content() or ""
+                editable = True
             raw_box = await handle.bounding_box()
             if raw_box is not None:
                 x = _finite_number(raw_box["x"])
@@ -681,6 +824,8 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 height = _finite_number(raw_box["height"])
                 if width < 0 or height < 0:
                     raise Error("Negative input dimensions while scanning for screenshot masking")
+                if editable:
+                    x, y, width, height = await _grow_to_text_extent(handle, x, y, width, height)
                 box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
             else:
                 box = None
@@ -706,7 +851,7 @@ async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Viewpo
         readings, viewport, _ = _parse_frame_payload(raw_payload, top_frame=frame.parent_frame is None)
         return readings, viewport, False
     # Test doubles without a Playwright/Patchright driver module.
-    raw: _JsonValue = await frame.locator("input").evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
+    raw: _JsonValue = await frame.locator(_MASKABLE_SELECTOR).evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
     return _parse_input_readings(raw), None, False
 
 
@@ -937,7 +1082,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
     async def _scan_secret_boxes(
         self,
         page: Page,
-        hidden_values: set[str],
+        secrets: SecretMatcher,
         *,
         start_watches: bool = False,
         active_watches: dict[Frame, _FrameWatchHandle] | None = None,
@@ -978,11 +1123,11 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     if frame.parent_frame is None:
                         main_viewport = viewport
                         for val, box in inputs:
-                            if val in hidden_values and box is not None:
+                            if box is not None and secrets.contains_secret(val):
                                 boxes.append(box)
                     else:
                         child_frames.add(frame)
-                        if any(val in hidden_values for val, _ in inputs):
+                        if any(secrets.contains_secret(val) for val, _ in inputs):
                             iframe_box = await self._collect_iframe_box(frame, masked_top_iframes)
                             if iframe_box is not None:
                                 boxes.append(iframe_box)
@@ -997,8 +1142,8 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
-        hidden_values = set(self.vault.get_replacement_map())
-        if len(hidden_values) == 0:
+        secrets = SecretMatcher(self.vault.get_replacement_map())
+        if not secrets:
             return []
 
         locators: list[Locator] = []
@@ -1007,7 +1152,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                 for frame in page.frames:
                     if frame.parent_frame is not None and frame.is_detached():
                         continue
-                    input_locator = frame.locator("input")
+                    input_locator = frame.locator(_MASKABLE_SELECTOR)
                     try:
                         # Passive isolated-world read: no DOM mutations, no target-marker events, no secrets in JS.
                         inputs, _viewport, ambiguous = await _read_frame_inputs(frame)
@@ -1018,11 +1163,11 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                             continue
                         raise
                     if ambiguous:
-                        if any(val in hidden_values for val, _ in inputs):
+                        if any(secrets.contains_secret(val) for val, _ in inputs):
                             locators.append(input_locator)
                     else:
                         locators.extend(
-                            input_locator.nth(i) for i, (val, _) in enumerate(inputs) if val in hidden_values
+                            input_locator.nth(i) for i, (val, _) in enumerate(inputs) if secrets.contains_secret(val)
                         )
         except TimeoutError as exc:
             raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
@@ -1034,20 +1179,20 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
         page: Page,
         take_screenshot: Callable[[list[Locator]], Awaitable[bytes]],
     ) -> bytes:
-        hidden_values = set(self.vault.get_replacement_map())
-        if len(hidden_values) == 0:
+        secrets = SecretMatcher(self.vault.get_replacement_map())
+        if not secrets:
             return await take_screenshot([])
 
         active_watches: dict[Frame, _FrameWatchHandle] = {}
         try:
             pre_boxes, pre_children, pre_vp, _ = await self._scan_secret_boxes(
-                page, hidden_values, start_watches=True, active_watches=active_watches
+                page, secrets, start_watches=True, active_watches=active_watches
             )
             # Paint pixel masks in Python rather than injecting Playwright DOM overlays so neither the main document
             # nor any child frame can observe a vault-match oracle.
             raw_bytes = await take_screenshot([])
             post_boxes, post_children, post_vp, transient_change = await self._scan_secret_boxes(
-                page, hidden_values, active_watches=active_watches
+                page, secrets, active_watches=active_watches
             )
             # Any watch left in `active_watches` belonged to a frame that detached during capture.
             detached_during_capture = bool(active_watches)

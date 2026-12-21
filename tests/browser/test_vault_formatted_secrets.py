@@ -1,0 +1,301 @@
+"""Screenshots and observations hide a vault secret the page reformatted, and the secret in a textarea or an
+editable element, not only an `<input>` holding it exactly."""
+
+from collections.abc import AsyncIterator
+from io import BytesIO
+
+import pytest
+import pytest_asyncio
+from notte_browser.driver import Page
+from notte_browser.session import NotteSession
+from notte_browser.vault import VaultSecretsScreenshotMask, _grow_to_text_extent  # pyright: ignore[reportPrivateUsage]
+from PIL import Image
+from playwright.async_api import async_playwright as stock_async_playwright
+
+from tests.mock.mock_vault import MockVault
+
+CARD = "4111111111111111"
+CARD_PLACEHOLDER = "[CardNumberPlaceholder]"
+NOTE = "s3cr3t-recovery-phrase"  # pragma: allowlist secret
+SECRETS = {CARD: CARD_PLACEHOLDER, NOTE: "{{note}}"}
+
+_BOX = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#00ff00;color:#00ff00;font-size:12px"
+# Masked elements are green: the mask paints them magenta. Unrelated values are blue and stay visible.
+_KEEP = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#0000ff;color:#0000ff;font-size:12px"
+PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="host"></div>
+<div id="rich" contenteditable="true" style="{_BOX}">{NOTE}</div>
+<input id="spaced" value="4111 1111 1111 1111" style="{_BOX}">
+<input id="dashed" value="4111-1111-1111-1111" style="{_BOX}">
+<textarea id="area" style="{_BOX};resize:none">{NOTE}</textarea>
+<input id="other-card" value="4111 1111 1111 1112" style="{_KEEP}">
+<textarea id="other-area" style="{_KEEP};resize:none">public notes</textarea>
+<div id="other-rich" contenteditable="true" style="{_KEEP}">hello</div>
+<script>
+  // a shadow root before the secrets: Playwright lists its fields after the host's light-DOM children
+  const root = document.getElementById("host").attachShadow({{ mode: "open" }});
+  root.innerHTML = '<input id="shadow-other" value="shadow public" style="{_KEEP}"><slot></slot>';
+  document.getElementById("host").innerHTML = '<textarea id="light-child" style="{_BOX}">{NOTE}</textarea>';
+</script>
+</body></html>"""
+MASKED_IDS = ["light-child", "rich", "spaced", "dashed", "area"]
+
+
+def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: dict(SECRETS))
+    return vault
+
+
+def _colors(raw: bytes) -> tuple[int, int, int]:
+    with Image.open(BytesIO(raw)) as img:
+        pixels = list(img.convert("RGB").getdata())
+    green = sum(1 for r, g, b in pixels if g > 200 and r < 60 and b < 60)
+    blue = sum(1 for r, g, b in pixels if b > 200 and r < 60 and g < 60)
+    magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
+    return green, blue, magenta
+
+
+async def _assert_masked(mask: VaultSecretsScreenshotMask, page: Page) -> None:
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == MASKED_IDS
+
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    # every element holding a secret is painted over; the unrelated ones stay visible
+    assert green == 0
+    assert magenta >= len(MASKED_IDS) * 200 * 25
+    assert blue >= 4 * 200 * 25
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def session(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[NotteSession]:
+    async with NotteSession(headless=True, vault=_vault(monkeypatch)) as session:
+        await session.window.page.set_content(PAGE)
+        yield session
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_formatted_secrets_textarea_and_contenteditable(session: NotteSession) -> None:
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    await _assert_masked(mask, session.window.page)
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_formatted_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    # stock Playwright Chromium reads the page from a CDP isolated world
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(PAGE)
+            await _assert_masked(mask, page)  # pyright: ignore[reportArgumentType]
+        finally:
+            await browser.close()
+
+
+# A form whose controls are named after the DOM properties a walk reads: they shadow the form's own properties.
+CLOBBER_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<form id="login">
+  <input id="secret-first" value="{NOTE}" style="{_BOX}">
+  <input name="firstElementChild" value="public" style="{_KEEP}">
+  <input name="nextElementSibling" value="public" style="{_KEEP}">
+  <input name="matches" value="public" style="{_KEEP}">
+  <input name="shadowRoot" value="public" style="{_KEEP}">
+  <input name="getBoundingClientRect" value="public" style="{_KEEP}">
+</form>
+<div id="after" contenteditable="true" style="{_BOX}">{NOTE}</div>
+</body></html>"""
+
+# An editable element narrower than the secret it shows, whose text overflows its box.
+OVERFLOW_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="narrow" contenteditable="true" style="display:block;margin:4px;width:20px;height:30px;border:0;padding:0;
+  overflow:visible;white-space:nowrap;color:#00ff00;font-size:40px;line-height:30px;font-family:monospace">{NOTE}</div>
+</body></html>"""
+
+
+async def _stock_page_capture(monkeypatch: pytest.MonkeyPatch, content: str) -> tuple[int, int, int]:
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(content)
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            return _colors(shot)
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_secrets_in_a_form_with_clobbering_controls(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(CLOBBER_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 5 * 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_secrets_in_a_form_with_clobbering_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, magenta = await _stock_page_capture(monkeypatch, CLOBBER_PAGE)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 5 * 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_secret_text_overflowing_an_editable_element(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(OVERFLOW_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    # the glyphs drawn outside the 20px box are painted over too
+    assert green == 0
+    assert magenta > 20 * 30
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_secret_text_overflowing_an_editable_element(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, OVERFLOW_PAGE)
+    assert green == 0
+    assert magenta > 20 * 30
+
+
+# A scrolled editor holding a secret, with most of its text hidden below its box, above an unrelated control.
+SCROLLED_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="editor" contenteditable="true" style="display:block;margin:4px;width:220px;height:60px;border:0;padding:0;
+  overflow:auto;color:#00ff00;background:#00ff00;font-size:12px;line-height:20px">{NOTE}{"<br>more" * 50}</div>
+<div id="below" style="{_KEEP}"></div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_stops_at_a_scrolled_editor_box(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SCROLLED_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, _magenta = _colors(shot)
+    # the editor is painted over; the control below it, which its hidden text would cover, stays visible
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_mask_stops_at_a_scrolled_editor_box(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_PAGE)
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+# Editors whose text escapes a clip: a narrow editor in an absolutely positioned popup inside a short scrolling
+# wrapper (the popup's containing block is the body, so the wrapper does not clip it), and a scrolling editor holding
+# an absolutely positioned line that escapes the editor itself.
+ESCAPING_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div style="height:100px;width:300px;overflow:auto">
+  <div style="position:absolute;top:150px;left:0">
+    <div id="popup-editor" contenteditable="true" style="width:20px;height:30px;overflow:visible;white-space:nowrap;
+      color:#00ff00;font-size:40px;line-height:30px;font-family:monospace">{NOTE}</div>
+  </div>
+</div>
+<div id="escaping" contenteditable="true" style="position:absolute;top:250px;left:0;width:220px;height:30px;
+  overflow:hidden;background:#00ff00;color:#00ff00">
+  <span style="position:absolute;top:40px;left:0;white-space:nowrap;font-size:40px;font-family:monospace">{NOTE}</span>
+</div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_editor_text_that_escapes_a_clip(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(ESCAPING_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, _magenta = _colors(shot)
+    assert green == 0
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_editor_text_that_escapes_a_clip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, _magenta = await _stock_page_capture(monkeypatch, ESCAPING_PAGE)
+    assert green == 0
+
+
+@pytest.mark.asyncio
+async def test_text_extent_of_a_scrolled_editor_stays_in_its_box() -> None:
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(SCROLLED_PAGE)
+            handle = await page.query_selector("#editor")
+            assert handle is not None
+            box = await handle.bounding_box()
+            assert box is not None
+            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert grown == (box["x"], box["y"], box["width"], box["height"])
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> None:
+    # the Firefox utility path measures editable elements in the page's world: a form's named controls shadow its
+    # methods there, and a page that breaks the prototypes leaves the element's own box
+    content = f"""<html><body style="margin:0">
+    <form id="f" contenteditable="true" style="width:20px;height:30px;white-space:nowrap;font-size:40px;line-height:30px">
+      {NOTE}<input name="getBoundingClientRect" style="width:10px"><input name="firstElementChild" style="width:10px">
+    </form></body></html>"""
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(content)
+            handle = await page.query_selector("#f")
+            assert handle is not None
+            box = await handle.bounding_box()
+            assert box is not None
+            _x, _y, width, _height = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert width > box["width"]  # grown to the overflowing text
+            _ = await page.evaluate(
+                "() => { Range.prototype.getBoundingClientRect = () => { throw new Error('no'); }; }"
+            )
+            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert grown == (box["x"], box["y"], box["width"], box["height"])
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_formatted_card_number(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-formatted.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    assert "4111 1111 1111 1111" not in states
+    assert "4111-1111-1111-1111" not in states
+    assert NOTE not in states
+    assert CARD_PLACEHOLDER in states
+    # unrelated values are kept
+    assert "4111 1111 1111 1112" in states
