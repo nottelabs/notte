@@ -370,7 +370,8 @@ _MASK_COLOR = (255, 0, 255)
 # which get no box of their own (`_EDITOR_CHILD_SELECTOR`).
 _MASKABLE_SELECTOR = "input, textarea, [contenteditable], :read-write"
 # An editable child of an editor, in the same DOM tree. Its editor holds its text and is masked up to the editor's own
-# clip, which the child's box ignores: a child scrolled out of a short editor would cover the controls below it. Only
+# clip, which the child's box ignores: a child scrolled out of a short editor would cover the controls below it. A
+# child keeps its box when its editor lays out none (`display: contents`). Only
 # the isolated-world walk applies this, through the native `matches`: Playwright's selector engine treats a shadow
 # host as the parent of its shadow root's children, so it would also skip an editor at the top of a shadow root,
 # whose text the host does not hold. Under designMode the one editor left is `<html>`.
@@ -440,6 +441,7 @@ _NATIVE_DOM_JS = (
     const nextElementSiblingOf = nativeGetter(Element.prototype, 'nextElementSibling');
     const fragmentFirstElementChildOf = nativeGetter(DocumentFragment.prototype, 'firstElementChild');
     const shadowRootOf = nativeGetter(Element.prototype, 'shadowRoot');
+    const parentElementOf = nativeGetter(Node.prototype, 'parentElement');
     const documentElementOf = nativeGetter(Document.prototype, 'documentElement');
     const textContentOf = nativeGetter(Node.prototype, 'textContent');
     const inputValueOf = nativeGetter(HTMLInputElement.prototype, 'value');
@@ -484,10 +486,12 @@ _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
     while (stack.length > 0) {{
         const el = stack.pop();
         if (matches(el, '{_MASKABLE_SELECTOR}')) {{
+            // only under a parent that lays out a box: a `display: contents` editor has none to mask
             const editorChild =
                 !(el instanceof HTMLInputElement) &&
                 !(el instanceof HTMLTextAreaElement) &&
-                matches(el, '{_EDITOR_CHILD_SELECTOR}');
+                matches(el, '{_EDITOR_CHILD_SELECTOR}') &&
+                Element.prototype.getClientRects.call(parentElementOf(el)).length > 0;
             inputs.push([elementText(el), ...(editorChild ? [0, 0, 0, 0] : textBox(el))]);
         }}
         if (matches(el, 'iframe, frame')) {{

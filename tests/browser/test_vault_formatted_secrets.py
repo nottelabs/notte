@@ -263,6 +263,36 @@ async def test_stock_playwright_screenshot_mask_of_a_child_paragraph_stops_at_it
     assert blue >= 200 * 25
 
 
+# A `display: contents` editor lays out no box, and its `overflow` would clip its text extent to nothing: its child
+# keeps its own mask.
+CONTENTS_EDITOR_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="contents" contenteditable="true" style="display:contents;overflow:hidden">
+  <div id="child" style="{_BOX}">{NOTE}</div>
+</div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_the_child_of_a_display_contents_editor(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(CONTENTS_EDITOR_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_the_child_of_a_display_contents_editor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, CONTENTS_EDITOR_PAGE)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
 # An editor at the top of a shadow root whose host is an editor too. The host's text does not include the shadow
 # root's, so the inner editor needs its own mask.
 SHADOW_EDITOR_PAGE = f"""<html><body style="margin:0;background:#ffffff">
