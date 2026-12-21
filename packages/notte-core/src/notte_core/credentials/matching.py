@@ -75,6 +75,12 @@ def formatted_suffix(secret: str) -> str:
     return "" if formatted is None else formatted.suffix
 
 
+def content_size(text: str, keep_symbols: bool = True) -> int:
+    """How many characters a secret can hold `text` has once normalized (`ﬃ` is three), as formatted spellings are
+    matched: separators, whitespace and invisible characters left out (symbols too without `keep_symbols`)."""
+    return sum(part not in _NOT_CONTENT for char in text for part in _normalize_char(char, keep_symbols))
+
+
 def formatted_keeps_symbols(secret: str) -> bool | None:
     """Whether the formatted spellings of `secret` keep its symbols (`/` is then part of it, not a separator), or
     None when it is matched only exactly."""
