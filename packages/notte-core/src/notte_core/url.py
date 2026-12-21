@@ -76,6 +76,8 @@ _BARE_HOST_PORT = re.compile(r"^[^:/\\?#]+:\d+(?:[/\\?#]|$)")
 # leading and trailing C0 controls and spaces, which browsers strip; tabs and newlines are removed anywhere
 _C0_OR_SPACE = "".join(chr(code) for code in range(0x21))
 _TAB_OR_NEWLINE = re.compile(r"[\t\n\r]")
+# WHATWG "forbidden domain code points": a host holding one of them once percent-decoded is not a host a browser loads
+_FORBIDDEN_DOMAIN_CHARS = re.compile(r"[\x00-\x20\x7f#%/:<>?@\[\\\]^|]")
 
 
 def url_host(url: str) -> str | None:
@@ -84,13 +86,16 @@ def url_host(url: str) -> str | None:
 
     For http(s), ws(s), ftp and file URLs, `\\` separates the host like `/` does, so
     `https://evil.com\\@github.com/` is on `evil.com`, not `github.com`. The userinfo before the last `@` of the
-    authority and the port are dropped, and percent-escapes in the host are decoded.
+    authority and the port are dropped, and percent-escapes in the host are decoded. A host that decodes to a
+    character no browser host can hold (`/`, `@`, `:`, ...) is read as an empty host. A scheme-relative URL
+    (`//example.com/path`) is on the host after its slashes.
     """
     raw = _TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE))
     match = _SCHEME.match(raw)
     special = True
     if match is None or _BARE_HOST_PORT.match(raw) is not None:
-        rest = raw
+        # a scheme-relative URL (`//example.com/login`) names its host after the slashes, like an https URL does
+        rest = raw.lstrip("/\\") if raw[:2] in ("//", "\\\\", "/\\", "\\/") else raw
     else:
         scheme = match.group(1).lower()
         rest = raw[match.end() :]
@@ -110,8 +115,11 @@ def url_host(url: str) -> str | None:
         host = host[: host.find("]") + 1] if "]" in host else host
     else:
         host = host.partition(":")[0]
-    if special:
+    if special and not host.startswith("["):
         host = unquote(host)
+        if _FORBIDDEN_DOMAIN_CHARS.search(host) is not None:
+            # `https://bank.com%2Fevil.com`: a browser refuses this host; never read it as one of its parts
+            return ""
     return host.lower()
 
 

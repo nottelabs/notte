@@ -194,6 +194,16 @@ def test_every_rule_of_the_shipped_list_is_applied() -> None:
         ("chrome-extension://abcdef/popup.html", "abcdef"),
         ("example.com/login", "example.com"),
         ("example.com:8080/path", "example.com"),
+        # scheme-relative: the host follows the slashes
+        ("//github.com/login", "github.com"),
+        ("\\\\github.com\\login", "github.com"),
+        ("/login", ""),
+        # a host that decodes to a URL delimiter is no host a browser loads
+        ("https://bank.com%2Fevil.com", ""),
+        ("https://bank.com%40evil.com/", ""),
+        ("https://bank.com%3A443/", ""),
+        ("https://bank.com%5C.evil.com/", ""),
+        ("https://bank%2525.com/", ""),
         ("about:blank", None),
         ("data:text/html,hi", None),
         ("mailto:jane@example.com", None),
@@ -215,3 +225,18 @@ def test_url_host_parses_like_a_browser(url: str, host: str | None) -> None:
 )
 def test_get_root_domain_uses_the_host_a_browser_loads(url: str, domain: str) -> None:
     assert get_root_domain(url) == domain
+
+
+def test_a_scheme_relative_credential_url_keeps_its_key() -> None:
+    stored = "//github.com/login"
+    assert get_root_domain(stored) == "github.com"
+    assert validate_url(stored) == "github.com"
+    assert GetCredentialsRequest(url=stored).url == "github.com"
+
+
+@pytest.mark.parametrize("url", ["https://bank.com%2Fevil.com", "https://bank.com%40evil.com/"])
+def test_a_host_decoding_to_a_delimiter_has_no_credential_key(url: str) -> None:
+    # not keyed to `bank.com` nor `evil.com`: no page a browser loads has this host
+    assert get_root_domain(url) == ""
+    with pytest.raises(ValueError):
+        _ = validate_url(url)
