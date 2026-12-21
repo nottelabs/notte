@@ -202,6 +202,9 @@ The page description also renders what controls with an id hold: bare `checked`,
 text-like inputs, textareas and selects (the selected option labels). The live value
 replaces the served `value` attribute, is masked with the vault's replacement map
 (`build_action_space(..., secrets=...)`), and is never rendered for password fields.
+A contenteditable element (whatever its role) holds what was typed as its text, not as a value: that text
+and a select's rendered option labels are masked the same way. Other page text, attributes and action labels are
+not: a short vault value would alter roles, types and unrelated words.
 Per-action descriptions stay without it. Act shows state from `page.states`, so its
 html labels and page text drop the inline state (`without_live_state`).
 
