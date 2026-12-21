@@ -96,6 +96,33 @@ async def test_stock_playwright_screenshot_masks_formatted_secrets(monkeypatch: 
             await browser.close()
 
 
+# An element editable through `document.designMode`, with no `contenteditable` attribute.
+DESIGN_MODE_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="design" style="{_BOX}">{NOTE}</div>
+<script>document.designMode = "on";</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_a_design_mode_document(monkeypatch: pytest.MonkeyPatch) -> None:
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(DESIGN_MODE_PAGE)
+            assert await page.locator("[contenteditable]").count() == 0
+            locators = await mask.mask(page)  # pyright: ignore[reportArgumentType]
+            assert "design" in [await locator.get_attribute("id") for locator in locators]
+
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            green, _blue, magenta = _colors(shot)
+            assert green == 0
+            assert magenta >= 200 * 25
+        finally:
+            await browser.close()
+
+
 # A form whose controls are named after the DOM properties a walk reads: they shadow the form's own properties.
 CLOBBER_PAGE = f"""<html><body style="margin:0;background:#ffffff">
 <form id="login">
@@ -202,6 +229,104 @@ async def test_stock_playwright_screenshot_mask_stops_at_a_scrolled_editor_box(
     green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_PAGE)
     assert green == 0
     assert blue >= 200 * 25
+
+
+# The secret is in a child paragraph of a scrolled editor, hidden below its box where the control below it is.
+SCROLLED_CHILD_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="editor" contenteditable="true" style="display:block;margin:4px;width:220px;height:60px;border:0;padding:0;
+  overflow:auto;color:#00ff00;background:#00ff00;font-size:12px;line-height:20px">
+{'<p style="margin:0">more</p>' * 3}<p id="hidden" style="margin:0">{NOTE}</p>{'<p style="margin:0">more</p>' * 20}
+</div>
+<div id="below" style="{_KEEP}"></div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_of_a_child_paragraph_stops_at_its_editor_box(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SCROLLED_CHILD_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, _magenta = _colors(shot)
+    # the editor is painted over up to its box; the hidden paragraph's own box would cover the control below
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_mask_of_a_child_paragraph_stops_at_its_editor_box(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_CHILD_PAGE)
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+# A `display: contents` editor lays out no box, and its `overflow` would clip its text extent to nothing: its child
+# keeps its own mask.
+CONTENTS_EDITOR_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="contents" contenteditable="true" style="display:contents;overflow:hidden">
+  <div id="child" style="{_BOX}">{NOTE}</div>
+</div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_the_child_of_a_display_contents_editor(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(CONTENTS_EDITOR_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_the_child_of_a_display_contents_editor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, CONTENTS_EDITOR_PAGE)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
+# An editor at the top of a shadow root whose host is an editor too. The host's text does not include the shadow
+# root's, so the inner editor needs its own mask.
+SHADOW_EDITOR_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="host" contenteditable="true" style="display:block;margin:4px;color:#0000ff">public</div>
+<script>
+  {{
+    // in a block: the fixture's first page declared a global `root`
+    const root = document.getElementById("host").attachShadow({{ mode: "open" }});
+    root.innerHTML = '<div id="inner" contenteditable="true" style="{_BOX}">{NOTE}</div><slot></slot>';
+  }}
+</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_an_editor_at_the_top_of_a_shadow_root(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SHADOW_EDITOR_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    assert [await locator.get_attribute("id") for locator in await mask.mask(page)] == ["inner"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_an_editor_at_the_top_of_a_shadow_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, SHADOW_EDITOR_PAGE)
+    assert green == 0
+    assert magenta >= 200 * 25
 
 
 # Editors whose text escapes a clip: a narrow editor in an absolutely positioned popup inside a short scrolling

@@ -114,3 +114,42 @@ async def test_hidden_iframes_do_not_break_the_masked_screenshot() -> None:
         magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
         assert green == 0
         assert magenta > 5000
+
+
+# The document is editable through `document.designMode`: `#pw` has no `contenteditable` attribute, but the fill path
+# types into it because the browser reports it editable.
+DESIGN_MODE_PAGE = (
+    '<html><body style="margin:0;background:#ffffff">'
+    '<div id="pw" type="password" tabindex="0" '
+    'style="width:220px;height:36px;background:#00ff00;color:#00ff00;font-size:20px">x</div>'
+    '<script>document.designMode = "on";</script>'
+    "</body></html>"
+)
+
+
+@pytest.mark.asyncio
+async def test_vault_secret_typed_into_a_design_mode_document_is_masked() -> None:
+    vault = MockVault({WEB_PAGE_URL: {"password": SECRET_PASSWORD}})
+    async with NotteSession(headless=True, vault=vault) as session:
+        mask = session.window.screenshot_mask
+        assert isinstance(mask, VaultSecretsScreenshotMask)
+
+        page = session.window.page
+        await serve_page(page, DESIGN_MODE_PAGE)
+        assert await page.evaluate("document.designMode") == "on"
+        assert await page.locator("[contenteditable]").count() == 0
+        result = await session.aexecute(FillAction(selector="#pw", value=PASSWORD), raise_on_failure=True)
+        assert result.success
+        assert SECRET_PASSWORD in (await page.locator("#pw").text_content() or "")
+
+        masked = await mask.mask(page)
+        assert "pw" in [await locator.get_attribute("id") for locator in masked]
+
+        # The whole document is the editor, so it is painted over, `#pw` with it.
+        screenshot = await session.ascreenshot()
+        with Image.open(BytesIO(screenshot.raw)) as img:
+            pixels = list(img.convert("RGB").getdata())
+        green = sum(1 for r, g, b in pixels if g > 200 and r < 60 and b < 60)
+        magenta = sum(1 for r, g, b in pixels if r > 200 and b > 200 and g < 60)
+        assert green == 0
+        assert magenta >= 220 * 36
