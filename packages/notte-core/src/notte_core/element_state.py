@@ -156,13 +156,16 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
     inside a card number's groups) would break that start up and leave the rest of it visible."""
     # (length, secret, matched formatted): each secret's start at the end, as typed, with its whitespace collapsed
     # as rendered text shows it (a field's error message), or as the page formatted it (a card number typed as
-    # digits and shown in groups), as `SecretMatcher` matches it
+    # digits and shown in groups), as `SecretMatcher` matches it. Both are kept: when the formatted one is skipped
+    # (a whole secret with separators after it), the shorter exact one can still be a start of the same secret.
     starts: list[tuple[int, str, bool]] = []
     for literal in literals:
         exact = max(_cut_prefix_length(text, shown) for shown in (literal, " ".join(literal.split())))
         spelled = formatted_start_length(text, literal, MIN_CUT_SECRET_PREFIX)
-        if max(exact, spelled) > 0:
-            starts.append((max(exact, spelled), literal, spelled > exact))
+        if exact > 0:
+            starts.append((exact, literal, False))
+        if spelled > exact:
+            starts.append((spelled, literal, True))
     spans = matcher.spans(text)
     # the longest start first (a shorter secret's start can end a longer one's), the longer secret on a tie
     for length, cut_secret, formatted in sorted(starts, key=lambda found: -found[0]):

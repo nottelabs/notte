@@ -400,3 +400,13 @@ def test_a_literal_secret_start_after_a_whole_secret_stays_masked() -> None:
     masked = state.masked(secrets)
     expected = "x" * 192 + "{{username}}{{password}}"
     assert masked.value == expected and masked.error == expected
+
+
+def test_an_exact_secret_start_is_kept_when_its_formatted_start_is_a_whole_secret() -> None:
+    # `alice///` is a formatted start of the password and the username plus separators; `///` is its exact start
+    secrets = {"alice": "{{username}}", "///alice///password": "{{password}}"}
+    cut = "x" * 192 + "alice///"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    expected = "x" * 192 + "{{username}}{{password}}"
+    assert masked.value == expected and masked.error == expected
