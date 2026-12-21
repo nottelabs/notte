@@ -244,9 +244,14 @@ def test_a_separator_between_two_replaced_secrets_is_not_read_as_a_secret() -> N
     # separator is left between them, and it is no reason to replace all three as one
     secrets = {"abcde": "<A>", "de12": "<D>", "123456": "<N>"}
     assert SecretMatcher(secrets).replace("abcde/123456", secrets) == "<A>/<N>"
-    # a symbol the secret holds itself (`de@12` typed exactly) is part of it
-    held = {"abcde": "<A>", "de@12": "<D>", "123456": "<N>"}
-    assert SecretMatcher(held).replace("abcde@123456", held) == "<N>"
+    # a symbol the secret holds itself, typed exactly, is part of it: `.` and `-` too
+    for symbol in "@.-":
+        held = {"abcde": "<A>", f"de{symbol}12": "<D>", "123456": "<N>"}
+        assert SecretMatcher(held).replace(f"abcde{symbol}123456", held) == "<N>"
+    # as are the secret's own leading and trailing symbols around its formatted spelling: `?` of `!abcd?` (the `!`
+    # before `x` is not part of it, `x` is between them)
+    own = {"xabcd": "<X>", "!abcd?": "<B>"}
+    assert SecretMatcher(own).replace("!xabcd?", own) == "!<X>"
 
 
 @pytest.mark.parametrize(
