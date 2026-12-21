@@ -20,6 +20,10 @@ _SEPARATOR_GAP = r"[\s.\-]{0,3}"
 MIN_FORMATTED_SECRET_LENGTH = 4
 
 
+def _is_separator(char: str) -> bool:
+    return char.isspace() or char in ".-"
+
+
 def compact_secret(text: str) -> str:
     """`text` without its whitespace, dashes and dots."""
     return _SEPARATORS.sub("", text)
@@ -47,6 +51,10 @@ class SecretMatcher:
         self._pattern: re.Pattern[str] | None = (
             re.compile("|".join(f"({_secret_pattern(secret)})" for secret in self.secrets)) if self.secrets else None
         )
+        # each secret on its own, found at every position (a lookahead): occurrences of two secrets can overlap
+        self._occurrences: tuple[re.Pattern[str], ...] = tuple(
+            re.compile(f"(?=({_secret_pattern(secret)}))") for secret in self.secrets
+        )
 
     def __bool__(self) -> bool:
         return self._pattern is not None
@@ -56,13 +64,37 @@ class SecretMatcher:
         return self._pattern is not None and self._pattern.search(text) is not None
 
     def replace(self, text: str, replacements: Mapping[str, str]) -> str:
-        """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`."""
+        """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`.
+
+        Secrets are replaced from left to right, the longest one where several start. When the end of one secret is
+        the start of another (`abc` and `cdef` in `abcdef`), replacing the first one would leave the rest of the
+        second one visible: occurrences that would leave a character of a secret visible are replaced together with
+        the ones they overlap, by one placeholder (that of the occurrence that starts first)."""
         if self._pattern is None:
             return text
-
-        def substitute(match: re.Match[str]) -> str:
-            # each alternative is one group: the last group matched is the secret found
-            index = match.lastindex
-            return match.group(0) if index is None else replacements[self.secrets[index - 1]]
-
-        return self._pattern.sub(substitute, text)
+        # (start, end, rank of the secret in `self.secrets`)
+        ranges = [(match.start(), match.end(), (match.lastindex or 1) - 1) for match in self._pattern.finditer(text)]
+        if not ranges:
+            return text
+        covered = bytearray(len(text))
+        for start, end, _ in ranges:
+            covered[start:end] = b"\x01" * (end - start)
+        # every occurrence of every secret, also those that overlap a replaced one; those with a character of the
+        # secret (not a separator) that no replaced one covers are replaced too
+        for rank, pattern in enumerate(self._occurrences):
+            for match in pattern.finditer(text):
+                start, end = match.span(1)
+                if any(not covered[i] and not _is_separator(text[i]) for i in range(start, end)):
+                    ranges.append((start, end, rank))
+        # earliest first, then the longest occurrence, then the longest secret: the placeholder of a merged range
+        ranges.sort(key=lambda found: (found[0], -found[1], found[2]))
+        parts: list[str] = []
+        position = 0  # the end of the text already copied or replaced
+        for start, end, rank in ranges:
+            if start < position:
+                # overlaps (or is inside) the range just replaced: replaced with it
+                position = max(position, end)
+                continue
+            parts += [text[position:start], replacements[self.secrets[rank]]]
+            position = end
+        return "".join(parts) + text[position:]

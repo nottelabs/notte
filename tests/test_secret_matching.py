@@ -88,3 +88,33 @@ def test_a_secret_with_a_long_separator_run_matches_itself(secret: str) -> None:
     assert matcher.replace(f"shown: {secret}", {secret: "{{password}}", "1111": "{{pin}}"}) == "shown: {{password}}"
     state = ElementState(value=secret)
     assert state.masked({secret: "{{password}}"}).value == "{{password}}"
+
+
+@pytest.mark.parametrize(
+    ("secrets", "shown", "masked"),
+    [
+        # the end of one secret is the start of the next: replaced one after the other, `d` of `cdef` stayed visible
+        ({"abc": "<A>", "cdef": "<C>", "efgh": "<E>"}, "x abcdefgh y", "x <A> y"),
+        ({"abc": "<A>", "cdef": "<C>"}, "abcdef", "<A>"),
+        # two occurrences of one secret that overlap
+        ({"aaa": "<P>"}, "aaaa", "<P>"),
+        # as the page formatted it: `jane4111` ends with the start of the card number shown after it
+        ({"jane4111": "<U>", CARD: CARD_PLACEHOLDER}, "jane4111 1111 1111 1111", "<U>"),
+    ],
+)
+def test_overlapping_secrets_are_replaced_together(secrets: dict[str, str], shown: str, masked: str) -> None:
+    assert SecretMatcher(secrets).replace(shown, secrets) == masked
+    assert ElementState(value=shown, error=shown).masked(secrets) == ElementState(value=masked, error=masked)
+
+
+@pytest.mark.parametrize(
+    ("shown", "masked"),
+    [
+        # secrets next to each other, a secret inside another one and a repeated secret keep their own placeholders
+        ("abc cde abccde", "<A> <C> <A><C>"),
+        ("pay 4111 1111 1111 1111 pin 1111 1111", f"pay {CARD_PLACEHOLDER} pin <N> <N>"),
+    ],
+)
+def test_secrets_that_do_not_overlap_keep_their_own_placeholders(shown: str, masked: str) -> None:
+    secrets = {"abc": "<A>", "cde": "<C>", CARD: CARD_PLACEHOLDER, "1111": "<N>"}
+    assert SecretMatcher(secrets).replace(shown, secrets) == masked
