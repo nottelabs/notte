@@ -42,6 +42,39 @@ _SYMBOL_SEPARATORS = frozenset(".-")
 _GAP = rf"\x00*+(?:(?> [ \x00]*+|\x01\x00*+)){{0,{MAX_SEPARATOR_GAP}}}"
 
 
+def _is_content(char: str, keep_symbols: bool = True) -> bool:
+    """Whether `char` is a letter, a digit or (with `keep_symbols`) a symbol a secret can hold: not a separator,
+    whitespace or an invisible character."""
+    return any(part not in _NOT_CONTENT for part in _normalize_char(char, keep_symbols))
+
+
+def holds_content(text: str, keep_symbols: bool = True) -> bool:
+    """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters
+    (symbols are separators without `keep_symbols`)."""
+    return any(_is_content(char, keep_symbols) for char in text)
+
+
+def formatted_prefix(secret: str) -> str:
+    """The characters of `secret` before the first one its formatted spellings match (`!` of `!abcd`, `-` of
+    `-abcd12`): kept as they are typed when the page shows them, so they are the secret's own."""
+    formatted = _formatted(secret)
+    return "" if formatted is None else formatted.prefix
+
+
+def formatted_suffix(secret: str) -> str:
+    """The characters of `secret` after the last one its formatted spellings match (`??` of `abcd??`): kept as they
+    are typed when the page shows them, so they are the secret's own."""
+    formatted = _formatted(secret)
+    return "" if formatted is None else formatted.suffix
+
+
+def formatted_keeps_symbols(secret: str) -> bool | None:
+    """Whether the formatted spellings of `secret` keep its symbols (`/` is then part of it, not a separator), or
+    None when it is matched only exactly."""
+    formatted = _formatted(secret)
+    return None if formatted is None else formatted.keep_symbols
+
+
 def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 
@@ -118,6 +151,8 @@ class _Formatted(NamedTuple):
 
     pattern: re.Pattern[str]
     keep_symbols: bool
+    # the characters the pattern matches, in order (separators and invisible characters left out)
+    skeleton: str
     # the secret's characters before its first and after its last skeleton character, e.g. `!` and `?` of `!abcd?`
     prefix: str
     suffix: str
@@ -131,7 +166,8 @@ def _formatted(secret: str) -> _Formatted | None:
             pattern = re.compile(_GAP.join(re.escape(normalized.text[index]) for index in content))
             prefix = secret[: normalized.start(content[0])]
             suffix = secret[normalized.end(content[-1] + 1) :]
-            return _Formatted(pattern, keep_symbols, prefix, suffix)
+            skeleton = "".join(normalized.text[index] for index in content)
+            return _Formatted(pattern, keep_symbols, skeleton, prefix, suffix)
     return None
 
 
@@ -141,6 +177,61 @@ def _occurrences(text: str, sub: str) -> Iterator[int]:
     while start >= 0:
         yield start
         start = text.find(sub, start + 1)
+
+
+def _gap_end(text: str, position: int) -> int | None:
+    """Where the gap allowed between two characters of a secret (`_GAP`) that starts at `position` of a normalized
+    text ends, or None when it holds more than `MAX_SEPARATOR_GAP` separators."""
+    end = len(text)
+    while position < end and text[position] == _IGNORED:
+        position += 1
+    separators = 0
+    while position < end and text[position] in (_SPACE, _SEPARATOR):
+        # one separator, or a run of whitespace, with the invisible characters after it (and inside the run)
+        run = (_SPACE, _IGNORED) if text[position] == _SPACE else (_IGNORED,)
+        position += 1
+        while position < end and text[position] in run:
+            position += 1
+        separators += 1
+    return position if separators <= MAX_SEPARATOR_GAP else None
+
+
+def formatted_start(text: str, secret: str, min_length: int) -> tuple[int, bool]:
+    """The length of the end of `text` that is a formatted spelling (see the module docstring) of the start of
+    `secret`, from `min_length` of its skeleton characters (0 when there is none), and whether it holds all of them.
+    A value the browser cut can end inside a secret the page reformatted: `... 4111 1111 1111 111` is the start of
+    `4111111111111111`."""
+    formatted = _formatted(secret)
+    if formatted is None:
+        return 0, False
+    shown = _normalize(text, formatted.keep_symbols)
+    normalized, skeleton = shown.text, formatted.skeleton
+    end = len(normalized)
+    # A scan rather than a pattern per start length: skeleton characters are never separators or invisible, so
+    # skipping a gap is never ambiguous. The earliest start that reaches the end is the longest.
+    for start in range(end):
+        position, matched = start, 0
+        while True:
+            gap = _gap_end(normalized, position) if matched else position
+            if gap is None:
+                break
+            if gap == end:
+                # the text ends inside the secret (separators right before the end are part of its spelling)
+                if matched < min_length:
+                    break
+                origin = shown.start(start)
+                # the secret's leading symbols, where the page kept them (as `SecretMatcher` replaces them)
+                if formatted.prefix:
+                    before = start
+                    while before > 0 and normalized[before - 1] in (_SPACE, _IGNORED):
+                        before -= 1
+                    if text.endswith(formatted.prefix, 0, shown.end(before)):
+                        origin = shown.end(before) - len(formatted.prefix)
+                return len(text) - origin, matched == len(skeleton)
+            if matched == len(skeleton) or normalized[gap] != skeleton[matched]:
+                break
+            position, matched = gap + 1, matched + 1
+    return 0, False
 
 
 class SecretMatcher:
@@ -224,6 +315,10 @@ class SecretMatcher:
                 covered[start:end] = b"\x01" * (end - start)
                 found.append((start, end, secret))
         return found
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        """Where `replace` replaces a secret in `text`: the start and end of each occurrence, in order."""
+        return sorted((start, end) for start, end, _secret in self._spans(text))
 
     def replace(self, text: str, replacements: Mapping[str, str]) -> str:
         """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`."""

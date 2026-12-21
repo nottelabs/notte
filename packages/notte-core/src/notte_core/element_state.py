@@ -15,7 +15,14 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from notte_core.credentials.matching import SecretMatcher
+from notte_core.credentials.matching import (
+    SecretMatcher,
+    formatted_keeps_symbols,
+    formatted_prefix,
+    formatted_start,
+    formatted_suffix,
+    holds_content,
+)
 
 
 class SelectOption(BaseModel):
@@ -113,23 +120,19 @@ class ElementState(BaseModel):
             return self
         matcher = SecretMatcher(literals)
 
-        def mask(text: str | None) -> str | None:
-            return None if text is None else matcher.replace(text, secrets)
+        def mask(text: str | None, cut: bool) -> str | None:
+            if text is None:
+                return None
+            # A cut text (the browser cut it before this runs) can end inside a secret: mask the secret's start there
+            # too (this also covers a secret longer than the cut)
+            return _mask_cut_secret(text, matcher, literals, secrets) if cut else matcher.replace(text, secrets)
 
-        value = mask(self.value)
+        value = mask(self.value, self.value_truncated)
         # an error message can repeat what was typed ("'x@y' is not a valid email")
-        error = mask(self.error)
-        if self.error_truncated:
-            # as for a cut value: a secret the message repeats can sit across the cut
-            error = _mask_cut_secret(error, literals, secrets)
+        error = mask(self.error, self.error_truncated)
         digest = self.value_digest
-        if self.value_truncated:
-            # The browser cut the value (and hashed the whole of it) before this runs: a secret can sit past the
-            # cut, or across it. Mask a secret's start at the end of the cut value (this also covers a secret
-            # longer than the cut), and drop the digest, which could confirm a guess of the hidden part.
-            value = _mask_cut_secret(value, literals, secrets)
-            digest = None
-        elif value != self.value:
+        if self.value_truncated or value != self.value:
+            # the browser hashed the whole value: the digest could confirm a guess of a hidden or masked part
             digest = None
         return self.model_copy(update={"value": value, "value_digest": digest, "error": error})
 
@@ -149,15 +152,67 @@ NO_RENDERED_VALUE_INPUTS = frozenset(
 MIN_CUT_SECRET_PREFIX = 3
 
 
-def _mask_cut_secret(value: str | None, literals: list[str], secrets: Mapping[str, str]) -> str | None:
-    if value is None:
-        return None
+def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], secrets: Mapping[str, str]) -> str:
+    """`text` with its secrets replaced, and the start of a secret it ends with (cut) replaced too. The end is matched
+    on the text as it is, before whole secrets are replaced: replacing one secret inside another one's start (a pin
+    inside a card number's groups) would break that start up and leave the rest of it visible."""
+    # (length, secret, matched formatted): each secret's start at the end, as typed, with its whitespace collapsed
+    # as rendered text shows it (a field's error message), or as the page formatted it (a card number typed as
+    # digits and shown in groups), as `SecretMatcher` matches it. Both are kept: when the formatted one is skipped
+    # (a whole secret with separators after it), the shorter exact one can still be a start of the same secret.
+    # (length, secret, matched formatted, holds all of the secret's formatted characters)
+    starts: list[tuple[int, str, bool, bool]] = []
     for literal in literals:
-        # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
-        length = max(_cut_prefix_length(value, shown) for shown in (literal, " ".join(literal.split())))
-        if length > 0:
-            return value[: len(value) - length] + secrets[literal]
-    return value
+        exact = max(_cut_prefix_length(text, shown) for shown in (literal, " ".join(literal.split())))
+        spelled, complete = formatted_start(text, literal, MIN_CUT_SECRET_PREFIX)
+        if exact > 0:
+            starts.append((exact, literal, False, False))
+        if spelled > exact:
+            starts.append((spelled, literal, True, complete))
+    spans = matcher.spans(text)
+    covered = bytearray(len(text))
+    for match_start, match_end in spans:
+        covered[match_start:match_end] = b"\x01" * (match_end - match_start)
+    # the longest start first (a shorter secret's start can end a longer one's), the longer secret on a tie
+    for length, cut_secret, formatted, complete in sorted(starts, key=lambda found: -found[0]):
+        start = len(text) - length
+        # A start whose every character of a secret is already in whole secrets (an exact username, then a space;
+        # a username and a PIN side by side) is those whole secrets, which keep their own placeholders: a shorter
+        # start, past them, may still be a secret's
+        # the secret's own leading symbols, where a formatted start matched them as typed, are its characters, and so
+        # is the start of its own trailing symbols the cut text ends with (`?` of `abcd??` in `ab cd?`)
+        own_end, own_start = start, len(text)
+        if formatted:
+            prefix, suffix = formatted_prefix(cut_secret), formatted_suffix(cut_secret)
+            if prefix and text.startswith(prefix, start):
+                own_end = start + len(prefix)
+            # its trailing symbols come only after all of it: `?` after `alice` is not the start of `aliceX??`'s
+            if complete:
+                own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
+        if not any(
+            not covered[index]
+            and (
+                not text[index].isspace()
+                if index < own_end or index >= own_start
+                else not _is_separator(text[index], cut_secret, formatted)
+            )
+            for index in range(start, len(text))
+        ):
+            continue
+        # a whole secret that runs into the masked end is masked with it, not split in two
+        for match_start, match_end in spans:
+            if match_start < start < match_end:
+                start = match_start
+        return matcher.replace(text[:start], secrets) + secrets[cut_secret]
+    return matcher.replace(text, secrets)
+
+
+def _is_separator(char: str, secret: str, formatted: bool) -> bool:
+    """Whether `char`, in a start of `secret`, is a separator: of its formatted spelling (spaces, `-`, `/`...) when
+    it was matched formatted; an exact start has only whitespace as separators."""
+    if not formatted:
+        return char.isspace()
+    return not holds_content(char, formatted_keeps_symbols(secret) is not False)
 
 
 def _cut_prefix_length(value: str, literal: str) -> int:

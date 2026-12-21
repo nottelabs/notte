@@ -217,3 +217,177 @@ def test_characters_that_expand_match_their_expansion(secret: str, shown: str) -
 def test_a_hangul_secret_does_not_match_other_syllables_with_the_same_initials() -> None:
     # each syllable is compared whole, not by its first letter
     assert not SecretMatcher(["\ud55c\uad6d\uc5b4\uc785"]).contains_secret("\ud558\uace0\uc624\uc774")
+
+
+@pytest.mark.parametrize(
+    ("cut", "kept"),
+    [
+        # the page grouped the digits and the 200-character cut fell inside the last group
+        ("A" * 182 + "4111 1111 1111 111", "A" * 182),
+        ("A" * 186 + "4111-1111-11", "A" * 186),
+        # the cut fell right after a separator
+        ("A" * 185 + "4111 1111 1111 ", "A" * 185),
+        # error messages collapse whitespace; dots are a separator too
+        ("x" * 140 + " card 4111.111", "x" * 140 + " card "),
+        # three characters of the secret are masked, as for an unformatted cut
+        ("x" * 196 + " 41 1", "x" * 196 + " "),
+    ],
+)
+def test_a_formatted_secret_across_the_cut_is_masked(cut: str, kept: str) -> None:
+    state = ElementState(value=cut, value_truncated=True, value_digest="d", error=cut, error_truncated=True)
+    masked = state.masked({CARD: CARD_PLACEHOLDER})
+    assert masked.value == kept + CARD_PLACEHOLDER
+    assert masked.error == kept + CARD_PLACEHOLDER
+    assert masked.value_digest is None
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        # fewer than three of its characters: they match ordinary text too often
+        "x" * 197 + " 41",
+        # not a start of the secret
+        "x" * 182 + "4111 1111 1111 112",
+    ],
+)
+def test_a_cut_value_without_a_formatted_secret_start_is_left_as_it_is(cut: str) -> None:
+    state = ElementState(value=cut, value_truncated=True)
+    assert state.masked({CARD: CARD_PLACEHOLDER}).value == cut
+
+
+def test_a_short_secret_across_the_cut_only_matches_as_typed() -> None:
+    # under four characters, a secret has no formatted spelling: `7 3 7` is ordinary text
+    state = ElementState(value="x" * 195 + "7 3 7", value_truncated=True)
+    assert state.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 195 + "7 3 7"
+    exact = ElementState(value="x" * 197 + "737", value_truncated=True)
+    assert exact.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 197 + "[CardCVVPlaceholder]"
+
+
+@pytest.mark.parametrize("cut", ["A" * 182 + "4111 1111 1111 111", "A" * 185 + "411111111111111"])
+def test_a_secret_inside_a_cut_start_does_not_break_it_up(cut: str) -> None:
+    # replacing the pin inside the card number's groups first would leave the card's other digits visible
+    secrets = {CARD: CARD_PLACEHOLDER, "1111": "{{pin}}"}
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    kept = cut[: cut.index("4")]
+    assert masked.value == kept + CARD_PLACEHOLDER and masked.error == kept + CARD_PLACEHOLDER
+
+
+def test_the_longest_cut_start_over_all_secrets_is_masked() -> None:
+    # the email's start `1.1.1` also ends the cut card number: the card's longer start is the one masked
+    secrets = {"1.1.1@example.org": "{{email}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 185 + "411111111111111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 185 + CARD_PLACEHOLDER
+
+
+def test_a_whole_secret_running_into_a_cut_start_is_masked_with_it() -> None:
+    # the code `abc4111` ends with the start of the card number cut after it: the masked end starts at the code,
+    # so no part of the code is left visible
+    secrets = {"abc4111": "{{code}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 186 + "abc4111 1111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 186 + CARD_PLACEHOLDER
+    # a secret before the cut start stays masked on its own
+    before = ElementState(value="x" * 180 + "abc4111 then 4111 11", value_truncated=True)
+    assert before.masked(secrets).value == "x" * 180 + "{{code}} then " + CARD_PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    ("cut", "kept"),
+    [
+        # every spelling `SecretMatcher` matches: other separators, full-width digits, invisible characters
+        ("A" * 182 + "4111/1111/1111/111", "A" * 182),
+        ("A" * 182 + "４１１１ １１１１ １１１１ １１１", "A" * 182),
+        ("A" * 180 + "4111\u200b1111\u200b1111\u200b111", "A" * 180),
+        ("A" * 180 + "4111 \u200b 1111 - 1111 1", "A" * 180),
+    ],
+)
+def test_every_formatted_spelling_of_a_secret_across_the_cut_is_masked(cut: str, kept: str) -> None:
+    state = ElementState(value=cut, value_truncated=True)
+    assert state.masked({CARD: CARD_PLACEHOLDER}).value == kept + CARD_PLACEHOLDER
+
+
+def test_a_cut_start_keeps_the_leading_symbols_of_the_secret() -> None:
+    secrets = {"!pass-word-2024": "{{password}}"}
+    state = ElementState(value="x" * 190 + " !pass word", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 190 + " {{password}}"
+
+
+def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
+    # `johnsmith` is the username, whole, and also the formatted start of the password `john!smith`
+    secrets = {"johnsmith": "{{username}}", "john!smith": "{{password}}"}
+    for end in ("", " ", " - ", ".\u200b", "/"):
+        cut = "x" * (191 - len(end)) + "johnsmith" + end
+        state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+        masked = state.masked(secrets)
+        # separators after it are not part of a secret: they stay
+        expected = "x" * (191 - len(end)) + "{{username}}" + end
+        assert masked.value == expected and masked.error == expected
+    # a start of both, with no whole secret at the end: the longer secret's placeholder, as before
+    longer = ElementState(value="x" * 190 + "john smi", value_truncated=True)
+    assert longer.masked(secrets).value == "x" * 190 + "{{password}}"
+
+
+def test_a_literal_secret_start_after_a_whole_secret_stays_masked() -> None:
+    # `---` is not a separator after the username here: it is the start of the password, typed as it is
+    secrets = {"alice": "{{username}}", "---password": "{{password}}"}
+    cut = "x" * 192 + "alice---"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    expected = "x" * 192 + "{{username}}{{password}}"
+    assert masked.value == expected and masked.error == expected
+
+
+def test_an_exact_secret_start_is_kept_when_its_formatted_start_is_a_whole_secret() -> None:
+    # `alice///` is a formatted start of the password and the username plus separators; `///` is its exact start
+    secrets = {"alice": "{{username}}", "///alice///password": "{{password}}"}
+    cut = "x" * 192 + "alice///"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    expected = "x" * 192 + "{{username}}{{password}}"
+    assert masked.value == expected and masked.error == expected
+
+
+def test_whole_secrets_side_by_side_at_the_cut_keep_their_own_placeholders() -> None:
+    # `alice123456` is the start of the longer secret, but the username and the PIN already cover all of it
+    secrets = {"alice": "[U]", "123456": "[P]", "alice123456789": "[W]"}
+    cut = "x" * 189 + "alice123456"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 189 + "[U][P]" and masked.error == "x" * 189 + "[U][P]"
+    # a start with characters no whole secret covers is still the longer secret's
+    partly = ElementState(value="x" * 190 + "alice12345", value_truncated=True)
+    assert partly.masked(secrets).value == "x" * 190 + "[W]"
+
+
+def test_a_secret_s_own_leading_symbol_at_the_cut_stays_masked() -> None:
+    # `-abcd 1` is the formatted start of `-abcd12`: its `-` is the secret's own, even though `abcd` and `1` are
+    # whole secrets and `-` is a separator elsewhere
+    secrets = {"-abcd12": "<S>", "abcd": "<A>", "1": "<O>"}
+    cut = "x" * 192 + " -abcd 1"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    assert masked.value == "x" * 192 + " <S>" and masked.error == "x" * 192 + " <S>"
+
+
+def test_a_secret_s_own_trailing_symbols_at_the_cut_stay_masked() -> None:
+    # `ab cd?` is the formatted `abcd` and the start of its own trailing `??`: the `?` is the secret's
+    secrets = {"abcd??": "<X>"}
+    for cut, kept in (("x" * 194 + "ab cd?", "x" * 194), ("x" * 192 + "ab cd??", "x" * 192)):
+        state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+        masked = state.masked(secrets)
+        assert masked.value == kept + "<X>" and masked.error == kept + "<X>"
+    # before all of the secret, the same symbol is ordinary punctuation: `?` after `alice` is not `aliceX??`'s
+    others = {"alice": "<U>", "aliceX??": "<P>"}
+    cut = "x" * 194 + "alice?"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(others)
+    assert masked.value == "x" * 194 + "<U>?" and masked.error == "x" * 194 + "<U>?"
+    # all of the secret, counted as normalized: the ligature `ﬃ` is its three letters `ffi`
+    ligature = ElementState(value="x" * 195 + "o\ufb03ce?", value_truncated=True)
+    assert ligature.masked({"office??": "<X>"}).value == "x" * 195 + "<X>"
+    # a start from inside the ligature matches only `fice` of `ficeX??`: the `?` is not its own
+    split = {"office": "<U>", "ficeX??": "<P>"}
+    cut = "x" * 195 + "o\ufb03ce?"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(split)
+    assert masked.value == "x" * 195 + "<U>?" and masked.error == "x" * 195 + "<U>?"

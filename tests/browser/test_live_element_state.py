@@ -548,6 +548,43 @@ async def test_observation_masks_a_secret_cut_off_in_an_error_message(session: N
     assert SECRETS["email"][:5] not in obs.model_dump_json(include={"element_states"})
 
 
+CUT_CARD_PAGE = f"""<html><body><form>
+<input id="card" name="cardnumber" autocomplete="cc-number" oninput="
+  clearTimeout(this.reformat);
+  this.reformat = setTimeout(() => {{
+    this.value = '{"A" * 182}' + this.value.replace(/\\D/g, '').replace(/(\\d{{4}})(?=\\d)/g, '$1 ');
+  }}, 150);">
+</form></body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_reformatted_card_number_cut_off_in_a_value(session: NotteSession) -> None:
+    from notte_core.actions import FillAction
+    from notte_core.credentials import CARD_NUMBER
+
+    from tests.mock.mock_vault import MockVault
+
+    page = session.window.page
+    _ = await page.route(VAULT_URL, lambda route: route.fulfill(body=CUT_CARD_PAGE, content_type="text/html"))
+    _ = await page.goto(VAULT_URL)
+    vault = MockVault({VAULT_URL: {}})  # pyright: ignore[reportArgumentType]
+    await vault.set_credit_card_async(**{**CARD, "card_number": "4111111111111111"})  # pyright: ignore[reportArgumentType]
+    session.vault = vault
+    _ = await session.aobserve()
+    result = await session.aexecute(FillAction(selector="#card", value=CARD_NUMBER), raise_on_failure=True)
+    assert result.success
+    # the page groups the digits and pads the field to 201 characters: the browser cuts it inside the last group
+    _ = await page.wait_for_function("document.querySelector('#card').value.length === 201")
+
+    obs = await session.aobserve()
+    cut = [state for state in (obs.element_states or {}).values() if state.value_truncated]
+    # no digit of the card is left: the formatted start of the number at the cut is masked, whole
+    assert len(cut) == 1 and cut[0].value == "A" * 182 + vault.get_replacement_map()["4111111111111111"]
+    assert cut[0].value_digest is None
+    assert "41" not in obs.model_dump_json(include={"element_states"})
+    assert obs.fingerprint == session.snapshot.fingerprint(obs.element_states)
+
+
 def test_element_state_masks_a_secret_cut_off_in_its_error_message() -> None:
     state = ElementState(error="x" * 140 + " jane@exam", error_truncated=True)
     assert state.masked({"jane@example.org": "{{email}}"}).error == "x" * 140 + " {{email}}"
