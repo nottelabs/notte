@@ -302,10 +302,10 @@ class _FieldChars(NamedTuple):
     """The characters a secret can hold in a field's value, and where a word may start or end around them."""
 
     content: str
-    # bit `i`: a match may start at the field's `i`-th character (no letter or digit before it in the value)
-    word_starts: int
-    # bit `i`: a match may end after the field's `i`-th character (no letter or digit after it in the value)
-    word_ends: int
+    # `[i]`: a match may start at the field's `i`-th character (no letter or digit before it in the value)
+    word_starts: bytes
+    # `[i]`: a match may end after the field's `i`-th character (no letter or digit after it in the value)
+    word_ends: bytes
 
 
 def _field_chars(value: str, keep_symbols: bool) -> _FieldChars:
@@ -314,20 +314,18 @@ def _field_chars(value: str, keep_symbols: bool) -> _FieldChars:
     letter or digit there), past the combining marks after a character, which belong to it."""
     shown = _normalize(value, keep_symbols)
     content: list[str] = []
-    word_starts = word_ends = 0
+    word_starts, word_ends = bytearray(), bytearray()
     for position, char in enumerate(shown.text):
         if char in _NOT_CONTENT:
             continue
         start = shown.start(position)
-        if start == 0 or not value[start - 1].isalnum():
-            word_starts |= 1 << len(content)
+        word_starts.append(start == 0 or not value[start - 1].isalnum())
         end = shown.end(position + 1)
         while end < len(value) and _is_mark(value[end]):
             end += 1
-        if end == len(value) or not value[end].isalnum():
-            word_ends |= 1 << len(content)
+        word_ends.append(end == len(value) or not value[end].isalnum())
         content.append(char)
-    return _FieldChars("".join(content), word_starts, word_ends)
+    return _FieldChars("".join(content), bytes(word_starts), bytes(word_ends))
 
 
 def _piece_bits(chars: _FieldChars, skeleton: str, positions: Mapping[str, list[int]]) -> tuple[int, int, int] | None:
@@ -343,7 +341,7 @@ def _piece_bits(chars: _FieldChars, skeleton: str, positions: Mapping[str, list[
         k = position + 1
         if k > size or k >= length:
             break
-        if word_starts >> (size - k) & 1 and content.endswith(skeleton[:k]):
+        if word_starts[size - k] and content.endswith(skeleton[:k]):
             starts |= 1 << k
     middles = 0
     if size < length - 1:
@@ -355,7 +353,7 @@ def _piece_bits(chars: _FieldChars, skeleton: str, positions: Mapping[str, list[
     # the rest of the skeleton from `m` starts with the field's first character, and is no longer than it
     first = positions.get(content[0], [])
     for position in first[bisect_right(first, max(0, length - size - 1)) :]:
-        if word_ends >> (length - position - 1) & 1 and content.startswith(skeleton[position:]):
+        if word_ends[length - position - 1] and content.startswith(skeleton[position:]):
             ends |= 1 << position
     return (starts, middles, ends) if starts or middles or ends else None
 
