@@ -280,6 +280,8 @@ def write_private_file(path: Path, content: str) -> None:
     fd, temp_name = tempfile.mkstemp(dir=directory, prefix=".notte-cookies.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if hasattr(os, "fchmod"):  # mkstemp's 0600 still went through the umask
+                os.fchmod(f.fileno(), 0o600)
             _ = f.write(content)
         os.replace(temp_name, directory / path.name)
     except BaseException:

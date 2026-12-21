@@ -90,6 +90,7 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
   const handle = await open(temp, 'wx', 0o600);
   try {
     try {
+      await handle.chmod(0o600); // the mode `open` used still went through the umask
       await handle.writeFile(content, 'utf-8');
     } finally {
       await handle.close();

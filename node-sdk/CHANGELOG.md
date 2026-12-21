@@ -3,7 +3,7 @@
 ## Unreleased: cookie files are private to their owner
 
 The file a session saves its cookies to (`cookie_file`, `createOrAppendCookiesToFile`) is now written with
-mode `0600`, readable and writable by its owner only, even under a umask that leaves new files readable by others. An existing file becomes private
+mode `0600`, readable and writable by its owner only, whatever the umask. An existing file becomes private
 the next time cookies are saved to it. The SDK writes a new file next to it and moves it into place, so a
 symlink at that path is never followed: saving cookies to a path that is a symlink throws
 `InvalidRequestError`. Python's SDK writes cookie files the same way.
