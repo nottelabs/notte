@@ -375,35 +375,40 @@ _EVAL_ALL_READ_INPUTS_JS = (
 )
 
 # The extent of the text an editable element renders, in viewport coordinates, or null when it renders none. Its text can
-# overflow its box (`overflow: visible`), so the extent can be larger than the box; on each axis where the element or
-# an ancestor clips its overflow (`hidden`, `auto`, `scroll`, `clip`), the extent is cut to that element's box, so a
-# scrolled editor's hidden text does not cover the page around it. Reads go through the prototypes: a `<form>`'s named
-# controls shadow its own properties and methods.
+# overflow its box (`overflow: visible`), so the extent can be larger than the box. On each axis where the element
+# clips its own overflow (`hidden`, `auto`, `scroll`, `clip`), the extent is cut to its box, so a scrolled editor's
+# hidden text does not cover the page around it. That is skipped when the editor holds positioned content
+# (`absolute`, `fixed`), which can escape its clip. Ancestors' clips are never applied: positioned content escapes them
+# too, so a larger mask is kept. Reads go through the prototypes: a `<form>`'s named controls shadow its own
+# properties and methods.
 _VISIBLE_TEXT_EXTENT_JS = """const visibleTextExtent = (el) => {
         const range = document.createRange();
         Range.prototype.selectNodeContents.call(range, el);
         const t = Range.prototype.getBoundingClientRect.call(range);
         if (!(t.width > 0 && t.height > 0)) return null;
         let left = t.left, top = t.top, right = t.right, bottom = t.bottom;
-        const parentElementOf = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
-        const hostOf = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'host').get;
-        for (let n = el; n; ) {
-            const style = getComputedStyle(n);
-            const box = Element.prototype.getBoundingClientRect.call(n);
-            if (style.overflowX !== 'visible') {
-                left = Math.max(left, box.left);
-                right = Math.min(right, box.right);
+        const style = getComputedStyle(el);
+        const clipsX = style.overflowX !== 'visible';
+        const clipsY = style.overflowY !== 'visible';
+        if (clipsX || clipsY) {
+            let escapes = false;
+            for (const d of Element.prototype.querySelectorAll.call(el, '*')) {
+                const position = getComputedStyle(d).position;
+                if (position === 'absolute' || position === 'fixed') {
+                    escapes = true;
+                    break;
+                }
             }
-            if (style.overflowY !== 'visible') {
-                top = Math.max(top, box.top);
-                bottom = Math.min(bottom, box.bottom);
-            }
-            const parent = parentElementOf.call(n);
-            if (parent) {
-                n = parent;
-            } else {
-                const root = Node.prototype.getRootNode.call(n);
-                n = root instanceof ShadowRoot ? hostOf.call(root) : null;
+            if (!escapes) {
+                const box = Element.prototype.getBoundingClientRect.call(el);
+                if (clipsX) {
+                    left = Math.max(left, box.left);
+                    right = Math.min(right, box.right);
+                }
+                if (clipsY) {
+                    top = Math.max(top, box.top);
+                    bottom = Math.min(bottom, box.bottom);
+                }
             }
         }
         return right > left && bottom > top ? [left, top, right, bottom] : null;

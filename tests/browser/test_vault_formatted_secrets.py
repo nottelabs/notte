@@ -204,6 +204,42 @@ async def test_stock_playwright_screenshot_mask_stops_at_a_scrolled_editor_box(
     assert blue >= 200 * 25
 
 
+# Editors whose text escapes a clip: a narrow editor in an absolutely positioned popup inside a short scrolling
+# wrapper (the popup's containing block is the body, so the wrapper does not clip it), and a scrolling editor holding
+# an absolutely positioned line that escapes the editor itself.
+ESCAPING_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div style="height:100px;width:300px;overflow:auto">
+  <div style="position:absolute;top:150px;left:0">
+    <div id="popup-editor" contenteditable="true" style="width:20px;height:30px;overflow:visible;white-space:nowrap;
+      color:#00ff00;font-size:40px;line-height:30px;font-family:monospace">{NOTE}</div>
+  </div>
+</div>
+<div id="escaping" contenteditable="true" style="position:absolute;top:250px;left:0;width:220px;height:30px;
+  overflow:hidden;background:#00ff00;color:#00ff00">
+  <span style="position:absolute;top:40px;left:0;white-space:nowrap;font-size:40px;font-family:monospace">{NOTE}</span>
+</div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_editor_text_that_escapes_a_clip(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(ESCAPING_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, _magenta = _colors(shot)
+    assert green == 0
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_editor_text_that_escapes_a_clip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, _magenta = await _stock_page_capture(monkeypatch, ESCAPING_PAGE)
+    assert green == 0
+
+
 @pytest.mark.asyncio
 async def test_text_extent_of_a_scrolled_editor_stays_in_its_box() -> None:
     async with stock_async_playwright() as p:
