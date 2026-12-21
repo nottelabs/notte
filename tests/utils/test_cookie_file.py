@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,42 @@ def test_saving_keeps_cookies_another_session_saved(tmp_path: Path) -> None:
     create_or_append_cookies_to_file(cookie_file, [cookie("b", "1")])
 
     assert json.loads(cookie_file.read_text()) == [cookie("a", "1"), cookie("b", "1")]
+
+
+def test_saved_cookie_file_is_private_to_its_owner(tmp_path: Path) -> None:
+    cookie_file = tmp_path / "cookies.json"
+    previous = os.umask(0o022)
+    try:
+        create_or_append_cookies_to_file(cookie_file, [cookie("a", "1")])
+    finally:
+        _ = os.umask(previous)
+
+    assert stat.S_IMODE(cookie_file.stat().st_mode) == 0o600
+    assert [p.name for p in tmp_path.iterdir()] == ["cookies.json"]
+
+
+def test_saving_makes_an_existing_readable_cookie_file_private(tmp_path: Path) -> None:
+    cookie_file = tmp_path / "cookies.json"
+    _ = cookie_file.write_text(json.dumps([cookie("a", "1")]))
+    cookie_file.chmod(0o644)
+
+    create_or_append_cookies_to_file(cookie_file, [cookie("b", "1")])
+
+    assert stat.S_IMODE(cookie_file.stat().st_mode) == 0o600
+    assert json.loads(cookie_file.read_text()) == [cookie("a", "1"), cookie("b", "1")]
+
+
+def test_saving_refuses_a_cookie_file_that_is_a_symlink(tmp_path: Path) -> None:
+    target = tmp_path / "other.json"
+    _ = target.write_text("[]")
+    cookie_file = tmp_path / "cookies.json"
+    cookie_file.symlink_to(target)
+
+    with pytest.raises(ValueError, match="symlink"):
+        create_or_append_cookies_to_file(cookie_file, [cookie("a", "1")])
+
+    assert target.read_text() == "[]"
+    assert cookie_file.is_symlink()
 
 
 @pytest.mark.asyncio

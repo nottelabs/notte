@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: cookie files are private to their owner
+
+The file a session saves its cookies to (`cookie_file`), and the one `generate_cookies` writes, are now
+written with mode `0600`, readable and writable by their owner only, whatever the umask. An existing file
+becomes private the next time cookies are saved to it. The SDK writes a new file next to it and moves it
+into place, so a symlink at that path is never followed: saving cookies to a path that is a symlink raises
+`ValueError`. Node's SDK writes cookie files the same way.
+
 ## Unreleased: stricter redirects
 
 The SDK now follows redirects itself, under the Node SDK's policy. A call follows at most 10 redirects

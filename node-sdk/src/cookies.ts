@@ -2,8 +2,9 @@
  * Cookie file helpers, the counterpart of `SetCookiesRequest.from_json` and
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
 
@@ -33,6 +34,7 @@ export async function createOrAppendCookiesToFile(cookieFile: string, cookies: C
   // under a per-path lock. The lock is per process; a file shared between
   // processes still needs an external lock.
   await withFileLock(cookieFile, async () => {
+    await refuseSymlink(cookieFile);
     let existing: Cookie[] = [];
     try {
       existing = await readCookiesFile(cookieFile);
@@ -45,8 +47,46 @@ export async function createOrAppendCookiesToFile(cookieFile: string, cookies: C
     for (const cookie of [...existing, ...cookies]) {
       merged.set(cookieIdentity(cookie), cookie);
     }
-    await writeFile(cookieFile, JSON.stringify([...merged.values()]), 'utf-8');
+    await writePrivateFile(cookieFile, JSON.stringify([...merged.values()]));
   });
+}
+
+async function refuseSymlink(path: string): Promise<void> {
+  let isLink = false;
+  try {
+    isLink = (await lstat(path)).isSymbolicLink();
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+  }
+  if (isLink) {
+    throw new InvalidRequestError(`Refusing to write cookies through the symlink ${path}: pass the path of a regular file`);
+  }
+}
+
+/**
+ * Replace `path` with a file only its owner can read or write (mode 0600).
+ *
+ * Cookie files hold live logins. The content goes to a new file in the same
+ * directory, created with mode 0600, which then replaces `path`: the
+ * replacement never follows a symlink at `path`, and a file the umask had
+ * left readable by others becomes private.
+ */
+async function writePrivateFile(path: string, content: string): Promise<void> {
+  const temp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    const handle = await open(temp, 'wx', 0o600);
+    try {
+      await handle.writeFile(content, 'utf-8');
+    } finally {
+      await handle.close();
+    }
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw error;
+  }
 }
 
 function cookieIdentity(cookie: Cookie): string {

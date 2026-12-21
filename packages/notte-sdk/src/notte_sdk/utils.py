@@ -4,6 +4,7 @@ import warnings
 from pathlib import Path
 
 from notte_core.actions import FormFillAction
+from notte_core.config import write_private_file
 from notte_core.logging import logger
 
 from notte_sdk.endpoints.sessions import RemoteSession
@@ -46,8 +47,7 @@ def generate_cookies(session: RemoteSession, url: str, output_path: str) -> None
 
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(cookies, f)
+    write_private_file(path, json.dumps(cookies))
 
     if len(cookies) == 0:
         logger.error("❌ No cookies created during the login process. Try again or do it manually.")

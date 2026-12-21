@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import tomllib
 from enum import StrEnum
 from pathlib import Path
@@ -246,10 +247,33 @@ def create_or_append_cookies_to_file(cookie_file: Path, cookies: list[CookieDict
     key; the newest value wins.
     """
     logger.info(f"🍪 Automatically saving cookies to {cookie_file}")
+    _refuse_symlink(cookie_file)
     existing: list[CookieDict] = []
     if cookie_file.exists():
         with cookie_file.open("r", encoding="utf-8") as f:
             existing = json.load(f)
     merged = {_cookie_identity(cookie): cookie for cookie in [*existing, *cookies]}
-    with cookie_file.open("w", encoding="utf-8") as f:
-        json.dump(list(merged.values()), f)
+    write_private_file(cookie_file, json.dumps(list(merged.values())))
+
+
+def _refuse_symlink(path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Refusing to write cookies through the symlink {path}: pass the path of a regular file")
+
+
+def write_private_file(path: Path, content: str) -> None:
+    """Replace `path` with a file only its owner can read or write (mode 0600).
+
+    Cookie files hold live logins. The content goes to a new file in the same directory, created
+    with mode 0600, which then replaces `path`: the replacement never follows a symlink at `path`,
+    and a file the umask had left readable by others becomes private.
+    """
+    _refuse_symlink(path)
+    fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            _ = f.write(content)
+        os.replace(temp_name, path)
+    except BaseException:
+        Path(temp_name).unlink(missing_ok=True)
+        raise
