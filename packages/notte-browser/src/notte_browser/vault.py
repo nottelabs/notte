@@ -366,12 +366,15 @@ _MASK_COLOR = (255, 0, 255)
 
 # Every element that can show text the vault typed: form fields and rich-text editors. `:read-write` matches every
 # element the browser lets the user edit (`isContentEditable`, which the fill path checks), also without a
-# `contenteditable` attribute, as under `document.designMode = "on"`. An editor's editable children are left out: the
-# editor holds their text and its mask stops at its own clip, which their boxes ignore. Under designMode that editor
-# is the whole document (`<html>`).
-_MASKABLE_SELECTOR = (
-    "input, textarea, [contenteditable]:not(:read-write > :read-write), :read-write:not(:read-write > :read-write)"
-)
+# `contenteditable` attribute, as under `document.designMode = "on"`. It also matches an editor's editable children,
+# which get no box of their own (`_EDITOR_CHILD_SELECTOR`).
+_MASKABLE_SELECTOR = "input, textarea, [contenteditable], :read-write"
+# An editable child of an editor, in the same DOM tree. Its editor holds its text and is masked up to the editor's own
+# clip, which the child's box ignores: a child scrolled out of a short editor would cover the controls below it. Only
+# the isolated-world walk applies this, through the native `matches`: Playwright's selector engine treats a shadow
+# host as the parent of its shadow root's children, so it would also skip an editor at the top of a shadow root,
+# whose text the host does not hold. Under designMode the one editor left is `<html>`.
+_EDITOR_CHILD_SELECTOR = ":read-write > :read-write"
 # The text an element shows: a form field's value, or the text content of an editable element.
 _ELEMENT_TEXT_JS = "(el => typeof el.value === 'string' ? el.value : el.textContent || '')"
 
@@ -481,7 +484,11 @@ _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
     while (stack.length > 0) {{
         const el = stack.pop();
         if (matches(el, '{_MASKABLE_SELECTOR}')) {{
-            inputs.push([elementText(el), ...textBox(el)]);
+            const editorChild =
+                !(el instanceof HTMLInputElement) &&
+                !(el instanceof HTMLTextAreaElement) &&
+                matches(el, '{_EDITOR_CHILD_SELECTOR}');
+            inputs.push([elementText(el), ...(editorChild ? [0, 0, 0, 0] : textBox(el))]);
         }}
         if (matches(el, 'iframe, frame')) {{
             const r = rectOf(el);

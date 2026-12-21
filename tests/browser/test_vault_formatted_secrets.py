@@ -113,8 +113,7 @@ async def test_stock_playwright_screenshot_masks_a_design_mode_document(monkeypa
             await page.set_content(DESIGN_MODE_PAGE)
             assert await page.locator("[contenteditable]").count() == 0
             locators = await mask.mask(page)  # pyright: ignore[reportArgumentType]
-            # the whole document is the editor
-            assert [await locator.evaluate("el => el === document.documentElement") for locator in locators] == [True]
+            assert "design" in [await locator.get_attribute("id") for locator in locators]
 
             shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
             green, _blue, magenta = _colors(shot)
@@ -248,9 +247,9 @@ async def test_screenshot_mask_of_a_child_paragraph_stops_at_its_editor_box(sess
     await page.set_content(SCROLLED_CHILD_PAGE)
     mask = session.window.screenshot_mask
     assert isinstance(mask, VaultSecretsScreenshotMask)
-    assert [await locator.get_attribute("id") for locator in await mask.mask(page)] == ["editor"]
     shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
     green, blue, _magenta = _colors(shot)
+    # the editor is painted over up to its box; the hidden paragraph's own box would cover the control below
     assert green == 0
     assert blue >= 200 * 25
 
@@ -262,6 +261,42 @@ async def test_stock_playwright_screenshot_mask_of_a_child_paragraph_stops_at_it
     green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_CHILD_PAGE)
     assert green == 0
     assert blue >= 200 * 25
+
+
+# An editor at the top of a shadow root whose host is an editor too. The host's text does not include the shadow
+# root's, so the inner editor needs its own mask.
+SHADOW_EDITOR_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="host" contenteditable="true" style="display:block;margin:4px;color:#0000ff">public</div>
+<script>
+  {{
+    // in a block: the fixture's first page declared a global `root`
+    const root = document.getElementById("host").attachShadow({{ mode: "open" }});
+    root.innerHTML = '<div id="inner" contenteditable="true" style="{_BOX}">{NOTE}</div><slot></slot>';
+  }}
+</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_an_editor_at_the_top_of_a_shadow_root(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SHADOW_EDITOR_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    assert [await locator.get_attribute("id") for locator in await mask.mask(page)] == ["inner"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_an_editor_at_the_top_of_a_shadow_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, SHADOW_EDITOR_PAGE)
+    assert green == 0
+    assert magenta >= 200 * 25
 
 
 # Editors whose text escapes a clip: a narrow editor in an absolutely positioned popup inside a short scrolling
