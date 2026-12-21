@@ -51,9 +51,6 @@ class FileServer:
                 self.end_headers()
                 _ = self.wfile.write(body)
 
-            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-                pass
-
         self.httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url: str = f"http://127.0.0.1:{self.httpd.server_address[1]}"
 
@@ -76,6 +73,15 @@ def _storage(download_dir: Path) -> BaseStorage:
     storage.captures_browser_downloads = False
     storage.set_file = AsyncMock(return_value=True)
     return cast("BaseStorage", storage)
+
+
+def test_redirect_error_does_not_leak_download_url() -> None:
+    error = DownloadRedirectedError("https://user:pw@files.example.com:8443/s/TOKEN123/a.pdf?sig=SECRET#frag", 302)
+    for message in (error.dev_message, error.user_message, error.agent_message):
+        assert "files.example.com:8443" in message
+        assert "HTTP 302" in message
+        for secret in ("user", "pw", "TOKEN123", "a.pdf", "SECRET", "frag"):
+            assert secret not in message
 
 
 @pytest.mark.asyncio

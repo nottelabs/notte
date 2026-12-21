@@ -3,6 +3,7 @@ import traceback
 from collections.abc import Awaitable
 from functools import wraps
 from typing import Any, Callable, Literal, TypeVar
+from urllib.parse import urlsplit
 
 from notte_core.actions import ToolAction
 from notte_core.config import config
@@ -464,14 +465,20 @@ class FailedToDownloadFileError(NotteBaseError):
 
 class DownloadRedirectedError(NotteBaseError):
     def __init__(self, url: str, status: int) -> None:
+        # Signed download URLs carry credentials in their path or query, and these messages
+        # reach logs and session results, so only name the host the download came from.
+        parts = urlsplit(url)
+        source = parts.hostname or "the server"
+        if parts.port is not None:
+            source = f"{source}:{parts.port}"
         super().__init__(
             dev_message=(
-                f"Re-fetching the download from {url} returned HTTP {status}. The download URL is already final,"
+                f"Re-fetching the download from {source} returned HTTP {status}. The download URL is already final,"
                 " so the redirect was not followed."
             ),
-            user_message=f"Download from {url} failed: the server answered with a redirect (HTTP {status}).",
+            user_message=f"Download from {source} failed: the server answered with a redirect (HTTP {status}).",
             agent_message=(
-                f"The download from {url} failed because the server redirected the request (HTTP {status})."
+                f"The download from {source} failed because the server redirected the request (HTTP {status})."
                 " Hint: navigate to the file's final URL, or click the download link on the page instead."
             ),
         )
