@@ -78,3 +78,13 @@ def test_element_state_masks_a_reformatted_card_number() -> None:
     # an unrelated card number is left as it is
     other = ElementState(value="4111 1111 1111 1112")
     assert other.masked({CARD: CARD_PLACEHOLDER}) == other
+
+
+@pytest.mark.parametrize("secret", ["alpha----omega", "correct....horse", "pass    phrase", "a - - - - b-c-d"])
+def test_a_secret_with_a_long_separator_run_matches_itself(secret: str) -> None:
+    # the formatted spellings allow at most three separators between two characters; the exact one is always matched
+    matcher = SecretMatcher([secret, "1111"])
+    assert matcher.contains_secret(f"shown: {secret}")
+    assert matcher.replace(f"shown: {secret}", {secret: "{{password}}", "1111": "{{pin}}"}) == "shown: {{password}}"
+    state = ElementState(value=secret)
+    assert state.masked({secret: "{{password}}"}).value == "{{password}}"

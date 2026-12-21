@@ -96,6 +96,84 @@ async def test_stock_playwright_screenshot_masks_formatted_secrets(monkeypatch: 
             await browser.close()
 
 
+# A form whose controls are named after the DOM properties a walk reads: they shadow the form's own properties.
+CLOBBER_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<form id="login">
+  <input id="secret-first" value="{NOTE}" style="{_BOX}">
+  <input name="firstElementChild" value="public" style="{_KEEP}">
+  <input name="nextElementSibling" value="public" style="{_KEEP}">
+  <input name="matches" value="public" style="{_KEEP}">
+  <input name="shadowRoot" value="public" style="{_KEEP}">
+  <input name="getBoundingClientRect" value="public" style="{_KEEP}">
+</form>
+<div id="after" contenteditable="true" style="{_BOX}">{NOTE}</div>
+</body></html>"""
+
+# An editable element narrower than the secret it shows, whose text overflows its box.
+OVERFLOW_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="narrow" contenteditable="true" style="display:block;margin:4px;width:20px;height:30px;border:0;padding:0;
+  overflow:visible;white-space:nowrap;color:#00ff00;font-size:40px;line-height:30px;font-family:monospace">{NOTE}</div>
+</body></html>"""
+
+
+async def _stock_page_capture(monkeypatch: pytest.MonkeyPatch, content: str) -> tuple[int, int, int]:
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(content)
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            return _colors(shot)
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_secrets_in_a_form_with_clobbering_controls(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(CLOBBER_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 5 * 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_secrets_in_a_form_with_clobbering_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, magenta = await _stock_page_capture(monkeypatch, CLOBBER_PAGE)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 5 * 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_secret_text_overflowing_an_editable_element(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(OVERFLOW_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, _blue, magenta = _colors(shot)
+    # the glyphs drawn outside the 20px box are painted over too
+    assert green == 0
+    assert magenta > 20 * 30
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_secret_text_overflowing_an_editable_element(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, _blue, magenta = await _stock_page_capture(monkeypatch, OVERFLOW_PAGE)
+    assert green == 0
+    assert magenta > 20 * 30
+
+
 @pytest.mark.asyncio
 async def test_observation_masks_a_formatted_card_number(session: NotteSession) -> None:
     page = session.window.page

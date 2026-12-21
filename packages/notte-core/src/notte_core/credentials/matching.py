@@ -29,7 +29,9 @@ def _secret_pattern(secret: str) -> str:
     compact = compact_secret(secret)
     if len(compact) < MIN_FORMATTED_SECRET_LENGTH:
         return re.escape(secret)
-    return _SEPARATOR_GAP.join(re.escape(char) for char in compact)
+    formatted = _SEPARATOR_GAP.join(re.escape(char) for char in compact)
+    # the exact spelling too: a secret with a longer run of separators than the gap allows still matches itself
+    return f"(?:{re.escape(secret)}|{formatted})"
 
 
 class SecretMatcher:

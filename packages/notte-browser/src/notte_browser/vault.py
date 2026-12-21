@@ -374,31 +374,75 @@ _EVAL_ALL_READ_INPUTS_JS = (
     "})"
 )
 
+# DOM reads the page cannot redirect: a `<form>` exposes its controls as properties named after their `name` or `id`,
+# and they win over its own properties and methods, also in an isolated world (`<input name="firstElementChild">` makes
+# `form.firstElementChild` that input). Every read below goes through the prototype that defines it, as
+# `js/buildDomNode.js` does.
+_NATIVE_DOM_JS = """const nativeGetter = (proto, name) => {
+        const get = Object.getOwnPropertyDescriptor(proto, name).get;
+        return (node) => get.call(node);
+    };
+    const firstElementChildOf = nativeGetter(Element.prototype, 'firstElementChild');
+    const nextElementSiblingOf = nativeGetter(Element.prototype, 'nextElementSibling');
+    const fragmentFirstElementChildOf = nativeGetter(DocumentFragment.prototype, 'firstElementChild');
+    const shadowRootOf = nativeGetter(Element.prototype, 'shadowRoot');
+    const documentElementOf = nativeGetter(Document.prototype, 'documentElement');
+    const textContentOf = nativeGetter(Node.prototype, 'textContent');
+    const inputValueOf = nativeGetter(HTMLInputElement.prototype, 'value');
+    const textareaValueOf = nativeGetter(HTMLTextAreaElement.prototype, 'value');
+    const matches = (el, selector) => Element.prototype.matches.call(el, selector);
+    const rectOf = (el) => Element.prototype.getBoundingClientRect.call(el);
+    // The text an element shows: a form field's value, or the text content of an editable element.
+    const elementText = (el) => {
+        if (el instanceof HTMLInputElement) return inputValueOf(el);
+        if (el instanceof HTMLTextAreaElement) return textareaValueOf(el);
+        return textContentOf(el) || '';
+    };
+    // Where an element shows its text. A form field clips its text to its box; the text of an editable element can
+    // overflow it (`overflow: visible`), so its box is grown to the extent of the text it renders.
+    const textBox = (el) => {
+        const r = rectOf(el);
+        let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+        if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
+            const range = document.createRange();
+            Range.prototype.selectNodeContents.call(range, el);
+            const t = Range.prototype.getBoundingClientRect.call(range);
+            if (t.width > 0 && t.height > 0) {
+                left = Math.min(left, t.left);
+                top = Math.min(top, t.top);
+                right = Math.max(right, t.right);
+                bottom = Math.max(bottom, t.bottom);
+            }
+        }
+        return [left, top, right - left, bottom - top];
+    };"""
+
 # Playwright returns the matches of a selector list (`_MASKABLE_SELECTOR`) in DOM order, a shadow host's light-DOM
 # children before its open shadow root's (its `sortInDOMOrder`). Walk the same order so `locator(...).nth(i)` is the
 # i-th reading.
 _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
     if (!document) return {{ inputs: [], frames: [], viewport: null, roots: [], key: '' }};
+    {_NATIVE_DOM_JS}
     const inputs = [];
     const frames = [];
     const roots = [document];
-    const elementText = {_ELEMENT_TEXT_JS};
-    const stack = document.documentElement ? [document.documentElement] : [];
+    const root = documentElementOf(document);
+    const stack = root ? [root] : [];
     while (stack.length > 0) {{
         const el = stack.pop();
-        if (el.matches('{_MASKABLE_SELECTOR}')) {{
-            const r = el.getBoundingClientRect();
-            inputs.push([elementText(el), r.left, r.top, r.width, r.height]);
+        if (matches(el, '{_MASKABLE_SELECTOR}')) {{
+            inputs.push([elementText(el), ...textBox(el)]);
         }}
-        if (el.matches('iframe, frame')) {{
-            const r = el.getBoundingClientRect();
+        if (matches(el, 'iframe, frame')) {{
+            const r = rectOf(el);
             frames.push([r.left, r.top, r.width, r.height]);
         }}
         const children = [];
-        for (let c = el.firstElementChild; c; c = c.nextElementSibling) children.push(c);
-        if (el.shadowRoot) {{
-            roots.push(el.shadowRoot);
-            for (let c = el.shadowRoot.firstElementChild; c; c = c.nextElementSibling) children.push(c);
+        for (let c = firstElementChildOf(el); c; c = nextElementSiblingOf(c)) children.push(c);
+        const shadow = shadowRootOf(el);
+        if (shadow) {{
+            roots.push(shadow);
+            for (let c = fragmentFirstElementChildOf(shadow); c; c = nextElementSiblingOf(c)) children.push(c);
         }}
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }}
@@ -431,12 +475,12 @@ def _start_watch_js(token: str) -> str:
         const cur = snapFrame();
         if (cur.key !== state.key) state.changed = true;
     }};
+    const trackedSelector = '{_MASKABLE_SELECTOR}, iframe, frame';
     const hasTrackedNode = (node) => {{
-        if (!node || node.nodeType !== 1) return false;
-        const tag = node.tagName ? node.tagName.toLowerCase() : '';
-        if (tag === 'input' || tag === 'textarea' || tag === 'iframe' || tag === 'frame') return true;
-        if (node.hasAttribute && node.hasAttribute('contenteditable')) return true;
-        return Boolean(node.querySelector && node.querySelector('{_MASKABLE_SELECTOR}, iframe, frame'));
+        if (!(node instanceof Element)) return false;
+        // through `Element.prototype`: a form's named controls shadow its own methods
+        if (Element.prototype.matches.call(node, trackedSelector)) return true;
+        return Element.prototype.querySelector.call(node, trackedSelector) !== null;
     }};
     if (typeof MutationObserver === 'function') {{
         const mo = new MutationObserver((records) => {{
@@ -673,6 +717,37 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
+_TEXT_EXTENT_JS = """el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const t = range.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return [t.left - r.left, t.top - r.top, t.width, t.height];
+}"""
+
+
+async def _grow_to_text_extent(
+    handle: ElementHandle, x: float, y: float, width: float, height: float
+) -> tuple[float, float, float, float]:
+    """Grow an editable element's box (page coordinates) to the text it renders outside it (`overflow: visible`).
+
+    The text extent is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
+    page can only change what that measurement reports, and the result is the union with the driver's box, so the
+    mask never shrinks below the element.
+    """
+    raw = cast(_JsonValue, await handle.evaluate(_TEXT_EXTENT_JS))
+    if not isinstance(raw, list) or len(raw) != 4:
+        raise Error("Malformed text extent while scanning for screenshot masking")
+    dx, dy, text_width, text_height = (_finite_number(v) for v in raw)
+    if text_width <= 0 or text_height <= 0:
+        return x, y, width, height
+    left = min(x, x + dx)
+    top = min(y, y + dy)
+    right = max(x + width, x + dx + text_width)
+    bottom = max(y + height, y + dy + text_height)
+    return left, top, right - left, bottom - top
+
+
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
     """Trusted utility-world read for non-Chromium stock Playwright (e.g. Firefox without CDP).
 
@@ -684,11 +759,13 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
     try:
         handles = await frame.locator(_MASKABLE_SELECTOR).element_handles()
         for handle in handles:
+            editable = False
             try:
                 val = await handle.input_value()
             except _DRIVER_ERRORS:
                 # not a form field: an editable element, whose text the utility world reads
                 val = await handle.text_content() or ""
+                editable = True
             raw_box = await handle.bounding_box()
             if raw_box is not None:
                 x = _finite_number(raw_box["x"])
@@ -697,6 +774,8 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 height = _finite_number(raw_box["height"])
                 if width < 0 or height < 0:
                     raise Error("Negative input dimensions while scanning for screenshot masking")
+                if editable:
+                    x, y, width, height = await _grow_to_text_extent(handle, x, y, width, height)
                 box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
             else:
                 box = None
