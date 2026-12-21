@@ -3,8 +3,8 @@
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
 import { randomBytes } from 'node:crypto';
-import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
-import { basename, dirname, resolve, sep } from 'node:path';
+import { lstat, open, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
 
@@ -74,9 +74,12 @@ async function refuseSymlink(path: string): Promise<void> {
  * left readable by others becomes private.
  */
 async function writePrivateFile(path: string, content: string): Promise<void> {
-  // Not `join`: it would resolve a `..` after a symlinked directory itself,
-  // unlike the kernel does for `path`, and put the temp file elsewhere.
-  const temp = `${dirname(path)}${sep}.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`;
+  // Resolve the directory once for both files: `join` would collapse a `..`
+  // after a symlinked directory itself, unlike the kernel does for `path`, and
+  // put the temp file elsewhere (or at a drive root for `C:cookies.json`).
+  const directory = await realpath(dirname(path));
+  const target = join(directory, basename(path));
+  const temp = join(directory, `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`);
   const handle = await open(temp, 'wx', 0o600);
   try {
     try {
@@ -84,7 +87,7 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
     } finally {
       await handle.close();
     }
-    await rename(temp, path);
+    await rename(temp, target);
   } catch (error) {
     await rm(temp, { force: true });
     throw error;

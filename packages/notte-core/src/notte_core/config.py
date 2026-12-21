@@ -269,11 +269,14 @@ def write_private_file(path: Path, content: str) -> None:
     and a file the umask had left readable by others becomes private.
     """
     _refuse_symlink(path)
-    fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    # Resolve the directory once for both files: mkstemp collapses a `..` after a symlinked
+    # directory itself, unlike the kernel does for `path`, and would put the temp file elsewhere.
+    directory = path.parent.resolve()
+    fd, temp_name = tempfile.mkstemp(dir=directory, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             _ = f.write(content)
-        os.replace(temp_name, path)
+        os.replace(temp_name, directory / path.name)
     except BaseException:
         Path(temp_name).unlink(missing_ok=True)
         raise
