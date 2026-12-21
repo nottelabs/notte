@@ -376,3 +376,9 @@ def test_a_secret_s_own_trailing_symbols_at_the_cut_stay_masked() -> None:
         state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
         masked = state.masked(secrets)
         assert masked.value == kept + "<X>" and masked.error == kept + "<X>"
+    # before all of the secret, the same symbol is ordinary punctuation: `?` after `alice` is not `aliceX??`'s
+    others = {"alice": "<U>", "aliceX??": "<P>"}
+    cut = "x" * 194 + "alice?"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(others)
+    assert masked.value == "x" * 194 + "<U>?" and masked.error == "x" * 194 + "<U>?"

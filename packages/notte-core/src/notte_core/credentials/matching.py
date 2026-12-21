@@ -61,6 +61,13 @@ def formatted_prefix(secret: str) -> str:
     return "" if formatted is None else formatted.prefix
 
 
+def formatted_skeleton_size(secret: str) -> int:
+    """How many characters of `secret` its formatted spellings match (separators and its own leading and trailing
+    symbols left out), or 0 when it is matched only exactly."""
+    formatted = _formatted(secret)
+    return 0 if formatted is None else len(formatted.skeleton)
+
+
 def formatted_suffix(secret: str) -> str:
     """The characters of `secret` after the last one its formatted spellings match (`??` of `abcd??`): kept as they
     are typed when the page shows them, so they are the secret's own."""
