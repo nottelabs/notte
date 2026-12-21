@@ -299,3 +299,50 @@ async def test_observation_masks_a_formatted_card_number(session: NotteSession) 
     assert CARD_PLACEHOLDER in states
     # unrelated values are kept
     assert "4111 1111 1111 1112" in states
+
+
+# A card number the page rewrote with slashes, full-width digits and zero-width spaces after it was typed.
+FULL_WIDTH_CARD = "".join(chr(0xFF10 + int(digit)) for digit in CARD)
+ZWSP_CARD = "\u200b".join(CARD)
+REWRITTEN_PAGE = f"""<html><head><meta charset="utf-8"></head><body style="margin:0;background:#ffffff">
+<input id="slashed" value="4111/1111/1111/1111" style="{_BOX}">
+<input id="full-width" value="{FULL_WIDTH_CARD}" style="{_BOX}">
+<input id="zero-width" style="{_BOX}">
+<input id="other-card" value="4111/1111/1111/1112" style="{_KEEP}">
+<script>document.getElementById("zero-width").value = "{ZWSP_CARD}";</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_a_card_rewritten_with_slashes_full_width_or_zero_width_characters(
+    session: NotteSession,
+) -> None:
+    page = session.window.page
+    await page.set_content(REWRITTEN_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == ["slashed", "full-width", "zero-width"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 3 * 200 * 25
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_card_rewritten_with_slashes_full_width_or_zero_width_characters(
+    session: NotteSession,
+) -> None:
+    page = session.window.page
+    url = "https://vault-rewritten.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=REWRITTEN_PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    for shown in ("4111/1111/1111/1111", FULL_WIDTH_CARD, ZWSP_CARD):
+        assert shown not in states
+        assert shown not in obs.space.description
+    assert states.count(CARD_PLACEHOLDER) == 3
+    # an unrelated card is kept
+    assert "4111/1111/1111/1112" in states

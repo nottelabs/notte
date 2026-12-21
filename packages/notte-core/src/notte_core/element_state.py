@@ -103,7 +103,8 @@ class ElementState(BaseModel):
     def masked(self, secrets: Mapping[str, str]) -> "ElementState":
         """A copy with every occurrence of a secret (`secrets` maps a value to its placeholder, e.g. a vault's
         replacement map) replaced in the field value: what the vault typed into the element. A secret the page
-        reformatted (spaces, dashes or dots added or removed, see `SecretMatcher`) is replaced too.
+        reformatted (separators or invisible characters added or removed, full-width digits, see `SecretMatcher`)
+        is replaced too.
 
         Select options are left as they are: they are the page's own content (already in the rendered
         description), and their values identify the option to select, so they must stay exact."""
