@@ -212,6 +212,15 @@ def test_a_secret_the_page_repeats_elsewhere_is_masked() -> None:
     [action] = space.interaction_actions
     assert action.text_label == "Pay with {{card_number}}"
     assert action.description is not None and "{{card_number}}" in action.description
+    # a secret that is also a tag or attribute name masks the page's text, never the markup
+    field = _control("input", ElementState(value="input"), type="text", aria_label="input")
+    tag_secret = build_action_space(field, secrets={"input": "{{username}}"})
+    assert tag_secret.description.endswith(
+        '\nI1[:]<input type="text" aria_label="{{username}}" value="{{username}}"></input>'
+    )
+    assert [a.description for a in tag_secret.interaction_actions] == [
+        '<input type="text" aria_label="{{username}}"></input>'
+    ]
     # plain text next to the controls
     nodes: dict[str, RawNode] = {
         "0": _element("div", "/body/div", ["1", "2"]),

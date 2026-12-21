@@ -81,8 +81,8 @@ def _interaction_action(node: DomNode, secrets: Mapping[str, str] | None = None)
         action = ClickAction(id=node.id, text_label=label)
     action.selector = node.computed_attributes.selectors
     action.accessible_name = None if node.accessible_name is None else mask_secrets(node.accessible_name, secrets)
-    # without live state (no `secrets` given to the render), but with what the page shows of a secret masked
-    action.description = mask_secrets(render_node(node, include_children=False), secrets)
+    # without live state, but with the text and attributes masked: never the markup (a secret can be a tag name)
+    action.description = render_node(node, include_children=False, secrets=secrets, live_state=False)
     if action.text_label:
         action.text_label = mask_secrets(action.text_label, secrets)
     action.category = "Interaction action"
@@ -131,6 +131,7 @@ def render_node(
     *,
     include_children: bool = True,
     secrets: Mapping[str, str] | None = None,
+    live_state: bool = True,
 ) -> str:
     """The element as one line of HTML: its relevant attributes, `disabled`, and its live state.
 
@@ -138,7 +139,8 @@ def render_node(
     control with an id says what it holds when `secrets` is given (the page description, not the per-action
     descriptions): those flags and `mixed`, and its current value (`value="..."`, a `<select>`'s selected options),
     with every secret replaced by its placeholder. A password field never shows a value. With `secrets`, a secret in
-    the element's text or attributes is replaced too (a contenteditable element shows what was typed as its text)."""
+    the element's text or attributes is replaced too (a contenteditable element shows what was typed as its text);
+    `live_state=False` keeps that masking without the live state (the per-action descriptions)."""
     if node.id is None and not node.disabled and not node.offscreen:
         raise InvalidInternalCheckError(
             check="Node should have an id, or be disabled or off-screen",
@@ -149,7 +151,7 @@ def render_node(
     if attrs is None:
         raise ValueError(f"Attributes are None for node: {node}")
     tag = attrs.tag_name.lower()
-    state = node.state if node.id is not None and secrets is not None else None
+    state = node.state if node.id is not None and secrets is not None and live_state else None
     if state is not None and secrets:
         state = state.masked(secrets)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
