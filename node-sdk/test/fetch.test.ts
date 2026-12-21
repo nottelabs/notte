@@ -290,14 +290,24 @@ describe('redirect credential hardening', () => {
     mockGlobalFetch.mockRestore();
   });
 
-  it('allows http redirects to loopback for local development', async () => {
+  it('allows http redirects between loopback servers for local development', async () => {
     const mockGlobalFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 200 }));
-    const redirectResponse = new Response('', { status: 307, headers: { location: 'http://localhost:8000/function' } });
-    const request = new Request('https://api.notte.cc/endpoint', { method: 'POST' });
+    const redirectResponse = new Response('', { status: 307, headers: { location: 'http://127.0.0.1:9000/function' } });
+    const request = new Request('http://localhost:8000/endpoint', { method: 'POST' });
 
     await interceptor(redirectResponse, request, { serializedBody: '{}' });
 
     expect(mockGlobalFetch).toHaveBeenCalledTimes(1);
+    mockGlobalFetch.mockRestore();
+  });
+
+  it('refuses an https redirect to loopback http', async () => {
+    const mockGlobalFetch = vi.spyOn(globalThis, 'fetch');
+    const redirectResponse = new Response('', { status: 307, headers: { location: 'http://localhost:8000/function' } });
+    const request = new Request('https://api.notte.cc/endpoint', { method: 'POST' });
+
+    await expect(interceptor(redirectResponse, request, { serializedBody: '{}' })).rejects.toThrow('insecure URL');
+    expect(mockGlobalFetch).not.toHaveBeenCalled();
     mockGlobalFetch.mockRestore();
   });
 });

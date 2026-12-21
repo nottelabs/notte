@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: no HTTPS-to-HTTP redirect, even to loopback
+
+An API redirect from HTTPS to plain HTTP now throws `InvalidRequestError` even when it points at
+`localhost`, `127.0.0.1` or `[::1]`: a 307 or 308 would resend the request body in plaintext. Plain HTTP
+is still followed from one loopback HTTP server to another for local development. Python's SDK follows
+the same rule.
+
 ## Unreleased: IDs must be one URL path segment
 
 A call whose ID path parameter is empty, `.` or `..`, or contains a control character, now throws

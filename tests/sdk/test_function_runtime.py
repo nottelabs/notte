@@ -39,6 +39,7 @@ def test_transport_preserves_selection(monkeypatch, runtime, stream):
     )
     client = SimpleNamespace(
         token="test",
+        server_url="https://example.com",
         headers=lambda headers: headers,
         request_path=lambda endpoint: "https://example.com",
         _start_function_run_endpoint=lambda **kwargs: endpoint,

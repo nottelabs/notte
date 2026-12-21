@@ -561,8 +561,8 @@ async def test_root_cause_ignores_an_error_the_caller_was_handling(monkeypatch: 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("hops", [30, 31])
-async def test_redirects_are_capped_at_requests_limit(monkeypatch: pytest.MonkeyPatch, hops: int) -> None:
+@pytest.mark.parametrize("hops", [10, 11])
+async def test_redirects_are_capped_at_ten(monkeypatch: pytest.MonkeyPatch, hops: int) -> None:
     def factory() -> Handler:
         def handle(request: httpx.Request) -> httpx.Response:
             step = int(request.url.params.get("step", "0"))
@@ -573,7 +573,7 @@ async def test_redirects_are_capped_at_requests_limit(monkeypatch: pytest.Monkey
         return handle
 
     result = await same(monkeypatch, factory, lambda api: api._request(endpoint()))
-    assert len(result.requests) == 31
+    assert len(result.requests) == 11
 
 
 @pytest.mark.asyncio

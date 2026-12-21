@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: stricter redirects
+
+The SDK now follows redirects itself, under the Node SDK's policy. A call follows at most 10 redirects
+(down from 30) and then raises `NotteTooManyRedirectsError`. A redirect to plain HTTP, including an
+HTTPS-to-HTTP downgrade, or to a URL with credentials (`user:pass@`) raises `NotteInvalidURLError`
+without being followed. Plain HTTP is still followed from one loopback HTTP server to another for local
+development, but never from HTTPS, even to `localhost`. A
+redirect to another origin drops `Authorization`, `Cookie`, `x-db-preview`, `x-notte-auth-capability`
+and `x-notte-api-key`. The one exception is a function run's first redirect from the configured API,
+the handoff to the function runtime, which keeps `x-notte-api-key` when it goes to HTTPS; the runtime
+cannot pass the key on. 307 and 308 still resend the method and body.
+
 ## Unreleased: IDs must be one URL path segment
 
 An ID passed as a path parameter is percent-encoded as one segment (`/`, `?`, `#` and `%` included), and
