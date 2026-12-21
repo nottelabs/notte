@@ -374,11 +374,49 @@ _EVAL_ALL_READ_INPUTS_JS = (
     "})"
 )
 
+# The extent of the text an editable element renders, in viewport coordinates, or null when it renders none. Its text can
+# overflow its box (`overflow: visible`), so the extent can be larger than the box; on each axis where the element or
+# an ancestor clips its overflow (`hidden`, `auto`, `scroll`, `clip`), the extent is cut to that element's box, so a
+# scrolled editor's hidden text does not cover the page around it. Reads go through the prototypes: a `<form>`'s named
+# controls shadow its own properties and methods.
+_VISIBLE_TEXT_EXTENT_JS = """const visibleTextExtent = (el) => {
+        const range = document.createRange();
+        Range.prototype.selectNodeContents.call(range, el);
+        const t = Range.prototype.getBoundingClientRect.call(range);
+        if (!(t.width > 0 && t.height > 0)) return null;
+        let left = t.left, top = t.top, right = t.right, bottom = t.bottom;
+        const parentElementOf = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
+        const hostOf = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'host').get;
+        for (let n = el; n; ) {
+            const style = getComputedStyle(n);
+            const box = Element.prototype.getBoundingClientRect.call(n);
+            if (style.overflowX !== 'visible') {
+                left = Math.max(left, box.left);
+                right = Math.min(right, box.right);
+            }
+            if (style.overflowY !== 'visible') {
+                top = Math.max(top, box.top);
+                bottom = Math.min(bottom, box.bottom);
+            }
+            const parent = parentElementOf.call(n);
+            if (parent) {
+                n = parent;
+            } else {
+                const root = Node.prototype.getRootNode.call(n);
+                n = root instanceof ShadowRoot ? hostOf.call(root) : null;
+            }
+        }
+        return right > left && bottom > top ? [left, top, right, bottom] : null;
+    };"""
+
 # DOM reads the page cannot redirect: a `<form>` exposes its controls as properties named after their `name` or `id`,
 # and they win over its own properties and methods, also in an isolated world (`<input name="firstElementChild">` makes
 # `form.firstElementChild` that input). Every read below goes through the prototype that defines it, as
 # `js/buildDomNode.js` does.
-_NATIVE_DOM_JS = """const nativeGetter = (proto, name) => {
+_NATIVE_DOM_JS = (
+    _VISIBLE_TEXT_EXTENT_JS
+    + """
+    const nativeGetter = (proto, name) => {
         const get = Object.getOwnPropertyDescriptor(proto, name).get;
         return (node) => get.call(node);
     };
@@ -404,18 +442,17 @@ _NATIVE_DOM_JS = """const nativeGetter = (proto, name) => {
         const r = rectOf(el);
         let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
         if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
-            const range = document.createRange();
-            Range.prototype.selectNodeContents.call(range, el);
-            const t = Range.prototype.getBoundingClientRect.call(range);
-            if (t.width > 0 && t.height > 0) {
-                left = Math.min(left, t.left);
-                top = Math.min(top, t.top);
-                right = Math.max(right, t.right);
-                bottom = Math.max(bottom, t.bottom);
+            const t = visibleTextExtent(el);
+            if (t) {
+                left = Math.min(left, t[0]);
+                top = Math.min(top, t[1]);
+                right = Math.max(right, t[2]);
+                bottom = Math.max(bottom, t[3]);
             }
         }
         return [left, top, right - left, bottom - top];
     };"""
+)
 
 # Playwright returns the matches of a selector list (`_MASKABLE_SELECTOR`) in DOM order, a shadow host's light-DOM
 # children before its open shadow root's (its `sortInDOMOrder`). Walk the same order so `locator(...).nth(i)` is the
@@ -719,17 +756,17 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
 
 # Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods. This
 # runs in the page's world, which can also break the prototypes: then the element's own box is kept.
-_TEXT_EXTENT_JS = """el => {
-    try {
-        const range = document.createRange();
-        Range.prototype.selectNodeContents.call(range, el);
-        const t = Range.prototype.getBoundingClientRect.call(range);
+_TEXT_EXTENT_JS = f"""el => {{
+    try {{
+        {_VISIBLE_TEXT_EXTENT_JS}
+        const t = visibleTextExtent(el);
+        if (!t) return [0, 0, 0, 0];
         const r = Element.prototype.getBoundingClientRect.call(el);
-        return [t.left - r.left, t.top - r.top, t.width, t.height];
-    } catch (_e) {
+        return [t[0] - r.left, t[1] - r.top, t[2] - t[0], t[3] - t[1]];
+    }} catch (_e) {{
         return [0, 0, 0, 0];
-    }
-}"""
+    }}
+}}"""
 
 
 async def _grow_to_text_extent(

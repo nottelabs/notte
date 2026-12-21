@@ -174,6 +174,53 @@ async def test_stock_playwright_screenshot_masks_secret_text_overflowing_an_edit
     assert magenta > 20 * 30
 
 
+# A scrolled editor holding a secret, with most of its text hidden below its box, above an unrelated control.
+SCROLLED_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<div id="editor" contenteditable="true" style="display:block;margin:4px;width:220px;height:60px;border:0;padding:0;
+  overflow:auto;color:#00ff00;background:#00ff00;font-size:12px;line-height:20px">{NOTE}{"<br>more" * 50}</div>
+<div id="below" style="{_KEEP}"></div>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_stops_at_a_scrolled_editor_box(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(SCROLLED_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, _magenta = _colors(shot)
+    # the editor is painted over; the control below it, which its hidden text would cover, stays visible
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_mask_stops_at_a_scrolled_editor_box(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    green, blue, _magenta = await _stock_page_capture(monkeypatch, SCROLLED_PAGE)
+    assert green == 0
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_text_extent_of_a_scrolled_editor_stays_in_its_box() -> None:
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(SCROLLED_PAGE)
+            handle = await page.query_selector("#editor")
+            assert handle is not None
+            box = await handle.bounding_box()
+            assert box is not None
+            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert grown == (box["x"], box["y"], box["width"], box["height"])
+        finally:
+            await browser.close()
+
+
 @pytest.mark.asyncio
 async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> None:
     # the Firefox utility path measures editable elements in the page's world: a form's named controls shadow its
