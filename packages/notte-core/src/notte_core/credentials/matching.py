@@ -67,17 +67,19 @@ def _is_exact_content(char: str) -> bool:
 
 
 def _shows_content(
-    text: str, covered: bytearray, start: int, end: int, keep_symbols: bool | None, symbols: str
+    text: str, covered: bytearray, start: int, end: int, keep_symbols: bool | None, literal: tuple[tuple[int, int], ...]
 ) -> bool:
     """Whether `text[start:end]`, a candidate, has a character of its secret at a position `covered` does not mark.
     `keep_symbols` is how the candidate was matched: None for an exact spelling (every visible character is the
-    secret's), else as its formatted spelling reads symbols; `symbols` are the secret's own leading and trailing
-    symbols, kept around a formatted spelling (`!` and `?` of `!abcd?`). Only the positions left uncovered are read
-    (`bytearray.find`), so a candidate inside covered text costs one search."""
+    secret's), else as its formatted spelling reads symbols. `literal` are the ranges where a formatted spelling
+    matched the secret's own leading and trailing symbols as typed (`!` and `?` of `!abcd?`): read as exact there.
+    Only the positions left uncovered are read (`bytearray.find`), so a candidate inside covered text costs one
+    search."""
     index = covered.find(0, start, end)
     while index >= 0:
         char = text[index]
-        if _is_exact_content(char) if keep_symbols is None else _is_content(char, keep_symbols) or char in symbols:
+        exact = keep_symbols is None or any(lo <= index < hi for lo, hi in literal)
+        if _is_exact_content(char) if exact else _is_content(char, keep_symbols is True):
             return True
         index = covered.find(0, index + 1, end)
     return False
@@ -283,21 +285,25 @@ class SecretMatcher:
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
         typed exactly over the password whose skeleton it is), then the longer secret."""
-        # (start, end, formatted, priority, secret)
-        candidates: list[tuple[int, int, bool, int, str]] = []
+        # (start, end, formatted, priority, secret, where a formatted spelling matched the secret's own leading and
+        # trailing symbols)
+        candidates: list[tuple[int, int, bool, int, str, tuple[tuple[int, int], ...]]] = []
         priority = {secret: index for index, secret in enumerate(self.secrets)}
 
-        def candidate(start: int, end: int, secret: str, formatted: bool) -> None:
+        def candidate(
+            start: int, end: int, secret: str, formatted: bool, literal: tuple[tuple[int, int], ...] = ()
+        ) -> None:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
-            candidates.append((start, end, formatted, priority[secret], secret))
+            candidates.append((start, end, formatted, priority[secret], secret, literal))
 
         for secret in self.secrets:
             for start in _occurrences(text, secret):
                 candidate(start, start + len(secret), secret, formatted=False)
         for secret, formatted, shown, match in self._formatted_matches(text):
             start, end = shown.start(match.start()), shown.end(match.end())
+            literal: list[tuple[int, int]] = []
             # the secret's leading and trailing symbols, where the page kept them (with whitespace in between)
             if formatted.prefix:
                 before = match.start()
@@ -305,38 +311,39 @@ class SecretMatcher:
                     before -= 1
                 if text.endswith(formatted.prefix, 0, shown.end(before)):
                     start = shown.end(before) - len(formatted.prefix)
+                    literal.append((start, shown.end(before)))
             if formatted.suffix:
                 after = match.end()
                 while after < len(shown.text) and shown.text[after] in (_SPACE, _IGNORED):
                     after += 1
                 if text.startswith(formatted.suffix, shown.start(after)):
                     end = shown.start(after) + len(formatted.suffix)
-            candidate(start, end, secret, formatted=True)
+                    literal.append((shown.start(after), end))
+            candidate(start, end, secret, formatted=True, literal=tuple(literal))
 
         found: list[tuple[int, int, str]] = []
         covered = bytearray(len(text))
         # (start, end, how the candidate was matched: None exactly, else whether its formatted spelling keeps
-        # symbols, the secret's own leading and trailing symbols)
-        left: list[tuple[int, int, bool | None, str]] = []
-        for start, end, formatted_match, rank, secret in sorted(
+        # symbols, where it matched the secret's own leading and trailing symbols)
+        left: list[tuple[int, int, bool | None, tuple[tuple[int, int], ...]]] = []
+        for start, end, formatted_match, rank, secret, literal in sorted(
             candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[0])
         ):
             if not any(covered[start:end]):
                 covered[start:end] = b"\x01" * (end - start)
                 found.append((start, end, secret))
             elif (how := self._formatted[rank] if formatted_match else None) is None:
-                left.append((start, end, None, ""))
+                left.append((start, end, None, ()))
             else:
-                own = "".join(char for char in how.prefix + how.suffix if _is_exact_content(char))
-                left.append((start, end, how.keep_symbols, own))
+                left.append((start, end, how.keep_symbols, literal))
         # A candidate left out overlaps one that won. When it holds a character of a secret that no winner covers
         # (the end of one secret is the start of another, `abc` and `cdef` in `abcdef`; or a spelling that bridges
         # two occurrences, `111 1` in `1111 1111`), that character would stay visible: the candidate is replaced
         # together with the winners it overlaps, by the placeholder of the widest of them.
         extra = [
             (start, end)
-            for start, end, keep_symbols, own in left
-            if _shows_content(text, covered, start, end, keep_symbols, own)
+            for start, end, keep_symbols, literal in left
+            if _shows_content(text, covered, start, end, keep_symbols, literal)
         ]
         if not extra:
             return found
