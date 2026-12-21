@@ -4,7 +4,7 @@ import math
 import unicodedata
 
 import pytest
-from notte_core.credentials.matching import MAX_SPLIT_PATHS, SecretMatcher
+from notte_core.credentials.matching import MAX_SPLIT_PATHS, MAX_SPLIT_STEPS, SecretMatcher
 from notte_core.element_state import ElementState
 
 CARD = "4111111111111111"
@@ -533,6 +533,14 @@ def test_a_split_secret_read_in_too_many_ways_masks_every_field_it_can_be_read_i
     assert math.comb(20, 15) > MAX_SPLIT_PATHS
     spans = matcher.split_spans(values)
     assert spans[:21] == [[(0, 1, CARD)]] * 21 and spans[21] == []
+
+
+def test_a_split_secret_too_long_to_look_for_masks_every_field_it_can_be_read_in() -> None:
+    # thousands of fields holding the code's first digit: each is a start to look on from, past all the others,
+    # far more steps than the limit before more than a handful of ways are found
+    values = ["4"] * 3000 + list(MFA[1:]) + ["Jane"]
+    assert len(values) ** 2 > MAX_SPLIT_STEPS
+    assert SecretMatcher([MFA]).split_indices(values) == set(range(len(values) - 1))
 
 
 def test_a_field_between_the_parts_keeps_its_own_text() -> None:

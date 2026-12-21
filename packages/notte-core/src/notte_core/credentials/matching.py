@@ -34,6 +34,9 @@ MIN_FORMATTED_SECRET_LENGTH = 4
 # the most ways of reading one secret over fields with other fields left out between its parts, before the fields
 # on all of them are masked whole
 MAX_SPLIT_PATHS = 64
+# the most steps spent looking for those ways, before the fields on any of them are masked whole: a page can hold
+# many fields that each fit a piece of a secret
+MAX_SPLIT_STEPS = 20_000
 
 # what a character that is not content becomes in the normalized text
 _IGNORED = "\x00"  # an invisible format character or a combining mark: neither content nor a separator
@@ -279,63 +282,111 @@ def _merge_spans(spans: list[tuple[int, int, str]]) -> list[tuple[int, int, str]
     return merged
 
 
-def _skeleton_pieces(
-    contents: Sequence[str], skeleton: str
-) -> tuple[list[list[int]], list[dict[int, int]], list[set[int]]]:
-    """For each field's characters (`contents`), how it can hold a piece of `skeleton` split over several fields:
-    the lengths of the starts of the skeleton it ends with; for each position the skeleton can continue at, where
-    the field, all of it, takes it to (short of its end); the positions from which it starts with the rest of it."""
+class _Piece(NamedTuple):
+    """How one field can hold a piece of a skeleton split over several fields, as bit sets over positions in it."""
+
+    # the field's index
+    field: int
+    # bit `k`: the field ends with the skeleton's first `k` characters
+    starts: int
+    # for each position the skeleton can continue at, where the field, all of it, takes it to (short of its end)
+    middles: dict[int, int]
+    # bit `m`: the field starts with the skeleton's characters from position `m` on
+    ends: int
+
+
+def _skeleton_pieces(contents: Sequence[str], skeleton: str) -> list[_Piece]:
+    """The fields (their characters, `contents`) that can hold a piece of `skeleton` split over several fields, in
+    order. Only the skeleton positions holding a field's first or last character are compared, so a field costs at
+    most as many comparisons as it has characters, however long the skeleton is."""
     length = len(skeleton)
-    starts = [[k for k in range(1, length) if content.endswith(skeleton[:k])] for content in contents]
-    middles = [
-        {m: m + len(content) for m in range(1, length - len(content)) if content and skeleton.startswith(content, m)}
-        for content in contents
-    ]
-    ends = [{m for m in range(1, length) if content.startswith(skeleton[m:])} for content in contents]
-    return starts, middles, ends
+    positions: dict[str, list[int]] = {}
+    for position, char in enumerate(skeleton):
+        positions.setdefault(char, []).append(position)
+    pieces: list[_Piece] = []
+    for index, content in enumerate(contents):
+        if not content:
+            continue
+        size = len(content)
+        starts = 0
+        # the skeleton's first `k` characters end with the field's last one: `k - 1` holds it
+        for position in positions.get(content[-1], ()):
+            k = position + 1
+            if k > size or k >= length:
+                break
+            if content.endswith(skeleton[:k]):
+                starts |= 1 << k
+        middles: dict[int, int] = {}
+        if size < length - 1:
+            m = skeleton.find(content, 1)
+            while m > 0 and m + size < length:
+                middles[m] = m + size
+                m = skeleton.find(content, m + 1)
+        ends = 0
+        # the rest of the skeleton from `m` starts with the field's first character, and is no longer than it
+        first = positions.get(content[0], [])
+        for position in first[bisect_right(first, max(0, length - size - 1)) :]:
+            if content.startswith(skeleton[position:]):
+                ends |= 1 << position
+        if starts or middles or ends:
+            pieces.append(_Piece(index, starts, middles, ends))
+    return pieces
 
 
-def _can_finish(middles: list[dict[int, int]], ends: list[set[int]], length: int) -> list[list[bool]]:
-    """`[j][m]`: whether the fields from `j` on can hold the rest of a skeleton of `length` characters from its
-    position `m`, leaving fields out."""
-    count = len(middles)
-    finish = [[False] * (length + 1) for _ in range(count + 1)]
-    for j in range(count - 1, -1, -1):
-        for m in range(1, length):
-            reached = m in ends[j] or (m in middles[j] and finish[j + 1][middles[j][m]])
-            finish[j][m] = finish[j + 1][m] or reached
+def _finishes(pieces: Sequence[_Piece]) -> list[int]:
+    """`[p]`: bit `m` set when the pieces from `p` on can hold the rest of the skeleton from its position `m`,
+    leaving fields out (one more entry, empty, after the last piece)."""
+    finish = [0] * (len(pieces) + 1)
+    for p in range(len(pieces) - 1, -1, -1):
+        after = finish[p + 1]
+        bits = pieces[p].ends
+        for m, to in pieces[p].middles.items():
+            if after >> to & 1:
+                bits |= 1 << m
+        finish[p] = after | bits
     return finish
 
 
 def _skeleton_paths(contents: Sequence[str], skeleton: str) -> list[tuple[int, ...]] | None:
     """The ways of reading `skeleton` over several of the fields' characters (`contents`) that leave out a field
     with characters between the first and the last (see `SecretMatcher._split_paths`), or None when there are more
-    than `MAX_SPLIT_PATHS`."""
-    starts, middles, ends = _skeleton_pieces(contents, skeleton)
-    finish = _can_finish(middles, ends, len(skeleton))
-    count = len(contents)
+    than `MAX_SPLIT_PATHS`, or finding them takes more than `MAX_SPLIT_STEPS` steps."""
+    pieces = _skeleton_pieces(contents, skeleton)
+    finish = _finishes(pieces)
+    # how many fields with characters come before each field: a path leaves one out when it spans more of them
+    holding = [0]
+    for content in contents:
+        holding.append(holding[-1] + bool(content))
     paths: list[tuple[int, ...]] = []
+    steps = 0
 
-    def walk(path: tuple[int, ...], j: int, m: int) -> bool:
-        if not finish[j][m]:
+    def walk(path: tuple[int, ...], p: int, m: int) -> bool:
+        nonlocal steps
+        if not finish[p] >> m & 1:
             return True
-        for nxt in range(j, count):
-            if not contents[nxt]:
-                continue
-            if m in ends[nxt]:
-                candidate = (*path, nxt)
+        for q in range(p, len(pieces)):
+            steps += 1
+            if steps > MAX_SPLIT_STEPS:
+                return False
+            piece = pieces[q]
+            if piece.ends >> m & 1:
+                first, last = path[0], piece.field
                 # a path leaving no field with characters out is read with every value joined
-                if any(contents[index] for index in range(candidate[0], nxt + 1) if index not in candidate):
+                if holding[last + 1] - holding[first] > len(path) + 1:
                     if len(paths) == MAX_SPLIT_PATHS:
                         return False
-                    paths.append(candidate)
-            if m in middles[nxt] and not walk((*path, nxt), nxt + 1, middles[nxt][m]):
+                    paths.append((*path, last))
+            to = piece.middles.get(m)
+            if to is not None and not walk((*path, piece.field), q + 1, to):
                 return False
         return True
 
-    for i in range(count):
-        for k in starts[i]:
-            if not walk((i,), i + 1, k):
+    for p, piece in enumerate(pieces):
+        starts = piece.starts
+        while starts:
+            k = starts.bit_length() - 1
+            starts ^= 1 << k
+            if not walk((piece.field,), p + 1, k):
                 return None
     return paths
 
@@ -343,24 +394,23 @@ def _skeleton_paths(contents: Sequence[str], skeleton: str) -> list[tuple[int, .
 def _skeleton_path_fields(contents: Sequence[str], skeleton: str) -> set[int]:
     """The fields on any way of reading `skeleton` over several of the fields' characters (`contents`), leaving
     fields out."""
-    starts, middles, ends = _skeleton_pieces(contents, skeleton)
-    finish = _can_finish(middles, ends, len(skeleton))
-    # reached[j][m]: whether the fields before `j` can hold the skeleton's first `m` characters, leaving fields out
-    reached = [[False] * (len(skeleton) + 1)]
-    for j in range(len(contents)):
-        row = list(reached[j])
-        for k in starts[j]:
-            row[k] = True
-        for m, to in middles[j].items():
-            row[to] = row[to] or reached[j][m]
-        reached.append(row)
-    return {
-        j
-        for j in range(len(contents))
-        if any(finish[j + 1][k] for k in starts[j])
-        or any(reached[j][m] for m in ends[j])
-        or any(reached[j][m] and finish[j + 1][to] for m, to in middles[j].items())
-    }
+    pieces = _skeleton_pieces(contents, skeleton)
+    finish = _finishes(pieces)
+    on_path: set[int] = set()
+    # bit `m`: the pieces before this one can hold the skeleton's first `m` characters, leaving fields out
+    reached = 0
+    for p, piece in enumerate(pieces):
+        after = finish[p + 1]
+        if piece.starts & after or piece.ends & reached:
+            on_path.add(piece.field)
+        grown = reached | piece.starts
+        for m, to in piece.middles.items():
+            if reached >> m & 1:
+                grown |= 1 << to
+                if after >> to & 1:
+                    on_path.add(piece.field)
+        reached = grown
+    return on_path
 
 
 class SecretMatcher:
@@ -522,8 +572,9 @@ class SecretMatcher:
         each next one holds the next of its characters, all of it, and the last one starts with its end (compared
         without separators; `split_spans` then matches the path's values joined). A path that leaves out no field
         with characters between its first and last field is left out: `split_spans` reads every value joined too.
-        When a secret can be read in more than `MAX_SPLIT_PATHS` ways, the second item holds `(index, secret)` for
-        every field on one of them instead, which is masked whole."""
+        When a secret can be read in more than `MAX_SPLIT_PATHS` ways, or finding them takes more than
+        `MAX_SPLIT_STEPS` steps, the second item holds `(index, secret)` for every field on one of them instead,
+        which is masked whole."""
         paths: list[tuple[int, ...]] = []
         wholly: set[tuple[int, str]] = set()
         contents: dict[bool, list[str]] = {}
