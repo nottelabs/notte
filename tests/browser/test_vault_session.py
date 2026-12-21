@@ -9,6 +9,7 @@ from notte_core.errors import CredentialFieldValidationError
 from PIL import Image
 
 from tests.mock.mock_vault import MockVault
+from tests.mock.web_page import WEB_PAGE_URL, serve_page
 
 SECRET_EMAIL = "real-user@example.com"  # pragma: allowlist secret
 SECRET_PASSWORD = "s3cr3t-pw"  # pragma: allowlist secret
@@ -17,13 +18,13 @@ PAGE = '<html><body><input id="email" type="email"><input id="other" type="text"
 
 @pytest.mark.asyncio
 async def test_vault_secret_typed_into_page_is_masked_in_screenshots() -> None:
-    vault = MockVault({"about:blank": {"email": SECRET_EMAIL}})
+    vault = MockVault({WEB_PAGE_URL: {"email": SECRET_EMAIL}})
     async with NotteSession(headless=True, vault=vault) as session:
         # The mask is installed on the window created by `astart`.
         mask = session.window.screenshot_mask
         assert isinstance(mask, VaultSecretsScreenshotMask)
 
-        await session.window.page.set_content(PAGE)
+        await serve_page(session.window.page, PAGE)
         result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
         assert result.success
         assert await session.window.page.locator("#email").input_value() == SECRET_EMAIL
@@ -45,9 +46,9 @@ async def test_session_without_vault_has_no_screenshot_mask() -> None:
 
 @pytest.mark.asyncio
 async def test_unvalidated_vault_credential_fails_without_typing_the_placeholder() -> None:
-    vault = MockVault({"about:blank": {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
+    vault = MockVault({WEB_PAGE_URL: {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
     async with NotteSession(headless=True, vault=vault) as session:
-        await session.window.page.set_content(PAGE)
+        await serve_page(session.window.page, PAGE)
         # `#other` is a plain text input, not a password field.
         result = await session.aexecute(FillAction(selector="#other", value=PASSWORD), raise_on_failure=False)
 
@@ -60,9 +61,9 @@ async def test_unvalidated_vault_credential_fails_without_typing_the_placeholder
 
 @pytest.mark.asyncio
 async def test_plain_text_that_looks_like_a_placeholder_is_typed_as_given() -> None:
-    vault = MockVault({"about:blank": {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
+    vault = MockVault({WEB_PAGE_URL: {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
     async with NotteSession(headless=True, vault=vault) as session:
-        await session.window.page.set_content(PAGE)
+        await serve_page(session.window.page, PAGE)
         other = session.window.page.locator("#other")
 
         # "John Doe" is the cardholder placeholder, but `#other` is no payment field.
@@ -95,12 +96,12 @@ HIDDEN_IFRAMES_PAGE = (
 async def test_hidden_iframes_do_not_break_the_masked_screenshot() -> None:
     # A hidden iframe (display:none or 0x0, common for tracking) reports a 0x0 viewport. The mask only uses
     # the top frame's viewport, so a child frame's must not fail the masked screenshot.
-    vault = MockVault({"about:blank": {"email": SECRET_EMAIL}})
+    vault = MockVault({WEB_PAGE_URL: {"email": SECRET_EMAIL}})
     async with NotteSession(headless=True, vault=vault) as session:
         mask = session.window.screenshot_mask
         assert isinstance(mask, VaultSecretsScreenshotMask)
 
-        await session.window.page.set_content(HIDDEN_IFRAMES_PAGE)
+        await serve_page(session.window.page, HIDDEN_IFRAMES_PAGE)
         result = await session.aexecute(FillAction(selector="#email", value=EMAIL), raise_on_failure=True)
         assert result.success
         assert len(session.window.page.frames) == 3

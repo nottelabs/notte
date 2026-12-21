@@ -12,6 +12,13 @@ and `x-notte-api-key`. The one exception is a function run's first redirect from
 the handoff to the function runtime, which keeps `x-notte-api-key` when it goes to HTTPS; the runtime
 cannot pass the key on. 307 and 308 still resend the method and body.
 
+## Unreleased: IDs must be one URL path segment
+
+An ID passed as a path parameter is percent-encoded as one segment (`/`, `?`, `#` and `%` included), and
+an ID that is empty, `.` or `..`, or contains a control character, raises `ValueError` before any request
+is sent. A request URL that would leave the configured server, or climb above its base path, raises
+`ValueError` too. Node's SDK applies the same ID check.
+
 ## Unreleased: `session.fetch` takes a credentials mode
 
 `session.fetch(...)` and the async `fetch` (and `afetch` on a local `NotteSession`) take

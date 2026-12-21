@@ -4,13 +4,14 @@ import json
 import os
 import re
 import threading
+import unicodedata
 import weakref
 from abc import ABC
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Mapping, Sequence
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from json import JSONDecodeError
 from typing import IO, TYPE_CHECKING, Any, ClassVar, Generic, Literal, Self, TypeVar, cast
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 from notte_core import __version__ as notte_core_version
@@ -55,6 +56,43 @@ if TYPE_CHECKING:
     from notte_sdk.client import AsyncNotteClient, NotteClient
 
 TResponse = TypeVar("TResponse", bound=BaseModel, covariant=True)
+
+
+def path_segment(value: str) -> str:
+    """Encode a caller-supplied ID as exactly one URL path segment.
+
+    Every character that could end the segment or change the URL (`/`, `?`, `#`,
+    `:`, `%`, ...) is percent-encoded. The dot segments `.` and `..` survive
+    encoding and would climb the path when the URL is resolved, so they are
+    rejected, as are empty IDs and IDs containing control characters.
+    """
+    if value in ("", ".", ".."):
+        raise ValueError(f"Invalid path parameter {value!r}: an ID cannot be empty, '.' or '..'")
+    if any(unicodedata.category(char) == "Cc" for char in value):
+        raise ValueError(f"Invalid path parameter {value!r}: an ID cannot contain control characters")
+    return quote(value, safe="")
+
+
+def _remove_dot_segments(path: str) -> str:
+    """`path` with its `.` and `..` segments resolved (RFC 3986 section 5.2.4), as httpx sends it.
+
+    Percent-encoded dots (`%2e`) count as dots, since servers may decode them before routing.
+    """
+    segments = path.split("/")
+    output: list[str] = []
+    for segment in segments:
+        dots = segment.lower().replace("%2e", ".")
+        if dots == "..":
+            if len(output) > 1:
+                _ = output.pop()
+        elif dots != ".":
+            output.append(segment)
+    if segments[-1].lower().replace("%2e", ".") in (".", ".."):
+        # A trailing dot segment leaves a directory path.
+        output.append("")
+    return "/".join(output)
+
+
 # The client that owns a resource client: `NotteClient` or `AsyncNotteClient`.
 TRoot = TypeVar("TRoot")
 # A local file to upload: its path, or `(filename, path)` to send it under another name.
@@ -571,8 +609,30 @@ class _ClientCore(ABC, Generic[TRoot]):
 
         # Add the endpoint path, removing any leading slashes
         endpoint_path = endpoint.path.lstrip("/")
-        path = urljoin(path, endpoint_path)
-        return path
+        url = urljoin(path, endpoint_path)
+        self._check_request_url(url, urlsplit(path).path, endpoint)
+        return url
+
+    def _check_request_url(self, url: str, base_path: str, endpoint: NotteEndpoint[TResponse]) -> None:
+        """Raise unless `url` keeps `server_url`'s scheme and host and stays under `base_path`.
+
+        `base_path` is where the endpoint's path was resolved from: the server's own path,
+        plus the client's base endpoint path for relative endpoint paths. The request carries
+        the API key, so a path that resolves to another origin (an absolute URL) or climbs
+        above its base (`..` segments) must never be sent.
+        """
+        server = urlsplit(self.server_url)
+        target = urlsplit(url)
+        # Compare resolved paths: `/api/./v1/` is the base `/api/v1/`, and `/api/v1/../admin` is
+        # `/api/admin`, outside it. `base_path` ends with "/", so a sibling such as `/api/v10` never matches.
+        if (
+            target.scheme.lower() != server.scheme.lower()
+            or target.netloc.lower() != server.netloc.lower()
+            or not _remove_dot_segments(target.path).startswith(_remove_dot_segments(base_path))
+        ):
+            raise ValueError(
+                f"Endpoint path {endpoint.path!r} resolves to {url!r}, outside the API server {self.server_url!r}"
+            )
 
     def _error_path(self, endpoint: NotteEndpoint[TResponse]) -> str:
         """The endpoint's path for error messages, e.g. `personas/<id>`."""

@@ -32,7 +32,7 @@ from notte_sdk._generated.public import (
 from notte_sdk._generated.resources import AsyncFunctionsOperations, FunctionsOperations
 from notte_sdk._requests import WireRequest, wire_request
 from notte_sdk._transport import TransportError, aget_text, get_text
-from notte_sdk.endpoints.base import NotteEndpoint, UploadFile
+from notte_sdk.endpoints.base import NotteEndpoint, UploadFile, path_segment
 from notte_sdk.endpoints.run_payloads import (
     RunUpdateBody,
     aoffload_run_fields,
@@ -137,7 +137,7 @@ class _FunctionsEndpoints:
         Returns a NotteEndpoint configured for creating a new function run.
         """
         return NotteEndpoint(
-            path=_FunctionsEndpoints.CREATE_FUNCTION_RUN.format(function_id=function_id),
+            path=_FunctionsEndpoints.CREATE_FUNCTION_RUN.format(function_id=path_segment(function_id)),
             response=CreateFunctionRunResponse,
             method="POST",
         )
@@ -148,7 +148,9 @@ class _FunctionsEndpoints:
         Returns a NotteEndpoint configured for starting a new function run.
         """
         return NotteEndpoint(
-            path=_FunctionsEndpoints.START_FUNCTION_RUN.format(function_id=function_id, run_id=run_id),
+            path=_FunctionsEndpoints.START_FUNCTION_RUN.format(
+                function_id=path_segment(function_id), run_id=path_segment(run_id)
+            ),
             response=FunctionRunResponse,
             method="POST",
         )

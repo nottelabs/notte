@@ -1,7 +1,8 @@
 import functools
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -67,12 +68,70 @@ def is_valid_url(url: str, check_reachability: bool = True) -> bool:
         return False
 
 
+# WHATWG URL parsing: the schemes whose URLs always have a host, and where `\\` is a path separator like `/`
+_SPECIAL_SCHEMES = frozenset({"http", "https", "ws", "wss", "ftp", "file"})
+_SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]*):")
+# "host:port" without a scheme ("example.com:8080/path"), which a browser would read as scheme "example.com"
+_BARE_HOST_PORT = re.compile(r"^[^:/\\?#]+:\d+(?:[/\\?#]|$)")
+# leading and trailing C0 controls and spaces, which browsers strip; tabs and newlines are removed anywhere
+_C0_OR_SPACE = "".join(chr(code) for code in range(0x21))
+_TAB_OR_NEWLINE = re.compile(r"[\t\n\r]")
+# WHATWG "forbidden domain code points": a host holding one of them once percent-decoded is not a host a browser loads
+_FORBIDDEN_DOMAIN_CHARS = re.compile(r"[\x00-\x20\x7f#%/:<>?@\[\\\]^|]")
+
+
+def url_host(url: str) -> str | None:
+    """The host of `url` as a browser parses it, lowercase, or None for a URL with no host part (`about:blank`,
+    `data:...`, `mailto:...`). A URL without a scheme (`example.com/path`) is read as an `https://` URL.
+
+    For http(s), ws(s), ftp and file URLs, `\\` separates the host like `/` does, so
+    `https://evil.com\\@github.com/` is on `evil.com`, not `github.com`. The userinfo before the last `@` of the
+    authority and the port are dropped, and percent-escapes in the host are decoded. A host that decodes to a
+    character no browser host can hold (`/`, `@`, `:`, ...) is read as an empty host. A scheme-relative URL
+    (`//example.com/path`) is on the host after its slashes.
+    """
+    raw = _TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE))
+    match = _SCHEME.match(raw)
+    special = True
+    if match is None or _BARE_HOST_PORT.match(raw) is not None:
+        # a scheme-relative URL (`//example.com/login`) names its host after the slashes, like an https URL does
+        rest = raw.lstrip("/\\") if raw[:2] in ("//", "\\\\", "/\\", "\\/") else raw
+    else:
+        scheme = match.group(1).lower()
+        rest = raw[match.end() :]
+        if scheme == "file":
+            # `file:///path` has an empty host; only `file://host/...` names one
+            rest = rest[2:] if rest[:2] in ("//", "\\\\", "/\\", "\\/") else ""
+        elif scheme in _SPECIAL_SCHEMES:
+            rest = rest.lstrip("/\\")
+        elif rest.startswith("//"):
+            special = False
+            rest = rest[2:]
+        else:
+            return None
+    authority = re.split(r"[/\\?#]" if special else r"[/?#]", rest, maxsplit=1)[0]
+    host = authority.rpartition("@")[2]
+    if host.startswith("["):
+        host = host[: host.find("]") + 1] if "]" in host else host
+    else:
+        host = host.partition(":")[0]
+    if special and not host.startswith("["):
+        host = unquote(host)
+        if _FORBIDDEN_DOMAIN_CHARS.search(host) is not None:
+            # `https://bank.com%2Fevil.com`: a browser refuses this host; never read it as one of its parts
+            return ""
+    return host.lower()
+
+
 def get_root_domain(url: str) -> str:
     """Get the root domain of a URL.
 
     The registrable domain uses both sections of the public suffix list, so a tenant of a shared
     hosting suffix is its own root domain ("alice.github.io", not "github.io"). A private suffix
     host itself ("https://github.io") is its own root domain. Domains are lowercase, like hostnames.
+
+    The host is read as a browser reads it (`url_host`): `https://evil.com\\@github.com/login` is on
+    `evil.com`, so a page there never gets the root domain of `github.com`.
 
     Args:
         url: The URL to read the domain from.
@@ -81,12 +140,15 @@ def get_root_domain(url: str) -> str:
         The root domain of the URL (e.g., "example.com" from "https://www.example.com/path"),
         or an empty string for malformed URLs that start with a dot.
     """
-    extracted = _domain_extractor()(url)
+    host = url_host(url)
+    # no host part (`about:blank`, `mailto:...`): read the string as before
+    target = url if host is None else host
+    extracted = _domain_extractor()(target)
     if len(extracted.domain) == 0:
         # A private suffix is also a host of its own (github.io): keep it whole, distinct from its tenants.
         from tldextract.remote import lenient_netloc
 
-        if extracted.is_private and not lenient_netloc(url).startswith("."):
+        if extracted.is_private and not lenient_netloc(target).startswith("."):
             return extracted.suffix.lower()
         return ""
     return ".".join((extracted.domain, extracted.suffix)).rstrip(".").lower()

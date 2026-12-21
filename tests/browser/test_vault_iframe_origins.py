@@ -48,7 +48,13 @@ from notte_core.credentials.base import (
 )
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.dom_tree import NodeSelectors
-from notte_core.errors import ActionExecutionError, CrossOriginCredentialError, NotteBaseError, TextNotKeptError
+from notte_core.errors import (
+    ActionExecutionError,
+    CrossOriginCredentialError,
+    NonWebCredentialPageError,
+    NotteBaseError,
+    TextNotKeptError,
+)
 from patchright.async_api import Route
 from playwright.async_api import async_playwright as stock_async_playwright
 
@@ -720,18 +726,14 @@ async def test_reused_resolved_action_cannot_fill_different_top_level_origin() -
             assert "allow_iframe_origin" not in result.exception.dev_message
             assert await session.window.page.locator("#pw").input_value() == ""
 
-        # S5: A credential resolved on an un-normalizable URL (`about:blank`) also fails closed on another page.
+        # S5: A login credential is never resolved on a page that is not http(s) (`about:blank`): no vault lookup.
         blank_vault = _make_vault("about:blank")
         session.set_vault(blank_vault)
         _ = await session.window.page.goto("about:blank", wait_until="load")
         await session.window.page.set_content('<input id="pw" type="password" />')
-        blank_resolved = await session._action_with_vault(FillAction(selector="#pw", value=PASSWORD))  # pyright: ignore[reportPrivateUsage]
-        _ = await session.window.page.goto(evil_url, wait_until="load")
-        _ = await session.aobserve()
-        blocked_blank = await session.aexecute(blank_resolved, raise_on_failure=False)
-        assert blocked_blank.success is False
-        assert isinstance(blocked_blank.exception, CrossOriginCredentialError)
-        assert blocked_blank.exception.in_iframe is False
+        with pytest.raises(NonWebCredentialPageError):
+            _ = await session._action_with_vault(FillAction(selector="#pw", value=PASSWORD))  # pyright: ignore[reportPrivateUsage]
+        assert blank_vault.lookups == []
         assert await session.window.page.locator("#pw").input_value() == ""
 
 
