@@ -565,6 +565,20 @@ def test_a_split_secret_after_a_character_normalized_into_letters_is_found() -> 
     assert SecretMatcher(["12/28"]).split_indices(["㌀1", "x", "228"]) == {0, 2}
 
 
+@pytest.mark.parametrize("between", [[], ["x"]])
+def test_a_split_secret_at_the_cut_end_keeps_the_start_of_the_cut_secret_masked(between: list[str]) -> None:
+    from notte_core.element_state import mask_states
+
+    code = "111122"
+    secrets = {CARD: "[Card]", code: "[Mfa]"}
+    # the browser cut the first value inside the card number: its last group also reads as the code's first digits
+    values = ["x" * 190 + " 4111 1111", *between, "22"]
+    states = {f"I{i + 1}": ElementState(value=value, value_truncated=i == 0) for i, value in enumerate(values)}
+    masked = [state.value or "" for state in mask_states(states, secrets).values()]
+    assert masked[0] == "x" * 190 + " [Card]"
+    assert masked[-1] == "[Mfa]"
+
+
 def test_a_field_between_the_parts_keeps_its_own_text() -> None:
     spans = SecretMatcher([CARD]).split_spans(["card 4111 1111", "Jane", "1111 1111"])
     assert spans == [[(5, 14, CARD)], [], [(0, 9, CARD)]]
