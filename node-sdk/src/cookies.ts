@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, resolve, sep } from 'node:path';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
 
@@ -74,9 +74,11 @@ async function refuseSymlink(path: string): Promise<void> {
  * left readable by others becomes private.
  */
 async function writePrivateFile(path: string, content: string): Promise<void> {
-  const temp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`);
+  // Not `join`: it would resolve a `..` after a symlinked directory itself,
+  // unlike the kernel does for `path`, and put the temp file elsewhere.
+  const temp = `${dirname(path)}${sep}.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`;
+  const handle = await open(temp, 'wx', 0o600);
   try {
-    const handle = await open(temp, 'wx', 0o600);
     try {
       await handle.writeFile(content, 'utf-8');
     } finally {

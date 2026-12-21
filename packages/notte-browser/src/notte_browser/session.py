@@ -596,8 +596,11 @@ class NotteSession(AsyncResource, SyncResource):
     async def astop(self) -> None:
         self._check_event_loop()
         if self._cookie_file is not None:
-            cookies = await self.aget_cookies()
-            create_or_append_cookies_to_file(self._cookie_file, cookies)
+            try:
+                cookies = await self.aget_cookies()
+                create_or_append_cookies_to_file(self._cookie_file, cookies)
+            except Exception as e:
+                logger.error(f"🍪 Error saving cookies to {self._cookie_file}: {e}")
         if self._keep_alive:
             logger.info(self._keep_alive_msg)
             return
