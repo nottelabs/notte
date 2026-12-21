@@ -132,3 +132,31 @@ def test_a_short_secret_across_the_cut_only_matches_as_typed() -> None:
     assert state.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 195 + "7 3 7"
     exact = ElementState(value="x" * 197 + "737", value_truncated=True)
     assert exact.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 197 + "[CardCVVPlaceholder]"
+
+
+@pytest.mark.parametrize("cut", ["A" * 182 + "4111 1111 1111 111", "A" * 185 + "411111111111111"])
+def test_a_secret_inside_a_cut_start_does_not_break_it_up(cut: str) -> None:
+    # replacing the pin inside the card number's groups first would leave the card's other digits visible
+    secrets = {CARD: CARD_PLACEHOLDER, "1111": "{{pin}}"}
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    kept = cut[: cut.index("4")]
+    assert masked.value == kept + CARD_PLACEHOLDER and masked.error == kept + CARD_PLACEHOLDER
+
+
+def test_the_longest_cut_start_over_all_secrets_is_masked() -> None:
+    # the email's start `1.1.1` also ends the cut card number: the card's longer start is the one masked
+    secrets = {"1.1.1@example.org": "{{email}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 185 + "411111111111111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 185 + CARD_PLACEHOLDER
+
+
+def test_a_whole_secret_running_into_a_cut_start_is_masked_with_it() -> None:
+    # the code `abc4111` ends with the start of the card number cut after it: the masked end starts at the code,
+    # so no part of the code is left visible
+    secrets = {"abc4111": "{{code}}", CARD: CARD_PLACEHOLDER}
+    state = ElementState(value="x" * 186 + "abc4111 1111", value_truncated=True)
+    assert state.masked(secrets).value == "x" * 186 + CARD_PLACEHOLDER
+    # a secret before the cut start stays masked on its own
+    before = ElementState(value="x" * 180 + "abc4111 then 4111 11", value_truncated=True)
+    assert before.masked(secrets).value == "x" * 180 + "{{code}} then " + CARD_PLACEHOLDER

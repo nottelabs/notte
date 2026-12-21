@@ -15,9 +15,14 @@ from collections.abc import Iterable, Mapping
 # characters a page adds or removes when it formats a value: whitespace, dashes and dots
 _SEPARATORS = re.compile(r"[\s.\-]+")
 # separators allowed between two characters of a secret (e.g. " - " between card number groups)
-_SEPARATOR_GAP = r"[\s.\-]{0,3}"
+_MAX_GAP = 3
+_SEPARATOR_GAP = rf"[\s.\-]{{0,{_MAX_GAP}}}"
 # the shortest secret, without separators, also matched in its formatted spellings
 MIN_FORMATTED_SECRET_LENGTH = 4
+
+
+def _is_separator(char: str) -> bool:
+    return char.isspace() or char in ".-"
 
 
 def compact_secret(text: str) -> str:
@@ -41,12 +46,26 @@ def formatted_start_length(text: str, secret: str, min_length: int) -> int:
     compact = compact_secret(secret)
     if len(compact) < MIN_FORMATTED_SECRET_LENGTH:
         return 0
-    # longest start first; a separator right before the cut belongs to the secret's spelling too
-    for length in range(min(len(compact), len(text)), min_length - 1, -1):
-        start = _SEPARATOR_GAP.join(re.escape(char) for char in compact[:length])
-        match = re.search(f"{start}{_SEPARATOR_GAP}\\Z", text)
-        if match is not None:
-            return len(text) - match.start()
+    # A scan rather than a pattern per start length: the compact characters are never separators, so skipping the
+    # separators between two of them is never ambiguous. The earliest start that reaches the end is the longest.
+    end = len(text)
+    for start in range(end):
+        position, matched = start, 0
+        while True:
+            gap = position
+            if matched:
+                while gap < end and _is_separator(text[gap]):
+                    gap += 1
+                if gap - position > _MAX_GAP:
+                    break
+            if gap == end:
+                # the text ends inside the secret (a separator right before the end is part of its spelling)
+                if matched >= min_length:
+                    return end - start
+                break
+            if matched == len(compact) or text[gap] != compact[matched]:
+                break
+            position, matched = gap + 1, matched + 1
     return 0
 
 
@@ -70,6 +89,10 @@ class SecretMatcher:
     def contains_secret(self, text: str) -> bool:
         """Whether `text` holds a secret, as typed or formatted."""
         return self._pattern is not None and self._pattern.search(text) is not None
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        """Where `replace` replaces a secret in `text`: the start and end of each occurrence, in order."""
+        return [] if self._pattern is None else [match.span() for match in self._pattern.finditer(text)]
 
     def replace(self, text: str, replacements: Mapping[str, str]) -> str:
         """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`."""

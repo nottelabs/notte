@@ -112,23 +112,19 @@ class ElementState(BaseModel):
             return self
         matcher = SecretMatcher(literals)
 
-        def mask(text: str | None) -> str | None:
-            return None if text is None else matcher.replace(text, secrets)
+        def mask(text: str | None, cut: bool) -> str | None:
+            if text is None:
+                return None
+            # A cut text (the browser cut it before this runs) can end inside a secret: mask the secret's start there
+            # too (this also covers a secret longer than the cut)
+            return _mask_cut_secret(text, matcher, literals, secrets) if cut else matcher.replace(text, secrets)
 
-        value = mask(self.value)
+        value = mask(self.value, self.value_truncated)
         # an error message can repeat what was typed ("'x@y' is not a valid email")
-        error = mask(self.error)
-        if self.error_truncated:
-            # as for a cut value: a secret the message repeats can sit across the cut
-            error = _mask_cut_secret(error, literals, secrets)
+        error = mask(self.error, self.error_truncated)
         digest = self.value_digest
-        if self.value_truncated:
-            # The browser cut the value (and hashed the whole of it) before this runs: a secret can sit past the
-            # cut, or across it. Mask a secret's start at the end of the cut value (this also covers a secret
-            # longer than the cut), and drop the digest, which could confirm a guess of the hidden part.
-            value = _mask_cut_secret(value, literals, secrets)
-            digest = None
-        elif value != self.value:
+        if self.value_truncated or value != self.value:
+            # the browser hashed the whole value: the digest could confirm a guess of a hidden or masked part
             digest = None
         return self.model_copy(update={"value": value, "value_digest": digest, "error": error})
 
@@ -148,19 +144,29 @@ NO_RENDERED_VALUE_INPUTS = frozenset(
 MIN_CUT_SECRET_PREFIX = 3
 
 
-def _mask_cut_secret(value: str | None, literals: list[str], secrets: Mapping[str, str]) -> str | None:
-    if value is None:
-        return None
+def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], secrets: Mapping[str, str]) -> str:
+    """`text` with its secrets replaced, and the start of a secret it ends with (cut) replaced too. The end is matched
+    on the text as it is, before whole secrets are replaced: replacing one secret inside another one's start (a pin
+    inside a card number's groups) would break that start up and leave the rest of it visible."""
+    length, cut_secret = 0, None
     for literal in literals:
         # as typed, with its whitespace collapsed as rendered text shows it (a field's error message), and as the
-        # page formatted it (a card number typed as digits and shown in groups), as `SecretMatcher` matches it
-        length = max(
-            *(_cut_prefix_length(value, shown) for shown in (literal, " ".join(literal.split()))),
-            formatted_start_length(value, literal, MIN_CUT_SECRET_PREFIX),
+        # page formatted it (a card number typed as digits and shown in groups), as `SecretMatcher` matches it.
+        # The longest match over all secrets: a shorter secret's start can end a longer one's.
+        found = max(
+            *(_cut_prefix_length(text, shown) for shown in (literal, " ".join(literal.split()))),
+            formatted_start_length(text, literal, MIN_CUT_SECRET_PREFIX),
         )
-        if length > 0:
-            return value[: len(value) - length] + secrets[literal]
-    return value
+        if found > length:
+            length, cut_secret = found, literal
+    if cut_secret is None:
+        return matcher.replace(text, secrets)
+    start = len(text) - length
+    # a whole secret that runs into the masked end is masked with it, not split in two
+    for match_start, match_end in matcher.spans(text):
+        if match_start < start < match_end:
+            start = match_start
+    return matcher.replace(text[:start], secrets) + secrets[cut_secret]
 
 
 def _cut_prefix_length(value: str, literal: str) -> int:
