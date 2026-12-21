@@ -556,6 +556,13 @@ def test_the_limit_fallback_keeps_the_word_edges() -> None:
     # every reading of the expiry ends inside `8202`: too many of them, but none a match
     values = ["Apt 1", *["2"] * 12, "8202"]
     assert SecretMatcher(["12/28"]).split_indices(values) == set()
+    # the edges are read in the value itself: `⒈` normalizes to `1.` but is a digit there
+    assert SecretMatcher(["12/28"]).split_indices(["⒈1", *["2"] * 12, "8"]) == set()
+
+
+def test_a_split_secret_after_a_character_normalized_into_letters_is_found() -> None:
+    # `㌀` normalizes to letters but is none in the value: the code starts a word after it
+    assert SecretMatcher(["12/28"]).split_indices(["㌀1", "x", "228"]) == {0, 2}
 
 
 def test_a_field_between_the_parts_keeps_its_own_text() -> None:

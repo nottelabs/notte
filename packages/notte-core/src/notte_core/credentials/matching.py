@@ -302,22 +302,29 @@ class _FieldChars(NamedTuple):
     """The characters a secret can hold in a field's value, and where a word may start or end around them."""
 
     content: str
-    # bit `i`: a match may start at the field's `i`-th character (none or no letter or digit before it in the value)
+    # bit `i`: a match may start at the field's `i`-th character (no letter or digit before it in the value)
     word_starts: int
-    # bit `i`: a match may end after the field's `i`-th character (none or no letter or digit after it in the value)
+    # bit `i`: a match may end after the field's `i`-th character (no letter or digit after it in the value)
     word_ends: int
 
 
 def _field_chars(value: str, keep_symbols: bool) -> _FieldChars:
-    text = _normalize(value, keep_symbols).text
+    """`value`'s characters a secret can hold, and where a match may start or end around them: read in `value`
+    itself, as `split_spans` reads a match's edges (a character normalized into several, `㌀` into letters, is not a
+    letter or digit there), past the combining marks after a character, which belong to it."""
+    shown = _normalize(value, keep_symbols)
     content: list[str] = []
     word_starts = word_ends = 0
-    for position, char in enumerate(text):
+    for position, char in enumerate(shown.text):
         if char in _NOT_CONTENT:
             continue
-        if position == 0 or not text[position - 1].isalnum():
+        start = shown.start(position)
+        if start == 0 or not value[start - 1].isalnum():
             word_starts |= 1 << len(content)
-        if position + 1 == len(text) or not text[position + 1].isalnum():
+        end = shown.end(position + 1)
+        while end < len(value) and _is_mark(value[end]):
+            end += 1
+        if end == len(value) or not value[end].isalnum():
             word_ends |= 1 << len(content)
         content.append(char)
     return _FieldChars("".join(content), word_starts, word_ends)
