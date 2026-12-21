@@ -23,6 +23,8 @@ SECRETS = {MFA: MFA_PLACEHOLDER, CARD: CARD_PLACEHOLDER}
 _BOX = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#00ff00;color:#00ff00;font-size:12px"
 _KEEP = "display:block;margin:4px;width:220px;height:30px;border:0;padding:0;background:#0000ff;color:#0000ff;font-size:12px"
 _OTP = "".join(f'<input id="otp-{i}" type="text" maxlength="1" inputmode="numeric" style="{_BOX}">' for i in range(6))
+# a hidden input between two boxes, which shows nothing
+_OTP = _OTP.replace('<input id="otp-3"', '<input type="hidden" value="csrf-token"><input id="otp-3"')
 _CARD = "".join(f'<input id="card-{i}" type="tel" maxlength="4" style="{_BOX}">' for i in range(4))
 PAGE = f"""<html><body style="margin:0;background:#ffffff">
 <input id="name" value="Jane Doe" style="{_KEEP}">

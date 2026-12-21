@@ -533,7 +533,8 @@ class ActHistory:
         if typed is None or action is None:
             return
         state = page.states.get(action.id)
-        entry.holds = shown_value(state)
+        # shown to the model: a part of a vault secret the page spread over several fields is masked
+        entry.holds = shown_value(self.privacy.states(page.states).get(action.id))
         entry.readback = readback(typed, state, self.privacy.text)
 
     def _field_value(self, entry: ActHistoryEntry) -> dict[str, Any]:

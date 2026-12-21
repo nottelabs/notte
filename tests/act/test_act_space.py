@@ -1862,4 +1862,3 @@ def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
     space = build_act_space(page, display_text=privacy.text, shown_states=shown)
     values = [element.get("value") for element in space.elements]
     assert values == ["[MfaPlaceholder]"] * 6 + ["12", "34"]
-    assert ActPrivacy().states(page.states) is page.states

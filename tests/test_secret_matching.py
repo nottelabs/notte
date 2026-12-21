@@ -491,6 +491,13 @@ def test_only_the_fields_holding_a_part_of_a_split_secret_are_found() -> None:
     assert spans[1] == [(0, 4, CARD)] and spans[5] == [(0, 4, CARD)]
 
 
+def test_a_match_ending_inside_a_word_does_not_hide_the_split_secret() -> None:
+    card = "4242424242424242"
+    # `42` of the apartment number and the boxes' digits also spell the card number, ending inside the last box
+    values = ["Apt 42", "4242", "4242", "4242", "4242"]
+    assert SecretMatcher([card]).split_indices(values) == {1, 2, 3, 4}
+
+
 def test_a_field_ending_with_a_secret_s_start_keeps_its_own_text() -> None:
     matcher = SecretMatcher([CARD])
     spans = matcher.split_spans(["card 4111 1111", "1111 1111"])
@@ -510,6 +517,8 @@ def test_a_field_ending_with_a_secret_s_start_keeps_its_own_text() -> None:
         # a secret too short to be matched formatted: its parts match unrelated fields side by side too often
         (["123"], ["1", "23"]),
         ([MFA], [MFA[:3]]),
+        # an expiry is not in an apartment number followed by a ZIP code: the match ends inside a word
+        (["12/28"], ["Apt 12", "28202"]),
     ],
 )
 def test_no_split_secret(secrets: list[str], values: list[str]) -> None:

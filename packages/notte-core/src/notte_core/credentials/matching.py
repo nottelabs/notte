@@ -22,7 +22,7 @@ text; only a text with a character that expands (a ligature, a Hangul syllable) 
 import re
 import unicodedata
 from array import array
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple
 
@@ -295,8 +295,9 @@ class SecretMatcher:
             return True
         return next(self._formatted_matches(text), None) is not None
 
-    def _spans(self, text: str) -> list[tuple[int, int, str]]:
-        """Where secrets are in `text`: non-overlapping `(start, end, secret)`.
+    def _spans(self, text: str, keep: Callable[[int, int], bool] | None = None) -> list[tuple[int, int, str]]:
+        """Where secrets are in `text`: non-overlapping `(start, end, secret)`, of the matches `keep(start, end)` keeps
+        (all by default).
 
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
@@ -312,6 +313,8 @@ class SecretMatcher:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
+            if keep is not None and not keep(start, end):
+                return
             candidates.append((start, end, formatted, priority[secret], secret, literal))
 
         for secret in self.secrets:
@@ -390,7 +393,9 @@ class SecretMatcher:
         A secret matches the values joined in order, as typed or formatted (see the module docstring); only a match
         that takes letters or digits from at least two values counts, and only for a secret matched also formatted
         (`MIN_FORMATTED_SECRET_LENGTH` letters and digits): a shorter one would match parts of unrelated fields
-        side by side too often. A secret inside a single value is left to `contains_secret` and `replace`."""
+        side by side too often. The match must also start and end at the edge of a field or of a word: an expiry
+        `12/28` is not in `Apt 12` followed by the ZIP code `28202`. A secret inside a single value is left to
+        `contains_secret` and `replace`."""
         found: list[list[tuple[int, int, str]]] = [[] for _ in values]
         if len(values) < 2:
             return found
@@ -403,7 +408,12 @@ class SecretMatcher:
         for value in values:
             starts.append(offset)
             offset += len(value)
-        for start, end, secret in self._spans(joined):
+        edges = {*starts, len(joined)}
+
+        def at_edges(start: int, end: int) -> bool:
+            return (start in edges or not joined[start - 1].isalnum()) and (end in edges or not joined[end].isalnum())
+
+        for start, end, secret in self._spans(joined, at_edges):
             if secret not in long_enough:
                 continue
             parts: list[tuple[int, int, int]] = []

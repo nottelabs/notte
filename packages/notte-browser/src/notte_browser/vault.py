@@ -1017,10 +1017,11 @@ def _top_level_child_frame(frame: Frame) -> Frame:
 def _secret_holding_indices(secrets: SecretMatcher, inputs: list[_InputReading]) -> set[int]:
     """The indices of a frame's `inputs` (in document order) that show a secret, or a part of a secret spread over
     fields side by side: a code typed one digit per box, a card number in four boxes of four digits. No field holds
-    such a secret alone, but the parts read together give it back (`SecretMatcher.split_spans`)."""
-    values = [val for val, _ in inputs]
-    holding = {i for i, val in enumerate(values) if secrets.contains_secret(val)}
-    return holding | secrets.split_indices(values)
+    such a secret alone, but the parts read together give it back (`SecretMatcher.split_spans`). Only the inputs
+    that show their text (with a box) are read together: a hidden input between two boxes would break the secret up."""
+    holding = {i for i, (val, _) in enumerate(inputs) if secrets.contains_secret(val)}
+    shown = [i for i, (_, box) in enumerate(inputs) if box is not None]
+    return holding | {shown[i] for i in secrets.split_indices([inputs[i][0] for i in shown])}
 
 
 def _apply_pixel_masks(
