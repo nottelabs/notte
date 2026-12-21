@@ -14,7 +14,7 @@ from typing_extensions import override
 
 from notte_core.actions import ActionUnion
 from notte_core.data import DataSpace
-from notte_core.element_state import ElementState
+from notte_core.element_state import ElementState, mask_states
 from notte_core.errors import NotteBaseError
 from notte_core.highlighter import BoundingBox, highlight_screenshot
 from notte_core.logging import logger
@@ -261,7 +261,7 @@ class Observation(FilledTimedSpan):
             for node in snapshot.interaction_nodes()
             if node.bbox is not None and node.id is not None
         ]
-        states = {node_id: state.masked(secrets) for node_id, state in snapshot.element_states().items()}
+        states = mask_states(snapshot.element_states(), secrets)
         return Observation(
             metadata=snapshot.metadata,
             screenshot=Screenshot(raw=snapshot.screenshot, bboxes=bboxes),

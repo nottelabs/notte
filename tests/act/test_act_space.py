@@ -1841,3 +1841,25 @@ def test_the_label_of_a_listbox_stays_text_of_the_page() -> None:
     shown = _page({}, description=description, actions=[field, listbox, ClickAction(id="O1", text_label="S")])
     assert accessible_names(shown)["I1"] == "Size"
     assert not changed_beyond(empty, shown, "I2", ["x"])
+
+
+def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    code = "482913"
+    privacy = ActPrivacy()
+    privacy.remember_secrets({code: "[MfaPlaceholder]"})
+    # caller variables are not matched over several fields
+    privacy.remember({"zip": "1234"})
+    description = "\n".join(f'I{i + 1}[:]<input type="text" name="d{i}"></input>' for i in range(8))
+    actions: list[InteractionAction] = [FillAction(id=f"I{i + 1}", value="<sample_value>") for i in range(8)]
+    states = {f"I{i + 1}": ElementState(value=digit) for i, digit in enumerate(code)}
+    states["I7"] = ElementState(value="12")
+    states["I8"] = ElementState(value="34")
+    page = _page(states, description=description, actions=actions)
+    shown = privacy.states(page.states)
+    assert [shown[f"I{i + 1}"].value for i in range(6)] == ["[MfaPlaceholder]"] * 6
+    space = build_act_space(page, display_text=privacy.text, shown_states=shown)
+    values = [element.get("value") for element in space.elements]
+    assert values == ["[MfaPlaceholder]"] * 6 + ["12", "34"]
+    assert ActPrivacy().states(page.states) is page.states

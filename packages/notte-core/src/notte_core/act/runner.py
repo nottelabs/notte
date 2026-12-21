@@ -825,6 +825,7 @@ async def run_act(
             display_text=history.privacy.text,
             labels=labels,
             display_cut=history.privacy.cut_text,
+            shown_states=history.privacy.states(page.states),
             # the fields the writer had no value for (in this call or an earlier one), not offered to TYPE_TEXT
             no_text=history.no_text(page, instruction) | left_empty,
             refused=refused,
@@ -1405,7 +1406,11 @@ async def run_choose(
     state = DecisionState(
         page=page_state(model_page, labels, history.privacy.text),
         elements=build_act_space(
-            page, display_text=history.privacy.text, labels=labels, display_cut=history.privacy.cut_text
+            page,
+            display_text=history.privacy.text,
+            labels=labels,
+            display_cut=history.privacy.cut_text,
+            shown_states=history.privacy.states(page.states),
         ).elements,
         recent_actions=history.privacy.payload(history.recent()),
     )

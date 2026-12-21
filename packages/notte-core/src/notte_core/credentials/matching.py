@@ -22,7 +22,7 @@ text; only a text with a character that expands (a ligature, a Hangul syllable) 
 import re
 import unicodedata
 from array import array
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple
 
@@ -380,6 +380,45 @@ class SecretMatcher:
                 groups.append([start, end, -1 if rank is None else rank])
         # every group holds a winner (an extra candidate overlaps one), so its rank is set
         return [(start, end, found[rank][2]) for start, end, rank in groups]
+
+    def split_spans(self, values: Sequence[str]) -> list[list[tuple[int, int, str]]]:
+        """Where a secret spread over several of `values` lies in each of them, as `(start, end, secret)`: the values
+        of fields side by side, in document order, such as a code typed one digit per box or a card number in four
+        boxes of four digits. Each field holds only a part of the secret, which none of them matches alone, but the
+        parts read together give it back.
+
+        A secret matches the values joined in order, as typed or formatted (see the module docstring); only a match
+        that takes letters or digits from at least two values counts, and only for a secret matched also formatted
+        (`MIN_FORMATTED_SECRET_LENGTH` letters and digits): a shorter one would match parts of unrelated fields
+        side by side too often. A secret inside a single value is left to `contains_secret` and `replace`."""
+        found: list[list[tuple[int, int, str]]] = [[] for _ in values]
+        if len(values) < 2:
+            return found
+        long_enough = {secret for secret, formatted in zip(self.secrets, self._formatted) if formatted is not None}
+        if not long_enough:
+            return found
+        joined = "".join(values)
+        starts: list[int] = []
+        offset = 0
+        for value in values:
+            starts.append(offset)
+            offset += len(value)
+        for start, end, secret in self._spans(joined):
+            if secret not in long_enough:
+                continue
+            parts: list[tuple[int, int, int]] = []
+            for index, (value, value_start) in enumerate(zip(values, starts)):
+                part_start, part_end = max(start, value_start), min(end, value_start + len(value))
+                if part_start < part_end and holds_content(joined[part_start:part_end]):
+                    parts.append((index, part_start - value_start, part_end - value_start))
+            if len(parts) >= 2:
+                for index, part_start, part_end in parts:
+                    found[index].append((part_start, part_end, secret))
+        return found
+
+    def split_indices(self, values: Sequence[str]) -> set[int]:
+        """The indices of `values` that hold a part of a secret spread over several of them (see `split_spans`)."""
+        return {index for index, spans in enumerate(self.split_spans(values)) if spans}
 
     def spans(self, text: str) -> list[tuple[int, int]]:
         """Where `replace` replaces a secret in `text`: the start and end of each occurrence, in order."""

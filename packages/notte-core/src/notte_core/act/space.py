@@ -1119,8 +1119,10 @@ def build_act_space(
     no_effect: Collection[tuple[str, str | None]] = (),
     failed: Collection[tuple[str, str | None]] = (),
     refused: Mapping[str, str] | None = None,
+    shown_states: Mapping[str, ElementState] | None = None,
 ) -> ActSpace:
-    """`display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
+    """`shown_states`: the live states whose values are shown, by id (default `page.states`), such as
+    `ActPrivacy.states`, which masks a secret spread over several fields. `display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
     browser cut, where a protected value can start at the cut. `no_text`: the ids of the fields
     the writer had no value for, not offered to TYPE_TEXT again. `unsubmitted`: the ids of the fields holding text
     act() typed that nothing submitted yet (see `ActHistory`), shown with `submitted: false`. `typed`: what act()
@@ -1160,11 +1162,13 @@ def build_act_space(
             continue
         line = lines.get(action.id, "")
         state = page.states.get(action.id)
+        # what the model is told the element holds
+        shown_state = state if shown_states is None else shown_states.get(action.id, state)
         shown = without_live_state(line, state) if names is None else names.names.get(action.id)
         label = _cut(display_text(shown or action.accessible_name or action.text_label or action.id), MAX_LABEL_LENGTH)
         role = _role(action, line)
         element = _element(
-            action, label, role, state, has_live_state, display_text, labels, display_cut or display_text
+            action, label, role, shown_state, has_live_state, display_text, labels, display_cut or display_text
         )
         if element.get("draggable") is True:
             space.draggable = True
@@ -1189,9 +1193,11 @@ def build_act_space(
             element["typed"] = _cut(display_text(typed_value.text), MAX_LABEL_LENGTH)
             if verdict == "reformatted":
                 element["reformatted"] = True
-            elif typed_value.protected and state is not None and state.value and state.options is None:
+            elif (
+                typed_value.protected and shown_state is not None and shown_state.value and shown_state.options is None
+            ):
                 # a protected value the page cut keeps its start ("424242424242424" of a card number)
-                element["value"] = (display_cut or display_text)(state.value)
+                element["value"] = (display_cut or display_text)(shown_state.value)
         # after the masking above: the targets' questions (`current_value`) show the element's value too
         current = element.get("value")
         base: dict[str, Any] = {
