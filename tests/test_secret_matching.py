@@ -1,5 +1,7 @@
 """`SecretMatcher` finds vault secrets in page text as typed and as the page reformatted them."""
 
+import unicodedata
+
 import pytest
 from notte_core.credentials.matching import SecretMatcher
 from notte_core.element_state import ElementState
@@ -188,3 +190,30 @@ def test_a_containing_secret_wins_whichever_skeleton_each_uses() -> None:
     assert matcher.replace("a!b@c#d$", secrets) == "{{long}}"
     assert matcher.replace("a ! b@c#d$", secrets) == "{{long}}"
     assert matcher.replace("b@c#d$", secrets) == "{{short}}"
+
+
+def test_overlapping_secrets_are_all_replaced() -> None:
+    # the PIN right after the password overlaps another PIN match: both secrets are still replaced
+    secrets = {"secret12": "{{password}}", "1212": "{{pin}}"}
+    assert SecretMatcher(secrets).replace("secret121212", secrets) == "{{password}}{{pin}}"
+    assert SecretMatcher(secrets).replace("secret12 12 12", secrets) == "{{password}} {{pin}}"
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        ("office123", "o\ufb03ce123"),  # the ffi ligature
+        ("o\ufb03ce123", "office123"),
+        ("\ud55c\uad6d\uc5b4\uc785\ub2c8\ub2e4", unicodedata.normalize("NFD", "\ud55c\uad6d\uc5b4\uc785\ub2c8\ub2e4")),
+        (unicodedata.normalize("NFD", "\ud55c\uad6d\uc5b4\uc785\ub2c8\ub2e4"), "\ud55c\uad6d\uc5b4\uc785\ub2c8\ub2e4"),
+    ],
+)
+def test_characters_that_expand_match_their_expansion(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.contains_secret(shown)
+    assert matcher.replace(f"[{shown}]", {secret: "{{password}}"}) == "[{{password}}]"
+
+
+def test_a_hangul_secret_does_not_match_other_syllables_with_the_same_initials() -> None:
+    # each syllable is compared whole, not by its first letter
+    assert not SecretMatcher(["\ud55c\uad6d\uc5b4\uc785"]).contains_secret("\ud558\uace0\uc624\uc774")

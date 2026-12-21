@@ -7,21 +7,23 @@ states both use `SecretMatcher`, so a secret is hidden the same way in both.
 
 A secret matches its exact text, and every text with the same letters and digits in the same order (its
 skeleton), compared after Unicode compatibility normalization (full-width `４` is `4`, any decimal digit is its
-ASCII digit, accents and other combining marks are dropped). Between two of those characters the text can hold up
-to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once), and any number of invisible
-format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret with fewer than
-`MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only whitespace, dots and
-dashes are separators then), and one still shorter than that matches only exactly: a short run of characters
-matches ordinary text too often.
+ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped). Between two of those characters the
+text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once), and any number
+of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret with fewer
+than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only whitespace,
+dots and dashes are separators then), and one still shorter than that matches only exactly: a short run of
+characters matches ordinary text too often.
 
-The text is normalized one character for one character (`str.translate`), so a position in the normalized text is
-the same position in the page's text, and secrets are found with regular expressions over it.
+The text is normalized with `str.translate`, and secrets are found with regular expressions over it. Most
+characters become exactly one character, so a position in the normalized text is the same position in the page's
+text; only a text with a character that expands (a ligature, a Hangul syllable) keeps a map back to its positions.
 """
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
-from functools import lru_cache
+from array import array
+from collections.abc import Iterable, Iterator, Mapping
+from functools import cached_property, lru_cache
 from typing import NamedTuple
 
 # the most visible separators allowed between two characters of a secret (e.g. " - " between card number groups)
@@ -46,30 +48,69 @@ def _is_mark(char: str) -> bool:
 
 @lru_cache(maxsize=4096)
 def _normalize_char(char: str, keep_symbols: bool) -> str:
-    """The one character `char` becomes in the normalized text."""
+    """What `char` becomes in the normalized text: at least one character."""
     if char.isspace():
         return _SPACE
-    parts = [p for p in unicodedata.normalize("NFKD", char) if unicodedata.category(p) != "Cf" and not _is_mark(p)]
-    if not parts:
-        return _IGNORED
-    for part in parts:
-        if part.isalnum():
+    out: list[str] = []
+    for part in unicodedata.normalize("NFKD", char):
+        if unicodedata.category(part) == "Cf" or _is_mark(part):
+            continue
+        if part.isspace():
+            mapped = _SPACE
+        elif part.isalnum():
             digit = unicodedata.decimal(part, None)
-            return part if digit is None else str(digit)
-    first = parts[0]
-    if first.isspace():
-        return _SPACE
-    if keep_symbols and first not in _SYMBOL_SEPARATORS and first not in _NOT_CONTENT:
-        return first
-    return _SEPARATOR
+            mapped = part if digit is None else str(digit)
+        elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
+            mapped = part
+        else:
+            mapped = _SEPARATOR
+        # one character expanding to several separators (`…`) is still one separator
+        if not (mapped in (_SPACE, _SEPARATOR) and out and out[-1] == mapped):
+            out.append(mapped)
+    return "".join(out) or _IGNORED
 
 
-def _normalize(text: str, keep_symbols: bool) -> str:
-    return text.translate({ord(char): _normalize_char(char, keep_symbols) for char in set(text)})
+class _Normalized:
+    """A text normalized for matching, and where each of its characters comes from."""
+
+    def __init__(self, original: str, keep_symbols: bool) -> None:
+        self._original: str = original
+        self._table: dict[int, str] = {ord(char): _normalize_char(char, keep_symbols) for char in set(original)}
+        self.text: str = original.translate(self._table)
+        self.original_length: int = len(original)
+
+    @cached_property
+    def origins(self) -> "array[int] | None":
+        """The index in the original text of each normalized character; None when each character became exactly
+        one (none becomes zero). Built only when a match's position is needed."""
+        if len(self.text) == self.original_length:
+            return None
+        origins = array("q")
+        for index, char in enumerate(self._original):
+            origins.extend([index] * len(self._table[ord(char)]))
+        return origins
+
+    def start(self, index: int) -> int:
+        """The position in the original text where the normalized text's `index` starts."""
+        origins = self.origins
+        if origins is None:
+            return index
+        return origins[index] if index < len(origins) else self.original_length
+
+    def end(self, index: int) -> int:
+        """The position in the original text where the normalized text before `index` ends."""
+        origins = self.origins
+        if origins is None:
+            return index
+        return origins[index - 1] + 1 if index > 0 else 0
 
 
-def _skeleton(secret: str, keep_symbols: bool) -> str:
-    return "".join(char for char in _normalize(secret, keep_symbols) if char not in _NOT_CONTENT)
+def _normalize(text: str, keep_symbols: bool) -> _Normalized:
+    return _Normalized(text, keep_symbols)
+
+
+def _content(normalized: str) -> list[int]:
+    return [index for index, char in enumerate(normalized) if char not in _NOT_CONTENT]
 
 
 class _Formatted(NamedTuple):
@@ -85,11 +126,21 @@ class _Formatted(NamedTuple):
 def _formatted(secret: str) -> _Formatted | None:
     for keep_symbols in (False, True):
         normalized = _normalize(secret, keep_symbols)
-        content = [index for index, char in enumerate(normalized) if char not in _NOT_CONTENT]
+        content = _content(normalized.text)
         if len(content) >= MIN_FORMATTED_SECRET_LENGTH:
-            pattern = re.compile(_GAP.join(re.escape(normalized[index]) for index in content))
-            return _Formatted(pattern, keep_symbols, secret[: content[0]], secret[content[-1] + 1 :])
+            pattern = re.compile(_GAP.join(re.escape(normalized.text[index]) for index in content))
+            prefix = secret[: normalized.start(content[0])]
+            suffix = secret[normalized.end(content[-1] + 1) :]
+            return _Formatted(pattern, keep_symbols, prefix, suffix)
     return None
+
+
+def _occurrences(text: str, sub: str) -> Iterator[int]:
+    """Every start of `sub` in `text`, overlapping ones included."""
+    start = text.find(sub)
+    while start >= 0:
+        yield start
+        start = text.find(sub, start + 1)
 
 
 class SecretMatcher:
@@ -100,38 +151,40 @@ class SecretMatcher:
         # Longest first, so that a secret containing another one is matched (and replaced) as a whole. A secret
         # holds at least the letters and digits of every secret it contains, whichever skeleton each is matched on.
         self.secrets: tuple[str, ...] = tuple(
-            sorted(unique, key=lambda s: (len(_skeleton(s, keep_symbols=False)), len(s)), reverse=True)
+            sorted(unique, key=lambda s: (len(_content(_normalize(s, False).text)), len(s)), reverse=True)
         )
-        self._exact: tuple[re.Pattern[str], ...] = tuple(re.compile(re.escape(secret)) for secret in self.secrets)
         self._formatted: tuple[_Formatted | None, ...] = tuple(_formatted(secret) for secret in self.secrets)
 
     def __bool__(self) -> bool:
         return bool(self.secrets)
 
-    def _formatted_matches(self, text: str) -> Iterable[tuple[str, _Formatted, str, re.Match[str]]]:
-        """Each formatted match, as `(secret, how it is found, normalized text, match)`, longer secrets first."""
-        normalized: dict[bool, str] = {}
+    def _formatted_matches(self, text: str) -> Iterator[tuple[str, _Formatted, _Normalized, re.Match[str]]]:
+        """Each formatted match, overlapping ones included, as `(secret, how it is found, normalized text, match)`,
+        longer secrets first."""
+        normalized: dict[bool, _Normalized] = {}
         for secret, formatted in zip(self.secrets, self._formatted):
             if formatted is None:
                 continue
             if formatted.keep_symbols not in normalized:
                 normalized[formatted.keep_symbols] = _normalize(text, formatted.keep_symbols)
             shown = normalized[formatted.keep_symbols]
-            for match in formatted.pattern.finditer(shown):
+            match = formatted.pattern.search(shown.text)
+            while match is not None:
                 yield secret, formatted, shown, match
+                match = formatted.pattern.search(shown.text, match.start() + 1)
 
     def contains_secret(self, text: str) -> bool:
         """Whether `text` holds a secret, as typed or formatted."""
         if any(secret in text for secret in self.secrets):
             return True
-        return next(iter(self._formatted_matches(text)), None) is not None
+        return next(self._formatted_matches(text), None) is not None
 
     def _spans(self, text: str) -> list[tuple[int, int, str]]:
         """Where secrets are in `text`: non-overlapping `(start, end, secret)`.
 
-        Of overlapping matches, the one covering the most text wins (a card number over the PIN it contains), then
-        an exact spelling over a formatted one (a username typed exactly over the password whose skeleton it is),
-        then the longer secret."""
+        Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
+        text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
+        typed exactly over the password whose skeleton it is), then the longer secret."""
         # (start, end, formatted, priority, secret)
         candidates: list[tuple[int, int, bool, int, str]] = []
         priority = {secret: index for index, secret in enumerate(self.secrets)}
@@ -142,24 +195,24 @@ class SecretMatcher:
                 end += 1
             candidates.append((start, end, formatted, priority[secret], secret))
 
-        for secret, exact in zip(self.secrets, self._exact):
-            for match in exact.finditer(text):
-                candidate(match.start(), match.end(), secret, formatted=False)
+        for secret in self.secrets:
+            for start in _occurrences(text, secret):
+                candidate(start, start + len(secret), secret, formatted=False)
         for secret, formatted, shown, match in self._formatted_matches(text):
-            start, end = match.start(), match.end()
+            start, end = shown.start(match.start()), shown.end(match.end())
             # the secret's leading and trailing symbols, where the page kept them (with whitespace in between)
             if formatted.prefix:
-                before = start
-                while before > 0 and shown[before - 1] in (_SPACE, _IGNORED):
+                before = match.start()
+                while before > 0 and shown.text[before - 1] in (_SPACE, _IGNORED):
                     before -= 1
-                if text.endswith(formatted.prefix, 0, before):
-                    start = before - len(formatted.prefix)
+                if text.endswith(formatted.prefix, 0, shown.end(before)):
+                    start = shown.end(before) - len(formatted.prefix)
             if formatted.suffix:
-                after = end
-                while after < len(shown) and shown[after] in (_SPACE, _IGNORED):
+                after = match.end()
+                while after < len(shown.text) and shown.text[after] in (_SPACE, _IGNORED):
                     after += 1
-                if text.startswith(formatted.suffix, after):
-                    end = after + len(formatted.suffix)
+                if text.startswith(formatted.suffix, shown.start(after)):
+                    end = shown.start(after) + len(formatted.suffix)
             candidate(start, end, secret, formatted=True)
 
         found: list[tuple[int, int, str]] = []
