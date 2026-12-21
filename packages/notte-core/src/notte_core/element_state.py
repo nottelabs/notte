@@ -20,6 +20,7 @@ from notte_core.credentials.matching import (
     formatted_keeps_symbols,
     formatted_prefix,
     formatted_start_length,
+    formatted_suffix,
     holds_content,
 )
 
@@ -177,13 +178,20 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
         # A start whose every character of a secret is already in whole secrets (an exact username, then a space;
         # a username and a PIN side by side) is those whole secrets, which keep their own placeholders: a shorter
         # start, past them, may still be a secret's
-        # the secret's own leading symbols, where a formatted start matched them as typed, are its characters
-        own = formatted_prefix(cut_secret) if formatted else ""
-        own_end = start + len(own) if own and text.startswith(own, start) else start
+        # the secret's own leading symbols, where a formatted start matched them as typed, are its characters, and so
+        # is the start of its own trailing symbols the cut text ends with (`?` of `abcd??` in `ab cd?`)
+        own_end, own_start = start, len(text)
+        if formatted:
+            prefix, suffix = formatted_prefix(cut_secret), formatted_suffix(cut_secret)
+            if prefix and text.startswith(prefix, start):
+                own_end = start + len(prefix)
+            own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
         if not any(
             not covered[index]
             and (
-                not text[index].isspace() if index < own_end else not _is_separator(text[index], cut_secret, formatted)
+                not text[index].isspace()
+                if index < own_end or index >= own_start
+                else not _is_separator(text[index], cut_secret, formatted)
             )
             for index in range(start, len(text))
         ):
