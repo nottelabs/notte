@@ -15,7 +15,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from notte_core.credentials.matching import SecretMatcher, formatted_start_length
+from notte_core.credentials.matching import SecretMatcher, formatted_start_length, holds_content
 
 
 class SelectOption(BaseModel):
@@ -164,9 +164,9 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
         return matcher.replace(text, secrets)
     start = len(text) - length
     spans = matcher.spans(text)
-    # a whole secret that already covers the end is replaced as a whole, with its own placeholder (a username the
-    # text holds exactly, not the password whose formatted start it also is)
-    if any(match_start <= start and match_end == len(text) for match_start, match_end in spans):
+    # a whole secret that already covers the end (separators after it aside) is replaced as a whole, with its own
+    # placeholder: a username the text holds exactly, not the password whose formatted start it also is
+    if any(match_start <= start and not holds_content(text[match_end:]) for match_start, match_end in spans):
         return matcher.replace(text, secrets)
     # a whole secret that runs into the masked end is masked with it, not split in two
     for match_start, match_end in spans:

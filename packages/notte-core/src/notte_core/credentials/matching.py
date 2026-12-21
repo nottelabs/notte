@@ -42,6 +42,17 @@ _SYMBOL_SEPARATORS = frozenset(".-")
 _GAP = rf"\x00*+(?:(?> [ \x00]*+|\x01\x00*+)){{0,{MAX_SEPARATOR_GAP}}}"
 
 
+def _is_content(char: str, keep_symbols: bool = True) -> bool:
+    """Whether `char` is a letter, a digit or (with `keep_symbols`) a symbol a secret can hold: not a separator,
+    whitespace or an invisible character."""
+    return any(part not in _NOT_CONTENT for part in _normalize_char(char, keep_symbols))
+
+
+def holds_content(text: str) -> bool:
+    """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters."""
+    return any(_is_content(char) for char in text)
+
+
 def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 

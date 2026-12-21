@@ -578,9 +578,9 @@ async def test_observation_masks_a_reformatted_card_number_cut_off_in_a_value(se
 
     obs = await session.aobserve()
     cut = [state for state in (obs.element_states or {}).values() if state.value_truncated]
-    assert len(cut) == 1 and cut[0].value is not None and cut[0].value.startswith("A" * 182)
+    # no digit of the card is left: the formatted start of the number at the cut is masked, whole
+    assert len(cut) == 1 and cut[0].value == "A" * 182 + vault.get_replacement_map()["4111111111111111"]
     assert cut[0].value_digest is None
-    # no digits of the card are left: the formatted start of the number at the cut is masked
     assert "41" not in obs.model_dump_json(include={"element_states"})
     assert obs.fingerprint == session.snapshot.fingerprint(obs.element_states)
 
