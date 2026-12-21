@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from notte_browser.session import NotteSession
 from notte_core.config import CookieDict, create_or_append_cookies_to_file
+from notte_core.logging import logger
 
 
 def cookie(name: str, value: str) -> CookieDict:
@@ -86,6 +87,23 @@ async def test_each_session_stop_saves_the_cookies_once(tmp_path: Path) -> None:
 
     saved = json.loads(cookie_file.read_text())
     assert [c["name"] for c in saved] == ["sid"]
+
+
+@pytest.mark.asyncio
+async def test_local_session_closes_its_browser_when_saving_cookies_fails(tmp_path: Path) -> None:
+    cookie_file = tmp_path / "cookies.json"
+    cookie_file.symlink_to(tmp_path / "missing.json")
+    errors: list[str] = []
+    sink = logger.add(lambda message: errors.append(str(message)), level="ERROR")
+    try:
+        async with NotteSession(headless=True, cookie_file=cookie_file) as session:
+            window = session.window
+    finally:
+        logger.remove(sink)
+
+    assert not window.page.context.browser.is_connected()
+    assert any("Error saving cookies" in error and "symlink" in error for error in errors)
+    assert cookie_file.is_symlink() and not (tmp_path / "missing.json").exists()
 
 
 @pytest.mark.asyncio
