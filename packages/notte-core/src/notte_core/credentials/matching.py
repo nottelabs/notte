@@ -48,9 +48,17 @@ def _is_content(char: str, keep_symbols: bool = True) -> bool:
     return any(part not in _NOT_CONTENT for part in _normalize_char(char, keep_symbols))
 
 
-def holds_content(text: str) -> bool:
-    """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters."""
-    return any(_is_content(char) for char in text)
+def holds_content(text: str, keep_symbols: bool = True) -> bool:
+    """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters
+    (symbols are separators without `keep_symbols`)."""
+    return any(_is_content(char, keep_symbols) for char in text)
+
+
+def formatted_keeps_symbols(secret: str) -> bool | None:
+    """Whether the formatted spellings of `secret` keep its symbols (`/` is then part of it, not a separator), or
+    None when it is matched only exactly."""
+    formatted = _formatted(secret)
+    return None if formatted is None else formatted.keep_symbols
 
 
 def _shows_content(text: str, covered: bytearray, start: int, end: int, keep_symbols: bool) -> bool:

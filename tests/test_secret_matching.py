@@ -364,12 +364,15 @@ def test_a_cut_start_that_overlaps_whole_secrets_leaves_none_of_them_visible() -
     state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
     masked = state.masked(secrets)
     assert masked.value == "x" * 193 + "<E>" and masked.error == "x" * 193 + "<E>"
+    # the same chain with the cut secret as long as the whole ones
+    chain = {"abc": "<A>", "cdef": "<C>", "efgh": "<E>"}
+    assert ElementState(value=cut, value_truncated=True).masked(chain).value == "x" * 193 + "<E>"
 
 
 def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
     # `johnsmith` is the username, whole, and also the formatted start of the password `john!smith`
     secrets = {"johnsmith": "{{username}}", "john!smith": "{{password}}"}
-    for end in ("", " ", " - ", ".\u200b"):
+    for end in ("", " ", " - ", ".\u200b", "/"):
         cut = "x" * (191 - len(end)) + "johnsmith" + end
         state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
         masked = state.masked(secrets)
@@ -379,3 +382,13 @@ def test_a_whole_secret_at_the_cut_keeps_its_own_placeholder() -> None:
     # a start of both, with no whole secret at the end: the longer secret's placeholder, as before
     longer = ElementState(value="x" * 190 + "john smi", value_truncated=True)
     assert longer.masked(secrets).value == "x" * 190 + "{{password}}"
+
+
+def test_a_literal_secret_start_after_a_whole_secret_stays_masked() -> None:
+    # `---` is not a separator after the username here: it is the start of the password, typed as it is
+    secrets = {"alice": "{{username}}", "---password": "{{password}}"}
+    cut = "x" * 192 + "alice---"
+    state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+    masked = state.masked(secrets)
+    expected = "x" * 192 + "{{username}}{{password}}"
+    assert masked.value == expected and masked.error == expected
