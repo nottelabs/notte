@@ -247,8 +247,8 @@ def test_a_separator_between_two_replaced_secrets_is_not_read_as_a_secret() -> N
     # still a separator when the secret also starts with `/`: its own symbols count only where they matched
     leading = {"abcde": "<A>", "/de12": "<D>", "123456": "<N>"}
     assert SecretMatcher(leading).replace("abcde/123456", leading) == "<A>/<N>"
-    # a symbol the secret holds itself, typed exactly, is part of it: `.` and `-` too
-    for symbol in "@.-":
+    # a symbol the secret holds itself, typed exactly, is part of it: `.` and `-` too, full-width ones as well
+    for symbol in "@.-\uff0e\uff0d":
         held = {"abcde": "<A>", f"de{symbol}12": "<D>", "123456": "<N>"}
         assert SecretMatcher(held).replace(f"abcde{symbol}123456", held) == "<N>"
     # as are the secret's own leading and trailing symbols around its formatted spelling: `?` of `!abcd?` (the `!`

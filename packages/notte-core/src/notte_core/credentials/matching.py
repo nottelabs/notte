@@ -62,8 +62,9 @@ def formatted_keeps_symbols(secret: str) -> bool | None:
 
 
 def _is_exact_content(char: str) -> bool:
-    """Whether `char`, in a secret's exact spelling, is a character of it: any visible one, `.` and `-` too."""
-    return _is_content(char) or char in _SYMBOL_SEPARATORS
+    """Whether `char`, in a secret's exact spelling, is a character of it: any visible one, `.` and `-` too, in any
+    of their compatibility forms (full-width `．` and `－`)."""
+    return _is_content(char) or any(part in _SYMBOL_SEPARATORS for part in unicodedata.normalize("NFKD", char))
 
 
 def _shows_content(
