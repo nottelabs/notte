@@ -155,6 +155,9 @@ def render_node(
     if state is not None and secrets:
         state = state.masked(secrets)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
+    if live_value is not None and tag == "select":
+        # a `<select>`'s value is its selected option labels, which `ElementState.masked` keeps exact
+        live_value = mask_secrets(live_value, secrets)
     if include_children:
         children_str = "\n".join(children_texts(node)).strip()
     else:

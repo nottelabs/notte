@@ -221,6 +221,16 @@ def test_a_secret_the_page_repeats_elsewhere_is_masked() -> None:
     assert [a.description for a in tag_secret.interaction_actions] == [
         '<input type="text" aria_label="{{username}}"></input>'
     ]
+    # the vault can choose an option too: the select's value is its selected option label
+    expiry = _control(
+        "select",
+        ElementState(value="2031", options=(SelectOption(value="2031", label="2031", selected=True),)),
+        name="exp-year",
+    )
+    assert (
+        _line(expiry, {"2031": "{{card_expiry_year}}"})
+        == 'I1[:]<select name="exp-year" value="{{card_expiry_year}}"></select>'
+    )
     # plain text next to the controls
     nodes: dict[str, RawNode] = {
         "0": _element("div", "/body/div", ["1", "2"]),
