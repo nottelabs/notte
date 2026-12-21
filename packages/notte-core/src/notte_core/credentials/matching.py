@@ -303,7 +303,7 @@ class SecretMatcher:
                 candidate(start, start + len(secret), secret, formatted=False)
         for secret, formatted, shown, match in self._formatted_matches(text):
             start, end = shown.start(match.start()), shown.end(match.end())
-            literal: list[tuple[int, int]] = []
+            own_symbols: list[tuple[int, int]] = []
             # the secret's leading and trailing symbols, where the page kept them (with whitespace in between)
             if formatted.prefix:
                 before = match.start()
@@ -311,15 +311,15 @@ class SecretMatcher:
                     before -= 1
                 if text.endswith(formatted.prefix, 0, shown.end(before)):
                     start = shown.end(before) - len(formatted.prefix)
-                    literal.append((start, shown.end(before)))
+                    own_symbols.append((start, shown.end(before)))
             if formatted.suffix:
                 after = match.end()
                 while after < len(shown.text) and shown.text[after] in (_SPACE, _IGNORED):
                     after += 1
                 if text.startswith(formatted.suffix, shown.start(after)):
                     end = shown.start(after) + len(formatted.suffix)
-                    literal.append((shown.start(after), end))
-            candidate(start, end, secret, formatted=True, literal=tuple(literal))
+                    own_symbols.append((shown.start(after), end))
+            candidate(start, end, secret, formatted=True, literal=tuple(own_symbols))
 
         found: list[tuple[int, int, str]] = []
         covered = bytearray(len(text))
