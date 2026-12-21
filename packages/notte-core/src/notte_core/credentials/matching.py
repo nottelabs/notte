@@ -22,7 +22,8 @@ text; only a text with a character that expands (a ligature, a Hangul syllable) 
 import re
 import unicodedata
 from array import array
-from collections.abc import Iterable, Iterator, Mapping
+from bisect import bisect_right
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple
 
@@ -295,8 +296,9 @@ class SecretMatcher:
             return True
         return next(self._formatted_matches(text), None) is not None
 
-    def _spans(self, text: str) -> list[tuple[int, int, str]]:
-        """Where secrets are in `text`: non-overlapping `(start, end, secret)`.
+    def _spans(self, text: str, keep: Callable[[int, int, str], bool] | None = None) -> list[tuple[int, int, str]]:
+        """Where secrets are in `text`: non-overlapping `(start, end, secret)`, of the matches `keep(start, end, secret)`
+        keeps (all by default).
 
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
@@ -312,6 +314,8 @@ class SecretMatcher:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
+            if keep is not None and not keep(start, end, secret):
+                return
             candidates.append((start, end, formatted, priority[secret], secret, literal))
 
         for secret in self.secrets:
@@ -380,6 +384,64 @@ class SecretMatcher:
                 groups.append([start, end, -1 if rank is None else rank])
         # every group holds a winner (an extra candidate overlaps one), so its rank is set
         return [(start, end, found[rank][2]) for start, end, rank in groups]
+
+    def split_spans(self, values: Sequence[str]) -> list[list[tuple[int, int, str]]]:
+        """Where a secret spread over several of `values` lies in each of them, as `(start, end, secret)`: the values
+        of fields side by side, in document order, such as a code typed one digit per box or a card number in four
+        boxes of four digits. Each field holds only a part of the secret, which none of them matches alone, but the
+        parts read together give it back.
+
+        A secret matches the values joined in order, as typed or formatted (see the module docstring); only a match
+        that takes characters of the secret from at least two values counts, and only for a secret matched also
+        formatted (`MIN_FORMATTED_SECRET_LENGTH` characters, its symbols counted when it has fewer letters and
+        digits): a shorter one would match parts of unrelated fields side by side too often. The match must also start and end at the edge of a field or of a word: an expiry
+        `12/28` is not in `Apt 12` followed by the ZIP code `28202`. A secret inside a single value is left to
+        `contains_secret` and `replace`."""
+        found: list[list[tuple[int, int, str]]] = [[] for _ in values]
+        if len(values) < 2:
+            return found
+        long_enough = {secret for secret, formatted in zip(self.secrets, self._formatted) if formatted is not None}
+        if not long_enough:
+            return found
+        joined = "".join(values)
+        starts: list[int] = []
+        offset = 0
+        for value in values:
+            starts.append(offset)
+            offset += len(value)
+        edges = {*starts, len(joined)}
+
+        def keep(start: int, end: int, secret: str) -> bool:
+            # a match inside one value is a whole secret there: it competes with the split ones, so a split secret
+            # overlapping it never replaces a part of it that its own masking would then miss
+            if bisect_right(starts, start) == bisect_right(starts, end - 1):
+                return True
+            return (
+                secret in long_enough
+                and (start in edges or not joined[start - 1].isalnum())
+                and (end in edges or not joined[end].isalnum())
+            )
+
+        # A range over several values holds a split match kept above (matches inside one value never reach another):
+        # all of it is masked, with the placeholder of the widest secret in it
+        for start, end, secret in self._spans(joined, keep):
+            parts: list[tuple[int, int, int]] = []
+            # only the values the match covers, from the last one starting at or before it
+            index = bisect_right(starts, start) - 1
+            while index < len(values) and starts[index] < end:
+                value_start = starts[index]
+                part_start, part_end = max(start, value_start), min(end, value_start + len(values[index]))
+                if part_start < part_end and holds_content(joined[part_start:part_end]):
+                    parts.append((index, part_start - value_start, part_end - value_start))
+                index += 1
+            if len(parts) >= 2:
+                for index, part_start, part_end in parts:
+                    found[index].append((part_start, part_end, secret))
+        return found
+
+    def split_indices(self, values: Sequence[str]) -> set[int]:
+        """The indices of `values` that hold a part of a secret spread over several of them (see `split_spans`)."""
+        return {index for index, spans in enumerate(self.split_spans(values)) if spans}
 
     def spans(self, text: str) -> list[tuple[int, int]]:
         """Where `replace` replaces a secret in `text`: the start and end of each occurrence, in order."""

@@ -456,3 +456,100 @@ def test_a_secret_s_own_trailing_symbols_at_the_cut_stay_masked() -> None:
     state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
     masked = state.masked(split)
     assert masked.value == "x" * 195 + "<U>?" and masked.error == "x" * 195 + "<U>?"
+
+
+MFA = "482913"
+
+
+def test_a_secret_typed_one_character_per_field_is_found_in_every_field() -> None:
+    matcher = SecretMatcher([MFA])
+    values = list(MFA)
+    assert not any(matcher.contains_secret(value) for value in values)
+    assert matcher.split_spans(values) == [[(0, 1, MFA)] for _ in values]
+    assert matcher.split_indices(values) == set(range(len(values)))
+
+
+@pytest.mark.parametrize(
+    ("secret", "values"),
+    [
+        (CARD, ["4111", "1111", "1111", "1111"]),
+        (CARD, ["4111 ", "1111 ", "1111 ", "1111"]),
+        ("12/28", ["12", "28"]),
+    ],
+)
+def test_a_secret_in_grouped_fields_is_found_in_each_group(secret: str, values: list[str]) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.split_indices(values) == set(range(len(values)))
+
+
+def test_only_the_fields_holding_a_part_of_a_split_secret_are_found() -> None:
+    matcher = SecretMatcher([CARD, MFA])
+    # a name before the card's four boxes, the expiry and CVV after them, an empty field in between
+    values = ["Jane Doe", "4111", "", "1111", "1111", "1111", "12", "28", "123"]
+    assert matcher.split_indices(values) == {1, 3, 4, 5}
+    spans = matcher.split_spans(values)
+    assert spans[1] == [(0, 4, CARD)] and spans[5] == [(0, 4, CARD)]
+
+
+def test_a_match_ending_inside_a_word_does_not_hide_the_split_secret() -> None:
+    card = "4242424242424242"
+    # `42` of the apartment number and the boxes' digits also spell the card number, ending inside the last box
+    values = ["Apt 42", "4242", "4242", "4242", "4242"]
+    assert SecretMatcher([card]).split_indices(values) == {1, 2, 3, 4}
+
+
+def test_a_field_ending_with_a_secret_s_start_keeps_its_own_text() -> None:
+    matcher = SecretMatcher([CARD])
+    spans = matcher.split_spans(["card 4111 1111", "1111 1111"])
+    assert spans == [[(5, 14, CARD)], [(0, 9, CARD)]]
+
+
+@pytest.mark.parametrize(
+    ("secrets", "values"),
+    [
+        # a whole secret in one field is left to `contains_secret`
+        ([CARD], [CARD, "1111"]),
+        ([MFA], ["x", MFA]),
+        # an incomplete code is not the secret
+        ([MFA], ["4", "8", "2", "9", "1"]),
+        # the parts out of order
+        ([MFA], ["9", "1", "3", "4", "8", "2"]),
+        # a secret too short to be matched formatted: its parts match unrelated fields side by side too often
+        (["123"], ["1", "23"]),
+        ([MFA], [MFA[:3]]),
+        # an expiry is not in an apartment number followed by a ZIP code: the match ends inside a word
+        (["12/28"], ["Apt 12", "28202"]),
+    ],
+)
+def test_no_split_secret(secrets: list[str], values: list[str]) -> None:
+    matcher = SecretMatcher(secrets)
+    assert matcher.split_indices(values) == set()
+
+
+def test_element_states_mask_a_secret_split_over_fields() -> None:
+    from notte_core.element_state import SelectOption, mask_states
+
+    placeholder = "[MfaPlaceholder]"
+    states = {f"I{i + 1}": ElementState(value=digit, value_digest="d") for i, digit in enumerate(MFA)}
+    states["I7"] = ElementState(value="Jane Doe")
+    states["I8"] = ElementState(value="12", options=(SelectOption(value="12", label="December", selected=True),))
+    masked = mask_states(states, {MFA: placeholder})
+    for i in range(len(MFA)):
+        assert masked[f"I{i + 1}"].value == placeholder
+        assert masked[f"I{i + 1}"].value_digest is None
+    assert masked["I7"] == states["I7"]
+    assert masked["I8"] == states["I8"]
+    assert mask_states(states, {}) == states
+
+
+def test_a_split_secret_overlapping_a_whole_secret_leaves_neither_visible() -> None:
+    from notte_core.element_state import mask_states
+
+    passphrase = "private-passphrase 482"  # pragma: allowlist secret
+    secrets = {passphrase: "[Passphrase]", MFA: "[MfaPlaceholder]"}
+    # a field holding the passphrase right after a letter, the code's last digits in the next field
+    states = {"I1": ElementState(value="x" + passphrase), "I2": ElementState(value="913")}
+    values = [state.value or "" for state in mask_states(states, secrets).values()]
+    assert not any("private" in value or "482" in value or "913" in value for value in values)
+    # a short whole secret that wins over a split one masks the split one's parts with it
+    assert SecretMatcher(["1-2-3", "3456"]).split_indices(["x1-2-3", "456"]) == {0, 1}

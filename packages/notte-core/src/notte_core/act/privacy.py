@@ -8,6 +8,7 @@ from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
 from notte_core.act.space import ObservedPage
+from notte_core.element_state import ElementState, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
@@ -41,6 +42,8 @@ class _Patterns:
 class ActPrivacy:
     # Retain old values too: callers may change a variable or omit variables on later calls.
     replacements: dict[str, str] = field(default_factory=dict, repr=False)
+    # the values the vault typed, by placeholder (`remember_secrets`): also matched over fields side by side
+    secrets: dict[str, str] = field(default_factory=dict, repr=False)
     # masking runs on every element and line of the page: its patterns are built once per set of replacements
     _patterns: _Patterns | None = field(default=None, init=False, repr=False, compare=False)
 
@@ -52,6 +55,14 @@ class ActPrivacy:
         """Credential values the vault already typed (read back by the live state), by vault placeholder."""
         for value, placeholder in replacements.items():
             self._protect(value, placeholder)
+            if value:
+                self.secrets[value] = placeholder
+
+    def states(self, states: Mapping[str, ElementState]) -> Mapping[str, ElementState]:
+        """`states` (by element id, in document order) with each part of a vault secret spread over several fields
+        (a code typed one digit per box, a card number in four boxes) replaced by its placeholder: `text` masks one
+        value at a time, and no field holds such a secret alone (`mask_split_secrets`)."""
+        return mask_split_secrets(states, self.secrets) if self.secrets else states
 
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:

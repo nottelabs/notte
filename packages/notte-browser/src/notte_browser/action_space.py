@@ -4,6 +4,7 @@ from notte_core.actions import ActionParameter, ClickAction, FillAction, Interac
 from notte_core.config import config
 from notte_core.credentials.matching import SecretMatcher
 from notte_core.dom_tree import DomAttributes, DomNode
+from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
 from notte_core.logging import logger
 from notte_core.node_type import NodeRole, NodeType
@@ -120,6 +121,7 @@ def render_node(
     *,
     include_children: bool = True,
     secrets: Mapping[str, str] | None = None,
+    split_states: Mapping[str, ElementState] | None = None,
 ) -> str:
     """The element as one line of HTML: its relevant attributes, `disabled`, and its live state.
 
@@ -127,7 +129,8 @@ def render_node(
     control with an id says what it holds when `secrets` is given (the page description, not the per-action
     descriptions): those flags and `mixed`, and its current value (`value="..."`, a `<select>`'s selected options),
     with every secret replaced by its placeholder, also in the text of an element that holds its value as text (a
-    contenteditable one). A password field never shows a value."""
+    contenteditable one). A password field never shows a value. `split_states` holds the states of the page with each
+    part of a secret spread over several fields masked (`mask_split_secrets`), by id: a code typed one digit per box."""
     if node.id is None and not node.disabled and not node.offscreen:
         raise InvalidInternalCheckError(
             check="Node should have an id, or be disabled or off-screen",
@@ -139,6 +142,10 @@ def render_node(
         raise ValueError(f"Attributes are None for node: {node}")
     tag = attrs.tag_name.lower()
     state = node.state if node.id is not None and secrets is not None else None
+    if state is not None and split_states is not None and node.id is not None:
+        # a part of a secret spread over several fields, which `masked` does not match alone
+        state = split_states.get(node.id, state)
+    split = state is not None and state is not node.state
     if state is not None and secrets:
         state = state.masked(secrets)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
@@ -153,7 +160,7 @@ def render_node(
     if state is not None and state.value is not None and live_value is None and node.get_role_str() not in RANGE_ROLES:
         # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
         # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
-        children_str = _mask_secrets(children_str, secrets)
+        children_str = (state.value or "") if split else _mask_secrets(children_str, secrets)
     if tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
@@ -221,6 +228,7 @@ def format_node(
     is_parent_interaction: bool = False,
     *,
     secrets: Mapping[str, str] | None = None,
+    split_states: Mapping[str, ElementState] | None = None,
 ) -> list[str]:
     if node.type.value == NodeType.TEXT.value:
         if len(node.children) > 0:
@@ -236,7 +244,7 @@ def format_node(
         # Add element with highlight_index
         if node.id is not None:
             is_parent_interaction = True
-            html_description = render_node(node, max_len_per_attribute, secrets=secrets)
+            html_description = render_node(node, max_len_per_attribute, secrets=secrets, split_states=split_states)
             node_texts.append(f"{node.id}[:]{html_description}")
         elif node.disabled or (node.offscreen and not _unnamed_offscreen(node)):
             # described (with its text) like an interactive element, but without an id to act on
@@ -251,6 +259,7 @@ def format_node(
                 max_len_per_attribute=max_len_per_attribute,
                 is_parent_interaction=is_parent_interaction,
                 secrets=secrets,
+                split_states=split_states,
             )
     return node_texts
 
@@ -301,6 +310,11 @@ def render_interactions(
 ) -> str:
     """Convert the processed DOM content to HTML."""
     component_node_strs: list[str] = []
+    # a secret spread over several fields is matched over the page's fields in document order
+    split_states = None
+    if secrets:
+        states = {node_id: n.state for node_id, n in node.interaction_nodes_by_id.items() if n.state is not None}
+        split_states = mask_split_secrets(states, secrets)
     components = node.prune_non_dialogs_if_present()
     for component_node in components:
         formatted_text: list[str] = format_node(
@@ -308,6 +322,7 @@ def render_interactions(
             node_texts=[],
             max_len_per_attribute=max_len_per_attribute,
             secrets=secrets,
+            split_states=split_states,
         )
 
         rendered_component = "\n".join(formatted_text).strip()

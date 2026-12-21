@@ -1014,6 +1014,16 @@ def _top_level_child_frame(frame: Frame) -> Frame:
     return cur
 
 
+def _secret_holding_indices(secrets: SecretMatcher, inputs: list[_InputReading]) -> set[int]:
+    """The indices of a frame's `inputs` (in document order) that show a secret, or a part of a secret spread over
+    fields side by side: a code typed one digit per box, a card number in four boxes of four digits. No field holds
+    such a secret alone, but the parts read together give it back (`SecretMatcher.split_spans`). Only the inputs
+    that show their text (with a box) are read together: a hidden input between two boxes would break the secret up."""
+    holding = {i for i, (val, _) in enumerate(inputs) if secrets.contains_secret(val)}
+    shown = [i for i, (_, box) in enumerate(inputs) if box is not None]
+    return holding | {shown[i] for i in secrets.split_indices([inputs[i][0] for i in shown])}
+
+
 def _apply_pixel_masks(
     raw_bytes: bytes,
     boxes: list[_MaskBox],
@@ -1137,14 +1147,13 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                         raise
 
                     any_changed = any_changed or changed
+                    holding = _secret_holding_indices(secrets, inputs)
                     if frame.parent_frame is None:
                         main_viewport = viewport
-                        for val, box in inputs:
-                            if box is not None and secrets.contains_secret(val):
-                                boxes.append(box)
+                        boxes.extend(box for i, (_, box) in enumerate(inputs) if box is not None and i in holding)
                     else:
                         child_frames.add(frame)
-                        if any(secrets.contains_secret(val) for val, _ in inputs):
+                        if holding:
                             iframe_box = await self._collect_iframe_box(frame, masked_top_iframes)
                             if iframe_box is not None:
                                 boxes.append(iframe_box)
@@ -1179,13 +1188,12 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                         if frame.parent_frame is not None and frame.is_detached():
                             continue
                         raise
+                    holding = _secret_holding_indices(secrets, inputs)
                     if ambiguous:
-                        if any(secrets.contains_secret(val) for val, _ in inputs):
+                        if holding:
                             locators.append(input_locator)
                     else:
-                        locators.extend(
-                            input_locator.nth(i) for i, (val, _) in enumerate(inputs) if secrets.contains_secret(val)
-                        )
+                        locators.extend(input_locator.nth(i) for i in sorted(holding))
         except TimeoutError as exc:
             raise PlaywrightTimeoutError(f"Timed out masking vault secrets after {self.mask_timeout_s}s") from exc
         return locators

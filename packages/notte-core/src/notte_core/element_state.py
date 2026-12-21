@@ -141,6 +141,44 @@ class ElementState(BaseModel):
         return self.model_dump_json(exclude_defaults=True)
 
 
+def mask_split_secrets(states: Mapping[str, ElementState], secrets: Mapping[str, str]) -> dict[str, ElementState]:
+    """`states` (by element id, in document order) with each part of a secret spread over several fields replaced by
+    the secret's placeholder (`secrets` maps a value to its placeholder): a code the vault typed one digit per box, or
+    a card number in four boxes of four digits, holds a part of the secret in each field that `ElementState.masked`
+    does not match alone. The fields are the elements holding a value other than a `<select>`'s, side by side in
+    document order (see `SecretMatcher.split_spans`). Other states, and the rest of each value, are left as they
+    are: `ElementState.masked` replaces whole secrets after this."""
+    masked = dict(states)
+    literals = [s for s in secrets if s]
+    if not literals:
+        return masked
+    fields = [
+        (element_id, state.value)
+        for element_id, state in states.items()
+        if state.value is not None and state.options is None
+    ]
+    spans = SecretMatcher(literals).split_spans([value for _element_id, value in fields])
+    for (element_id, value), found in zip(fields, spans):
+        if not found:
+            continue
+        parts: list[str] = []
+        last = 0
+        for start, end, secret in sorted(found):
+            parts.append(value[last:start])
+            parts.append(secrets[secret])
+            last = end
+        parts.append(value[last:])
+        # the browser hashed the whole value: the digest could confirm a guess of the hidden part
+        masked[element_id] = states[element_id].model_copy(update={"value": "".join(parts), "value_digest": None})
+    return masked
+
+
+def mask_states(states: Mapping[str, ElementState], secrets: Mapping[str, str]) -> dict[str, ElementState]:
+    """`states` (by element id, in document order) with every secret the vault typed replaced by its placeholder:
+    a secret spread over several fields (`mask_split_secrets`), then each secret in a field (`ElementState.masked`)."""
+    return {element_id: state.masked(secrets) for element_id, state in mask_split_secrets(states, secrets).items()}
+
+
 # `<input>` types whose live value the page description does not show: toggles (their state is `checked`), buttons
 # (their value is their label), files (a fake path), hidden fields, and passwords
 NO_RENDERED_VALUE_INPUTS = frozenset(
