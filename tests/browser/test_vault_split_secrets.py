@@ -112,3 +112,47 @@ async def test_observation_masks_a_secret_split_over_fields(session: NotteSessio
     assert description.count(f'value="{CARD_PLACEHOLDER}"') == 4
     assert re.search(r'value="(\d|4111|1111)"', description) is None
     assert 'value="Jane Doe"' in description and 'value="123"' in description
+
+
+# fields between two boxes of the code: a text field, a checked checkbox (its value reads "on") and an ARIA slider
+_BETWEEN = (
+    f'<input id="note" value="x" style="{_KEEP}">'
+    '<input id="remember" type="checkbox" checked>'
+    '<div id="level" role="slider" aria-valuenow="5" aria-valuemin="0" aria-valuemax="9" tabindex="0">level</div>'
+)
+PAGE_WITH_FIELDS_BETWEEN = PAGE.replace('<input id="otp-2"', f'{_BETWEEN}<input id="otp-2"')
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_a_split_secret_with_fields_between_its_parts(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(PAGE_WITH_FIELDS_BETWEEN)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == MASKED_IDS
+
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= len(MASKED_IDS) * 200 * 25
+    # the name, the note and the CVC stay visible
+    assert blue >= 3 * 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_split_secret_with_fields_between_its_parts(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-split.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=PAGE_WITH_FIELDS_BETWEEN, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    values = [state.value for state in obs.element_states.values() if state.value is not None]
+    assert values.count(MFA_PLACEHOLDER) == 6 and values.count(CARD_PLACEHOLDER) == 4
+    assert "x" in values
+    assert not any(value in values for value in MFA)
+    description = obs.space.description
+    assert description.count(f'value="{MFA_PLACEHOLDER}"') == 6
+    assert description.count(f'value="{CARD_PLACEHOLDER}"') == 4
+    assert re.search(r'value="(\d|4111|1111)"', description) is None
+    assert 'value="x"' in description

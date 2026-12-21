@@ -1,9 +1,10 @@
 """`SecretMatcher` finds vault secrets in page text as typed and as the page reformatted them."""
 
+import math
 import unicodedata
 
 import pytest
-from notte_core.credentials.matching import SecretMatcher
+from notte_core.credentials.matching import MAX_SPLIT_PATHS, SecretMatcher
 from notte_core.element_state import ElementState
 
 CARD = "4111111111111111"
@@ -498,6 +499,57 @@ def test_a_match_ending_inside_a_word_does_not_hide_the_split_secret() -> None:
     assert SecretMatcher([card]).split_indices(values) == {1, 2, 3, 4}
 
 
+@pytest.mark.parametrize(
+    ("secrets", "values", "holding"),
+    [
+        # a text field, a checked checkbox's default value and a slider's value between two boxes of the code
+        ([MFA], ["4", "8", "x", "2", "9", "1", "3"], {0, 1, 3, 4, 5, 6}),
+        ([MFA], ["4", "8", "on", "2", "9", "1", "3"], {0, 1, 3, 4, 5, 6}),
+        ([MFA], ["4", "8", "2", "5", "9", "1", "3"], {0, 1, 2, 4, 5, 6}),
+        # several fields between the boxes, and before the first one
+        ([MFA], ["Jane", "4", "note", "8", "2", "a", "b", "9", "1", "3"], {1, 3, 4, 7, 8, 9}),
+        # a field holding a digit of the code itself: both fields that can be that part of the code are masked
+        ([MFA], ["4", "8", "2", "2", "9", "1", "3"], set(range(7))),
+        # the card's boxes with the code's boxes, and a checkbox, between them
+        (
+            [MFA, CARD],
+            ["4", "8", "on", "2", "9", "1", "3", "4111", "on", "1111", "1111", "1111"],
+            {0, 1, 3, 4, 5, 6, 7, 9, 10, 11},
+        ),
+        # a field ending with the start of the card number, a field between its parts
+        ([CARD], ["card 4111 1111", "Jane", "1111 1111"], {0, 2}),
+    ],
+)
+def test_a_field_between_the_parts_of_a_split_secret_does_not_hide_it(
+    secrets: list[str], values: list[str], holding: set[int]
+) -> None:
+    assert SecretMatcher(secrets).split_indices(values) == holding
+
+
+def test_a_split_secret_read_in_too_many_ways_masks_every_field_it_can_be_read_in() -> None:
+    # the card's start, then more boxes of `1` than its fifteen other digits: far more ways than the limit to read it
+    values = ["4", *["1"] * 20, "Jane"]
+    matcher = SecretMatcher([CARD])
+    assert math.comb(20, 15) > MAX_SPLIT_PATHS
+    spans = matcher.split_spans(values)
+    assert spans[:21] == [[(0, 1, CARD)]] * 21 and spans[21] == []
+
+
+def test_a_field_between_the_parts_keeps_its_own_text() -> None:
+    spans = SecretMatcher([CARD]).split_spans(["card 4111 1111", "Jane", "1111 1111"])
+    assert spans == [[(5, 14, CARD)], [], [(0, 9, CARD)]]
+
+
+def test_element_states_mask_a_split_secret_with_a_field_between_its_parts() -> None:
+    from notte_core.element_state import mask_states
+
+    placeholder = "[MfaPlaceholder]"
+    digits = ["4", "8", "x", "2", "9", "1", "3"]
+    states = {f"I{i + 1}": ElementState(value=digit) for i, digit in enumerate(digits)}
+    masked = mask_states(states, {MFA: placeholder})
+    assert [state.value for state in masked.values()] == [placeholder] * 2 + ["x"] + [placeholder] * 4
+
+
 def test_a_field_ending_with_a_secret_s_start_keeps_its_own_text() -> None:
     matcher = SecretMatcher([CARD])
     spans = matcher.split_spans(["card 4111 1111", "1111 1111"])
@@ -519,6 +571,10 @@ def test_a_field_ending_with_a_secret_s_start_keeps_its_own_text() -> None:
         ([MFA], [MFA[:3]]),
         # an expiry is not in an apartment number followed by a ZIP code: the match ends inside a word
         (["12/28"], ["Apt 12", "28202"]),
+        # nor with a field between them
+        (["12/28"], ["Apt 12", "x", "28202"]),
+        # an incomplete code with fields between its parts
+        ([MFA], ["4", "x", "8", "2", "9", "y", "1"]),
     ],
 )
 def test_no_split_secret(secrets: list[str], values: list[str]) -> None:
