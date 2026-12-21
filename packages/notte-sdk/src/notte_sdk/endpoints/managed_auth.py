@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Literal, final
 from notte_core.types import ManagedAuthOperation, ManagedAuthRunResponse
 
 from notte_sdk._requests import wire_request
-from notte_sdk.endpoints.base import AsyncBaseClient, BaseClient, NotteEndpoint
+from notte_sdk.endpoints.base import AsyncBaseClient, BaseClient, NotteEndpoint, path_segment
 
 if TYPE_CHECKING:
     from notte_sdk.client import AsyncNotteClient, NotteClient
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 # Legacy: all four managed-auth routes are absent from the committed OpenAPI schema.
 def _check_endpoint(connection_id: str) -> NotteEndpoint[ManagedAuthRunResponse]:
     return NotteEndpoint(
-        path=f"connections/{connection_id}/check",
+        path=f"connections/{path_segment(connection_id)}/check",
         response=ManagedAuthRunResponse,
         request=wire_request(None, {}),
         method="POST",
@@ -22,14 +22,14 @@ def _check_endpoint(connection_id: str) -> NotteEndpoint[ManagedAuthRunResponse]
 
 
 def _operation_endpoint(operation_id: str) -> NotteEndpoint[ManagedAuthOperation]:
-    return NotteEndpoint(path=f"operations/{operation_id}", response=ManagedAuthOperation, method="GET")
+    return NotteEndpoint(path=f"operations/{path_segment(operation_id)}", response=ManagedAuthOperation, method="GET")
 
 
 def _start_endpoint(
     connection_id: str, action: Literal["refresh", "reauthenticate"], auth_retry: int
 ) -> NotteEndpoint[ManagedAuthOperation]:
     return NotteEndpoint(
-        path=f"connections/{connection_id}/{action}",
+        path=f"connections/{path_segment(connection_id)}/{action}",
         response=ManagedAuthOperation,
         request=wire_request(None, {"auth_retry": auth_retry} if auth_retry != 0 else {}),
         method="POST",

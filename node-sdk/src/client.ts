@@ -34,6 +34,7 @@ import {
   type ZodLikeSchema,
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
+import { checkPathParams } from '@/path-segment';
 import { clientUserAgent } from '@/client-info';
 import { RemoteFileStorage, SessionFiles } from '@/files';
 import type { SearchOptions, SearchResponse, SearchResultsResponse, SearchSourcedAnswerResponse, SearchStructuredResponse } from '@/search';
@@ -211,6 +212,8 @@ export class NotteClient {
     });
 
     this.client.interceptors.request.use((request: Request, opts) => {
+      // `new URL` has already resolved a '.' or '..' ID: refuse the call before it is sent.
+      checkPathParams(opts.path);
       const headers = new Headers(request.headers);
       if (this.config.apiKey) headers.set('Authorization', `Bearer ${this.config.apiKey}`);
       headers.set('x-notte-request-origin', REQUEST_ORIGIN);

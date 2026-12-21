@@ -10,17 +10,15 @@ Hand-written PageClient behavior is unchanged. Do not add core-bound resource fa
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from notte_core import types as wire
 from pydantic import BaseModel
 
-from notte_sdk.endpoints.base import NotteEndpoint, RawResponse
+from notte_sdk.endpoints.base import NotteEndpoint, RawResponse, path_segment
 
 
 def _segment(value: str) -> str:
-    """Encode a path parameter as a single path segment."""
-    return quote(value, safe="")
+    """Encode a path parameter as a single path segment; rejects empty, dot and control-character IDs."""
+    return path_segment(value)
 
 
 # health

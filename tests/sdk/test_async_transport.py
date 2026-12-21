@@ -14,7 +14,7 @@ import ssl
 import threading
 import time
 import warnings
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -688,6 +688,65 @@ async def test_streamed_responses_are_closed() -> None:
         body.closed = False
         assert (await asend(client, client.build_request("GET", SERVER))).content == b"x"
         assert body.closed
+
+
+# ---------------------------------------------------------------------------
+# Request paths: caller IDs stay one escaped segment on the configured server
+
+# What `ok()` answers, as `_request` decodes it.
+OkBody = dict[str, bool]
+
+
+def _id_endpoints(value: str) -> list[NotteEndpoint[BaseModel]]:
+    """A hand-written and a generated endpoint built from the caller's ID `value` (no resource base path here)."""
+    from notte_sdk._generated import operations
+    from notte_sdk.endpoints import managed_auth
+
+    return [
+        managed_auth._operation_endpoint(value),  # pyright: ignore[reportPrivateUsage, reportReturnType]
+        operations.download_run_payload("f-1", value, "input"),  # pyright: ignore[reportReturnType]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_ids_are_sent_as_one_escaped_segment(monkeypatch: pytest.MonkeyPatch) -> None:
+    endpoints = _id_endpoints("../../vaults/V/card#")
+
+    def run(api: BaseClient | AsyncBaseClient) -> list[OkBody] | Awaitable[list[OkBody]]:
+        if isinstance(api, AsyncBaseClient):
+            async_api = api
+
+            async def each() -> list[OkBody]:
+                return [await async_api._request(item) for item in endpoints]
+
+            return each()
+        return [api._request(item) for item in endpoints]
+
+    result = await same(monkeypatch, sequence(ok()), run)
+    assert [url for _, url, _, _ in result.requests] == [
+        f"{SERVER}/operations/..%2F..%2Fvaults%2FV%2Fcard%23",
+        f"{SERVER}/functions/f-1/runs/..%2F..%2Fvaults%2FV%2Fcard%23/payloads/input",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["", ".", "..", "id\n"])
+async def test_invalid_ids_send_no_request(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    def run(api: BaseClient | AsyncBaseClient) -> OkBody | Awaitable[OkBody]:
+        return api._request(_id_endpoints(value)[0])
+
+    result = await same(monkeypatch, sequence(ok()), run)
+    assert result.requests == []
+    assert result.outcome[:2] == ("error", ValueError)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["https://evil.test/c", "http://api.example.test/resource", "//evil.test:8443@x/c"])
+async def test_paths_off_the_server_send_no_request(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    result = await same(monkeypatch, sequence(ok()), lambda api: api._request(endpoint(path=path)))
+    assert result.requests == []
+    assert result.outcome[:2] == ("error", ValueError)
+    assert "outside the API server" in result.outcome[2]
 
 
 # ---------------------------------------------------------------------------

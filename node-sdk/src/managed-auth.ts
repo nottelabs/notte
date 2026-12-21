@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { NotteClient } from '@/client';
 import { TIMEOUT_HEADER } from '@/client';
 import { InvalidRequestError, NotteAPIError, NotteError, NotteTimeoutError } from '@/errors';
+import { pathSegment } from '@/path-segment';
 import type { SessionResponse, ManagedAuthOperation } from '@/lib/client/types.gen';
 export type { ManagedAuthOperation, ManagedAuthReadiness } from '@/lib/client/types.gen';
 
@@ -84,7 +85,7 @@ export class NotteManagedAuth {
   /** Run only the verifier; this does not submit login credentials. */
   async checkConnection(connectionId: string): Promise<ManagedAuthRunResponse> {
     const response = await this.client.getClient().post<{ 200: ManagedAuthRunResponse }, unknown, true>({
-      url: `/managed-auth/connections/${encodeURIComponent(connectionId)}/check`,
+      url: `/managed-auth/connections/${pathSegment(connectionId)}/check`,
       body: {}, headers: { 'Content-Type': 'application/json' }, throwOnError: true,
     });
     return response.data;
@@ -92,7 +93,7 @@ export class NotteManagedAuth {
 
   async getOperation(operationId: string, options: Pick<AuthWaitOptions, 'signal'> = {}): Promise<ManagedAuthOperation> {
     const response = await this.client.getClient().get<{ 200: ManagedAuthOperation }, unknown, true>({
-      url: `/managed-auth/operations/${encodeURIComponent(operationId)}`,
+      url: `/managed-auth/operations/${pathSegment(operationId)}`,
       headers: { [TIMEOUT_HEADER]: '10000' }, signal: options.signal, throwOnError: true,
     });
     return response.data;
@@ -124,7 +125,7 @@ export class NotteManagedAuth {
   private async run(connectionId: string, action: 'refresh' | 'reauthenticate', options: ManagedAuthRunOptions): Promise<ManagedAuthOperation> {
     options.signal?.throwIfAborted();
     const response = await this.client.getClient().post<{ 202: ManagedAuthOperation }, unknown, true>({
-      url: `/managed-auth/connections/${encodeURIComponent(connectionId)}/${action}`,
+      url: `/managed-auth/connections/${pathSegment(connectionId)}/${action}`,
       body: { auth_retry: options.auth_retry }, headers: { 'Content-Type': 'application/json' },
       signal: options.signal, throwOnError: true,
     });

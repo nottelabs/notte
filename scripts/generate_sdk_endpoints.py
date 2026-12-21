@@ -351,17 +351,15 @@ Hand-written PageClient behavior is unchanged. Do not add core-bound resource fa
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from notte_core import types as wire
 from pydantic import BaseModel
 
-from notte_sdk.endpoints.base import NotteEndpoint, RawResponse
+from notte_sdk.endpoints.base import NotteEndpoint, RawResponse, path_segment
 
 
 def _segment(value: str) -> str:
-    """Encode a path parameter as a single path segment."""
-    return quote(value, safe="")
+    """Encode a path parameter as a single path segment; rejects empty, dot and control-character IDs."""
+    return path_segment(value)
 '''
 
 
@@ -1049,10 +1047,8 @@ def render_resources(spec: JsonObject, unsupported: set[tuple[str, str]] | None 
             for alias in sorted({alias for alias, _ in MODEL_OVERRIDES.values() if alias.endswith("_compat")})
         )
     )
-    factories = (
-        RESOURCE_HEADER + "from urllib.parse import quote\nfrom notte_sdk.endpoints import base as runtime\n" + imports
-    )
-    factories += 'from pydantic import BaseModel\nfrom notte_sdk.endpoints.base import NotteEndpoint\n\ndef _segment(value: str) -> str:\n    return quote(value, safe="")\n'
+    factories = RESOURCE_HEADER + "from notte_sdk.endpoints import base as runtime\n" + imports
+    factories += "from pydantic import BaseModel\nfrom notte_sdk.endpoints.base import NotteEndpoint\n\ndef _segment(value: str) -> str:\n    return runtime.path_segment(value)\n"
     clients = (
         RESOURCE_HEADER
         + "from collections.abc import Sequence\nfrom typing import TYPE_CHECKING, Any, Unpack\nfrom notte_core.telemetry import track_usage\n"

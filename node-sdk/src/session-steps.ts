@@ -1,4 +1,5 @@
 import type { NotteClient } from '@/client';
+import { pathSegment } from '@/path-segment';
 import type { SessionResponse } from '@/lib/client/types.gen';
 
 /** One step of a session, with the shape of an item of `SessionResponse.steps`. */
@@ -34,7 +35,7 @@ export async function getSessionSteps(
   options: SessionStepsOptions = {},
 ): Promise<SessionStepsResponse> {
   const response = await client.getClient().get<{ 200: Partial<SessionStepsResponse> }, unknown, true>({
-    url: `/sessions/${encodeURIComponent(sessionId)}/steps`,
+    url: `/sessions/${pathSegment(sessionId)}/steps`,
     query: { cursor: options.cursor, limit: options.limit },
     throwOnError: true,
   });
