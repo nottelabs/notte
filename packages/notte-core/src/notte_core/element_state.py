@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from notte_core.credentials.matching import (
     SecretMatcher,
+    content_size,
     formatted_keeps_symbols,
     formatted_prefix,
     formatted_skeleton_size,
@@ -188,8 +189,7 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
                 own_end = start + len(prefix)
             # its trailing symbols come only after all of it: `?` after `alice` is not the start of `aliceX??`'s
             keep = formatted_keeps_symbols(cut_secret) is not False
-            matched = sum(holds_content(char, keep) for char in text[own_end:])
-            if matched >= formatted_skeleton_size(cut_secret):
+            if content_size(text[own_end:], keep) >= formatted_skeleton_size(cut_secret):
                 own_start -= next((size for size in range(len(suffix), 0, -1) if text.endswith(suffix[:size])), 0)
         if not any(
             not covered[index]
