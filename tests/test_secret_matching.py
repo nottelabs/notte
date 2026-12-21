@@ -160,3 +160,31 @@ def test_many_occurrences_are_all_replaced() -> None:
     matcher = SecretMatcher(secrets)
     assert matcher.contains_secret(text)
     assert matcher.replace(text, secrets) == "{{cvv}} " * 16_384
+
+
+def test_a_secret_typed_exactly_keeps_its_own_placeholder() -> None:
+    # the password's skeleton is the username: the username shown exactly is still the username
+    secrets = {"johnsmith": "{{username}}", "john!smith": "{{password}}"}
+    matcher = SecretMatcher(secrets)
+    assert matcher.replace("johnsmith", secrets) == "{{username}}"
+    assert matcher.replace("john!smith", secrets) == "{{password}}"
+    state = ElementState(value="johnsmith")
+    assert state.masked(secrets).value == "{{username}}"
+
+
+def test_replace_covers_the_symbols_around_a_formatted_secret() -> None:
+    secrets = {"!abcd?": "{{password}}"}
+    matcher = SecretMatcher(secrets)
+    assert matcher.replace("[!ab cd?]", secrets) == "[{{password}}]"
+    assert matcher.replace("[! ab cd ?]", secrets) == "[{{password}}]"
+    # where the page dropped them, the letters alone are replaced
+    assert matcher.replace("[ab cd]", secrets) == "[{{password}}]"
+
+
+def test_a_containing_secret_wins_whichever_skeleton_each_uses() -> None:
+    # `b@c#d$` keeps its symbols (3 letters), `a!b@c#d$` does not (4 letters): the containing one still wins
+    secrets = {"a!b@c#d$": "{{long}}", "b@c#d$": "{{short}}"}
+    matcher = SecretMatcher(secrets)
+    assert matcher.replace("a!b@c#d$", secrets) == "{{long}}"
+    assert matcher.replace("a ! b@c#d$", secrets) == "{{long}}"
+    assert matcher.replace("b@c#d$", secrets) == "{{short}}"
