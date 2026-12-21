@@ -289,8 +289,11 @@ class _Piece(NamedTuple):
     field: int
     # bit `k`: the field ends with the skeleton's first `k` characters
     starts: int
-    # for each position the skeleton can continue at, where the field, all of it, takes it to (short of its end)
-    middles: dict[int, int]
+    # bit `m`: the field, all of it, holds the skeleton's characters from position `m` on, to `m + size` (short of
+    # its end)
+    middles: int
+    # how many characters the field holds
+    size: int
     # bit `m`: the field starts with the skeleton's characters from position `m` on
     ends: int
 
@@ -320,42 +323,54 @@ def _field_chars(value: str, keep_symbols: bool) -> _FieldChars:
     return _FieldChars("".join(content), word_starts, word_ends)
 
 
+def _piece_bits(chars: _FieldChars, skeleton: str, positions: Mapping[str, list[int]]) -> tuple[int, int, int] | None:
+    """`_Piece`'s `starts`, `middles` and `ends` for a field's characters, or None when it holds no piece of
+    `skeleton` (`positions`: where each character is in it)."""
+    content, word_starts, word_ends = chars
+    if not content:
+        return None
+    length, size = len(skeleton), len(content)
+    starts = 0
+    # the skeleton's first `k` characters end with the field's last one: `k - 1` holds it
+    for position in positions.get(content[-1], ()):
+        k = position + 1
+        if k > size or k >= length:
+            break
+        if word_starts >> (size - k) & 1 and content.endswith(skeleton[:k]):
+            starts |= 1 << k
+    middles = 0
+    if size < length - 1:
+        m = skeleton.find(content, 1)
+        while m > 0 and m + size < length:
+            middles |= 1 << m
+            m = skeleton.find(content, m + 1)
+    ends = 0
+    # the rest of the skeleton from `m` starts with the field's first character, and is no longer than it
+    first = positions.get(content[0], [])
+    for position in first[bisect_right(first, max(0, length - size - 1)) :]:
+        if word_ends >> (length - position - 1) & 1 and content.startswith(skeleton[position:]):
+            ends |= 1 << position
+    return (starts, middles, ends) if starts or middles or ends else None
+
+
 def _skeleton_pieces(fields: Sequence[_FieldChars], skeleton: str) -> list[_Piece]:
     """The fields (their characters, `fields`) that can hold a piece of `skeleton` split over several fields, in
     order. A piece that starts the skeleton must start a word, one that ends it must end a word, as `split_spans`
-    requires of a match. Only the skeleton positions holding a field's first or last character are compared, so a
-    field costs at most as many comparisons as it has characters, however long the skeleton is."""
-    length = len(skeleton)
+    requires of a match. Each distinct field is compared once, and only at the skeleton positions holding its first
+    or last character."""
     positions: dict[str, list[int]] = {}
     for position, char in enumerate(skeleton):
         positions.setdefault(char, []).append(position)
     pieces: list[_Piece] = []
-    for index, (content, word_starts, word_ends) in enumerate(fields):
-        if not content:
-            continue
-        size = len(content)
-        starts = 0
-        # the skeleton's first `k` characters end with the field's last one: `k - 1` holds it
-        for position in positions.get(content[-1], ()):
-            k = position + 1
-            if k > size or k >= length:
-                break
-            if word_starts >> (size - k) & 1 and content.endswith(skeleton[:k]):
-                starts |= 1 << k
-        middles: dict[int, int] = {}
-        if size < length - 1:
-            m = skeleton.find(content, 1)
-            while m > 0 and m + size < length:
-                middles[m] = m + size
-                m = skeleton.find(content, m + 1)
-        ends = 0
-        # the rest of the skeleton from `m` starts with the field's first character, and is no longer than it
-        first = positions.get(content[0], [])
-        for position in first[bisect_right(first, max(0, length - size - 1)) :]:
-            if word_ends >> (length - position - 1) & 1 and content.startswith(skeleton[position:]):
-                ends |= 1 << position
-        if starts or middles or ends:
-            pieces.append(_Piece(index, starts, middles, ends))
+    # pages repeat fields (thousands of one-digit boxes): each distinct one is compared once
+    seen: dict[_FieldChars, tuple[int, int, int] | None] = {}
+    for index, chars in enumerate(fields):
+        if chars not in seen:
+            seen[chars] = _piece_bits(chars, skeleton, positions)
+        bits = seen[chars]
+        if bits is not None:
+            starts, middles, ends = bits
+            pieces.append(_Piece(index, starts, middles, len(chars.content), ends))
     return pieces
 
 
@@ -369,11 +384,8 @@ def _finishes(pieces: Sequence[_Piece]) -> list[int]:
     finish = [0] * (len(pieces) + 1)
     for p in range(len(pieces) - 1, -1, -1):
         after = finish[p + 1]
-        bits = pieces[p].ends
-        for m, to in pieces[p].middles.items():
-            if after >> to & 1:
-                bits |= 1 << m
-        finish[p] = after | bits
+        piece = pieces[p]
+        finish[p] = after | piece.ends | (after >> piece.size & piece.middles)
     return finish
 
 
@@ -421,9 +433,8 @@ def _skeleton_paths(
                             if len(paths) == MAX_SPLIT_PATHS:
                                 return None
                             paths.append(tuple(path))
-                    to = nxt.middles.get(m)
-                    if to is not None:
-                        stack.append(((nxt.field, link), q + 1, to))
+                    if nxt.middles >> m & 1:
+                        stack.append(((nxt.field, link), q + 1, m + nxt.size))
     return paths
 
 
@@ -437,15 +448,10 @@ def _skeleton_path_fields(fields: Sequence[_FieldChars], skeleton: str) -> set[i
     reached = 0
     for p, piece in enumerate(pieces):
         after = finish[p + 1]
-        if piece.starts & after or piece.ends & reached:
+        through = reached & piece.middles
+        if piece.starts & after or piece.ends & reached or through & (after >> piece.size):
             on_path.add(piece.field)
-        grown = reached | piece.starts
-        for m, to in piece.middles.items():
-            if reached >> m & 1:
-                grown |= 1 << to
-                if after >> to & 1:
-                    on_path.add(piece.field)
-        reached = grown
+        reached |= piece.starts | through << piece.size
     return on_path
 
 
