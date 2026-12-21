@@ -28,19 +28,31 @@ repos:
         # The fixed 1Password CI convention is not a credential.
         args: ["--exclude-lines", '^\s*"onepassword"\s*:\s*"typescript-driver"\s*,?\s*$']
         # Schema-name mappings such as SecretValueResponse are not credentials.
-        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250306_README\.md|README\.md|packages/notte-sdk/src/notte_sdk/_generated/schema_index\.json||tests/data/.*|tests/golden/snapshots/.*|docs/src/.*|docs/site/content/docs/.*\.md|docs/site/pnpm-lock\.yaml)$
+        exclude: ^(.*/README\.md|.*/pyproject\.toml|docs/archives/20250306_README\.md|README\.md|packages/notte-sdk/src/notte_sdk/_generated/schema_index\.json|tests/data/.*|tests/golden/snapshots/.*|docs/src/.*|docs/site/content/docs/.*\.md|docs/site/pnpm-lock\.yaml)$
       - id: detect-secrets
         name: Scan documentation examples
-        files: ^docs/site/content/docs/.*\.md$
-        # Only the exact example literals are expected.
+        # Docs sources (Mintlify pages, snippets, testers) and the built site content.
+        files: ^(docs/src/.*|docs/site/content/docs/.*\.md)$
+        # Only the exact example literals are expected; anything else in docs fails.
         args:
           - --exclude-secrets
-          - '^(YOUR_PROXY_PASSWORD|SESSION_PASSWORD|kq3V\.\.\.|a-long-random-password|pass|NOTTE_API_KEY|whsec_\.\.\.|YOUR_VGS_ACCESS_CREDENTIAL_PASSWORD|your-password|your-tailscale-oauth-client-secret|tok_pwd|llm_provider|59a2a2b022898353547631c59f6eb09f)$'
+          - '^(YOUR_PROXY_PASSWORD|SESSION_PASSWORD|kq3V\.\.\.|a-long-random-password|pass|NOTTE_API_KEY|whsec_\.\.\.|YOUR_VGS_ACCESS_CREDENTIAL_PASSWORD|your-password|your-tailscale-oauth-client-secret|tok_pwd|tok_pwd_9Kd3Wm|llm_provider|59a2a2b022898353547631c59f6eb09f|secret|my_cool_password|your_api_key_here|sk-runa-\.\.\.|fixture-notte-key|fixture-mysql-password|BRAINTRUST_API_KEY. from \[Braintrust API keys\].*)$'
       - id: detect-secrets
         name: Scan documentation lockfile
         files: ^docs/site/pnpm-lock\.yaml$
         # detect-secrets normalizes YAML scalars to key: "value" before scanning.
         args: ["--exclude-lines", '^integrity: "sha512-[A-Za-z0-9+/]{86}=="$']
+
+  - repo: local
+    hooks:
+      - id: detect-notte-api-keys
+        name: Detect Notte API keys
+        language: pygrep
+        # sk-notte- keys (including org/region variants). Dummy keys ending in
+        # 0123456789 or 0123456789abcdef are allowed; placeholders such as
+        # `sk-notte-...` and `<your-notte-api-key>` never match.
+        entry: 'sk-notte-(?![A-Za-z0-9_-]*0123456789(abcdef)?(?![A-Za-z0-9_-]))[A-Za-z0-9_-]{20,}'
+        types: [text]
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
