@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: IDs must be one URL path segment
+
+An ID passed as a path parameter is percent-encoded as one segment (`/`, `?`, `#` and `%` included), and
+an ID that is empty, `.` or `..`, or contains a control character, raises `ValueError` before any request
+is sent. A request URL that would leave the configured server, or climb above its base path, raises
+`ValueError` too. Node's SDK applies the same ID check.
+
 ## Unreleased: `session.fetch` takes a credentials mode
 
 `session.fetch(...)` and the async `fetch` (and `afetch` on a local `NotteSession`) take

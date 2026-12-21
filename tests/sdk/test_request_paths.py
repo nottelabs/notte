@@ -142,3 +142,24 @@ def test_request_path_keeps_the_server_base_path() -> None:
     assert client.sessions.request_path(endpoint) == f"{SERVER}/api/v1/personas/p"
     with pytest.raises(ValueError, match="outside the API server"):
         _ = client.sessions.request_path(NotteEndpoint(path="/../admin", response=RawResponse, method="GET"))
+
+
+def test_dot_segments_in_the_server_url_are_resolved() -> None:
+    client = NotteClient(api_key="test-api-key", server_url=f"{SERVER}/api/./v1")  # pragma: allowlist secret
+    endpoint = NotteEndpoint(path="/personas/p", response=RawResponse, method="GET")
+    assert client.sessions.request_path(endpoint) == f"{SERVER}/api/v1/personas/p"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"{SERVER}/api/v1/../admin",
+        f"{SERVER}/api/v1/%2e%2e/admin",
+        f"{SERVER}/api/v1/personas/%2E./../../admin",
+        f"{SERVER}/api/v10/personas",
+    ],
+)
+def test_absolute_paths_are_resolved_before_the_base_check(path: str) -> None:
+    client = NotteClient(api_key="test-api-key", server_url=f"{SERVER}/api/v1")  # pragma: allowlist secret
+    with pytest.raises(ValueError, match="outside the API server"):
+        _ = client.sessions.request_path(NotteEndpoint(path=path, response=RawResponse, method="GET"))

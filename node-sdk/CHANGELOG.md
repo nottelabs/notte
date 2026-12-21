@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: IDs must be one URL path segment
+
+A call whose ID path parameter is empty, `.` or `..`, or contains a control character, now throws
+`InvalidRequestError` before any request is sent. `new URL` resolved `.` and `..`, so such an ID sent
+the request to another endpoint. Other IDs are escaped as before. Python's SDK applies the same check.
+
 ## Unreleased: `session.fetch` takes a credentials mode
 
 `session.fetch(url, { credentials })` takes `'include' | 'same-origin' | 'omit'` (type

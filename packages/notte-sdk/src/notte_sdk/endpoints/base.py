@@ -72,6 +72,26 @@ def path_segment(value: str) -> str:
     return quote(value, safe="")
 
 
+def _remove_dot_segments(path: str) -> str:
+    """`path` with its `.` and `..` segments resolved (RFC 3986 section 5.2.4), as httpx sends it.
+
+    Percent-encoded dots (`%2e`) count as dots, since servers may decode them before routing.
+    """
+    segments = path.split("/")
+    output: list[str] = []
+    for segment in segments:
+        dots = segment.lower().replace("%2e", ".")
+        if dots == "..":
+            if len(output) > 1:
+                _ = output.pop()
+        elif dots != ".":
+            output.append(segment)
+    if segments[-1].lower().replace("%2e", ".") in (".", ".."):
+        # A trailing dot segment leaves a directory path.
+        output.append("")
+    return "/".join(output)
+
+
 # The client that owns a resource client: `NotteClient` or `AsyncNotteClient`.
 TRoot = TypeVar("TRoot")
 # A local file to upload: its path, or `(filename, path)` to send it under another name.
@@ -591,10 +611,12 @@ class _ClientCore(ABC, Generic[TRoot]):
         """
         server = urlsplit(self.server_url)
         target = urlsplit(url)
+        # Compare resolved paths: `/api/./v1/` is the base `/api/v1/`, and `/api/v1/../admin` is
+        # `/api/admin`, outside it. `base_path` ends with "/", so a sibling such as `/api/v10` never matches.
         if (
             target.scheme.lower() != server.scheme.lower()
             or target.netloc.lower() != server.netloc.lower()
-            or not target.path.startswith(base_path)
+            or not _remove_dot_segments(target.path).startswith(_remove_dot_segments(base_path))
         ):
             raise ValueError(
                 f"Endpoint path {endpoint.path!r} resolves to {url!r}, outside the API server {self.server_url!r}"
