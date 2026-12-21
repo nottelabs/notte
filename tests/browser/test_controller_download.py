@@ -113,7 +113,7 @@ async def test_download_file_raw_branch_sanitizes_traversal_filename(
 ) -> None:
     download_dir = tmp_path / "downloads"
     download_dir.mkdir()
-    response = MagicMock()
+    response = MagicMock(status=200)
     response.headers = {
         "content-type": "application/octet-stream",
         "content-disposition": (
