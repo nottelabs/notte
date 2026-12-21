@@ -518,6 +518,8 @@ def test_a_match_ending_inside_a_word_does_not_hide_the_split_secret() -> None:
         ),
         # a field ending with the start of the card number, a field between its parts
         ([CARD], ["card 4111 1111", "Jane", "1111 1111"], {0, 2}),
+        # a field holding separators only, more than a formatted spelling allows between two characters
+        ([MFA], ["4", "8", "--------", "2", "9", "1", "3"], {0, 1, 3, 4, 5, 6}),
     ],
 )
 def test_a_field_between_the_parts_of_a_split_secret_does_not_hide_it(
@@ -541,6 +543,19 @@ def test_a_split_secret_too_long_to_look_for_masks_every_field_it_can_be_read_in
     values = ["4"] * 3000 + list(MFA[1:]) + ["Jane"]
     assert len(values) ** 2 > MAX_SPLIT_STEPS
     assert SecretMatcher([MFA]).split_indices(values) == set(range(len(values) - 1))
+
+
+def test_a_long_secret_typed_one_character_per_field_is_found() -> None:
+    # a path as long as the secret: reading it holds no frame per character
+    secret = "ab" * 700
+    values = list(secret)
+    assert SecretMatcher([secret]).split_indices(values) == set(range(len(values)))
+
+
+def test_the_limit_fallback_keeps_the_word_edges() -> None:
+    # every reading of the expiry ends inside `8202`: too many of them, but none a match
+    values = ["Apt 1", *["2"] * 12, "8202"]
+    assert SecretMatcher(["12/28"]).split_indices(values) == set()
 
 
 def test_a_field_between_the_parts_keeps_its_own_text() -> None:
