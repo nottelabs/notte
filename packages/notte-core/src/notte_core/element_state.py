@@ -15,7 +15,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from notte_core.credentials.matching import SecretMatcher
+from notte_core.credentials.matching import SecretMatcher, formatted_start_length
 
 
 class SelectOption(BaseModel):
@@ -152,8 +152,12 @@ def _mask_cut_secret(value: str | None, literals: list[str], secrets: Mapping[st
     if value is None:
         return None
     for literal in literals:
-        # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
-        length = max(_cut_prefix_length(value, shown) for shown in (literal, " ".join(literal.split())))
+        # as typed, with its whitespace collapsed as rendered text shows it (a field's error message), and as the
+        # page formatted it (a card number typed as digits and shown in groups), as `SecretMatcher` matches it
+        length = max(
+            *(_cut_prefix_length(value, shown) for shown in (literal, " ".join(literal.split()))),
+            formatted_start_length(value, literal, MIN_CUT_SECRET_PREFIX),
+        )
         if length > 0:
             return value[: len(value) - length] + secrets[literal]
     return value

@@ -34,6 +34,22 @@ def _secret_pattern(secret: str) -> str:
     return f"(?:{re.escape(secret)}|{formatted})"
 
 
+def formatted_start_length(text: str, secret: str, min_length: int) -> int:
+    """The length of the end of `text` that is a formatted spelling (see the module docstring) of the start of
+    `secret`, from `min_length` of its characters (separators not counted), or 0. A value the browser cut can
+    end inside a secret the page reformatted: `... 4111 1111 1111 111` is the start of `4111111111111111`."""
+    compact = compact_secret(secret)
+    if len(compact) < MIN_FORMATTED_SECRET_LENGTH:
+        return 0
+    # longest start first; a separator right before the cut belongs to the secret's spelling too
+    for length in range(min(len(compact), len(text)), min_length - 1, -1):
+        start = _SEPARATOR_GAP.join(re.escape(char) for char in compact[:length])
+        match = re.search(f"{start}{_SEPARATOR_GAP}\\Z", text)
+        if match is not None:
+            return len(text) - match.start()
+    return 0
+
+
 class SecretMatcher:
     """Matches a set of secrets in text, as typed or as the page formatted them."""
 

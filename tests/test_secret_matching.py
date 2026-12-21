@@ -88,3 +88,47 @@ def test_a_secret_with_a_long_separator_run_matches_itself(secret: str) -> None:
     assert matcher.replace(f"shown: {secret}", {secret: "{{password}}", "1111": "{{pin}}"}) == "shown: {{password}}"
     state = ElementState(value=secret)
     assert state.masked({secret: "{{password}}"}).value == "{{password}}"
+
+
+@pytest.mark.parametrize(
+    ("cut", "kept"),
+    [
+        # the page grouped the digits and the 200-character cut fell inside the last group
+        ("A" * 182 + "4111 1111 1111 111", "A" * 182),
+        ("A" * 186 + "4111-1111-11", "A" * 186),
+        # the cut fell right after a separator
+        ("A" * 185 + "4111 1111 1111 ", "A" * 185),
+        # error messages collapse whitespace; dots are a separator too
+        ("x" * 140 + " card 4111.111", "x" * 140 + " card "),
+        # three characters of the secret are masked, as for an unformatted cut
+        ("x" * 196 + " 41 1", "x" * 196 + " "),
+    ],
+)
+def test_a_formatted_secret_across_the_cut_is_masked(cut: str, kept: str) -> None:
+    state = ElementState(value=cut, value_truncated=True, value_digest="d", error=cut, error_truncated=True)
+    masked = state.masked({CARD: CARD_PLACEHOLDER})
+    assert masked.value == kept + CARD_PLACEHOLDER
+    assert masked.error == kept + CARD_PLACEHOLDER
+    assert masked.value_digest is None
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        # fewer than three of its characters: they match ordinary text too often
+        "x" * 197 + " 41",
+        # not a start of the secret
+        "x" * 182 + "4111 1111 1111 112",
+    ],
+)
+def test_a_cut_value_without_a_formatted_secret_start_is_left_as_it_is(cut: str) -> None:
+    state = ElementState(value=cut, value_truncated=True)
+    assert state.masked({CARD: CARD_PLACEHOLDER}).value == cut
+
+
+def test_a_short_secret_across_the_cut_only_matches_as_typed() -> None:
+    # under four characters, a secret has no formatted spelling: `7 3 7` is ordinary text
+    state = ElementState(value="x" * 195 + "7 3 7", value_truncated=True)
+    assert state.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 195 + "7 3 7"
+    exact = ElementState(value="x" * 197 + "737", value_truncated=True)
+    assert exact.masked({"737": "[CardCVVPlaceholder]"}).value == "x" * 197 + "[CardCVVPlaceholder]"
