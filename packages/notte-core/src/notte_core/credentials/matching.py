@@ -54,6 +54,13 @@ def holds_content(text: str, keep_symbols: bool = True) -> bool:
     return any(_is_content(char, keep_symbols) for char in text)
 
 
+def formatted_prefix(secret: str) -> str:
+    """The characters of `secret` before the first one its formatted spellings match (`!` of `!abcd`, `-` of
+    `-abcd12`): kept as they are typed when the page shows them, so they are the secret's own."""
+    formatted = _formatted(secret)
+    return "" if formatted is None else formatted.prefix
+
+
 def formatted_keeps_symbols(secret: str) -> bool | None:
     """Whether the formatted spellings of `secret` keep its symbols (`/` is then part of it, not a separator), or
     None when it is matched only exactly."""
