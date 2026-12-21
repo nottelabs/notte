@@ -2,6 +2,7 @@ from collections.abc import Mapping
 
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
+from notte_core.credentials.matching import SecretMatcher
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.errors import InvalidInternalCheckError
 from notte_core.logging import logger
@@ -104,6 +105,9 @@ OFFSCREEN_NAME_ATTRIBUTES: frozenset[str] = frozenset(["aria_label", "title", "a
 OFFSCREEN_STATE_FLAGS = ("checked", "pressed", "selected", "expanded")
 LIVE_STATE_FLAGS = ("checked", "mixed", "pressed", "selected", "expanded")
 
+# ARIA widgets whose `ElementState.value` is their `aria-valuetext` / `aria-valuenow`, not their text
+RANGE_ROLES = frozenset(["slider", "spinbutton"])
+
 # a rendered live value is one attribute of its line: quotes, angle brackets and line breaks are escaped
 _ATTRIBUTE_ESCAPES = str.maketrans(
     {"&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;", "\n": "&#10;", "\r": "&#13;"}
@@ -122,7 +126,8 @@ def render_node(
     A control without an id (disabled or off-screen) says whether it is checked, pressed, selected or expanded. A
     control with an id says what it holds when `secrets` is given (the page description, not the per-action
     descriptions): those flags and `mixed`, and its current value (`value="..."`, a `<select>`'s selected options),
-    with every secret replaced by its placeholder. A password field never shows a value."""
+    with every secret replaced by its placeholder, also in the text of an element that holds its value as text (a
+    contenteditable one). A password field never shows a value."""
     if node.id is None and not node.disabled and not node.offscreen:
         raise InvalidInternalCheckError(
             check="Node should have an id, or be disabled or off-screen",
@@ -137,11 +142,18 @@ def render_node(
     if state is not None and secrets:
         state = state.masked(secrets)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
+    if live_value is not None and tag == "select":
+        # a `<select>`'s value is its selected option labels, which `ElementState.masked` keeps exact
+        live_value = _mask_secrets(live_value, secrets)
     if include_children:
         children_str = "\n".join(children_texts(node)).strip()
     else:
         # Action descriptions used childless copies with text=inner_text(), without attribute truncation.
         children_str = node.inner_text().strip() if node.get_role_str() == "text" else ""
+    if state is not None and state.value is not None and live_value is None and node.get_role_str() not in RANGE_ROLES:
+        # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
+        # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
+        children_str = _mask_secrets(children_str, secrets)
     if tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
@@ -180,6 +192,14 @@ def render_node(
     if state is not None and live_value:
         attrs_str += f' value="{_attribute_value(live_value, max_len_per_attribute, state.value_truncated)}"'
     return f"<{attrs.tag_name}{attrs_str}>{children_str}</{attrs.tag_name}>"
+
+
+def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
+    """`text` with every secret of `secrets` (a value -> placeholder map) replaced by its placeholder, as typed or as
+    the page reformatted it, as `ElementState.masked` replaces them in an element's value."""
+    if not secrets or not text:
+        return text
+    return SecretMatcher(secrets).replace(text, secrets)
 
 
 def _is_password(attrs: DomAttributes) -> bool:
