@@ -432,3 +432,12 @@ def test_a_secret_s_own_leading_symbol_at_the_cut_stays_masked() -> None:
     state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
     masked = state.masked(secrets)
     assert masked.value == "x" * 192 + " <S>" and masked.error == "x" * 192 + " <S>"
+
+
+def test_a_secret_s_own_trailing_symbols_at_the_cut_stay_masked() -> None:
+    # `ab cd?` is the formatted `abcd` and the start of its own trailing `??`: the `?` is the secret's
+    secrets = {"abcd??": "<X>"}
+    for cut, kept in (("x" * 194 + "ab cd?", "x" * 194), ("x" * 192 + "ab cd??", "x" * 192)):
+        state = ElementState(value=cut, value_truncated=True, error=cut, error_truncated=True)
+        masked = state.masked(secrets)
+        assert masked.value == kept + "<X>" and masked.error == kept + "<X>"
