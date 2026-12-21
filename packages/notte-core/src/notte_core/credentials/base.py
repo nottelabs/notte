@@ -8,7 +8,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Coroutine, Sequence
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from pydantic import BaseModel, Field, model_serializer
 from pydantic_core import Url, ValidationError
@@ -32,6 +32,7 @@ from notte_core.errors import (
     CrossOriginCredentialError,
     MissingCredentialFieldError,
     NoCredentialsFoundError,
+    NonWebCredentialPageError,
     VaultLookupError,
 )
 from notte_core.logging import logger
@@ -55,6 +56,8 @@ class Vault(BaseModel):
 
 
 _DEFAULT_PORTS: dict[str, int] = {"http": 80, "https": 443}
+# the schemes of pages login credentials are filled on
+_WEB_SCHEMES = frozenset(_DEFAULT_PORTS)
 
 
 def normalize_origin(url: str) -> str | None:
@@ -840,6 +843,11 @@ class BaseVault(VaultState, ABC):
         if cred_class in CARD_FIELDS:
             creds_dict = await self._get_credit_card_for_replacement(cred_key)
         else:
+            # Login credentials belong to the site of an http(s) page: a file:, data:, about: or extension page
+            # has none, so the vault is never queried for it.
+            scheme = urlsplit(url.strip()).scheme.lower()
+            if scheme not in _WEB_SCHEMES:
+                raise NonWebCredentialPageError(cred_key, scheme)
             creds_dict = await self._get_credentials_for_replacement(url)
 
         cred_value = get_with_fallback(creds_dict, cred_key)

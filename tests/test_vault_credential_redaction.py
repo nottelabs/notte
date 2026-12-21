@@ -26,6 +26,7 @@ from notte_core.errors import (
 
 from tests.mock.mock_vault import MockVault
 from tests.mock.snapshot_factory import make_snapshot
+from tests.mock.web_page import WEB_PAGE_URL, serve_page
 
 URL = "https://example.com"
 SECRET_EMAIL = "leak-canary-7f3a@example.net"  # pragma: allowlist secret
@@ -274,7 +275,7 @@ LOGIN_PAGE = """
     <input id="otp" type="text" autocomplete="one-time-code" />
 </form>
 """
-PAGE_URL = "about:blank"
+PAGE_URL = WEB_PAGE_URL
 
 
 @pytest.mark.asyncio
@@ -282,7 +283,7 @@ async def test_session_fill_with_vault_does_not_leak_secret() -> None:
     vault = MockVault({PAGE_URL: {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
     with capture_logs() as logs:
         async with NotteSession(headless=True, vault=vault) as session:
-            await session.window.page.set_content(LOGIN_PAGE)
+            await serve_page(session.window.page, LOGIN_PAGE)
 
             email = await session.aexecute(type="fill", selector="#email", value=EMAIL, raise_on_failure=True)
             # an action already replaced upstream (as the agent does) must not be replaced again
@@ -317,7 +318,7 @@ async def test_session_fill_fails_closed_when_placeholder_cannot_be_replaced(
     vault = MockVault({creds_url: {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}})
     with capture_logs() as logs:
         async with NotteSession(headless=True, vault=vault) as session:
-            await session.window.page.set_content(LOGIN_PAGE)
+            await serve_page(session.window.page, LOGIN_PAGE)
 
             result = await session.aexecute(type="fill", selector=selector, value=value, raise_on_failure=False)
             assert result.success is False

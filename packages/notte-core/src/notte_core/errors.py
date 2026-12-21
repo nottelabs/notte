@@ -351,6 +351,31 @@ class CredentialFieldValidationError(CredentialReplacementError):
         )
 
 
+class NonWebCredentialPageError(CredentialReplacementError):
+    """Raised when a login credential placeholder is used on a page that is not an http(s) page (`file:`, `data:`,
+    `about:`, a browser extension page, ...).
+
+    Login credentials are keyed by the site of an http(s) page: any other page has no site the credential belongs
+    to, so the vault is not queried. Messages only report the scheme, never the URL or credential values.
+    """
+
+    def __init__(self, cred_key: str, scheme: str) -> None:
+        self.cred_key: str = cred_key
+        self.scheme: str = scheme
+        shown = f"{scheme}:" if scheme else "a URL without a scheme"
+        super().__init__(
+            dev_message=(
+                f"Refused to fill vault credential {cred_key!r} on a {shown} page. Login credentials are only "
+                "filled on http(s) pages: open the site's login page in the main tab."
+            ),
+            user_message=f"Refused to fill vault credential {cred_key!r} on a {shown} page (not an http(s) page).",
+            agent_message=(
+                f"Blocked filling credential {cred_key!r}: the current page is not a website (http or https). "
+                "Navigate to the site's login page and retry."
+            ),
+        )
+
+
 class CrossOriginCredentialError(CredentialReplacementError):
     """Raised when a login credential placeholder targets an element inside a cross-origin or opaque iframe,
     or when the top-level page origin no longer matches the site the credential was resolved for.
