@@ -7,16 +7,18 @@ states both use `SecretMatcher`, so a secret is hidden the same way in both.
 
 A secret matches its exact text, and every text with the same letters and digits in the same order (its
 skeleton), compared after Unicode compatibility normalization (full-width `４` is `4`, any decimal digit is its
-ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped). Between two of those characters the
-text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once), and any number
-of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret with fewer
-than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only whitespace,
-dots and dashes are separators then), and one still shorter than that matches only exactly: a short run of
-characters matches ordinary text too often.
+ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped) and case folding (`ABC` is `abc`, `ß` is
+`ss`: pages change the case of what was typed too, an uppercased name or `text-transform`). Between two of those
+characters the text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once),
+and any number of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret
+with fewer than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only
+whitespace, dots and dashes are separators then), and one still shorter than that matches only exactly, in its own
+letter case: a short run of characters matches ordinary text too often. A secret with a longer run of separators
+than the text may hold (`alpha----omega`) matches its exact text in any letter case.
 
 The text is normalized with `str.translate`, and secrets are found with regular expressions over it. Most
 characters become exactly one character, so a position in the normalized text is the same position in the page's
-text; only a text with a character that expands (a ligature, a Hangul syllable) keeps a map back to its positions.
+text; only a text with a character that expands (a ligature, a Hangul syllable, `ß`) keeps a map back to its positions.
 """
 
 import re
@@ -111,9 +113,23 @@ def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 
 
+def _fold_case(char: str) -> str:
+    """`char`, a letter, case-folded (`A` is `a`, `ß` and `ẞ` are `ss`, `Σ` and `ς` are `σ`), with the combining
+    marks folding can add dropped as the normalized text drops them: at least one character."""
+    folded = "".join(
+        part
+        for part in unicodedata.normalize("NFKD", char.casefold())
+        if unicodedata.category(part) != "Cf" and not _is_mark(part)
+    )
+    return folded or char
+
+
 @lru_cache(maxsize=4096)
-def _normalize_char(char: str, keep_symbols: bool) -> str:
-    """What `char` becomes in the normalized text: at least one character."""
+def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
+    """What `char` becomes in the normalized text: at least one character. With `fold`, each letter its compatibility
+    decomposition leaves is case-folded (`㎒` is `mhz`). Folding comes after the decomposition drops the marks, and
+    changes only letters: a text that matches unfolded still matches (a combining iota subscript stays dropped; were
+    `char` folded first, it would become the letter `ι`)."""
     if char.isspace():
         return _SPACE
     out: list[str] = []
@@ -124,7 +140,7 @@ def _normalize_char(char: str, keep_symbols: bool) -> str:
             mapped = _SPACE
         elif part.isalnum():
             digit = unicodedata.decimal(part, None)
-            mapped = part if digit is None else str(digit)
+            mapped = str(digit) if digit is not None else _fold_case(part) if fold else part
         elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
             mapped = part
         else:
@@ -138,9 +154,9 @@ def _normalize_char(char: str, keep_symbols: bool) -> str:
 class _Normalized:
     """A text normalized for matching, and where each of its characters comes from."""
 
-    def __init__(self, original: str, keep_symbols: bool) -> None:
+    def __init__(self, original: str, normalize_char: Callable[[str], str]) -> None:
         self._original: str = original
-        self._table: dict[int, str] = {ord(char): _normalize_char(char, keep_symbols) for char in set(original)}
+        self._table: dict[int, str] = {ord(char): normalize_char(char) for char in set(original)}
         self.text: str = original.translate(self._table)
         self.original_length: int = len(original)
 
@@ -170,8 +186,20 @@ class _Normalized:
         return origins[index - 1] + 1 if index > 0 else 0
 
 
-def _normalize(text: str, keep_symbols: bool) -> _Normalized:
-    return _Normalized(text, keep_symbols)
+def _normalize(text: str, keep_symbols: bool, fold: bool = True) -> _Normalized:
+    return _Normalized(text, lambda char: _normalize_char(char, keep_symbols, fold))
+
+
+@lru_cache(maxsize=4096)
+def _fold_exact_char(char: str) -> str:
+    """What `char` becomes in an exact spelling compared in any letter case: a letter case-folded (as `_fold_case`
+    folds it), any other character as it is."""
+    return _fold_case(char) if char.isalpha() else char
+
+
+def _fold_exact(text: str) -> _Normalized:
+    """`text` with its letters case-folded and every other character kept: an exact spelling in any letter case."""
+    return _Normalized(text, _fold_exact_char)
 
 
 def _content(normalized: str) -> list[int]:
@@ -192,9 +220,13 @@ class _Formatted(NamedTuple):
 
 def _formatted(secret: str) -> _Formatted | None:
     for keep_symbols in (False, True):
+        # whether the secret is long enough is counted before case folding: `aßb` has three characters, though
+        # folded it spells `assb`
+        if len(_content(_normalize(secret, keep_symbols, fold=False).text)) < MIN_FORMATTED_SECRET_LENGTH:
+            continue
         normalized = _normalize(secret, keep_symbols)
         content = _content(normalized.text)
-        if len(content) >= MIN_FORMATTED_SECRET_LENGTH:
+        if content:
             pattern = re.compile(_GAP.join(re.escape(normalized.text[index]) for index in content))
             prefix = secret[: normalized.start(content[0])]
             suffix = secret[normalized.end(content[-1] + 1) :]
@@ -471,6 +503,15 @@ class SecretMatcher:
             sorted(unique, key=lambda s: (len(_content(_normalize(s, False).text)), len(s)), reverse=True)
         )
         self._formatted: tuple[_Formatted | None, ...] = tuple(_formatted(secret) for secret in self.secrets)
+        # (secret, its exact spelling case-folded) for each secret also matched formatted whose formatted spellings do
+        # not hold its own (more than `MAX_SEPARATOR_GAP` separators in a row, `alpha----omega`): only an exact match
+        # finds it, and a page can show it in another letter case
+        self._folded_exact: tuple[tuple[str, str], ...] = tuple(
+            (secret, _fold_exact(secret).text)
+            for secret, formatted in zip(self.secrets, self._formatted)
+            if formatted is not None
+            and formatted.pattern.search(_normalize(secret, formatted.keep_symbols).text) is None
+        )
 
     def __bool__(self) -> bool:
         return bool(self.secrets)
@@ -490,9 +531,21 @@ class SecretMatcher:
                 yield secret, formatted, shown, match
                 match = formatted.pattern.search(shown.text, match.start() + 1)
 
+    def _folded_exact_matches(self, text: str) -> Iterator[tuple[str, int, int]]:
+        """Each exact spelling in another letter case of a secret only an exact match finds (see `_folded_exact`), as
+        `(secret, start, end)` in `text`, overlapping ones included."""
+        if not self._folded_exact:
+            return
+        shown = _fold_exact(text)
+        for secret, folded in self._folded_exact:
+            for start in _occurrences(shown.text, folded):
+                yield secret, shown.start(start), shown.end(start + len(folded))
+
     def contains_secret(self, text: str) -> bool:
         """Whether `text` holds a secret, as typed or formatted."""
         if any(secret in text for secret in self.secrets):
+            return True
+        if next(self._folded_exact_matches(text), None) is not None:
             return True
         return next(self._formatted_matches(text), None) is not None
 
@@ -502,25 +555,33 @@ class SecretMatcher:
 
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
-        typed exactly over the password whose skeleton it is), then the longer secret."""
-        # (start, end, formatted, priority, secret, where a formatted spelling matched the secret's own leading and
-        # trailing symbols)
-        candidates: list[tuple[int, int, bool, int, str, tuple[tuple[int, int], ...]]] = []
+        typed exactly over the password whose skeleton it is), then an exact spelling as typed over one in another
+        letter case (`Straße----2024` typed over the secret `STRASSE----2024`), then the longer secret."""
+        # (start, end, formatted, folded: an exact spelling in another letter case, priority, secret, where a formatted
+        # spelling matched the secret's own leading and trailing symbols)
+        candidates: list[tuple[int, int, bool, bool, int, str, tuple[tuple[int, int], ...]]] = []
         priority = {secret: index for index, secret in enumerate(self.secrets)}
 
         def candidate(
-            start: int, end: int, secret: str, formatted: bool, literal: tuple[tuple[int, int], ...] = ()
+            start: int,
+            end: int,
+            secret: str,
+            formatted: bool,
+            literal: tuple[tuple[int, int], ...] = (),
+            folded: bool = False,
         ) -> None:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
             if keep is not None and not keep(start, end, secret):
                 return
-            candidates.append((start, end, formatted, priority[secret], secret, literal))
+            candidates.append((start, end, formatted, folded, priority[secret], secret, literal))
 
         for secret in self.secrets:
             for start in _occurrences(text, secret):
                 candidate(start, start + len(secret), secret, formatted=False)
+        for secret, start, end in self._folded_exact_matches(text):
+            candidate(start, end, secret, formatted=False, folded=True)
         for secret, formatted, shown, match in self._formatted_matches(text):
             start, end = shown.start(match.start()), shown.end(match.end())
             own_symbols: list[tuple[int, int]] = []
@@ -546,8 +607,8 @@ class SecretMatcher:
         # (start, end, how the candidate was matched: None exactly, else whether its formatted spelling keeps
         # symbols, where it matched the secret's own leading and trailing symbols)
         left: list[tuple[int, int, bool | None, tuple[tuple[int, int], ...]]] = []
-        for start, end, formatted_match, rank, secret, literal in sorted(
-            candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[0])
+        for start, end, formatted_match, _folded, rank, secret, literal in sorted(
+            candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[4], c[0])
         ):
             if not any(covered[start:end]):
                 covered[start:end] = b"\x01" * (end - start)

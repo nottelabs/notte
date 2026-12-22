@@ -471,3 +471,45 @@ async def test_observation_masks_a_card_rewritten_with_slashes_full_width_or_zer
     assert states.count(CARD_PLACEHOLDER) == 3
     # an unrelated card is kept
     assert "4111/1111/1111/1112" in states
+
+
+# The page shows what was typed in another letter case: a field that uppercases its value, an editor that lowercases it.
+UPPER_NOTE = NOTE.upper()
+SWAPPED_NOTE = NOTE.swapcase().replace("-", " ")
+OTHER_UPPER = "S3CR3T-RECOVERY-CODE"
+CASE_CHANGED_PAGE = f"""<html><body style="margin:0;background:#ffffff">
+<input id="upper" value="{UPPER_NOTE}" style="{_BOX}">
+<div id="swapped" contenteditable="true" style="{_BOX}">{SWAPPED_NOTE}</div>
+<input id="other-upper" value="{OTHER_UPPER}" style="{_KEEP}">
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_a_secret_shown_in_another_letter_case(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(CASE_CHANGED_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == ["upper", "swapped"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_secret_shown_in_another_letter_case(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-case-changed.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=CASE_CHANGED_PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    for shown in (UPPER_NOTE, SWAPPED_NOTE):
+        assert shown not in states
+        assert shown not in obs.space.description
+    assert states.count("{{note}}") == 2
+    # other letters are not the secret, whatever their case
+    assert OTHER_UPPER in states
