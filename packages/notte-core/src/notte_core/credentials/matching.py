@@ -795,13 +795,27 @@ class SecretMatcher:
         if not shown:
             return []
 
+        # the `outside` ranges merged and sorted: a candidate is checked against them with one binary search
+        merged: list[list[int]] = []
+        for range_start, range_end in sorted(outside):
+            if merged and range_start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], range_end)
+            else:
+                merged.append([range_start, range_end])
+        starts = [range_start for range_start, _range_end in merged]
+
+        def reaches_outside(start: int, end: int) -> bool:
+            # the last range starting before `end` is the only one that can overlap [start, end)
+            index = bisect_right(starts, end - 1) - 1
+            return index >= 0 and merged[index][1] > start
+
         def keep(start: int, end: int, secret: str) -> bool:
             return (
                 secret in shown
                 and (shown[secret] or text[start:end] == secret)
                 and (start == 0 or not text[start - 1].isalnum())
                 and (end == len(text) or not text[end].isalnum())
-                and not any(start < range_end and range_start < end for range_start, range_end in outside)
+                and not reaches_outside(start, end)
             )
 
         return self._spans(text, keep)
