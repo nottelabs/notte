@@ -1911,7 +1911,9 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
     # a caller value over a line break keeps the next line's action id; a vault secret reaching into an attribute's
     # name does not hide a shorter one in its value
     privacy.remember({"pair": "carol\nsmith"})
-    privacy.remember_secrets({"card-number": "{{password}}", "title-card-number": "{{long}}"})
+    privacy.remember_secrets(
+        {"card-number": "{{password}}", "title-card-number": "{{long}}", "card-number-Pay": "{{longer}}"}
+    )
     assert privacy.shown("_[:]carol\nL12[:]smith x", description=True) == "_[:]{{pair}}\nL12[:]{{pair}} x"
     shown_line = privacy.shown('_[:]<a title="card number">Pay</a>', description=True)
     assert shown_line == '_[:]<a title="{{password}}">Pay</a>'

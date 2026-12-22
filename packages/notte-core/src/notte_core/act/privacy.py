@@ -179,18 +179,11 @@ class ActPrivacy:
             for m in pattern.finditer(value)
             for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
         ]
-        # matched with the structure blanked out (as separators, which break a match over more than a few of them),
-        # so a match reaching into it can neither be replaced nor hide one inside it
-        blanked = value
-        if structure:
-            chars = list(value)
-            for start, end in structure:
-                chars[start:end] = "\x01" * (end - start)
-            blanked = "".join(chars)
+        # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
+        # shorter match next to it
         spans += [
             (start, end, self.secrets[secret])
-            for start, end, secret in compiled.matcher.shown_spans(blanked)
-            if not _overlaps(start, end, structure) and not _overlaps(start, end, ids)
+            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids])
         ]
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 

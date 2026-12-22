@@ -775,10 +775,11 @@ class SecretMatcher:
         `replacements[secret]`, as typed or formatted, as a whole word (`shown_spans`)."""
         return _replace_spans(text, self.shown_spans(text), replacements)
 
-    def shown_spans(self, text: str) -> list[tuple[int, int, str]]:
+    def shown_spans(self, text: str, outside: Sequence[tuple[int, int]] = ()) -> list[tuple[int, int, str]]:
         """Where `replace_shown` replaces a secret in `text`, which the page shows on its own: `(start, end, secret)`,
         as typed or formatted, as a whole word. A page can repeat a secret outside any field (a checkout review showing
-        the card number in groups, a link or a title holding it).
+        the card number in groups, a link or a title holding it). A match reaching into one of the `outside` ranges (a
+        rendered element's markup) is no candidate at all, so it cannot hide a shorter match next to it.
 
         A secret is replaced only where no letter or digit is right before or after it, and only when it is also
         matched formatted in a field (`MIN_FORMATTED_SECRET_LENGTH` characters, see the module docstring); one with
@@ -800,6 +801,7 @@ class SecretMatcher:
                 and (shown[secret] or text[start:end] == secret)
                 and (start == 0 or not text[start - 1].isalnum())
                 and (end == len(text) or not text[end].isalnum())
+                and not any(start < range_end and range_start < end for range_start, range_end in outside)
             )
 
         return self._spans(text, keep)
