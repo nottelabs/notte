@@ -708,7 +708,7 @@ def test_a_combining_mark_folding_would_turn_into_a_letter_is_still_dropped() ->
 
 @pytest.mark.parametrize("shown", ["ALPHA----OMEGA", "Alpha----Omega", "aLpHa----oMeGa"])
 def test_a_secret_with_a_long_separator_run_matches_itself_in_another_letter_case(shown: str) -> None:
-    secret = "alpha----omega"
+    secret = "alpha----omega"  # pragma: allowlist secret
     matcher = SecretMatcher([secret])
     assert matcher.contains_secret(shown)
     assert matcher.replace(f"[{shown}]", {secret: "{{password}}"}) == "[{{password}}]"
