@@ -100,12 +100,10 @@ def test_dialog_policy_is_remote_only_and_validated() -> None:
 
 
 def test_chrome_nitro_is_not_a_browser_type() -> None:
-    from notte_core.types import LocalSessionStartRequest, SessionStartRequest
+    from notte_core.types import SessionStartRequest
 
     with pytest.raises(ValidationError):
         SessionStartRequest.model_validate({"browser_type": "chrome-nitro"})
-    with pytest.raises(ValidationError):
-        LocalSessionStartRequest.model_validate({"browser_type": "chrome-nitro"})
 
 
 @pytest.mark.parametrize(
