@@ -1,4 +1,5 @@
 import { SDK_PACKAGE_NAME, SDK_VERSION } from '@/version';
+import { terminal } from '@/terminal';
 
 const DISABLE_ENV = 'NOTTE_SDK_DISABLE_VERSION_CHECK';
 const VERSION_CHECK_TIMEOUT_MS = 1_500;
@@ -83,7 +84,7 @@ export async function checkForLatestVersion(options: VersionCheckOptions = {}): 
   const currentVersion = options.currentVersion ?? SDK_VERSION;
   const packageName = options.packageName ?? SDK_PACKAGE_NAME;
   const fetchFn = options.fetchFn ?? globalThis.fetch;
-  const warnFn = options.warnFn ?? console.warn;
+  const warnFn = options.warnFn ?? terminal.warn;
   const env = options.env ?? getEnv();
 
   if (!shouldCheckVersion(currentVersion, fetchFn, env)) {

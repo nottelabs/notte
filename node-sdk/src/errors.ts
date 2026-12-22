@@ -370,7 +370,7 @@ export function retry<TArgs extends unknown[], TResult>(
     errorMessage = DEFAULT_RETRY_MESSAGE,
     shouldRetry = () => true,
     onRetry = (error, attempt, total) => {
-      console.warn(`Failed to execute ${fn.name || 'function'}: ${String(error)} (attempt ${attempt}/${total})`);
+      console.warn(stripTerminalControls(`Failed to execute ${fn.name || 'function'}: ${String(error)} (attempt ${attempt}/${total})`));
     },
   } = options;
   if (!Number.isInteger(maxTries) || maxTries < 1) {
@@ -397,4 +397,72 @@ export function retry<TArgs extends unknown[], TResult>(
 
 export function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Text from the API, web pages and function output, made safe for a terminal.
+// It lives here because this module has no runtime imports; `@/terminal`
+// re-exports it with the console helpers that use it.
+
+function isText(code: number): boolean {
+  return code === 0x0a || code === 0x09 || (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f));
+}
+
+/** Index just past the BEL or ST ending a control string at `from`, or -1 if the text ends or another control comes first. */
+function stringTerminatorEnd(cs: number[], from: number): number {
+  for (let j = from; j < cs.length; j++) {
+    const c = cs[j];
+    if (c === 0x07 || c === 0x9c) return j + 1;
+    if (c === 0x1b && cs[j + 1] === 0x5c) return j + 2;
+    if (c < 0x20 || (c >= 0x7f && c <= 0x9f)) return -1;
+  }
+  return -1;
+}
+
+/**
+ * Removes escape sequences in their 7-bit (ESC-introduced) and 8-bit (C1)
+ * forms, including OSC strings such as titles, hyperlinks and clipboard
+ * writes, and every other C0 or C1 control character and DEL. Newlines and
+ * tabs stay. An OSC or DCS string that reaches another control character
+ * before its terminator loses only its introducer, so the rest stays visible.
+ */
+export function stripTerminalControls(text: string): string {
+  const cs = Array.from(text, (ch) => ch.codePointAt(0) ?? 0);
+  if (cs.every(isText)) return text;
+  let out = '';
+  for (let i = 0; i < cs.length; ) {
+    const c = cs[i];
+    if (isText(c)) {
+      out += String.fromCodePoint(c);
+      i++;
+      continue;
+    }
+    let intro = c;
+    let next = i + 1;
+    if (c === 0x1b && next < cs.length) {
+      const d = cs[next];
+      if (d >= 0x40 && d <= 0x5f) {
+        // ESC [, ESC ], ... are the 7-bit forms of the C1 controls.
+        intro = d + 0x40;
+        next++;
+      } else if (d >= 0x20 && d <= 0x2f) {
+        // Intermediate bytes, then a final byte (charset selection).
+        while (next < cs.length && cs[next] >= 0x20 && cs[next] <= 0x2f) next++;
+        if (next < cs.length && cs[next] >= 0x30 && cs[next] <= 0x7e) next++;
+      } else if (d >= 0x30 && d <= 0x7e) {
+        // Two-character escapes such as ESC 7 or ESC c.
+        next++;
+      }
+    }
+    if (intro === 0x9b) {
+      // CSI: parameter and intermediate bytes, then a final byte.
+      while (next < cs.length && cs[next] >= 0x20 && cs[next] <= 0x3f) next++;
+      if (next < cs.length && cs[next] >= 0x40 && cs[next] <= 0x7e) next++;
+    } else if ([0x90, 0x98, 0x9d, 0x9e, 0x9f].includes(intro)) {
+      // DCS, SOS, OSC, PM, APC: a string up to BEL or ST.
+      const end = stringTerminatorEnd(cs, next);
+      if (end > 0) next = end;
+    }
+    i = next;
+  }
+  return out;
 }

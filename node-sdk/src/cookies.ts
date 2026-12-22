@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
+import { terminal } from '@/terminal';
 
 /** Read a JSON cookie file (a list of cookies, like `session.getCookies()` returns). */
 export async function readCookiesFile(cookieFile: string): Promise<Cookie[]> {
@@ -35,7 +36,7 @@ function parseCookies(cookieFile: string, text: string): Cookie[] {
  * partition key; the newest value wins.
  */
 export async function createOrAppendCookiesToFile(cookieFile: string, cookies: Cookie[]): Promise<void> {
-  console.info(`🍪 Automatically saving cookies to ${cookieFile}`);
+  terminal.info(`🍪 Automatically saving cookies to ${cookieFile}`);
   // Sessions sharing one cookie file (stopped concurrently) must not read the
   // same contents and overwrite each other, so the read-modify-write runs
   // under a per-path lock. The lock is per process; a file shared between

@@ -75,6 +75,7 @@ import {
   type SessionStepsOptions,
   type SessionStepsResponse,
 } from '@/session-steps';
+import { terminal } from '@/terminal';
 
 /** Number of attempts `start()` makes on 5xx errors, like `RemoteSession.start(tries=3)`. */
 export const SESSION_START_TRIES = 3;
@@ -164,7 +165,7 @@ async function connectOverCdpWithRetry(connect: () => Promise<Browser>): Promise
   } catch (error) {
     const reason = cdpTransportFailure(error);
     if (reason === undefined) throw error;
-    console.warn(`[Session] CDP connection failed (${reason}), retrying once in ${CDP_CONNECT_RETRY_DELAY_MS / 1000}s`);
+    terminal.warn(`[Session] CDP connection failed (${reason}), retrying once in ${CDP_CONNECT_RETRY_DELAY_MS / 1000}s`);
   }
   await delay(CDP_CONNECT_RETRY_DELAY_MS);
   return connect();
@@ -355,7 +356,7 @@ export class Session {
    */
   async start(options: SessionStartOptions = {}): Promise<void> {
     if (this.legacyHeadless === true) {
-      console.warn('`headless: true` is deprecated and ignored; remote sessions always use the supported browser launch mode.');
+      terminal.warn('`headless: true` is deprecated and ignored; remote sessions always use the supported browser launch mode.');
       this.legacyHeadless = undefined;
     }
     if (this.isActive) {
@@ -412,7 +413,7 @@ export class Session {
             : backoffDelayMs(transientRetries);
           if (wait === undefined || !fitsDeadline(wait)) throw error;
           transientRetries += 1;
-          console.warn(
+          terminal.warn(
             `Failed to start session (${error instanceof NotteAPIError ? error.statusCode : 'connection error'}), retrying in ${(wait / 1000).toFixed(1)}s (${transientRetries}/${maxRetries})`
           );
           await pauseStart(wait, options.signal);
@@ -426,12 +427,12 @@ export class Session {
         const retryStr = `${origTries - tries}/${origTries - 1}`;
         if (!fitsDeadline(error.statusCode === 529 ? CLUSTER_OVERLOAD_RETRY_DELAY_MS : 0)) throw error;
         if (error.statusCode === 529) {
-          console.warn(
+          terminal.warn(
             `Failed to start session due to cluster overload, retrying in ${CLUSTER_OVERLOAD_RETRY_DELAY_MS / 1000} seconds (${retryStr})...`
           );
           await pauseStart(CLUSTER_OVERLOAD_RETRY_DELAY_MS, options.signal);
         } else {
-          console.warn(`Failed to start session: retrying (${retryStr})`);
+          terminal.warn(`Failed to start session: retrying (${retryStr})`);
         }
       }
     }
@@ -463,7 +464,7 @@ export class Session {
       try {
         await this.stop('error');
       } catch (stopError) {
-        console.error(`[Session] Failed to stop ${sessionData.session_id} after a start failure: ${String(stopError)}`);
+        terminal.error(`[Session] Failed to stop ${sessionData.session_id} after a start failure: ${String(stopError)}`);
       }
       throw error;
     }
@@ -508,10 +509,10 @@ export class Session {
       const cookieFile = this.cookieFile;
       this.cookieLoadPromise = (async () => {
         if (existsSync(cookieFile)) {
-          console.info(`🍪 Automatically loading cookies from ${cookieFile}`);
+          terminal.info(`🍪 Automatically loading cookies from ${cookieFile}`);
           await this.setCookiesFromFile(cookieFile);
         } else {
-          console.warn(`🍪 Cookie file ${cookieFile} not found, skipping cookie loading`);
+          terminal.warn(`🍪 Cookie file ${cookieFile} not found, skipping cookie loading`);
         }
         this.cookiesLoaded = true;
       })();
@@ -545,7 +546,7 @@ export class Session {
         const cookies = await this.getCookies();
         await createOrAppendCookiesToFile(this.cookieFile, cookies);
       } catch (error) {
-        console.error(`🍪 Error saving cookies to ${this.cookieFile}: ${String(error)}`);
+        terminal.error(`🍪 Error saving cookies to ${this.cookieFile}: ${String(error)}`);
       }
     }
 
@@ -563,7 +564,7 @@ export class Session {
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
       if (message.includes('already stopped') || message.includes('already closed')) {
-        console.warn(`Session ${sessionId} was already stopped`);
+        terminal.warn(`Session ${sessionId} was already stopped`);
       } else {
         throw error;
       }
@@ -580,7 +581,7 @@ export class Session {
       try {
         await browser.close();
       } catch (error) {
-        console.warn(`[Session] Failed to close the Playwright connection: ${String(error)}`);
+        terminal.warn(`[Session] Failed to close the Playwright connection: ${String(error)}`);
       }
     }
   }
@@ -657,7 +658,7 @@ export class Session {
   private openViewerInBrowser(): void {
     const viewerUrl = this.response?.viewer_url;
     if (!viewerUrl) {
-      console.warn('[Session] No viewer URL available; session started without opening a viewer.');
+      terminal.warn('[Session] No viewer URL available; session started without opening a viewer.');
       return;
     }
     openBrowser(viewerUrl);
@@ -1033,7 +1034,7 @@ export class Session {
 
     // Gate on "did the action fail", not "did something throw", to mirror the local session.
     if (raiseOnFailure && !result.success) {
-      console.error(`🚨 Execution failed with message: '${result.message}'`);
+      terminal.error(`🚨 Execution failed with message: '${result.message}'`);
       if (result.code === 'captcha_rejected') {
         throw new CaptchaRejectedError(String(result.message ?? '').trim() || 'CAPTCHA rejected by the site');
       }
@@ -1155,7 +1156,7 @@ export class Session {
   private warnObserveDeprecation(option: keyof typeof OBSERVE_DEPRECATIONS): void {
     if (!this.warnedObserveDeprecations.has(option)) {
       this.warnedObserveDeprecations.add(option);
-      console.warn(OBSERVE_DEPRECATIONS[option]);
+      terminal.warn(OBSERVE_DEPRECATIONS[option]);
     }
   }
 
@@ -1213,7 +1214,7 @@ export class Session {
       return await callback(this);
     } catch (error) {
       callbackFailed = true;
-      console.warn(`Session exiting because of exception: ${String(error)}`);
+      terminal.warn(`Session exiting because of exception: ${String(error)}`);
       throw error;
     } finally {
       try {
@@ -1222,7 +1223,7 @@ export class Session {
         if (!callbackFailed) {
           throw stopError;
         }
-        console.error('[Session] Failed to stop session after callback error:', stopError);
+        terminal.error('[Session] Failed to stop session after callback error:', stopError);
       }
     }
   }

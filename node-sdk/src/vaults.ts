@@ -16,6 +16,7 @@ import {
 } from '@/lib/client/sdk.gen';
 import { getDomain } from 'tldts';
 import { InvalidRequestError } from '@/errors';
+import { terminal } from '@/terminal';
 
 // Constructor overloads for NotteVault - mirrors Python overloads
 export interface VaultConstructorWithId {
@@ -220,7 +221,7 @@ export class NotteVault {
       throwOnError: true,
     });
     const vault: Vault = response.data;
-    console.warn(`[Vault] ${vault.vault_id} created since no vault id was provided. Please store this to retrieve it later.`);
+    terminal.warn(`[Vault] ${vault.vault_id} created since no vault id was provided. Please store this to retrieve it later.`);
     this._vaultId = vault.vault_id;
     return this._vaultId;
   }
@@ -278,7 +279,7 @@ export class NotteVault {
       return;
     }
     const vaultId = await this.ensureInitialized();
-    console.info(`[Vault] ${vaultId} deleted. All credentials have been deleted.`);
+    terminal.info(`[Vault] ${vaultId} deleted. All credentials have been deleted.`);
     await this.delete();
   }
 
