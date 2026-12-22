@@ -39,6 +39,10 @@ MAX_SPLIT_PATHS = 64
 # the most steps spent looking for those ways, before the fields on any of them are masked whole: a page can hold
 # many fields that each fit a piece of a secret
 MAX_SPLIT_STEPS = 20_000
+# the fewest letters and digits of a secret matched formatted in text the page shows on its own
+# (`SecretMatcher.replace_shown`): a shorter one (an expiry `12/28`, a PIN) matches the page's own numbers too often
+# (`$12, $28`)
+MIN_SHOWN_FORMATTED_LENGTH = 6
 
 # what a character that is not content becomes in the normalized text
 _IGNORED = "\x00"  # an invisible format character or a combining mark: neither content nor a separator
@@ -75,6 +79,18 @@ def formatted_suffix(secret: str) -> str:
     are typed when the page shows them, so they are the secret's own."""
     formatted = _formatted(secret)
     return "" if formatted is None else formatted.suffix
+
+
+def shown_formatted(secret: str) -> bool:
+    """Whether `secret` is matched in its formatted spellings in text the page shows on its own
+    (`SecretMatcher.replace_shown`): from `MIN_SHOWN_FORMATTED_LENGTH` letters and digits."""
+    formatted = _formatted(secret)
+    return formatted is not None and _shown_formatted(formatted)
+
+
+def _shown_formatted(formatted: "_Formatted") -> bool:
+    # a skeleton that keeps symbols has fewer than `MIN_FORMATTED_SECRET_LENGTH` letters and digits
+    return not formatted.keep_symbols and len(formatted.skeleton) >= MIN_SHOWN_FORMATTED_LENGTH
 
 
 def formatted_keeps_symbols(secret: str) -> bool | None:
@@ -646,7 +662,7 @@ class SecretMatcher:
         # every group holds a winner (an extra candidate overlaps one), so its rank is set
         return [(start, end, found[rank][2]) for start, end, rank in groups]
 
-    def split_spans(self, values: Sequence[str]) -> list[list[tuple[int, int, str]]]:
+    def split_spans(self, values: Sequence[str], *, skip: bool = True) -> list[list[tuple[int, int, str]]]:
         """Where a secret spread over several of `values` lies in each of them, as `(start, end, secret)`: the values
         of fields in document order, such as a code typed one digit per box or a card number in four boxes of four
         digits. Each field holds only a part of the secret, which none of them matches alone, but the parts read
@@ -658,15 +674,16 @@ class SecretMatcher:
         digits): a shorter one would match parts of unrelated fields side by side too often. The match must also
         start and end at the edge of a field or of a word: an expiry `12/28` is not in `Apt 12` followed by the ZIP
         code `28202`. Other fields can lie between the parts (a text field, a checked checkbox, a slider between two
-        boxes of a code): the values are also read with them left out (`_split_paths`). A secret inside a single
-        value is left to `contains_secret` and `replace`."""
+        boxes of a code): the values are also read with them left out (`_split_paths`), unless `skip` is False (text
+        the page shows in a row, where any line can lie between two numbers). A secret inside a single value is left
+        to `contains_secret` and `replace`."""
         found: list[list[tuple[int, int, str]]] = [[] for _ in values]
         if len(values) < 2:
             return found
         long_enough = {secret for secret, formatted in zip(self.secrets, self._formatted) if formatted is not None}
         if not long_enough:
             return found
-        paths, wholly = self._split_paths(values)
+        paths, wholly = self._split_paths(values) if skip else ([], set[tuple[int, str]]())
         for path in [range(len(values)), *paths]:
             for index, spans in zip(path, self._joined_split_spans([values[index] for index in path], long_enough)):
                 found[index].extend(spans)
@@ -751,11 +768,69 @@ class SecretMatcher:
 
     def replace(self, text: str, replacements: Mapping[str, str]) -> str:
         """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`."""
-        parts: list[str] = []
-        last = 0
-        for start, end, secret in sorted(self._spans(text)):
-            parts.append(text[last:start])
-            parts.append(replacements[secret])
-            last = end
-        parts.append(text[last:])
-        return "".join(parts)
+        return _replace_spans(text, self._spans(text), replacements)
+
+    def replace_shown(self, text: str, replacements: Mapping[str, str]) -> str:
+        """`text`, which the page shows on its own (not a value typed into a field), with every secret replaced by
+        `replacements[secret]`, as typed or formatted, as a whole word (`shown_spans`)."""
+        return _replace_spans(text, self.shown_spans(text), replacements)
+
+    def shown_spans(self, text: str) -> list[tuple[int, int, str]]:
+        """Where `replace_shown` replaces a secret in `text`, which the page shows on its own: `(start, end, secret)`,
+        as typed or formatted, as a whole word. A page can repeat a secret outside any field (a checkout review showing
+        the card number in groups, a link or a title holding it).
+
+        A secret is replaced only where no letter or digit is right before or after it, and only when it is also
+        matched formatted in a field (`MIN_FORMATTED_SECRET_LENGTH` characters, see the module docstring); one with
+        fewer than `MIN_SHOWN_FORMATTED_LENGTH` letters and digits only in its exact spelling. A shorter secret, a
+        short one reformatted, or one inside a longer word or number (a PIN `8472` in `84721`) would replace the
+        page's own words and numbers."""
+        # by secret: whether its formatted spellings are replaced too
+        shown = {
+            secret: _shown_formatted(formatted)
+            for secret, formatted in zip(self.secrets, self._formatted)
+            if formatted is not None
+        }
+        if not shown:
+            return []
+
+        def keep(start: int, end: int, secret: str) -> bool:
+            return (
+                secret in shown
+                and (shown[secret] or text[start:end] == secret)
+                and (start == 0 or not text[start - 1].isalnum())
+                and (end == len(text) or not text[end].isalnum())
+            )
+
+        return self._spans(text, keep)
+
+
+def replace_spans(text: str, spans: Iterable[tuple[int, int, str]], replacements: Mapping[str, str]) -> str:
+    """`text` with each of `spans` (`(start, end, secret)`, from several matches) replaced by `replacements[secret]`;
+    overlapping ones become one, with the secret of the widest of them (the longer secret on a tie: a card number
+    over the PIN that is one of its groups), so no character of either stays visible."""
+    merged: list[tuple[int, int, str]] = []
+    # the widest of a group's spans: its width and its secret's length
+    widest: list[tuple[int, int]] = []
+    for start, end, secret in sorted(set(spans)):
+        rank = (end - start, len(secret))
+        if merged and start < merged[-1][1]:
+            last_start, last_end, last_secret = merged[-1]
+            if rank > widest[-1]:
+                last_secret, widest[-1] = secret, rank
+            merged[-1] = (last_start, max(last_end, end), last_secret)
+        else:
+            merged.append((start, end, secret))
+            widest.append(rank)
+    return _replace_spans(text, merged, replacements)
+
+
+def _replace_spans(text: str, spans: Iterable[tuple[int, int, str]], replacements: Mapping[str, str]) -> str:
+    parts: list[str] = []
+    last = 0
+    for start, end, secret in sorted(spans):
+        parts.append(text[last:start])
+        parts.append(replacements[secret])
+        last = end
+    parts.append(text[last:])
+    return "".join(parts)

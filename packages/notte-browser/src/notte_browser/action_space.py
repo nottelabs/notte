@@ -1,8 +1,9 @@
 from collections.abc import Mapping
+from functools import lru_cache
 
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
-from notte_core.credentials.matching import SecretMatcher
+from notte_core.credentials.matching import SecretMatcher, replace_spans, shown_formatted
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
@@ -23,7 +24,9 @@ def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None =
     With `secrets` (a value -> placeholder map, the vault's `get_replacement_map()`; `{}` without a vault), the
     controls with an id are rendered with what they hold (`B2[:]<input type="checkbox" checked></input>`,
     `I1[:]<input type="text" value="a@b.co"></input>`), each secret replaced by its placeholder. Without it,
-    they are rendered without their live state.
+    they are rendered without their live state. A secret the page shows outside a field (its text, attributes, a
+    disabled or off-screen control, the actions' labels) is replaced by its placeholder too, as a whole word
+    (`SecretMatcher.replace_shown`).
     """
     description = render_interactions(
         dom_node,
@@ -33,11 +36,11 @@ def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None =
     )
     return ActionSpace(
         description=description,
-        interaction_actions=[_interaction_action(node) for node in dom_node.interaction_nodes()],
+        interaction_actions=[_interaction_action(node, secrets) for node in dom_node.interaction_nodes()],
     )
 
 
-def _interaction_action(node: DomNode) -> InteractionAction:
+def _interaction_action(node: DomNode, secrets: Mapping[str, str] | None = None) -> InteractionAction:
     assert node.id is not None, "Interaction nodes must have an id"
     if node.computed_attributes.selectors is None:
         raise InvalidInternalCheckError(
@@ -45,7 +48,7 @@ def _interaction_action(node: DomNode) -> InteractionAction:
             url=node.get_url(),
             dev_advice="This should never happen.",
         )
-    label = node.inner_text()
+    label = _mask_shown(node.inner_text(), secrets)
     if node.id.startswith("I"):
         param = ActionParameter(name="value", type="string")
         if node.get_role_str() == "combobox" and not node.computed_attributes.is_editable:
@@ -70,8 +73,9 @@ def _interaction_action(node: DomNode) -> InteractionAction:
         param = None
         action = ClickAction(id=node.id, text_label=label)
     action.selector = node.computed_attributes.selectors
-    action.accessible_name = node.accessible_name
-    action.description = render_node(node, include_children=False)
+    action.accessible_name = None if node.accessible_name is None else _mask_shown(node.accessible_name, secrets)
+    # the element's markup, the same whatever it holds (no live state), with what the page shows masked
+    action.description = render_node(node, include_children=False, secrets=secrets, live_state=False)
     action.category = "Interaction action"
     action.param = param
     return action
@@ -101,6 +105,9 @@ INCLUDE_ATTRIBUTES: frozenset[str] = frozenset(
 OFFSCREEN_NAME_ATTRIBUTES: frozenset[str] = frozenset(["aria_label", "title", "alt", "placeholder", "value"])
 
 
+# the attributes that say what an element is, never masked as page text
+_STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
+
 # the states rendered as bare flags, like `disabled`: a control without an id (disabled or off-screen) carries only
 # these four in its state; `mixed` is `aria-checked="mixed"` or `aria-pressed="mixed"`
 OFFSCREEN_STATE_FLAGS = ("checked", "pressed", "selected", "expanded")
@@ -122,6 +129,7 @@ def render_node(
     include_children: bool = True,
     secrets: Mapping[str, str] | None = None,
     split_states: Mapping[str, ElementState] | None = None,
+    live_state: bool = True,
 ) -> str:
     """The element as one line of HTML: its relevant attributes, `disabled`, and its live state.
 
@@ -129,7 +137,9 @@ def render_node(
     control with an id says what it holds when `secrets` is given (the page description, not the per-action
     descriptions): those flags and `mixed`, and its current value (`value="..."`, a `<select>`'s selected options),
     with every secret replaced by its placeholder, also in the text of an element that holds its value as text (a
-    contenteditable one). A password field never shows a value. `split_states` holds the states of the page with each
+    contenteditable one). A password field never shows a value. With `secrets`, a secret the page shows in the
+    element's text or attributes is masked too, as a whole word (`SecretMatcher.replace_shown`), before an attribute
+    is cut (also without `live_state`, which leaves the live state out). `split_states` holds the states of the page with each
     part of a secret spread over several fields masked (`mask_split_secrets`), by id: a code typed one digit per box."""
     if node.id is None and not node.disabled and not node.offscreen:
         raise InvalidInternalCheckError(
@@ -141,7 +151,7 @@ def render_node(
     if attrs is None:
         raise ValueError(f"Attributes are None for node: {node}")
     tag = attrs.tag_name.lower()
-    state = node.state if node.id is not None and secrets is not None else None
+    state = node.state if node.id is not None and secrets is not None and live_state else None
     if state is not None and split_states is not None and node.id is not None:
         # a part of a secret spread over several fields, which `masked` does not match alone
         state = split_states.get(node.id, state)
@@ -164,6 +174,7 @@ def render_node(
     if tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
+    children_str = _mask_shown(children_str, secrets)
     include_attributes = INCLUDE_ATTRIBUTES
     if node.offscreen:
         include_attributes = frozenset(["role", "type"] if attrs.tag_name.lower() == "input" else ["role"])
@@ -171,16 +182,27 @@ def render_node(
             include_attributes = include_attributes | OFFSCREEN_NAME_ATTRIBUTES
             if not _named_by_attributes(node):
                 # only images or icons inside: their name (`<a><img alt="Home"></a>` is rendered `<a>Home</a>`)
-                children_str = (node.accessible_name or "").strip()
+                children_str = _mask_shown((node.accessible_name or "").strip(), secrets)
     if live_value is not None or _is_password(attrs):
         # the `value` attribute is the value the page was served with: replaced by the live one, and never shown
         # for a password field
         include_attributes = include_attributes - {"value"}
     attrs_str = ""
-    attrs_relevant = attrs.relevant_attrs(
-        include_attributes=include_attributes,
-        max_len_per_attribute=max_len_per_attribute,
-    )
+    attrs_relevant = attrs.relevant_attrs(include_attributes=include_attributes)
+    if secrets:
+        # masked before the cut, which could otherwise leave the start of a secret visible; what says what the
+        # element is (its type, role) is left as it is, as it decides which actions it offers
+        attrs_relevant = {
+            key: _mask_shown(value, secrets) if isinstance(value, str) and key not in _STRUCTURAL_ATTRIBUTES else value
+            for key, value in attrs_relevant.items()
+        }
+    if max_len_per_attribute is not None:
+        attrs_relevant = {
+            key: value[:max_len_per_attribute] + "..."
+            if isinstance(value, str) and len(value) > max_len_per_attribute
+            else value
+            for key, value in attrs_relevant.items()
+        }
     if len(attrs_relevant) > 0:
         attrs_str = " " + " ".join([f'{key}="{value}"' for key, value in attrs_relevant.items()])
     if node.disabled:
@@ -209,6 +231,20 @@ def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
     return SecretMatcher(secrets).replace(text, secrets)
 
 
+def _mask_shown(text: str, secrets: Mapping[str, str] | None) -> str:
+    """`text`, which the page shows on its own (its text, an attribute), with every secret of `secrets` replaced by
+    its placeholder as a whole word, as typed or as the page reformatted it (`SecretMatcher.replace_shown`)."""
+    if not secrets or not text:
+        return text
+    return _shown_matcher(tuple(secrets)).replace_shown(text, secrets)
+
+
+@lru_cache(maxsize=16)
+def _shown_matcher(secrets: tuple[str, ...]) -> SecretMatcher:
+    """One matcher per set of secrets: a page description masks every text and attribute with it."""
+    return SecretMatcher(secrets)
+
+
 def _is_password(attrs: DomAttributes) -> bool:
     return attrs.tag_name.lower() == "input" and (attrs.type or "").lower() == "password"
 
@@ -229,7 +265,11 @@ def format_node(
     *,
     secrets: Mapping[str, str] | None = None,
     split_states: Mapping[str, ElementState] | None = None,
+    text_lines: list[int] | None = None,
 ) -> list[str]:
+    """`node_texts` with the lines of `node` appended. With `text_lines`, the lines that are text of the page outside
+    any element rendered with its markup (`_[:]Card: 4111`) are appended as the page shows them, for
+    `_mask_text_lines`, and their indices collected, with -1 at the edges of a block element (a paragraph)."""
     if node.type.value == NodeType.TEXT.value:
         if len(node.children) > 0:
             raise InvalidInternalCheckError(
@@ -239,7 +279,11 @@ def format_node(
             )
         # Add text only if it doesn't have a highlighted parent
         if not is_parent_interaction and len(node.text.strip()) > 0:
-            node_texts.append(f"_[:]{node.text.strip()}")
+            if text_lines is None:
+                node_texts.append(f"_[:]{_mask_shown(node.text.strip(), secrets)}")
+            else:
+                text_lines.append(len(node_texts))
+                node_texts.append(f"_[:]{node.text.strip()}")
     else:
         # Add element with highlight_index
         if node.id is not None:
@@ -249,8 +293,12 @@ def format_node(
         elif node.disabled or (node.offscreen and not _unnamed_offscreen(node)):
             # described (with its text) like an interactive element, but without an id to act on
             is_parent_interaction = True
-            node_texts.append(f"_[:]{render_node(node, max_len_per_attribute)}")
+            # no live state without an id: `secrets` masks only what the page shows
+            node_texts.append(f"_[:]{render_node(node, max_len_per_attribute, secrets=secrets)}")
 
+        block = text_lines is not None and node.attributes is not None and node.attributes.tag_name.lower() in _BLOCKS
+        if block and text_lines is not None:
+            text_lines.append(-1)
         # Process children regardless
         for child in node.children:
             _ = format_node(
@@ -260,8 +308,51 @@ def format_node(
                 is_parent_interaction=is_parent_interaction,
                 secrets=secrets,
                 split_states=split_states,
+                text_lines=text_lines,
             )
+        if block and text_lines is not None:
+            text_lines.append(-1)
     return node_texts
+
+
+# elements laid out on lines of their own by default, whose edges separate one text from another: a secret is not
+# matched across them (prices in two paragraphs). The DOM carries no layout, and a page can lay generic containers
+# out in one line (a card number with each group of digits in a `<div>` of a flex row), as table cells are by
+# default, so those, like inline elements, do not separate (a table's row does): a secret split over them is
+# masked, at the risk of masking text that only looks like one
+_BLOCKS = frozenset("address blockquote br caption dd dt figcaption h1 h2 h3 h4 h5 h6 hr li p pre tr".split())
+
+
+def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[str, str] | None) -> None:
+    """Mask, in place, the secrets in the text lines `format_node` collected (`text_lines`): each line as shown text
+    (`_mask_shown`), and first a secret split over several lines in a row of one block, as the page shows them: a card
+    number with each group of digits in its own element (`<span>4111</span> <span>1111</span> ...`), which no line
+    matches alone. Only secrets also matched formatted as shown text are matched over lines, whole, from the edge of a
+    line or a word to the edge of a line or a word, over lines side by side only (`SecretMatcher.split_spans`)."""
+    if not secrets:
+        return
+    # the text lines in a row (an element rendered with its markup, or a block's edge, ends one)
+    runs: list[list[int]] = [[]]
+    for index in text_lines:
+        if index < 0 or (runs[-1] and runs[-1][-1] != index - 1):
+            runs.append([])
+        if index >= 0:
+            runs[-1].append(index)
+    split, whole = _shown_split_matcher(tuple(secrets)), _shown_matcher(tuple(secrets))
+    prefix = len("_[:]")
+    for run in runs:
+        values = [lines[index][prefix:] for index in run]
+        no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
+        spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
+        for index, value, found in zip(run, values, spans):
+            # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
+            lines[index] = "_[:]" + replace_spans(value, [*found, *whole.shown_spans(value)], secrets)
+
+
+@lru_cache(maxsize=16)
+def _shown_split_matcher(secrets: tuple[str, ...]) -> SecretMatcher:
+    """The secrets matched formatted in shown text (`MIN_SHOWN_FORMATTED_LENGTH` letters and digits)."""
+    return SecretMatcher(secret for secret in secrets if shown_formatted(secret))
 
 
 def _named_by_attributes(node: DomNode) -> bool:
@@ -317,19 +408,22 @@ def render_interactions(
         split_states = mask_split_secrets(states, secrets)
     components = node.prune_non_dialogs_if_present()
     for component_node in components:
+        text_lines: list[int] = []
         formatted_text: list[str] = format_node(
             node=component_node,
             node_texts=[],
             max_len_per_attribute=max_len_per_attribute,
             secrets=secrets,
             split_states=split_states,
+            text_lines=text_lines,
         )
+        _mask_text_lines(formatted_text, text_lines, secrets)
 
         rendered_component = "\n".join(formatted_text).strip()
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{component_node.get_role_str()}' component with text '{component_node.text}'
+### Content of '{component_node.get_role_str()}' component with text '{_mask_shown(component_node.text, secrets)}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

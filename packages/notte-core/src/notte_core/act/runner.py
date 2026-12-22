@@ -826,6 +826,8 @@ async def run_act(
             display_text=history.privacy.text,
             labels=labels,
             display_cut=history.privacy.cut_text,
+            # the titles around an element, read from the page's DOM: its own text
+            display_context=history.privacy.shown,
             shown_states=history.privacy.states(page.states),
             # the fields the writer had no value for (in this call or an earlier one), not offered to TYPE_TEXT
             no_text=history.no_text(page, instruction) | left_empty,
@@ -842,7 +844,7 @@ async def run_act(
             _ = space.controls.pop(operation, None)
         model_page = history.privacy.page(page)
         state = DecisionState(
-            page=page_state(model_page, labels, history.privacy.text, viewport_only=True),
+            page=page_state(model_page, labels, history.privacy.shown, viewport_only=True),
             elements=space.elements,
             recent_actions=history.privacy.payload(history.recent()),
         )
@@ -1239,7 +1241,7 @@ async def _answer_dialog(
 
 
 def _dialog_message(dialog: JsDialog, history: ActHistory) -> str:
-    return history.privacy.text(dialog.message) or (
+    return history.privacy.shown(dialog.message) or (
         "Leave this page? Changes you made may not be saved." if dialog.kind == "beforeunload" else ""
     )
 
@@ -1344,7 +1346,7 @@ def _write_context(
         field["format"] = target.value_format
     if target.context is not None:
         field["context"] = target.context
-    text = page_text(page, labels, history.privacy.text, WRITER_PAGE_TEXT_LENGTH, focus=target.element_id)
+    text = page_text(page, labels, history.privacy.shown, WRITER_PAGE_TEXT_LENGTH, focus=target.element_id)
     return WriteContext(
         goal=history.privacy.text(instruction),
         field=field,
@@ -1405,12 +1407,14 @@ async def run_choose(
     history.observed(page)
     model_page = history.privacy.page(page)
     state = DecisionState(
-        page=page_state(model_page, labels, history.privacy.text),
+        page=page_state(model_page, labels, history.privacy.shown),
         elements=build_act_space(
             page,
             display_text=history.privacy.text,
             labels=labels,
             display_cut=history.privacy.cut_text,
+            # the titles around an element, read from the page's DOM: its own text
+            display_context=history.privacy.shown,
             shown_states=history.privacy.states(page.states),
         ).elements,
         recent_actions=history.privacy.payload(history.recent()),

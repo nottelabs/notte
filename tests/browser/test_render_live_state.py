@@ -3,6 +3,7 @@
 read only this text can tell that a goal already holds. Password values and vault secrets never appear in it."""
 
 from collections.abc import Sequence
+from typing import Literal
 from urllib.parse import quote
 
 import pytest
@@ -215,9 +216,9 @@ def test_a_secret_the_vault_chose_in_a_select_is_masked() -> None:
     )
 
 
-def test_text_outside_the_element_holding_a_secret_is_left_as_the_page_shows_it() -> None:
-    """Only what an element holds is masked: labels and attributes keep the page's own text (a short secret would
-    otherwise alter roles, types and unrelated words)."""
+def test_a_short_secret_is_left_in_the_text_outside_the_element_holding_it() -> None:
+    """A secret too short to be matched reformatted (`SecretMatcher`) is masked only in what an element holds: labels
+    and attributes keep the page's own text, which it would otherwise alter (roles, types and unrelated words)."""
     secrets = {"li": "{{username}}"}
     slider = _control("div", ElementState(value="5"), [_text("Volume list")], role="slider", aria_label="li")
     assert _line(slider, secrets).split("[:]", 1)[1] == '<div role="slider" aria_label="li">Volume list</div>'
@@ -341,3 +342,106 @@ async def test_observe_shows_a_checked_box_a_filled_field_and_a_chosen_option() 
             'I2[:]<select name="country" value="Italy">France',
             "Italy</select>",
         ]
+
+
+def _flagged(node: RawNode, flag: Literal["disabled", "offscreen"]) -> RawNode:
+    node[flag] = True
+    return node
+
+
+def _page(nodes: dict[str, RawNode], root_id: str) -> DomNode:
+    root = build_dom_tree(_frame(nodes, root_id), url="https://example.com")
+    assert root is not None
+    return root
+
+
+def test_a_secret_the_page_shows_outside_a_field_is_masked_as_the_page_formatted_it() -> None:
+    """A page can show a secret the vault typed outside any field (a checkout review repeating the card number in
+    groups, a link or a title holding it, a disabled or off-screen control), in its exact or a reformatted spelling.
+    The description masks it there as it masks a field's value."""
+    secrets = CARD | {"8472": "{{pin}}", "12/28": "{{card_expiry}}"}
+    root = _page(
+        {
+            "1": _text("Card: 4111 1111 1111 4111"),
+            "2": _text("Paid with ４１１１－１１１１－１１１１－４１１１"),
+            "3": _text("Code 84721 and Canary-Password-91ab!, expires 12/28, 2 for $12, $28"),
+            "4": _text("Edit"),
+            "5": _element(
+                "a",
+                "/body/a",
+                ["4"],
+                highlight=0,
+                title="Card 4111-1111-1111-4111",
+                href="https://shop.test/edit?card=4111111111114111",
+            ),
+            "6": _text("4111 1111\u200b 1111 4111"),
+            "7": _flagged(_element("button", "/body/button", ["6"], aria_label="Pay 4111 1111 1111 4111"), "disabled"),
+            "8": _flagged(
+                _element("input", "/body/input", [], value="4111 1111 1111 4111", placeholder="pin 8472"), "disabled"
+            ),
+            "10": _text("Saved card 4111 1111 1111 4111", visible=False),
+            "11": _flagged(_element("a", "/body/a[2]", ["10"], href="/cards/4111111111114111"), "offscreen"),
+            "9": _element("body", "/body", ["1", "2", "3", "5", "7", "8", "11"]),
+        },
+        "9",
+    )
+    space = build_action_space(root, secrets=secrets)
+    description = space.description
+    assert "4111" not in description and "Canary" not in description, description
+    assert "_[:]Card: {{card_number}}" in description
+    assert "_[:]Paid with {{card_number}}" in description
+    # a secret is masked as a whole word (`84721` is another number), a short one only as typed (`$12, $28` are prices)
+    assert "_[:]Code 84721 and {{password}}, expires {{card_expiry}}, 2 for $12, $28" in description
+    assert (
+        'title="Card {{card_number}}"' in description
+        and 'href="https://shop.test/edit?card={{card_number}}"' in description
+    )
+    assert '_[:]<button aria_label="Pay {{card_number}}" disabled>{{card_number}}</button>' in description
+    assert '_[:]<input value="{{card_number}}" placeholder="pin {{pin}}" disabled></input>' in description
+    assert "_[:]<a>Saved card {{card_number}}</a>" in description
+    # so do the actions' labels and markup (their selectors stay exact: they locate the element, not describe it)
+    shown = [(a.description, a.text_label, a.accessible_name) for a in space.interaction_actions]
+    assert "4111" not in str(shown) and 'title="Card {{card_number}}"' in str(shown)
+    # without a vault, the page's text is its own
+    assert "4111 1111 1111 4111" in build_action_space(root, secrets={}).description
+
+
+def test_a_secret_the_page_shows_one_group_per_element_is_masked() -> None:
+    """A checkout review can show each group of a card number in its own element: no text line holds it whole."""
+    groups = ["Card", "4111", "1111", "1111", "4111", "2 for $123", "$456", "4111", "items", "1111 1111 4111"]
+    nodes: dict[str, RawNode] = {str(i): _text(group) for i, group in enumerate(groups)}
+    # each group in its own element (a `<span>`, a `<div>` a flex row lays out in one line, a table cell), the prices
+    # in two paragraphs
+    tags = {1: "span", 2: "div", 3: "td", 4: "td"}
+    nodes |= {f"s{i}": _element(tags[i], f"/body/g[{i}]", [str(i)]) for i in range(1, 5)}
+    nodes |= {"p1": _element("p", "/body/p[1]", ["5"]), "p2": _element("p", "/body/p[2]", ["6"])}
+    nodes |= {"p3": _element("p", "/body/p[3]", ["7", "8", "9"])}
+    # a code split over two lines whose second part is also all of another secret (`12/28` in `1234` + `12/28`)
+    nodes |= {"10": _text("Code 1234"), "11": _text("12/28"), "p4": _element("p", "/body/p[4]", ["10", "11"])}
+    nodes["b"] = _element("body", "/body", ["0", "s1", "s2", "s3", "s4", "p1", "p2", "p3", "p4"])
+    # a secret that is also one of the groups is masked with the card number it is part of; a code that the prices
+    # in two paragraphs spell is not matched across them, nor a card number over text that lies between its groups
+    secrets = CARD | {"12/28": "{{card_expiry}}", "4111": "{{pin}}", "123456": "{{code}}", "123412": "{{otp}}"}
+    description = build_action_space(_page(nodes, "b"), secrets=secrets).description
+    lines = description.splitlines()[1:]
+    rest = ["_[:]2 for $123", "_[:]$456", "_[:]{{pin}}", "_[:]items", "_[:]1111 1111 {{pin}}"]
+    # its second part is masked with the other secret, the widest there: no digit of either stays
+    rest += ["_[:]Code {{otp}}", "_[:]{{card_expiry}}"]
+    assert lines == ["_[:]Card"] + ["_[:]{{card_number}}"] * 4 + rest, description
+
+
+def test_an_action_description_keeps_its_markup_when_a_secret_is_a_tag_name() -> None:
+    """The per-action description masks what the page shows, never its tags or attribute names."""
+    secrets = {"button": "{{password}}"}  # pragma: allowlist secret
+    root = _control("button", None, [_text("Send")], title="button", type="button", role="button")
+    space = build_action_space(root, secrets=secrets)
+    expected = '<button type="button" title="{{password}}" role="button">'
+    assert space.interaction_actions[0].description == expected + "</button>"
+    assert space.description.endswith(expected + "Send</button>")
+
+
+def test_a_secret_cut_off_in_a_long_attribute_is_masked_before_the_cut() -> None:
+    """Attributes are cut to 60 characters: a secret straddling the cut leaves none of its characters visible."""
+    root = _control("a", None, [_text("Receipt")], title="x" * 50 + " 4111 1111 1111 4111")
+    line = _line(root, CARD)
+    assert "4111" not in line and 'title="' + "x" * 50 + " {{card_nu..." in line, line

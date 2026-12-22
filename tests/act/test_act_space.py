@@ -1843,6 +1843,81 @@ def test_the_label_of_a_listbox_stays_text_of_the_page() -> None:
     assert not changed_beyond(empty, shown, "I2", ["x"])
 
 
+def test_a_vault_secret_the_page_shows_reformatted_outside_a_field_is_not_shown() -> None:
+    """The page can repeat a secret the vault typed in its own text, title or URL, in groups or full-width digits:
+    it is masked there as a whole word, as in a field's value."""
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}", "8472": "{{pin}}"})
+    # caller variables keep their exact matching
+    privacy.remember({"zip": "94107"})
+    description = (
+        "_[:]Card 4111 1111 1111 4111\n"
+        'L1[:]<a title="Card ４１１１-１１１１-１１１１-４１１１">Edit</a>\n'
+        "_[:]PIN 8472, zip 9410 7"
+    )
+    page = _page(
+        {},
+        description=description,
+        url="https://shop.test/review?card=4111-1111-1111-4111",
+        title="Review 4111 1111 1111 4111",
+    )
+    shown = privacy.page(page)
+    assert shown.description == (
+        '_[:]Card {{card_number}}\nL1[:]<a title="Card {{card_number}}">Edit</a>\n_[:]PIN {{pin}}, zip 9410 7'
+    )
+    assert shown.url == "https://shop.test/review?card={{card_number}}"
+    assert shown.title == "Review {{card_number}}"
+    assert privacy.shown("Paid with 4111-1111-1111-4111.") == "Paid with {{card_number}}."
+    # a value act typed is compared on its exact spellings (`readback`): the page's format of it stays as it is
+    assert privacy.text("4111 1111 1111 4111") == "4111 1111 1111 4111"
+
+
+def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() -> None:
+    """A vault secret matched in what the page shows never cuts into a longer protected literal (a caller's email
+    holding the vault username), a placeholder already there or what says what an element is."""
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"email": "alice@private.example"})
+    vault = {"alice": "{{username}}", "card-number": "{{password}}", "check-box": "{{otp}}", "Web-Area": "{{pin}}"}
+    privacy.remember_secrets(vault)  # pragma: allowlist secret
+    assert privacy.shown("Signed in as alice@private.example, alice") == "Signed in as {{email}}, {{username}}"
+    assert privacy.shown("Pay with {{card_number}}") == "Pay with {{card_number}}"
+    line = '<input type="checkbox" title="check box" checked></input>'
+    assert privacy.shown(line) == '<input type="checkbox" title="{{otp}}" checked></input>'
+    header = "### Content of 'WebArea' component with text 'Web Area'"
+    assert privacy.shown(header) == "### Content of 'WebArea' component with text '{{pin}}'"
+    # plain text holds no structure (a dialog message), and a caller value with a line break shown with a space is
+    # masked whole
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}"})
+    assert privacy.shown('Card role="4111 1111 1111 4111"') == 'Card role="{{card_number}}"'
+    privacy.remember({"account": "aliceuser\nprivate.example"})
+    privacy.remember_secrets({"alice-user": "{{login}}"})
+    assert privacy.shown("Account aliceuser private.example") == "Account {{account}}"
+    # an exact protected value is masked in the structure too (text the page shows can look like markup)
+    assert (
+        privacy.shown('_[:]<input type="alice" role="check-box">') == '_[:]<input type="{{username}}" role="{{otp}}">'
+    )
+
+
+def test_a_vault_secret_in_the_titles_around_an_element_is_not_shown() -> None:
+    """The titles an element is shown under are read from the page's DOM: a heading repeating a card number in groups
+    is masked there too, in the element and its criteria."""
+    from dataclasses import replace
+
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}"})
+    page = replace(_same_names_page(), contexts={"B1": "Card 4111 1111 1111 4111", "B2": "Shipping"})
+    space = build_act_space(page, labels="accessible", display_text=privacy.text, display_context=privacy.shown)
+    assert [e.get("context") for e in space.elements] == ["Card {{card_number}}", "Shipping"]
+    assert "4111" not in repr(space.targets)
+    assert "4111" not in page_state(privacy.page(page), "accessible", privacy.shown).text
+
+
 def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
     from notte_core.act.privacy import ActPrivacy
 
