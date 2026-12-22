@@ -682,12 +682,23 @@ def test_a_secret_shown_in_another_letter_case_matches(shown: str) -> None:
         ("\u0130stanbul1", "ISTANBUL1"),
         ("\u041f\u0430\u0440\u043e\u043b\u044c2024", "\u041f\u0410\u0420\u041e\u041b\u042c2024"),
         ("\u00c9l\u00e9onore7", "ELEONORE7"),
+        # an alpha with an iota subscript folds to alpha and iota, which its uppercase spelling shows
+        ("\u1fb3bcd1234", "\u0391\u0399BCD1234"),
+        ("\u1fb3bcd1234", unicodedata.normalize("NFD", "\u1fb3bcd1234")),
     ],
 )
 def test_a_non_ascii_secret_shown_in_another_letter_case_matches(secret: str, shown: str) -> None:
     matcher = SecretMatcher([secret])
     assert matcher.contains_secret(shown)
     assert matcher.replace(f"[{shown}]", {secret: "{{password}}"}) == "[{{password}}]"
+
+
+def test_a_short_secret_stays_short_when_case_folding_expands_it() -> None:
+    # `aßb` has three characters: it matches only exactly, though folded it spells `assb`
+    matcher = SecretMatcher(["a\u00dfb"])
+    assert matcher.contains_secret("a\u00dfb")
+    assert not matcher.contains_secret("A S S B")
+    assert not matcher.contains_secret("assb")
 
 
 def test_other_letters_in_any_case_do_not_match() -> None:

@@ -124,19 +124,21 @@ def _fold_case(char: str) -> str:
 
 
 @lru_cache(maxsize=4096)
-def _normalize_char(char: str, keep_symbols: bool) -> str:
-    """What `char` becomes in the normalized text: at least one character."""
+def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
+    """What `char` becomes in the normalized text: at least one character. With `fold`, letters are case-folded,
+    `char` before its compatibility decomposition (`ᾳ` is `αι`, whose `ι` the decomposition alone drops as a mark)
+    and each of its parts after (`㎒` is `mhz`)."""
     if char.isspace():
         return _SPACE
     out: list[str] = []
-    for part in unicodedata.normalize("NFKD", char):
+    for part in unicodedata.normalize("NFKD", char.casefold() if fold else char):
         if unicodedata.category(part) == "Cf" or _is_mark(part):
             continue
         if part.isspace():
             mapped = _SPACE
         elif part.isalnum():
             digit = unicodedata.decimal(part, None)
-            mapped = _fold_case(part) if digit is None else str(digit)
+            mapped = str(digit) if digit is not None else _fold_case(part) if fold else part
         elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
             mapped = part
         else:
@@ -150,9 +152,9 @@ def _normalize_char(char: str, keep_symbols: bool) -> str:
 class _Normalized:
     """A text normalized for matching, and where each of its characters comes from."""
 
-    def __init__(self, original: str, keep_symbols: bool) -> None:
+    def __init__(self, original: str, keep_symbols: bool, fold: bool = True) -> None:
         self._original: str = original
-        self._table: dict[int, str] = {ord(char): _normalize_char(char, keep_symbols) for char in set(original)}
+        self._table: dict[int, str] = {ord(char): _normalize_char(char, keep_symbols, fold) for char in set(original)}
         self.text: str = original.translate(self._table)
         self.original_length: int = len(original)
 
@@ -182,8 +184,8 @@ class _Normalized:
         return origins[index - 1] + 1 if index > 0 else 0
 
 
-def _normalize(text: str, keep_symbols: bool) -> _Normalized:
-    return _Normalized(text, keep_symbols)
+def _normalize(text: str, keep_symbols: bool, fold: bool = True) -> _Normalized:
+    return _Normalized(text, keep_symbols, fold)
 
 
 def _content(normalized: str) -> list[int]:
@@ -204,9 +206,13 @@ class _Formatted(NamedTuple):
 
 def _formatted(secret: str) -> _Formatted | None:
     for keep_symbols in (False, True):
+        # whether the secret is long enough is counted before case folding: `aßb` has three characters, though
+        # folded it spells `assb`
+        if len(_content(_normalize(secret, keep_symbols, fold=False).text)) < MIN_FORMATTED_SECRET_LENGTH:
+            continue
         normalized = _normalize(secret, keep_symbols)
         content = _content(normalized.text)
-        if len(content) >= MIN_FORMATTED_SECRET_LENGTH:
+        if content:
             pattern = re.compile(_GAP.join(re.escape(normalized.text[index]) for index in content))
             prefix = secret[: normalized.start(content[0])]
             suffix = secret[normalized.end(content[-1] + 1) :]
