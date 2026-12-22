@@ -130,8 +130,12 @@ def redact_url(url: str) -> str:
     its signature sits in the query (`X-Amz-Signature=...`, `Signature=...`, `token=...`), and a URL's userinfo is a
     password. Whoever reads an exception or a log line that holds the whole URL can fetch the resource until it
     expires, so errors name the resource through this instead: `https://bucket.s3.amazonaws.com/key?X-Amz-...`
-    becomes `https://bucket.s3.amazonaws.com/key`. As for `url_host`, `\\` separates the authority like `/` does
-    and tabs and newlines are removed, so no spelling of the URL keeps its query or userinfo.
+    becomes `https://bucket.s3.amazonaws.com/key`. Tabs and newlines are removed first, as a browser does.
+
+    Everything before the last `@` that precedes the first `/` is treated as userinfo and dropped, even past a `\\`
+    (which a browser reads as `/` in an http(s) URL), so a password holding a `\\` is dropped whole.
+    Dropping too much only names the resource less exactly (`https://evil.test\\@good.test/x` becomes
+    `https://good.test/x`); keeping part of a password would put it in the log.
     """
     raw = _TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE))
     # Cut at the first `?` or `#` of the raw text: whatever a parser reads as the query or fragment starts after it.
@@ -143,8 +147,9 @@ def redact_url(url: str) -> str:
         # No `//` after the "scheme": in `user:pass@host/path` it is the user name, part of the userinfo.
         head, rest = "", base
     after = rest.lstrip("/\\")
-    authority, *path = re.split(r"([/\\])", after, maxsplit=1)
-    return head + rest[: len(rest) - len(after)] + authority.rpartition("@")[2] + "".join(path)
+    first_slash = after.find("/")
+    userinfo_end = after.rfind("@", 0, len(after) if first_slash < 0 else first_slash)
+    return head + rest[: len(rest) - len(after)] + after[userinfo_end + 1 :]
 
 
 def redacted_request_error(error: requests.RequestException, url: str) -> requests.RequestException:

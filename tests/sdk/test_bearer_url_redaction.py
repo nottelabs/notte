@@ -74,9 +74,13 @@ def closed_port() -> int:
         ("//user:SECRET@files.test/a?SECRET", "//files.test/a"),  # pragma: allowlist secret
         ("user:SECRET@files.test/a?SECRET", "files.test/a"),  # pragma: allowlist secret
         ("wss://cdp.test/devtools?token=SECRET", "wss://cdp.test/devtools"),
+        ("https://user:pa\\ss@files.test/a?SECRET", "https://files.test/a"),  # pragma: allowlist secret
+        ("https://user:SECRET\\x@files.test\\a/b", "https://files.test\\a/b"),  # pragma: allowlist secret
+        ("https://evil.test\\@files.test/a", "https://files.test/a"),
+        ("https://files.test/a@b/c?SECRET", "https://files.test/a@b/c"),
         ("https://files.test/a", "https://files.test/a"),
     ],
-    ids=[f"form-{index}" for index in range(16)],
+    ids=[f"form-{index}" for index in range(20)],
 )
 def test_redact_url_drops_query_fragment_and_userinfo(url: str, named: str) -> None:
     assert redact_url(url) == named
