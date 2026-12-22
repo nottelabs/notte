@@ -46,6 +46,20 @@ def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
     return any(start < range_end and range_start < end for range_start, range_end in ranges)
 
 
+def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """`[start, end)` without the parts `ranges` cover, in pieces."""
+    pieces: list[tuple[int, int]] = []
+    for range_start, range_end in sorted(ranges):
+        if range_end <= start or range_start >= end:
+            continue
+        if range_start > start:
+            pieces.append((start, range_start))
+        start = max(start, range_end)
+    if start < end:
+        pieces.append((start, end))
+    return pieces
+
+
 def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
     """The length of the longest start of `literal` (from `minimum` characters) `value` ends with, 0 for none."""
     for length in range(min(len(literal), len(value)), min(minimum, len(literal)) - 1, -1):
@@ -157,19 +171,28 @@ class ActPrivacy:
             for m in compiled.literals.finditer(value)
             if not _overlaps(m.start(), m.end(), ids)
         ]
-        # a protected value with other whitespace than single spaces, as `_multiline` masks it
+        # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
+        # is masked on each line, around the next line's action id and the line break before it
         spans += [
-            (m.start(), m.end(), placeholder)
+            (start, end, placeholder)
             for pattern, placeholder in compiled.multiline
             for m in pattern.finditer(value)
+            for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
         ]
+        # matched with the structure blanked out (as separators, which break a match over more than a few of them),
+        # so a match reaching into it can neither be replaced nor hide one inside it
+        blanked = value
+        if structure:
+            chars = list(value)
+            for start, end in structure:
+                chars[start:end] = "\x01" * (end - start)
+            blanked = "".join(chars)
         spans += [
             (start, end, self.secrets[secret])
-            for start, end, secret in compiled.matcher.shown_spans(value)
+            for start, end, secret in compiled.matcher.shown_spans(blanked)
             if not _overlaps(start, end, structure) and not _overlaps(start, end, ids)
         ]
-        value = replace_spans(value, spans, {text: text for _start, _end, text in spans})
-        return self._multiline(value)
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())

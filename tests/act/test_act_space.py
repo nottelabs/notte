@@ -1908,6 +1908,13 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
         "_[:]Login: {{account}}\nI1[:]<a>{{secret}}</a>"
         + '\nI2[:]<button type="checkbox" title="a < b">{{otp}}</button>'
     )
+    # a caller value over a line break keeps the next line's action id; a vault secret reaching into an attribute's
+    # name does not hide a shorter one in its value
+    privacy.remember({"pair": "carol\nsmith"})
+    privacy.remember_secrets({"card-number": "{{password}}", "title-card-number": "{{long}}"})
+    assert privacy.shown("_[:]carol\nL12[:]smith x", description=True) == "_[:]{{pair}}\nL12[:]{{pair}} x"
+    shown_line = privacy.shown('_[:]<a title="card number">Pay</a>', description=True)
+    assert shown_line == '_[:]<a title="{{password}}">Pay</a>'
     # an exact protected value is masked in the structure too (text the page shows can look like markup)
     assert (
         privacy.shown('_[:]<input type="alice" role="check-box">', description=True)
