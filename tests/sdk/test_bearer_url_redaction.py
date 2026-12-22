@@ -9,7 +9,6 @@ import logging
 import socket
 import traceback
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -17,6 +16,7 @@ import requests
 from notte_core.logging import logger
 from notte_core.types import ReplayResponse
 from notte_core.url import redact_url
+from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk._encryption import Encryption
 from notte_sdk._transport import (
     aget_object,
@@ -91,7 +91,7 @@ def test_redact_url_drops_query_fragment_and_userinfo(url: str, named: str) -> N
 # Function code download (sync and async), the reported place
 
 
-def failing_download(status: int) -> Any:
+def failing_download(status: int) -> Api:
     routes = run_routes()
     routes[("GET", "/functions/f-1")] = {**LINK, "url": SIGNED}
     routes[("GET", "storage")] = httpx.Response(status, text="denied")
@@ -105,14 +105,14 @@ async def test_function_download_error_names_the_code_without_its_signature(
 ) -> None:
     seen: list[str] = []
 
-    def sync_call(c: Any) -> Any:
+    def sync_call(c: NotteClient) -> str:
         try:
             return c.Function("f-1").download()
         except ValueError as error:
             seen.append(everything(error))
             raise
 
-    async def async_call(c: Any) -> Any:
+    async def async_call(c: AsyncNotteClient) -> str:
         try:
             return await c.Function("f-1").download()
         except ValueError as error:
@@ -230,7 +230,7 @@ def test_session_file_download_status_error_has_no_signature(monkeypatch: pytest
 def test_replay_download_status_error_has_no_signature(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     mp4 = f"https://{STORAGE_HOST}/replays/s-1.mp4?{QUERY}"
 
-    def get(url: str, **_: Any) -> requests.Response:
+    def get(url: str) -> requests.Response:
         response = requests.Response()
         response.status_code = 403
         response.reason = "Forbidden"
