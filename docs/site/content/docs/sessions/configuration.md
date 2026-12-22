@@ -68,7 +68,7 @@ curl -X POST https://api.notte.cc/sessions/start \
 
 | Option | Type | Default | Description |
 | - | - | - | - |
-| `browser_type` | string | `"chromium"` | `chromium`, `chrome`, or `chrome-nitro` for a managed Chrome Nitro session. `chrome-nightly` and `chrome-turbo` are legacy aliases for `chrome`. |
+| `browser_type` | string | `"chromium"` | `chromium` or `chrome`. `chrome-nightly` and `chrome-turbo` are legacy aliases for `chrome`. |
 | `os` | string | random | The operating system the browser presents: `windows`, `macos` or `android`. Unset, each session gets one at random among those the environment offers. `android` is a phone with a mobile viewport and touch input. Its [mobile viewport](/docs/embed/mobile) comes from the device, so it cannot be combined with `viewport_width`, `viewport_height` or `aspect_ratio`: the SDK raises a validation error. |
 | `viewport_width` | integer | about 1280 | Viewport width in pixels, at least 320. Set it together with `viewport_height`. When neither is set, Notte picks a viewport around 1280x1080, except for Android sessions. |
 | `viewport_height` | integer | about 1080 | Viewport height in pixels, at least 500. Set it together with `viewport_width`. |

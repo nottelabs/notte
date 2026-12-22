@@ -79,7 +79,6 @@ def test_session_wire_contract(client: NotteClient, monkeypatch: pytest.MonkeyPa
         ({"record_session": False, "log_session": True}, {"record_session": False}),
         ({"record_session": True, "log_session": True}, {}),
         ({"auth_ids": ["connection"], "auth_retry": 2}, {"auth_ids": ["connection"], "auth_retry": 2}),
-        ({"browser_type": "chrome-nitro"}, {"browser_type": "chrome-nitro"}),
     ],
 )
 def test_session_start_omission_contract(
@@ -100,11 +99,11 @@ def test_dialog_policy_is_remote_only_and_validated() -> None:
         SessionStartRequest.model_validate({"dialog_policy": "accept"})
 
 
-def test_hosted_browser_selection_is_remote_only() -> None:
+def test_chrome_nitro_is_not_a_browser_type() -> None:
     from notte_core.types import LocalSessionStartRequest, SessionStartRequest
 
-    remote = SessionStartRequest.from_data({"browser_type": "chrome-nitro"})
-    assert remote.model_dump(context={"wire": True})["browser_type"] == "chrome-nitro"
+    with pytest.raises(ValidationError):
+        SessionStartRequest.model_validate({"browser_type": "chrome-nitro"})
     with pytest.raises(ValidationError):
         LocalSessionStartRequest.model_validate({"browser_type": "chrome-nitro"})
 

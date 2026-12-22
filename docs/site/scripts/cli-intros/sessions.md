@@ -15,4 +15,4 @@ related:
 List, start and operate on browser sessions. Commands with `--session-id` use the current session when you omit the flag. Starting a session makes it current. To switch, run `notte sessions pin <session-id>` or run `notte sessions pin` without an ID to choose from active sessions.
 
 > [!NOTE]
-> Hosted sessions default to Chromium. Use `notte sessions start --browser-type chrome-nitro` for a managed Chrome Nitro session. See [Session configuration](/docs/sessions/configuration) for supported settings.
+> Hosted sessions default to Chromium. See [Session configuration](/docs/sessions/configuration) for supported settings.

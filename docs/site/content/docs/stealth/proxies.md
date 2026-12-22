@@ -105,7 +105,7 @@ await client.Session({ proxies }).use(async (session) => {
 
 ## Bring your own proxy
 
-Pass an external proxy with its `server` URL and credentials. The URL starts with `http://`, `https://` or `socks5://`. With `browser_type="chrome-nitro"`, only HTTP and HTTPS work.
+Pass an external proxy with its `server` URL and credentials. The URL starts with `http://`, `https://` or `socks5://`.
 
 ```python tab=Python file=custom_proxy.py
 from notte_sdk import NotteClient
@@ -262,4 +262,4 @@ The OAuth client carries a tag other than `tag:notte`, the `exit_node` is offlin
 
 ### A custom proxy does not connect
 
-The server is not reachable from the internet, the credentials are wrong, or the scheme is not supported for the browser type. Test the proxy from another machine, and use `http://` or `https://` with `chrome-nitro`.
+The server is not reachable from the internet, the credentials are wrong, or the scheme is not supported. Test the proxy from another machine.

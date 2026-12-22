@@ -1116,7 +1116,7 @@ _SESSION_TAGS_MAX_KEYS = 20
 
 
 class SessionStartRequestDict(_SessionStartRequestDict, total=False):
-    browser_type: BrowserType | Literal["chrome-nitro"]
+    browser_type: BrowserType
     record_session: bool
     log_session: bool
     auth_retry: int
@@ -1369,7 +1369,7 @@ class _SessionStartRequest(SdkRequest, Generic[_SessionBrowserType]):
         raise ValueError(f"Unsupported proxy type: {base_proxy.type}")  # pyright: ignore[reportUnreachable]
 
 
-class SessionStartRequest(_SessionStartRequest[BrowserType | Literal["chrome-nitro"]]):
+class SessionStartRequest(_SessionStartRequest[BrowserType]):
     record_session: Annotated[
         StrictBool,
         Field(description="Save session replay. False permanently disables saved replay; Live View remains available."),
