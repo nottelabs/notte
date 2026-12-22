@@ -1896,6 +1896,17 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
     privacy.remember({"account": "aliceuser\nprivate.example"})
     privacy.remember_secrets({"alice-user": "{{login}}"})
     assert privacy.shown("Account aliceuser private.example") == "Account {{account}}"
+    # in a page description: a caller value over two lines is masked whole, a wider vault match wins over a caller
+    # value inside it, the action ids stay, and a `<` inside an attribute value leaves the tag's structure known
+    privacy.remember({"spaced": "bob  user"})
+    privacy.remember_secrets({"bob-user-private": "{{secret}}"})
+    lines = "_[:]Login: aliceuser\n_[:]private.example\nI1[:]<a>bob  user private</a>"
+    lines += '\nI2[:]<button type="checkbox" title="a < b">check box</button>'
+    page = _page({}, description=lines)
+    assert privacy.page(page).description == (
+        "_[:]Login: {{account}}\nI1[:]<a>{{secret}}</a>"
+        + '\nI2[:]<button type="checkbox" title="a < b">{{otp}}</button>'
+    )
     # an exact protected value is masked in the structure too (text the page shows can look like markup)
     assert (
         privacy.shown('_[:]<input type="alice" role="check-box">') == '_[:]<input type="{{username}}" role="{{otp}}">'

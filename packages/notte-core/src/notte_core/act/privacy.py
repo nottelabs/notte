@@ -17,7 +17,9 @@ _LINE_BREAK = r"(?:\n[ \t]*(?:[A-Z]\d+|_)\[:\]|\s)+"
 # observe() renders attributes with a 60-character cap followed by an ellipsis.
 _CUT_ATTRIBUTE = re.compile(r'(\b[\w-]+=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
-_TAG = re.compile(r"</?[A-Za-z][\w-]*(?:\s[^<>\n]*)?>")
+_TAG = re.compile(r'</?[A-Za-z][\w-]*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
+_ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 # the attributes whose values say what an element is, not what the page shows
@@ -38,6 +40,10 @@ def _structure(value: str) -> list[tuple[int, int]]:
                 start = attribute.end(2)
         ranges.append((start, tag.end()))
     return ranges
+
+
+def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    return any(start < range_end and range_start < end for range_start, range_end in ranges)
 
 
 def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
@@ -125,13 +131,16 @@ class ActPrivacy:
         value = self._compiled().literals.sub(lambda match: self.replacements.get(match.group(), match.group()), value)
         return self._multiline(value)
 
-    def shown(self, value: str) -> str:
+    def shown(self, value: str, *, description: bool = False) -> str:
         """`text` for text the page shows on its own (its description, title, URL, a dialog's message), not a value
         act typed: a vault secret is also masked there as the page reformatted it (a card number in groups,
         full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals `text` masks are only the
-        exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on (`readback`)."""
-        if not self.secrets or not value:
-            return self.text(value)
+        exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on (`readback`).
+
+        With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, and a
+        value spread over several of its lines is masked with the rest (`_multiline`)."""
+        if not self.replacements or not value:
+            return value
         compiled = self._compiled()
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
@@ -139,8 +148,11 @@ class ActPrivacy:
         # a placeholder already there is kept whole. A reformatted match in the line's structure is left out; an
         # exact protected literal is masked wherever it is, as `text` masks it.
         structure = _structure(value)
+        ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         spans = [
-            (m.start(), m.end(), self.replacements.get(m.group(), m.group())) for m in compiled.literals.finditer(value)
+            (m.start(), m.end(), self.replacements.get(m.group(), m.group()))
+            for m in compiled.literals.finditer(value)
+            if not _overlaps(m.start(), m.end(), ids)
         ]
         # a protected value with other whitespace than single spaces, as `_multiline` masks it
         spans += [
@@ -151,7 +163,7 @@ class ActPrivacy:
         spans += [
             (start, end, self.secrets[secret])
             for start, end, secret in compiled.matcher.shown_spans(value)
-            if not any(start < s_end and s_start < end for s_start, s_end in structure)
+            if not _overlaps(start, end, structure) and not _overlaps(start, end, ids)
         ]
         value = replace_spans(value, spans, {text: text for _start, _end, text in spans})
         return self._multiline(value)
@@ -200,14 +212,9 @@ class ActPrivacy:
         # Preserve rendered action-ID prefixes that the model uses as references.
         if not self.replacements:
             return page
-        description = "\n".join(
-            match[1] + self.shown(match[2])
-            if (match := re.match(r"^(\s*[A-Z]\d+\[:\])(.*)$", line))
-            else self.shown(line)
-            for line in page.description.split("\n")
-        )
-        # a value with a line break is rendered as two lines: mask it across them too
-        description = self._multiline(description)
+        # masked whole, not line by line: a value with a line break is rendered as two lines, and a vault match in
+        # one of them must not cut it up before it is matched whole
+        description = self.shown(page.description, description=True)
         url, title = self.shown(page.url), self.shown(page.title)
         if (url, title, description) == (page.url, page.title, page.description):
             # nothing to mask: the page itself, and what was already read from it (`space._once`)
