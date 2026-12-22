@@ -1843,6 +1843,130 @@ def test_the_label_of_a_listbox_stays_text_of_the_page() -> None:
     assert not changed_beyond(empty, shown, "I2", ["x"])
 
 
+def test_a_vault_secret_the_page_shows_reformatted_outside_a_field_is_not_shown() -> None:
+    """The page can repeat a secret the vault typed in its own text, title or URL, in groups or full-width digits:
+    it is masked there as a whole word, as in a field's value."""
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}", "8472": "{{pin}}"})
+    # caller variables keep their exact matching
+    privacy.remember({"zip": "94107"})
+    description = (
+        "_[:]Card 4111 1111 1111 4111\n"
+        'L1[:]<a title="Card ４１１１-１１１１-１１１１-４１１１">Edit</a>\n'
+        "_[:]PIN 8472, zip 9410 7"
+    )
+    page = _page(
+        {},
+        description=description,
+        url="https://shop.test/review?card=4111-1111-1111-4111",
+        title="Review 4111 1111 1111 4111",
+    )
+    shown = privacy.page(page)
+    assert shown.description == (
+        '_[:]Card {{card_number}}\nL1[:]<a title="Card {{card_number}}">Edit</a>\n_[:]PIN {{pin}}, zip 9410 7'
+    )
+    assert shown.url == "https://shop.test/review?card={{card_number}}"
+    assert shown.title == "Review {{card_number}}"
+    assert privacy.shown("Paid with 4111-1111-1111-4111.") == "Paid with {{card_number}}."
+    # a value act typed is compared on its exact spellings (`readback`): the page's format of it stays as it is
+    assert privacy.text("4111 1111 1111 4111") == "4111 1111 1111 4111"
+
+
+def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() -> None:
+    """A vault secret matched in what the page shows never cuts into a longer protected literal (a caller's email
+    holding the vault username), a placeholder already there or what says what an element is."""
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"email": "alice@private.example"})
+    vault = {"alice": "{{username}}", "card-number": "{{password}}", "check-box": "{{otp}}", "Web-Area": "{{pin}}"}
+    privacy.remember_secrets(vault)  # pragma: allowlist secret
+    assert privacy.shown("Signed in as alice@private.example, alice") == "Signed in as {{email}}, {{username}}"
+    assert privacy.shown("Pay with {{card_number}}") == "Pay with {{card_number}}"
+    line = '<input type="checkbox" title="check box" checked></input>'
+    assert privacy.shown(line, description=True) == '<input type="checkbox" title="{{otp}}" checked></input>'
+    header = "### Content of 'WebArea' component with text 'Web Area'"
+    assert privacy.shown(header, description=True) == "### Content of 'WebArea' component with text '{{pin}}'"
+    # plain text holds no structure (a dialog message), and a caller value with a line break shown with a space is
+    # masked whole
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}"})
+    assert privacy.shown('Card role="4111 1111 1111 4111"') == 'Card role="{{card_number}}"'
+    assert privacy.shown('Card <b role="4111 1111 1111 4111">') == 'Card <b role="{{card_number}}">'
+    privacy.remember({"account": "aliceuser\nprivate.example"})
+    privacy.remember_secrets({"alice-user": "{{login}}"})
+    assert privacy.shown("Account aliceuser private.example") == "Account {{account}}"
+    # in a page description: a caller value over two lines is masked whole, a wider vault match wins over a caller
+    # value inside it, the action ids stay, and a `<` inside an attribute value leaves the tag's structure known
+    privacy.remember({"spaced": "bob  user"})
+    privacy.remember_secrets({"bob-user-private": "{{secret}}"})
+    lines = "_[:]Login: aliceuser\n_[:]private.example\nI1[:]<a>bob  user private</a>"
+    lines += '\nI2[:]<button type="checkbox" title="a < b">check box</button>'
+    page = _page({}, description=lines)
+    assert privacy.page(page).description == (
+        "_[:]Login: {{account}}\nI1[:]<a>{{secret}}</a>"
+        + '\nI2[:]<button type="checkbox" title="a < b">{{otp}}</button>'
+    )
+    # a caller value over a line break keeps the next line's action id; a vault secret reaching into an attribute's
+    # name does not hide a shorter one in its value
+    privacy.remember({"pair": "carol\nsmith"})
+    privacy.remember_secrets(
+        {"card-number": "{{password}}", "title-card-number": "{{long}}", "card-number-Pay": "{{longer}}"}
+    )
+    assert privacy.shown("_[:]carol\nL12[:]smith x", description=True) == "_[:]{{pair}}\nL12[:]{{pair}} x"
+    shown_line = privacy.shown('_[:]<a title="card number">Pay</a>', description=True)
+    assert shown_line == '_[:]<a title="{{password}}">Pay</a>'
+    # a vault placeholder the browser already wrote is never read as another secret (`John Doe` as `JohnDoe`)
+    privacy.remember_secrets({"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"})
+    assert privacy.shown("_[:]Holder John Doe", description=True) == "_[:]Holder John Doe"
+    # raw text (a title, a dialog message) holds no placeholder the browser wrote: `John Doe` there is the username
+    assert privacy.shown("User John Doe") == "User cooljohnny1567"
+    # an exact protected value is masked in the structure too (text the page shows can look like markup)
+    assert (
+        privacy.shown('_[:]<input type="alice" role="check-box">', description=True)
+        == '_[:]<input type="{{username}}" role="{{otp}}">'
+    )
+
+
+def test_a_vault_secret_in_the_titles_around_an_element_is_not_shown() -> None:
+    """The titles an element is shown under are read from the page's DOM: a heading repeating a card number in groups
+    is masked there too, in the element and its criteria."""
+    from dataclasses import replace
+
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"4111111111114111": "{{card_number}}"})
+    page = replace(_same_names_page(), contexts={"B1": "Card 4111 1111 1111 4111", "B2": "Shipping"})
+    space = build_act_space(page, labels="accessible", display_text=privacy.text, display_context=privacy.shown)
+    assert [e.get("context") for e in space.elements] == ["Card {{card_number}}", "Shipping"]
+    assert "4111" not in repr(space.targets)
+    assert "4111" not in page_state(privacy.page(page), "accessible", privacy.shown_masked).text
+
+
+def test_page_state_keeps_the_vault_placeholders_the_browser_wrote() -> None:
+    """A button the browser masked (`Alice Smith` shown as the cardholder placeholder `John Doe`) keeps that name in
+    the model's page text, though `John Doe` also spells another vault secret (`JohnDoe`)."""
+    from dataclasses import replace
+
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"})
+    actions: list[InteractionAction] = [
+        ClickAction(id="B1", text_label="John Doe", accessible_name="John Doe"),
+        ClickAction(id="B2", text_label="Edit", accessible_name="Edit"),
+        ClickAction(id="B3", text_label="Edit", accessible_name="Edit"),
+    ]
+    description = "B1[:]<button>John Doe</button>\nB2[:]<button>Edit</button>\nB3[:]<button>Edit</button>"
+    contexts = {"B2": "User John Doe", "B3": "Shipping"}
+    page = replace(_page({}, description=description, actions=actions), contexts=contexts)
+    text = page_state(privacy.page(page), "accessible", privacy.shown_masked).text
+    # the masked name stays; the raw context (the username, reformatted) is masked in full
+    assert "John Doe" in text and "cooljohnny1567" in text and "User John Doe" not in text, text
+
+
 def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
     from notte_core.act.privacy import ActPrivacy
 

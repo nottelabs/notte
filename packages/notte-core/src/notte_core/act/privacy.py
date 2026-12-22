@@ -8,6 +8,7 @@ from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
 from notte_core.act.space import ObservedPage
+from notte_core.credentials.matching import SecretMatcher, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
@@ -15,6 +16,48 @@ from notte_core.element_state import ElementState, mask_split_secrets
 _LINE_BREAK = r"(?:\n[ \t]*(?:[A-Z]\d+|_)\[:\]|\s)+"
 # observe() renders attributes with a 60-character cap followed by an ellipsis.
 _CUT_ATTRIBUTE = re.compile(r'(\b[\w-]+=")([^"\n]*)\.\.\.(?=")')
+# a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
+_TAG = re.compile(r'</?[A-Za-z][\w-]*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
+_ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
+_ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
+_HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
+# the attributes whose values say what an element is, not what the page shows
+_STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
+
+
+def _structure(value: str) -> list[tuple[int, int]]:
+    """Where `value` says what a rendered element is: the markup of its tags (names, attribute names, state flags,
+    the type, role and the like) without the values of the attributes that hold the page's text, and a component
+    header. A reformatted secret is not matched there, as it decides which actions are offered (an exact protected
+    literal is masked there all the same). Text outside a tag, plain text included, holds no structure."""
+    ranges = [(match.start(), match.end()) for match in _HEADER.finditer(value)]
+    for tag in _TAG.finditer(value):
+        start = tag.start()
+        for attribute in _ATTRIBUTE.finditer(value, tag.start(), tag.end()):
+            if attribute[1] not in _STRUCTURAL_ATTRIBUTES:
+                ranges.append((start, attribute.start(2)))
+                start = attribute.end(2)
+        ranges.append((start, tag.end()))
+    return ranges
+
+
+def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    return any(start < range_end and range_start < end for range_start, range_end in ranges)
+
+
+def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """`[start, end)` without the parts `ranges` cover, in pieces."""
+    pieces: list[tuple[int, int]] = []
+    for range_start, range_end in sorted(ranges):
+        if range_end <= start or range_start >= end:
+            continue
+        if range_start > start:
+            pieces.append((start, range_start))
+        start = max(start, range_end)
+    if start < end:
+        pieces.append((start, end))
+    return pieces
 
 
 def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
@@ -29,13 +72,19 @@ def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
 class _Patterns:
     """The patterns of a set of replacements (`ActPrivacy._compiled`)."""
 
-    # the replacements they were built from
+    # the replacements and vault secrets they were built from
     source: tuple[tuple[str, str], ...]
+    secrets: tuple[tuple[str, str], ...]
+    # the vault secrets, also as the page reformatted them (`SecretMatcher.replace_shown`)
+    matcher: SecretMatcher
     # every protected literal, and the `{{name}}` placeholders, in one pattern
     literals: re.Pattern[str]
     # a protected value with other whitespace than single spaces (line breaks, repeated spaces, tabs, at its ends) as
     # the page may show it, and its placeholder
     multiline: tuple[tuple[re.Pattern[str], str], ...]
+    # every literal the patterns match, with its placeholder: the protected literals, and each caller value as the
+    # browser shows it once the vault secrets in it are masked (`alice@x.org` as `cooljohnny1567@x.org`)
+    lookup: dict[str, str]
 
 
 @dataclass
@@ -96,13 +145,78 @@ class ActPrivacy:
         # precedes it. Mask that suffix before models see the already-shortened HTML or labels read from it.
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
-        value = self._compiled().literals.sub(lambda match: self.replacements.get(match.group(), match.group()), value)
+        compiled = self._compiled()
+        value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
         return self._multiline(value)
+
+    def shown_masked(self, value: str) -> str:
+        """`shown` for text read from a page `page()` already masked (an element's name, its context): the vault
+        placeholders in it are kept as they are, never read as another secret."""
+        return self.shown(value, masked=True)
+
+    def shown(self, value: str, *, description: bool = False, masked: bool = False) -> str:
+        """`text` for text the page shows on its own (its description, title, URL, a dialog's message), not a value
+        act typed: a vault secret is also masked there as the page reformatted it (a card number in groups,
+        full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals `text` masks are only the
+        exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on (`readback`).
+
+        With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, what says
+        what an element is (`_structure`) is never matched reformatted, and a value spread over several of its lines
+        is masked with the rest (`_multiline`). A description, and text `masked` before (`shown_masked`), keeps the
+        vault placeholders in it."""
+        if not self.replacements or not value:
+            return value
+        compiled = self._compiled()
+        value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
+        # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
+        # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
+        # a placeholder already there is kept whole. A reformatted match in the line's structure is left out; an
+        # exact protected literal is masked wherever it is, as `text` masks it.
+        # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
+        # the page's text
+        structure = _structure(value) if description else []
+        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
+        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
+        # holds none, so a secret there is matched in full
+        placeholders = (
+            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
+            if description or masked
+            else []
+        )
+        ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
+        spans = [
+            (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
+            for m in compiled.literals.finditer(value)
+            if not _overlaps(m.start(), m.end(), ids)
+        ]
+        # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
+        # is masked on each line, around the next line's action id and the line break before it
+        spans += [
+            (start, end, placeholder)
+            for pattern, placeholder in compiled.multiline
+            for m in pattern.finditer(value)
+            for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
+        ]
+        # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
+        # shorter match next to it
+        spans += [
+            (start, end, self.secrets[secret])
+            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids, *placeholders])
+        ]
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())
-        if self._patterns is None or self._patterns.source != source:
-            literals = sorted(self.replacements, key=len, reverse=True)
+        secrets = tuple(self.secrets.items())
+        if self._patterns is None or self._patterns.source != source or self._patterns.secrets != secrets:
+            matcher = SecretMatcher(self.secrets)
+            # a caller value as the browser shows it, the vault secrets in it already masked (`_mask_shown`)
+            vault_placeholders = set(self.secrets.values())
+            lookup = dict(self.replacements)
+            for literal, placeholder in self.replacements.items():
+                if placeholder not in vault_placeholders:
+                    _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
+            literals = sorted(lookup, key=len, reverse=True)
             pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
@@ -112,8 +226,8 @@ class ActPrivacy:
                 parts = [re.escape(part) for part in literal.split()]
                 if not parts:
                     continue
-                multiline.append((re.compile(_LINE_BREAK.join(parts)), self.replacements[literal]))
-            self._patterns = _Patterns(source, re.compile(pattern), tuple(multiline))
+                multiline.append((re.compile(_LINE_BREAK.join(parts)), lookup[literal]))
+            self._patterns = _Patterns(source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup)
         return self._patterns
 
     def _multiline(self, value: str) -> str:
@@ -140,16 +254,13 @@ class ActPrivacy:
         # Preserve rendered action-ID prefixes that the model uses as references.
         if not self.replacements:
             return page
-        description = "\n".join(
-            match[1] + self.text(match[2])
-            if (match := re.match(r"^(\s*[A-Z]\d+\[:\])(.*)$", line))
-            else self.text(line)
-            for line in page.description.split("\n")
-        )
-        # a value with a line break is rendered as two lines: mask it across them too
-        description = self._multiline(description)
-        url, title = self.text(page.url), self.text(page.title)
-        if (url, title, description) == (page.url, page.title, page.description):
+        # masked whole, not line by line: a value with a line break is rendered as two lines, and a vault match in
+        # one of them must not cut it up before it is matched whole
+        description = self.shown(page.description, description=True)
+        url, title = self.shown(page.url), self.shown(page.title)
+        # the titles around each element, read from the DOM: raw text, masked in full
+        contexts = {element_id: self.shown(context) for element_id, context in page.contexts.items()}
+        if (url, title, description, contexts) == (page.url, page.title, page.description, dict(page.contexts)):
             # nothing to mask: the page itself, and what was already read from it (`space._once`)
             return page
         return replace(
@@ -157,4 +268,5 @@ class ActPrivacy:
             url=url,
             title=title,
             description=description,
+            contexts=contexts,
         )

@@ -170,6 +170,7 @@ class ObservedPage:
                         action.type,
                         action.text_label or "",
                         action.accessible_name or "",
+                        action.label_identity or "",
                         "" if selectors is None else selectors.model_dump_json(),
                         "" if state is None else state.digest(),
                         # the titles of its section and item (shown to tell same-named elements apart)
@@ -1120,8 +1121,10 @@ def build_act_space(
     failed: Collection[tuple[str, str | None]] = (),
     refused: Mapping[str, str] | None = None,
     shown_states: Mapping[str, ElementState] | None = None,
+    display_context: Callable[[str], str] | None = None,
 ) -> ActSpace:
-    """`shown_states`: the live states whose values are shown, by id (default `page.states`), such as
+    """`display_context` (default `display_text`) masks the titles an element is shown under, which are the page's
+    own text, read from its DOM (`ObservedPage.contexts`). `shown_states`: the live states whose values are shown, by id (default `page.states`), such as
     `ActPrivacy.states`, which masks a secret spread over several fields. `display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
     browser cut, where a protected value can start at the cut. `no_text`: the ids of the fields
     the writer had no value for, not offered to TYPE_TEXT again. `unsubmitted`: the ids of the fields holding text
@@ -1185,7 +1188,7 @@ def build_act_space(
             space.unsubmitted.append(label)
         context = contexts.get(action.id)
         if context is not None:
-            element["context"] = _cut(shorten(context, display_text), MAX_CONTEXT_LENGTH)
+            element["context"] = _cut(shorten(context, display_context or display_text), MAX_CONTEXT_LENGTH)
         typed_value = None if typed is None else typed.get(action.id)
         verdict = None if typed_value is None else readback(typed_value, state, display_text)
         if typed_value is not None and verdict in ("reformatted", "changed"):

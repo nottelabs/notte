@@ -749,3 +749,25 @@ def test_a_cut_value_ending_with_a_secret_s_start_in_another_letter_case_is_mask
     state = ElementState(value="Phrase: CORRECT-HORSE-BAT", value_truncated=True)
     masked = state.masked({"correct-horse-battery": "{{phrase}}"})
     assert masked.value == "Phrase: {{phrase}}"
+
+
+def test_replace_shown_masks_a_secret_the_page_shows_as_a_whole_word() -> None:
+    """Text the page shows on its own: a secret is masked as a whole word, formatted only from six letters and
+    digits, so the page's own words and numbers stay."""
+    replacements = {
+        "4111111111114111": "{{card_number}}",
+        "12/28": "{{card_expiry}}",
+        "8472": "{{pin}}",
+        "li": "{{username}}",
+        "12!@#$": "{{password}}",
+    }
+    matcher = SecretMatcher(replacements)
+    assert matcher.replace_shown("Card ４１１１ １１１１ １１１１ ４１１１.", replacements) == "Card {{card_number}}."
+    assert matcher.replace_shown("Paid by card=4111-1111-1111-4111&x", replacements) == "Paid by card={{card_number}}&x"
+    assert matcher.replace_shown("Expires 12/28, PIN 8472", replacements) == "Expires {{card_expiry}}, PIN {{pin}}"
+    # inside a longer number or word, reformatted while short, or too short to match formatted: the page's own
+    # a secret with fewer than six letters and digits is matched only as typed, its symbols not counted
+    assert matcher.replace_shown("pw 12!@#$.", replacements) == "pw {{password}}."
+    texts = ("ref 41111111111141119", "Order 84721", "2 for $12, $28", "PIN 84 72", "Volume list", "li", "12 !@#$")
+    for text in texts:
+        assert matcher.replace_shown(text, replacements) == text
