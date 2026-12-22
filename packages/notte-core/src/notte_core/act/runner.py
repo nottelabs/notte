@@ -844,7 +844,7 @@ async def run_act(
             _ = space.controls.pop(operation, None)
         model_page = history.privacy.page(page)
         state = DecisionState(
-            page=page_state(model_page, labels, history.privacy.shown, viewport_only=True),
+            page=page_state(model_page, labels, history.privacy.shown_masked, viewport_only=True),
             elements=space.elements,
             recent_actions=history.privacy.payload(history.recent()),
         )
@@ -1346,7 +1346,8 @@ def _write_context(
         field["format"] = target.value_format
     if target.context is not None:
         field["context"] = target.context
-    text = page_text(page, labels, history.privacy.shown, WRITER_PAGE_TEXT_LENGTH, focus=target.element_id)
+    # `page` is the masked model page: its names hold vault placeholders, kept as they are
+    text = page_text(page, labels, history.privacy.shown_masked, WRITER_PAGE_TEXT_LENGTH, focus=target.element_id)
     return WriteContext(
         goal=history.privacy.text(instruction),
         field=field,
@@ -1407,7 +1408,7 @@ async def run_choose(
     history.observed(page)
     model_page = history.privacy.page(page)
     state = DecisionState(
-        page=page_state(model_page, labels, history.privacy.shown),
+        page=page_state(model_page, labels, history.privacy.shown_masked),
         elements=build_act_space(
             page,
             display_text=history.privacy.text,

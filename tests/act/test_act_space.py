@@ -1942,7 +1942,29 @@ def test_a_vault_secret_in_the_titles_around_an_element_is_not_shown() -> None:
     space = build_act_space(page, labels="accessible", display_text=privacy.text, display_context=privacy.shown)
     assert [e.get("context") for e in space.elements] == ["Card {{card_number}}", "Shipping"]
     assert "4111" not in repr(space.targets)
-    assert "4111" not in page_state(privacy.page(page), "accessible", privacy.shown).text
+    assert "4111" not in page_state(privacy.page(page), "accessible", privacy.shown_masked).text
+
+
+def test_page_state_keeps_the_vault_placeholders_the_browser_wrote() -> None:
+    """A button the browser masked (`Alice Smith` shown as the cardholder placeholder `John Doe`) keeps that name in
+    the model's page text, though `John Doe` also spells another vault secret (`JohnDoe`)."""
+    from dataclasses import replace
+
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"})
+    actions: list[InteractionAction] = [
+        ClickAction(id="B1", text_label="John Doe", accessible_name="John Doe"),
+        ClickAction(id="B2", text_label="Edit", accessible_name="Edit"),
+        ClickAction(id="B3", text_label="Edit", accessible_name="Edit"),
+    ]
+    description = "B1[:]<button>John Doe</button>\nB2[:]<button>Edit</button>\nB3[:]<button>Edit</button>"
+    contexts = {"B2": "User John Doe", "B3": "Shipping"}
+    page = replace(_page({}, description=description, actions=actions), contexts=contexts)
+    text = page_state(privacy.page(page), "accessible", privacy.shown_masked).text
+    # the masked name stays; the raw context (the username, reformatted) is masked in full
+    assert "John Doe" in text and "cooljohnny1567" in text and "User John Doe" not in text, text
 
 
 def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:

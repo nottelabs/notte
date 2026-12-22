@@ -149,7 +149,12 @@ class ActPrivacy:
         value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
         return self._multiline(value)
 
-    def shown(self, value: str, *, description: bool = False) -> str:
+    def shown_masked(self, value: str) -> str:
+        """`shown` for text read from a page `page()` already masked (an element's name, its context): the vault
+        placeholders in it are kept as they are, never read as another secret."""
+        return self.shown(value, masked=True)
+
+    def shown(self, value: str, *, description: bool = False, masked: bool = False) -> str:
         """`text` for text the page shows on its own (its description, title, URL, a dialog's message), not a value
         act typed: a vault secret is also masked there as the page reformatted it (a card number in groups,
         full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals `text` masks are only the
@@ -157,7 +162,8 @@ class ActPrivacy:
 
         With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, what says
         what an element is (`_structure`) is never matched reformatted, and a value spread over several of its lines
-        is masked with the rest (`_multiline`)."""
+        is masked with the rest (`_multiline`). A description, and text `masked` before (`shown_masked`), keeps the
+        vault placeholders in it."""
         if not self.replacements or not value:
             return value
         compiled = self._compiled()
@@ -174,7 +180,7 @@ class ActPrivacy:
         # holds none, so a secret there is matched in full
         placeholders = (
             [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
-            if description
+            if description or masked
             else []
         )
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
@@ -252,7 +258,9 @@ class ActPrivacy:
         # one of them must not cut it up before it is matched whole
         description = self.shown(page.description, description=True)
         url, title = self.shown(page.url), self.shown(page.title)
-        if (url, title, description) == (page.url, page.title, page.description):
+        # the titles around each element, read from the DOM: raw text, masked in full
+        contexts = {element_id: self.shown(context) for element_id, context in page.contexts.items()}
+        if (url, title, description, contexts) == (page.url, page.title, page.description, dict(page.contexts)):
             # nothing to mask: the page itself, and what was already read from it (`space._once`)
             return page
         return replace(
@@ -260,4 +268,5 @@ class ActPrivacy:
             url=url,
             title=title,
             description=description,
+            contexts=contexts,
         )
