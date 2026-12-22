@@ -134,6 +134,12 @@ describe('cookie files', () => {
     expect(saved.map(c => c.name).sort()).toEqual([...names].sort());
   });
 
+  it('applies concurrent updates of one cookie in call order', async () => {
+    const file = join(dir, 'order.json');
+    await Promise.all(['1', '2', '3'].map(value => createOrAppendCookiesToFile(file, [{ ...cookie('a'), value }])));
+    expect((await readCookiesFile(file)).map(c => c.value)).toEqual(['3']);
+  });
+
   it('evicts the per-path lock once the last queued update completes', async () => {
     const file = join(dir, 'evict.json');
     await Promise.all([createOrAppendCookiesToFile(file, [cookie('a')]), createOrAppendCookiesToFile(file, [cookie('b')])]);

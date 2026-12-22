@@ -5,7 +5,8 @@
 The file a session saves its cookies to (`cookie_file`), and the one `generate_cookies` writes, are now
 written with mode `0600` on Linux and macOS, readable and writable by their owner only, whatever the umask,
 and without the ACL entries a shared folder passes to new files on macOS. An existing file becomes private
-the next time cookies are saved to it. The SDK writes a new file in a private folder next to it and moves it
+the next time cookies are saved to it. On Windows the file gets its folder's permissions, as any new file
+there does. The SDK writes a new file (on Linux and macOS, inside a private folder) next to it and moves it
 into place, so saving needs write access to that folder, and a symlink at that path is never followed:
 saving cookies to a path that is a symlink raises `ValueError`. Sessions of one process that save to the
 same file at once no longer lose each other's cookies. A local `NotteSession` that fails to save its cookies

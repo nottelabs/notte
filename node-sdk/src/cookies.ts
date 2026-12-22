@@ -4,7 +4,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, realpathSync } from 'node:fs';
 import { chmod, lstat, mkdtemp, open, readFile, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -148,9 +148,10 @@ const fileLocks = new Map<string, Promise<void>>();
 
 /** Run `fn` after every earlier operation queued for the same resolved path. */
 async function withFileLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
-  // Key on the resolved folder, as the writer does, so two names for one file share a lock.
-  const folder = await realpath(dirname(path)).catch(() => resolve(dirname(path)));
-  const key = join(folder, basename(path));
+  // Key on the resolved folder, as the writer does, so two names for one file
+  // share a lock. Resolved synchronously: awaiting here would let a later call
+  // join the queue first and its newer cookies be overwritten by older ones.
+  const key = join(resolvedFolder(dirname(path)), basename(path));
   const previous = fileLocks.get(key) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>(done => {
@@ -168,6 +169,14 @@ async function withFileLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
     if (fileLocks.get(key) === tail) {
       fileLocks.delete(key);
     }
+  }
+}
+
+function resolvedFolder(folder: string): string {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return resolve(folder);
   }
 }
 
