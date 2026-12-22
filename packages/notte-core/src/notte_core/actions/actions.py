@@ -1,4 +1,5 @@
 import datetime as dt
+import hashlib
 import inspect
 import json
 import operator
@@ -8,7 +9,7 @@ from abc import ABCMeta, abstractmethod
 from functools import reduce
 from typing import Annotated, Any, ClassVar, Literal, get_args
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
 from typing_extensions import override
 
 from notte_core.config import config
@@ -1190,8 +1191,18 @@ class InteractionAction(BaseAction, metaclass=ABCMeta):
     accessible_name: str | None = Field(default=None)
     param: ActionParameter | None = Field(default=None, exclude=True)
     timeout: int = Field(default=config.timeout_action_ms, ge=0, description="Action timeout in milliseconds")
+    # a digest of the label and accessible name the page showed, when masking vault secrets changed them: never
+    # serialized, so freshness checks can tell apart two elements whose masked labels read the same
+    _label_identity: str | None = PrivateAttr(default=None)
 
     INTERACTION_ACTION_REGISTRY: ClassVar[dict[str, typeAlias["InteractionAction"]]] = {}
+
+    @property
+    def label_identity(self) -> str | None:
+        return self._label_identity
+
+    def set_label_identity(self, label: str, accessible_name: str | None) -> None:
+        self._label_identity = hashlib.sha256(f"{label}\0{accessible_name or ''}".encode()).hexdigest()
 
     @field_validator("id", mode="before")
     @classmethod

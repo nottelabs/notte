@@ -74,6 +74,9 @@ def _interaction_action(node: DomNode, secrets: Mapping[str, str] | None = None)
         action = ClickAction(id=node.id, text_label=label)
     action.selector = node.computed_attributes.selectors
     action.accessible_name = None if node.accessible_name is None else _mask_shown(node.accessible_name, secrets)
+    if (label, action.accessible_name) != (node.inner_text(), node.accessible_name):
+        # masked, two secrets can read the same (two emails, one placeholder): freshness still tells them apart
+        action.set_label_identity(node.inner_text(), node.accessible_name)
     # the element's markup, the same whatever it holds (no live state), with what the page shows masked
     action.description = render_node(node, include_children=False, secrets=secrets, live_state=False)
     action.category = "Interaction action"
@@ -171,10 +174,13 @@ def render_node(
         # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
         # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
         children_str = (state.value or "") if split else _mask_secrets(children_str, secrets)
-    if tag == "textarea" and live_value is not None:
+    elif tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
-    children_str = _mask_shown(children_str, secrets)
+    else:
+        # the page's own text, masked once: the placeholders masking writes are realistic values (`John Doe`), which
+        # a second pass could read as another secret
+        children_str = _mask_shown(children_str, secrets)
     include_attributes = INCLUDE_ATTRIBUTES
     if node.offscreen:
         include_attributes = frozenset(["role", "type"] if attrs.tag_name.lower() == "input" else ["role"])

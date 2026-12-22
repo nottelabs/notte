@@ -170,6 +170,7 @@ class ObservedPage:
                         action.type,
                         action.text_label or "",
                         action.accessible_name or "",
+                        action.label_identity or "",
                         "" if selectors is None else selectors.model_dump_json(),
                         "" if state is None else state.digest(),
                         # the titles of its section and item (shown to tell same-named elements apart)

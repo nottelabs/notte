@@ -82,6 +82,9 @@ class _Patterns:
     # a protected value with other whitespace than single spaces (line breaks, repeated spaces, tabs, at its ends) as
     # the page may show it, and its placeholder
     multiline: tuple[tuple[re.Pattern[str], str], ...]
+    # every literal the patterns match, with its placeholder: the protected literals, and each caller value as the
+    # browser shows it once the vault secrets in it are masked (`alice@x.org` as `cooljohnny1567@x.org`)
+    lookup: dict[str, str]
 
 
 @dataclass
@@ -142,7 +145,8 @@ class ActPrivacy:
         # precedes it. Mask that suffix before models see the already-shortened HTML or labels read from it.
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
-        value = self._compiled().literals.sub(lambda match: self.replacements.get(match.group(), match.group()), value)
+        compiled = self._compiled()
+        value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
         return self._multiline(value)
 
     def shown(self, value: str, *, description: bool = False) -> str:
@@ -165,9 +169,14 @@ class ActPrivacy:
         # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
         # the page's text
         structure = _structure(value) if description else []
+        # the vault placeholders already in it (the browser masks what it renders): realistic values (`John Doe`) a
+        # vault secret could match too, which would name another credential
+        placeholders = [
+            (m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)
+        ]
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         spans = [
-            (m.start(), m.end(), self.replacements.get(m.group(), m.group()))
+            (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
             for m in compiled.literals.finditer(value)
             if not _overlaps(m.start(), m.end(), ids)
         ]
@@ -183,7 +192,7 @@ class ActPrivacy:
         # shorter match next to it
         spans += [
             (start, end, self.secrets[secret])
-            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids])
+            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids, *placeholders])
         ]
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
@@ -191,7 +200,14 @@ class ActPrivacy:
         source = tuple(self.replacements.items())
         secrets = tuple(self.secrets.items())
         if self._patterns is None or self._patterns.source != source or self._patterns.secrets != secrets:
-            literals = sorted(self.replacements, key=len, reverse=True)
+            matcher = SecretMatcher(self.secrets)
+            # a caller value as the browser shows it, the vault secrets in it already masked (`_mask_shown`)
+            vault_placeholders = set(self.secrets.values())
+            lookup = dict(self.replacements)
+            for literal, placeholder in self.replacements.items():
+                if placeholder not in vault_placeholders:
+                    _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
+            literals = sorted(lookup, key=len, reverse=True)
             pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
@@ -201,10 +217,8 @@ class ActPrivacy:
                 parts = [re.escape(part) for part in literal.split()]
                 if not parts:
                     continue
-                multiline.append((re.compile(_LINE_BREAK.join(parts)), self.replacements[literal]))
-            self._patterns = _Patterns(
-                source, secrets, SecretMatcher(self.secrets), re.compile(pattern), tuple(multiline)
-            )
+                multiline.append((re.compile(_LINE_BREAK.join(parts)), lookup[literal]))
+            self._patterns = _Patterns(source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup)
         return self._patterns
 
     def _multiline(self, value: str) -> str:

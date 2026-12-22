@@ -445,3 +445,42 @@ def test_a_secret_cut_off_in_a_long_attribute_is_masked_before_the_cut() -> None
     root = _control("a", None, [_text("Receipt")], title="x" * 50 + " 4111 1111 1111 4111")
     line = _line(root, CARD)
     assert "4111" not in line and 'title="' + "x" * 50 + " {{card_nu..." in line, line
+
+
+def test_a_caller_value_holding_a_vault_secret_stays_whole_from_observation_to_act() -> None:
+    """The browser masks a vault secret in the page's text before act masks the caller's values: a caller value
+    holding that secret (an email whose local part is the vault username) is still masked whole by act."""
+    from notte_core.act.privacy import ActPrivacy
+
+    from tests.act.test_act_space import _page as act_page
+
+    vault = {"alice": "cooljohnny1567"}
+    nodes: dict[str, RawNode] = {
+        "0": _text("Signed in as alice@private.example"),
+        "b": _element("body", "/body", ["0"]),
+    }
+    description = build_action_space(_page(nodes, "b"), secrets=vault).description
+    assert "cooljohnny1567@private.example" in description
+    privacy = ActPrivacy()
+    privacy.remember({"email": "alice@private.example"})
+    privacy.remember_secrets(vault)
+    shown = privacy.page(act_page({}, description=description)).description
+    assert "private.example" not in shown and "Signed in as {{email}}" in shown, shown
+
+
+def test_text_masked_from_an_element_state_is_not_masked_again() -> None:
+    """A contenteditable's text is masked from its state; the placeholder written there (`John Doe`) is not read again
+    as another secret (`JohnDoe`)."""
+    secrets = {"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"}
+    editor = _control("div", ElementState(value="Alice Smith"), [_text("Alice Smith")], contenteditable="true")
+    assert _line(editor, secrets) == "I1[:]<div>John Doe</div>"
+
+
+def test_masked_labels_keep_telling_elements_apart_for_freshness() -> None:
+    """Two vault emails mask to one placeholder: an action's label identity, never serialized, still differs."""
+    secrets = {"a@one.example": "user@example.org", "b@two.example": "user@example.org"}
+    first, second = (_control("button", None, [_text(email)]) for email in ("a@one.example", "b@two.example"))
+    actions = [build_action_space(root, secrets=secrets).interaction_actions[0] for root in (first, second)]
+    assert actions[0].text_label == actions[1].text_label == "user@example.org"
+    assert actions[0].label_identity != actions[1].label_identity
+    assert "label_identity" not in actions[0].model_dump_json()
