@@ -7,16 +7,17 @@ states both use `SecretMatcher`, so a secret is hidden the same way in both.
 
 A secret matches its exact text, and every text with the same letters and digits in the same order (its
 skeleton), compared after Unicode compatibility normalization (full-width `４` is `4`, any decimal digit is its
-ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped). Between two of those characters the
-text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once), and any number
-of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret with fewer
-than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only whitespace,
-dots and dashes are separators then), and one still shorter than that matches only exactly: a short run of
+ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped) and case folding (`ABC` is `abc`, `ß` is
+`ss`: pages change the case of what was typed too, an uppercased name or `text-transform`). Between two of those
+characters the text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once),
+and any number of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret
+with fewer than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only
+whitespace, dots and dashes are separators then), and one still shorter than that matches only exactly: a short run of
 characters matches ordinary text too often.
 
 The text is normalized with `str.translate`, and secrets are found with regular expressions over it. Most
 characters become exactly one character, so a position in the normalized text is the same position in the page's
-text; only a text with a character that expands (a ligature, a Hangul syllable) keeps a map back to its positions.
+text; only a text with a character that expands (a ligature, a Hangul syllable, `ß`) keeps a map back to its positions.
 """
 
 import re
@@ -111,6 +112,17 @@ def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 
 
+def _fold_case(char: str) -> str:
+    """`char`, a letter, case-folded (`A` is `a`, `ß` and `ẞ` are `ss`, `Σ` and `ς` are `σ`), with the combining
+    marks folding can add dropped as the normalized text drops them: at least one character."""
+    folded = "".join(
+        part
+        for part in unicodedata.normalize("NFKD", char.casefold())
+        if unicodedata.category(part) != "Cf" and not _is_mark(part)
+    )
+    return folded or char
+
+
 @lru_cache(maxsize=4096)
 def _normalize_char(char: str, keep_symbols: bool) -> str:
     """What `char` becomes in the normalized text: at least one character."""
@@ -124,7 +136,7 @@ def _normalize_char(char: str, keep_symbols: bool) -> str:
             mapped = _SPACE
         elif part.isalnum():
             digit = unicodedata.decimal(part, None)
-            mapped = part if digit is None else str(digit)
+            mapped = _fold_case(part) if digit is None else str(digit)
         elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
             mapped = part
         else:

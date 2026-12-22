@@ -653,3 +653,63 @@ def test_a_split_secret_overlapping_a_whole_secret_leaves_neither_visible() -> N
     assert not any("private" in value or "482" in value or "913" in value for value in values)
     # a short whole secret that wins over a split one masks the split one's parts with it
     assert SecretMatcher(["1-2-3", "3456"]).split_indices(["x1-2-3", "456"]) == {0, 1}
+
+
+PASSWORD = "Tr4il-Mix9Kq"  # pragma: allowlist secret
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [PASSWORD.upper(), PASSWORD.lower(), PASSWORD.swapcase(), PASSWORD.title(), "TR4IL MIX9KQ", "tr4il\u200b-mix9kq"],
+)
+def test_a_secret_shown_in_another_letter_case_matches(shown: str) -> None:
+    matcher = SecretMatcher([PASSWORD])
+    assert matcher.contains_secret(shown)
+    assert matcher.replace(f"Welcome back, {shown}!", {PASSWORD: "{{password}}"}) == "Welcome back, {{password}}!"
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        # the sharp s folds to `ss`: either spelling matches the other, and all of it is replaced
+        ("Stra\u00dfe2024", "STRASSE2024"),
+        ("STRASSE2024", "Stra\u00dfe2024"),
+        ("Stra\u00dfe2024", "STRA\u1e9eE2024"),
+        # a final sigma and a capital sigma are the same letter
+        ("\u03bf\u03b4\u03c5\u03c3\u03c3\u03b5\u03b1\u03c2", "\u039f\u0394\u03a5\u03a3\u03a3\u0395\u0391\u03a3"),
+        # a dotted capital I is an i
+        ("\u0130stanbul1", "istanbul1"),
+        ("\u0130stanbul1", "ISTANBUL1"),
+        ("\u041f\u0430\u0440\u043e\u043b\u044c2024", "\u041f\u0410\u0420\u041e\u041b\u042c2024"),
+        ("\u00c9l\u00e9onore7", "ELEONORE7"),
+    ],
+)
+def test_a_non_ascii_secret_shown_in_another_letter_case_matches(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.contains_secret(shown)
+    assert matcher.replace(f"[{shown}]", {secret: "{{password}}"}) == "[{{password}}]"
+
+
+def test_other_letters_in_any_case_do_not_match() -> None:
+    matcher = SecretMatcher([PASSWORD])
+    assert not matcher.contains_secret("TR4IL-MIX9KR")
+    assert not matcher.contains_secret("tr4il-mix8kq")
+
+
+def test_element_state_masks_a_secret_echoed_in_another_letter_case() -> None:
+    email = "Jane.Doe@Example.org"
+    state = ElementState(value="JANE.DOE@EXAMPLE.ORG", value_digest="d", error="jane.doe@example.org is already taken")
+    masked = state.masked({email: "{{email}}"})
+    assert masked.value == "{{email}}"
+    assert masked.value_digest is None
+    assert masked.error == "{{email}} is already taken"
+
+
+def test_a_secret_split_over_fields_in_another_letter_case_is_found() -> None:
+    assert SecretMatcher(["Ab7cDe9f"]).split_indices(["AB7C", "de9F"]) == {0, 1}
+
+
+def test_a_cut_value_ending_with_a_secret_s_start_in_another_letter_case_is_masked() -> None:
+    state = ElementState(value="Phrase: CORRECT-HORSE-BAT", value_truncated=True)
+    masked = state.masked({"correct-horse-battery": "{{phrase}}"})
+    assert masked.value == "Phrase: {{phrase}}"
