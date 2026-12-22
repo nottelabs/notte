@@ -2,6 +2,7 @@
 `expanded` flags like `disabled`, and its current value (`value="..."`, a `<select>`'s selected option). Agents that
 read only this text can tell that a goal already holds. Password values and vault secrets never appear in it."""
 
+import re
 from collections.abc import Sequence
 from urllib.parse import quote
 
@@ -199,7 +200,9 @@ def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -
     )
     assert _line(search, CARD).split("[:]", 1)[1] == '<div role="searchbox">{{password}}</div>'
     space = build_action_space(card, secrets=CARD)
-    assert "4111" not in space.model_dump_json()
+    # `notte_selector` ends with the process-seeded `hash()` of the element's paths, which can hold any digits
+    dumped = re.sub(r'("notte_selector":"[^"]*?)(?::-?\d+)+"', r'\1"', space.model_dump_json())
+    assert "notte_selector" in dumped and "4111" not in dumped
 
 
 def test_a_secret_the_vault_chose_in_a_select_is_masked() -> None:
