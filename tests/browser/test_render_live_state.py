@@ -203,9 +203,10 @@ def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -
     selectors = card.computed_attributes.selectors
     assert selectors is not None
     hashes = f":{hash(selectors.xpath_selector)}:{hash(selectors.css_selector)}"
+    selector = f'"notte_selector":"https://example.com{hashes}"'
     dumped = space.model_dump_json()
-    assert f'"notte_selector":"https://example.com{hashes}"' in dumped
-    assert "4111" not in dumped.replace(hashes, "")
+    assert selector in dumped
+    assert "4111" not in dumped.replace(selector, '"notte_selector":"https://example.com"')
 
 
 def test_a_secret_the_vault_chose_in_a_select_is_masked() -> None:
