@@ -716,6 +716,16 @@ def test_a_secret_with_a_long_separator_run_matches_itself_in_another_letter_cas
     assert not matcher.contains_secret("ALPHA----OMEGO")
 
 
+def test_a_secret_typed_as_it_is_keeps_its_placeholder_over_one_in_another_letter_case() -> None:
+    # two secrets that differ only in case, with separator runs only their exact spellings match
+    secrets = {"Stra\u00dfe----2024": "{{username}}", "STRASSE----2024": "{{password}}"}  # pragma: allowlist secret
+    matcher = SecretMatcher(secrets)
+    assert matcher.replace("Stra\u00dfe----2024", secrets) == "{{username}}"
+    assert matcher.replace("STRASSE----2024", secrets) == "{{password}}"
+    # shown in a third case, it is still masked
+    assert matcher.replace("strasse----2024", secrets) in ("{{username}}", "{{password}}")
+
+
 def test_other_letters_in_any_case_do_not_match() -> None:
     matcher = SecretMatcher([PASSWORD])
     assert not matcher.contains_secret("TR4IL-MIX9KR")

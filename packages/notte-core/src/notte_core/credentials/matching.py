@@ -555,27 +555,33 @@ class SecretMatcher:
 
         Every match is a candidate, overlapping ones included. Of overlapping candidates, the one covering the most
         text wins (a card number over the PIN it contains), then an exact spelling over a formatted one (a username
-        typed exactly over the password whose skeleton it is), then the longer secret."""
-        # (start, end, formatted, priority, secret, where a formatted spelling matched the secret's own leading and
-        # trailing symbols)
-        candidates: list[tuple[int, int, bool, int, str, tuple[tuple[int, int], ...]]] = []
+        typed exactly over the password whose skeleton it is), then an exact spelling as typed over one in another
+        letter case (`Straße----2024` typed over the secret `STRASSE----2024`), then the longer secret."""
+        # (start, end, formatted, folded: an exact spelling in another letter case, priority, secret, where a formatted
+        # spelling matched the secret's own leading and trailing symbols)
+        candidates: list[tuple[int, int, bool, bool, int, str, tuple[tuple[int, int], ...]]] = []
         priority = {secret: index for index, secret in enumerate(self.secrets)}
 
         def candidate(
-            start: int, end: int, secret: str, formatted: bool, literal: tuple[tuple[int, int], ...] = ()
+            start: int,
+            end: int,
+            secret: str,
+            formatted: bool,
+            literal: tuple[tuple[int, int], ...] = (),
+            folded: bool = False,
         ) -> None:
             # a combining mark after the last character belongs to it
             while end < len(text) and _is_mark(text[end]):
                 end += 1
             if keep is not None and not keep(start, end, secret):
                 return
-            candidates.append((start, end, formatted, priority[secret], secret, literal))
+            candidates.append((start, end, formatted, folded, priority[secret], secret, literal))
 
         for secret in self.secrets:
             for start in _occurrences(text, secret):
                 candidate(start, start + len(secret), secret, formatted=False)
         for secret, start, end in self._folded_exact_matches(text):
-            candidate(start, end, secret, formatted=False)
+            candidate(start, end, secret, formatted=False, folded=True)
         for secret, formatted, shown, match in self._formatted_matches(text):
             start, end = shown.start(match.start()), shown.end(match.end())
             own_symbols: list[tuple[int, int]] = []
@@ -601,8 +607,8 @@ class SecretMatcher:
         # (start, end, how the candidate was matched: None exactly, else whether its formatted spelling keeps
         # symbols, where it matched the secret's own leading and trailing symbols)
         left: list[tuple[int, int, bool | None, tuple[tuple[int, int], ...]]] = []
-        for start, end, formatted_match, rank, secret, literal in sorted(
-            candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[0])
+        for start, end, formatted_match, _folded, rank, secret, literal in sorted(
+            candidates, key=lambda c: (c[0] - c[1], c[2], c[3], c[4], c[0])
         ):
             if not any(covered[start:end]):
                 covered[start:end] = b"\x01" * (end - start)
