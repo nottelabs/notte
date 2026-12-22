@@ -174,7 +174,7 @@ async function withFileLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
 
 function resolvedFolder(folder: string): string {
   try {
-    return realpathSync(folder);
+    return realpathSync.native(folder); // resolves like the writer's `realpath`
   } catch {
     return resolve(folder);
   }
