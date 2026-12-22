@@ -1886,13 +1886,14 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
     assert privacy.shown("Signed in as alice@private.example, alice") == "Signed in as {{email}}, {{username}}"
     assert privacy.shown("Pay with {{card_number}}") == "Pay with {{card_number}}"
     line = '<input type="checkbox" title="check box" checked></input>'
-    assert privacy.shown(line) == '<input type="checkbox" title="{{otp}}" checked></input>'
+    assert privacy.shown(line, description=True) == '<input type="checkbox" title="{{otp}}" checked></input>'
     header = "### Content of 'WebArea' component with text 'Web Area'"
-    assert privacy.shown(header) == "### Content of 'WebArea' component with text '{{pin}}'"
+    assert privacy.shown(header, description=True) == "### Content of 'WebArea' component with text '{{pin}}'"
     # plain text holds no structure (a dialog message), and a caller value with a line break shown with a space is
     # masked whole
     privacy.remember_secrets({"4111111111114111": "{{card_number}}"})
     assert privacy.shown('Card role="4111 1111 1111 4111"') == 'Card role="{{card_number}}"'
+    assert privacy.shown('Card <b role="4111 1111 1111 4111">') == 'Card <b role="{{card_number}}">'
     privacy.remember({"account": "aliceuser\nprivate.example"})
     privacy.remember_secrets({"alice-user": "{{login}}"})
     assert privacy.shown("Account aliceuser private.example") == "Account {{account}}"
@@ -1909,7 +1910,8 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
     )
     # an exact protected value is masked in the structure too (text the page shows can look like markup)
     assert (
-        privacy.shown('_[:]<input type="alice" role="check-box">') == '_[:]<input type="{{username}}" role="{{otp}}">'
+        privacy.shown('_[:]<input type="alice" role="check-box">', description=True)
+        == '_[:]<input type="{{username}}" role="{{otp}}">'
     )
 
 

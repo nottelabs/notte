@@ -137,8 +137,9 @@ class ActPrivacy:
         full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals `text` masks are only the
         exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on (`readback`).
 
-        With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, and a
-        value spread over several of its lines is masked with the rest (`_multiline`)."""
+        With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, what says
+        what an element is (`_structure`) is never matched reformatted, and a value spread over several of its lines
+        is masked with the rest (`_multiline`)."""
         if not self.replacements or not value:
             return value
         compiled = self._compiled()
@@ -147,7 +148,9 @@ class ActPrivacy:
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
         # a placeholder already there is kept whole. A reformatted match in the line's structure is left out; an
         # exact protected literal is masked wherever it is, as `text` masks it.
-        structure = _structure(value)
+        # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
+        # the page's text
+        structure = _structure(value) if description else []
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         spans = [
             (m.start(), m.end(), self.replacements.get(m.group(), m.group()))
