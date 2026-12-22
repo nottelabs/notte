@@ -2,10 +2,11 @@
  * Cookie file helpers, the counterpart of `SetCookiesRequest.from_json` and
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
-import { randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { lstat, open, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
 
@@ -46,6 +47,9 @@ export async function createOrAppendCookiesToFile(cookieFile: string, cookies: C
       const flag = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
       existing = parseCookies(cookieFile, await readFile(cookieFile, { encoding: 'utf-8', flag }));
     } catch (error) {
+      if (errorCode(error) === 'ELOOP') {
+        throw symlinkError(cookieFile);
+      }
       if (!isNotFound(error)) {
         throw error;
       }
@@ -68,27 +72,35 @@ async function refuseSymlink(path: string): Promise<void> {
     }
   }
   if (isLink) {
-    throw new InvalidRequestError(`Refusing to write cookies through the symlink ${path}: pass the path of a regular file`);
+    throw symlinkError(path);
   }
 }
 
+function symlinkError(path: string): InvalidRequestError {
+  return new InvalidRequestError(`Refusing to write cookies through the symlink ${path}: pass the path of a regular file`);
+}
+
 /**
- * Replace `path` with a file only its owner can read or write (mode 0600).
+ * Replace `path` with a file only its owner can read or write.
  *
- * Cookie files hold live logins. The content goes to a new file in the same
- * directory, created with mode 0600, which then replaces `path`: the
- * replacement never follows a symlink at `path`, and a file the umask had
- * left readable by others becomes private.
+ * Cookie files hold live logins. The content goes to a new file with mode 0600
+ * and no ACL entries, which then replaces `path`: the replacement never follows
+ * a symlink at `path`, and a file the umask or the folder's inherited ACL had
+ * left readable by others becomes private. The new file is created inside a
+ * private staging folder in the same directory, so nobody else can open it
+ * before it is private: ACL entries are only checked when a file is opened.
  */
 async function writePrivateFile(path: string, content: string): Promise<void> {
   // Resolve the directory once for both files: `join` would collapse a `..`
   // after a symlinked directory itself, unlike the kernel does for `path`, and
-  // put the temp file elsewhere (or at a drive root for `C:cookies.json`).
+  // stage the file elsewhere (or at a drive root for `C:cookies.json`).
   const directory = await realpath(dirname(path));
   const target = join(directory, basename(path));
-  const temp = join(directory, `.notte-cookies.${randomBytes(6).toString('hex')}.tmp`);
-  const handle = await open(temp, 'wx', 0o600);
+  const staging = await mkdtemp(join(directory, '.notte-cookies.'));
   try {
+    await makePrivateDirectory(staging);
+    const temp = join(staging, 'cookies.json');
+    const handle = await open(temp, 'wx', 0o600);
     try {
       await handle.chmod(0o600); // the mode `open` used still went through the umask
       await handle.writeFile(content, 'utf-8');
@@ -96,9 +108,20 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
       await handle.close();
     }
     await rename(temp, target);
-  } catch (error) {
-    await rm(temp, { force: true });
-    throw error;
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+const execFileAsync = promisify(execFile);
+
+async function makePrivateDirectory(path: string): Promise<void> {
+  await chmod(path, 0o700); // mkdtemp's 0700 went through the umask, which may have dropped search access
+  if (process.platform === 'darwin') {
+    // Mode bits do not override macOS ACL entries, and a new folder inherits
+    // its parent's inheritable ones (a shared folder granting others read on
+    // new files): remove them all, so the file created inside inherits none.
+    await execFileAsync('/bin/chmod', ['-N', path]);
   }
 }
 
@@ -136,6 +159,10 @@ export function pendingCookieFileLocks(): number {
   return fileLocks.size;
 }
 
+function errorCode(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined;
+}
+
 function isNotFound(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === 'ENOENT';
+  return errorCode(error) === 'ENOENT';
 }

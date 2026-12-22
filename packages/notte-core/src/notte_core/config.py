@@ -1,6 +1,10 @@
+import errno
 import json
 import os
+import subprocess
+import sys
 import tempfile
+import threading
 import tomllib
 from enum import StrEnum
 from pathlib import Path
@@ -247,43 +251,78 @@ def create_or_append_cookies_to_file(cookie_file: Path, cookies: list[CookieDict
     key; the newest value wins.
     """
     logger.info(f"🍪 Automatically saving cookies to {cookie_file}")
-    _refuse_symlink(cookie_file)
-    existing: list[CookieDict] = []
-    try:
-        # O_NOFOLLOW: a symlink swapped in after the check above is refused, not read.
-        fd = os.open(cookie_file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    except FileNotFoundError:
-        pass
-    else:
-        with os.fdopen(fd, "r", encoding="utf-8") as f:
-            existing = json.load(f)
-    merged = {_cookie_identity(cookie): cookie for cookie in [*existing, *cookies]}
-    write_private_file(cookie_file, json.dumps(list(merged.values())))
+    # Sessions sharing one cookie file can stop at once (async stops save from worker threads):
+    # without the lock both read the same cookies and the later write drops the earlier one's.
+    # The lock is per process; a file shared between processes still needs an external lock.
+    with _cookie_file_lock(cookie_file):
+        _refuse_symlink(cookie_file)
+        existing: list[CookieDict] = []
+        try:
+            # O_NOFOLLOW: a symlink swapped in after the check above is refused, not read.
+            fd = os.open(cookie_file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                raise _symlink_error(cookie_file) from error
+            raise
+        else:
+            with os.fdopen(fd, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+        merged = {_cookie_identity(cookie): cookie for cookie in [*existing, *cookies]}
+        write_private_file(cookie_file, json.dumps(list(merged.values())))
+
+
+_cookie_file_locks: dict[str, threading.Lock] = {}
+_cookie_file_locks_guard = threading.Lock()
+
+
+def _cookie_file_lock(path: Path) -> threading.Lock:
+    with _cookie_file_locks_guard:
+        return _cookie_file_locks.setdefault(os.path.abspath(path), threading.Lock())
+
+
+def _symlink_error(path: Path) -> ValueError:
+    return ValueError(f"Refusing to write cookies through the symlink {path}: pass the path of a regular file")
 
 
 def _refuse_symlink(path: Path) -> None:
     if path.is_symlink():
-        raise ValueError(f"Refusing to write cookies through the symlink {path}: pass the path of a regular file")
+        raise _symlink_error(path)
 
 
 def write_private_file(path: Path, content: str) -> None:
-    """Replace `path` with a file only its owner can read or write (mode 0600).
+    """Replace `path` with a file only its owner can read or write.
 
-    Cookie files hold live logins. The content goes to a new file in the same directory, created
-    with mode 0600, which then replaces `path`: the replacement never follows a symlink at `path`,
-    and a file the umask had left readable by others becomes private.
+    Cookie files hold live logins. The content goes to a new file with mode 0600 and no ACL
+    entries, which then replaces `path`: the replacement never follows a symlink at `path`, and
+    a file the umask or the folder's inherited ACL had left readable by others becomes private.
+    The new file is created inside a private staging folder in the same directory, so nobody
+    else can open it before it is private: ACL entries are only checked when a file is opened.
     """
     _refuse_symlink(path)
-    # Resolve the directory once for both files: mkstemp collapses a `..` after a symlinked
-    # directory itself, unlike the kernel does for `path`, and would put the temp file elsewhere.
+    # Resolve the directory once for both files: mkdtemp collapses a `..` after a symlinked
+    # directory itself, unlike the kernel does for `path`, and would stage the file elsewhere.
     directory = path.parent.resolve(strict=True)
-    fd, temp_name = tempfile.mkstemp(dir=directory, prefix=".notte-cookies.", suffix=".tmp")
+    staging = Path(tempfile.mkdtemp(dir=directory, prefix=".notte-cookies."))
+    temp = staging / "cookies.json"
     try:
+        _make_private_directory(staging)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            if hasattr(os, "fchmod"):  # mkstemp's 0600 still went through the umask
+            if hasattr(os, "fchmod"):  # the 0600 above still went through the umask
                 os.fchmod(f.fileno(), 0o600)
             _ = f.write(content)
-        os.replace(temp_name, directory / path.name)
-    except BaseException:
-        Path(temp_name).unlink(missing_ok=True)
-        raise
+        os.replace(temp, directory / path.name)
+    finally:
+        temp.unlink(missing_ok=True)
+        staging.rmdir()
+
+
+def _make_private_directory(path: Path) -> None:
+    path.chmod(0o700)  # mkdtemp's 0700 went through the umask, which may have dropped search access
+    if sys.platform == "darwin":
+        # Mode bits do not override macOS ACL entries, and a new folder inherits its parent's
+        # inheritable ones (a shared folder granting others read on new files): remove them all,
+        # so the file created inside inherits none.
+        _ = subprocess.run(["/bin/chmod", "-N", str(path)], check=True, capture_output=True)

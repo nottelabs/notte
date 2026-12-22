@@ -1,8 +1,13 @@
 import json
 import os
 import stat
+import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
 
+import notte_core.config
 import pytest
 from notte_browser.session import NotteSession
 from notte_core.config import CookieDict, create_or_append_cookies_to_file
@@ -65,6 +70,63 @@ def test_saving_refuses_a_cookie_file_that_is_a_symlink(tmp_path: Path) -> None:
 
     assert target.read_text() == "[]"
     assert cookie_file.is_symlink()
+
+
+def test_saves_running_at_once_keep_every_cookie(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cookie_file = tmp_path / "cookies.json"
+    write = notte_core.config.write_private_file
+
+    def slow_write(path: Path, content: str) -> None:
+        time.sleep(0.2)  # without the lock, the other save reads the file before this one writes it
+        write(path, content)
+
+    monkeypatch.setattr(notte_core.config, "write_private_file", slow_write)
+    threads = [
+        threading.Thread(target=create_or_append_cookies_to_file, args=(cookie_file, [cookie(name, "1")]))
+        for name in ("a", "b")
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(c["name"] for c in json.loads(cookie_file.read_text())) == ["a", "b"]
+
+
+def test_saving_refuses_a_symlink_that_appears_after_the_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "other.json"
+    _ = target.write_text("[]")
+    cookie_file = tmp_path / "cookies.json"
+    cookie_file.symlink_to(target)
+    # The check runs before the symlink is swapped in, so only the no-follow read sees it.
+    monkeypatch.setattr(notte_core.config, "_refuse_symlink", lambda path: None)
+
+    with pytest.raises(ValueError, match="symlink"):
+        create_or_append_cookies_to_file(cookie_file, [cookie("a", "1")])
+
+    assert target.read_text() == "[]"
+
+
+def acl_entries(path: Path) -> list[str]:
+    listing = subprocess.run(["/bin/ls", "-led", str(path)], check=True, capture_output=True, text=True).stdout
+    return listing.splitlines()[1:]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS ACLs")
+def test_saved_cookie_file_drops_acl_entries_the_folder_grants_others(tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    _ = subprocess.run(["/bin/chmod", "+a", "everyone allow read,file_inherit", str(shared)], check=True)
+    cookie_file = shared / "cookies.json"
+
+    create_or_append_cookies_to_file(cookie_file, [cookie("a", "1")])
+    assert acl_entries(cookie_file) == []
+
+    # Replacing an existing private file must not bring the folder's grant back either.
+    create_or_append_cookies_to_file(cookie_file, [cookie("b", "1")])
+    assert acl_entries(cookie_file) == []
+    assert [p.name for p in shared.iterdir()] == ["cookies.json"]
+    assert json.loads(cookie_file.read_text()) == [cookie("a", "1"), cookie("b", "1")]
 
 
 @pytest.mark.asyncio

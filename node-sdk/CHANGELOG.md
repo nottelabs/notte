@@ -3,11 +3,12 @@
 ## Unreleased: cookie files are private to their owner
 
 The file a session saves its cookies to (`cookie_file`, `createOrAppendCookiesToFile`) is now written with
-mode `0600` on Linux and macOS, readable and writable by its owner only, whatever the umask. An existing
-file becomes private the next time cookies are saved to it. On Windows the file gets its folder's
-permissions, as any new file there does. The SDK writes a new file next to it and moves it into place, so
-saving needs write access to that folder, and a symlink at that path is never followed: saving cookies to a
-path that is a symlink throws `InvalidRequestError`. Python's SDK writes cookie files the same way.
+mode `0600` on Linux and macOS, readable and writable by its owner only, whatever the umask, and without the
+ACL entries a shared folder passes to new files on macOS. An existing file becomes private the next time
+cookies are saved to it. On Windows the file gets its folder's permissions, as any new file there does. The
+SDK writes a new file in a private folder next to it and moves it into place, so saving needs write access to
+that folder, and a symlink at that path is never followed: saving cookies to a path that is a symlink throws
+`InvalidRequestError`. Python's SDK writes cookie files the same way.
 
 ## Unreleased: no HTTPS-to-HTTP redirect, even to loopback
 
