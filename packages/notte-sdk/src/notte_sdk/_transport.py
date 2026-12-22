@@ -14,6 +14,7 @@ also subclasses the matching `requests` exception.
 
 import asyncio
 import json
+import logging
 import os
 import random
 import ssl
@@ -35,6 +36,7 @@ import httpx
 # Imported where it is defined: `httpcore.AnyIOBackend` is declared conditionally on anyio.
 from httpcore._backends.anyio import AnyIOBackend
 from notte_core.logging import logger
+from notte_core.url import redact_url
 from typing_extensions import final, override
 
 from notte_sdk._retry import backoff_delay, is_retryable_exception, is_retryable_status, retry_delay, root_cause
@@ -61,6 +63,22 @@ _LIMITS = httpx.Limits(max_connections=None, max_keepalive_connections=20, keepa
 # requests opened a new session per call: cookies set during a call's redirects were sent on
 # its later hops, and none outlived the call. `stream()` gives every call its own jar.
 _CALL_COOKIES: ContextVar[httpx.Cookies | None] = ContextVar("notte_sdk_call_cookies", default=None)
+# httpx logs every request at INFO on the `httpx` logger ("HTTP Request: GET <url> ..."), whole URL included.
+# The SDK sends presigned storage URLs, whose signature would reach every application log at INFO, so while
+# `stream()` or `astream()` sends a request that line names the URL without its query. Other code's requests
+# on the same logger are left as httpx writes them.
+_REDACT_REQUEST_LOGS: ContextVar[bool] = ContextVar("notte_sdk_redact_request_logs", default=False)
+
+
+class _RedactSdkRequestUrls(logging.Filter):
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        if _REDACT_REQUEST_LOGS.get() and isinstance(record.args, tuple):
+            record.args = tuple(redact_url(str(arg)) if isinstance(arg, httpx.URL) else arg for arg in record.args)
+        return True
+
+
+logging.getLogger("httpx").addFilter(_RedactSdkRequestUrls())
 
 
 class _ClientOptions(TypedDict):
@@ -456,11 +474,13 @@ def _send_following(client: httpx.Client, request: httpx.Request, *, follow_redi
 def stream(client: httpx.Client, request: httpx.Request, *, follow_redirects: bool = True) -> Generator[httpx.Response]:
     """Send a request and yield the response before its body is read; always closes it."""
     token = _CALL_COOKIES.set(httpx.Cookies())
+    redacting = _REDACT_REQUEST_LOGS.set(True)
     try:
         response = _send_following(client, request, follow_redirects=follow_redirects)
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise translate_error(error) from error
     finally:
+        _REDACT_REQUEST_LOGS.reset(redacting)
         _CALL_COOKIES.reset(token)
     try:
         with translate_errors(body=True):
@@ -477,7 +497,11 @@ def send(client: httpx.Client, request: httpx.Request, *, follow_redirects: bool
 
 
 def _status_error(response: httpx.Response) -> NotteHTTPStatusError | None:
-    """`NotteHTTPStatusError` for a 4xx or 5xx status, with requests' message."""
+    """`NotteHTTPStatusError` for a 4xx or 5xx status, with requests' message.
+
+    The message names the URL without its query: these are presigned storage URLs and download links, whose
+    signature would otherwise reach every log the error is written to. `error.request.url` keeps the full URL.
+    """
     if 400 <= response.status_code < 500:
         kind = "Client Error"
     elif 500 <= response.status_code < 600:
@@ -485,7 +509,7 @@ def _status_error(response: httpx.Response) -> NotteHTTPStatusError | None:
     else:
         return None
     return NotteHTTPStatusError(
-        f"{response.status_code} {kind}: {response.reason_phrase} for url: {response.url}",
+        f"{response.status_code} {kind}: {response.reason_phrase} for url: {redact_url(str(response.url))}",
         response=response,
         request=response.request,
     )
@@ -995,11 +1019,13 @@ async def astream(
 ) -> AsyncGenerator[httpx.Response]:
     """Send a request and yield the response before its body is read; always closes it."""
     token = _CALL_COOKIES.set(httpx.Cookies())
+    redacting = _REDACT_REQUEST_LOGS.set(True)
     try:
         response = await _asend_following(client, request, follow_redirects=follow_redirects)
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise translate_error(error) from error
     finally:
+        _REDACT_REQUEST_LOGS.reset(redacting)
         _CALL_COOKIES.reset(token)
     try:
         with translate_errors(body=True):

@@ -123,6 +123,41 @@ def url_host(url: str) -> str | None:
     return host.lower()
 
 
+def redact_url(url: str) -> str:
+    """`url` as an error message or log line may name it: without its query, fragment and userinfo.
+
+    A presigned or signed URL (object storage, a download link, a decrypted function URL) is a bearer credential:
+    its signature sits in the query (`X-Amz-Signature=...`, `Signature=...`, `token=...`), and a URL's userinfo is a
+    password. Whoever reads an exception or a log line that holds the whole URL can fetch the resource until it
+    expires, so errors name the resource through this instead: `https://bucket.s3.amazonaws.com/key?X-Amz-...`
+    becomes `https://bucket.s3.amazonaws.com/key`. As for `url_host`, `\\` separates the authority like `/` does
+    and tabs and newlines are removed, so no spelling of the URL keeps its query or userinfo.
+    """
+    raw = _TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE))
+    # Cut at the first `?` or `#` of the raw text: whatever a parser reads as the query or fragment starts after it.
+    base = re.split(r"[?#]", raw, maxsplit=1)[0]
+    scheme = _SCHEME.match(base)
+    head = scheme.group(0) if scheme is not None else ""
+    rest = base[len(head) :]
+    if head and not rest.startswith(("/", "\\")):
+        # No `//` after the "scheme": in `user:pass@host/path` it is the user name, part of the userinfo.
+        head, rest = "", base
+    after = rest.lstrip("/\\")
+    authority, *path = re.split(r"([/\\])", after, maxsplit=1)
+    return head + rest[: len(rest) - len(after)] + authority.rpartition("@")[2] + "".join(path)
+
+
+def redacted_request_error(error: requests.RequestException, url: str) -> requests.RequestException:
+    """`error` again, of the same type and with its response, but naming `url` through `redact_url`.
+
+    requests and urllib3 write the URL they fetched, query included, into their messages (`... for url: <url>`,
+    `Max retries exceeded with url: <path>?<query>`). Raise this `from None` so the original is not printed either.
+    """
+    response = error.response
+    detail = f"{response.status_code} {response.reason}" if response is not None else type(error).__name__
+    return type(error)(f"Failed to download {redact_url(url)}: {detail}", response=response, request=error.request)
+
+
 def get_root_domain(url: str) -> str:
     """Get the root domain of a URL.
 
