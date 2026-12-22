@@ -169,11 +169,14 @@ class ActPrivacy:
         # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
         # the page's text
         structure = _structure(value) if description else []
-        # the vault placeholders already in it (the browser masks what it renders): realistic values (`John Doe`) a
-        # vault secret could match too, which would name another credential
-        placeholders = [
-            (m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)
-        ]
+        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
+        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
+        # holds none, so a secret there is matched in full
+        placeholders = (
+            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
+            if description
+            else []
+        )
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))

@@ -1920,6 +1920,8 @@ def test_shown_text_keeps_protected_literals_placeholders_and_structure_whole() 
     # a vault placeholder the browser already wrote is never read as another secret (`John Doe` as `JohnDoe`)
     privacy.remember_secrets({"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"})
     assert privacy.shown("_[:]Holder John Doe", description=True) == "_[:]Holder John Doe"
+    # raw text (a title, a dialog message) holds no placeholder the browser wrote: `John Doe` there is the username
+    assert privacy.shown("User John Doe") == "User cooljohnny1567"
     # an exact protected value is masked in the structure too (text the page shows can look like markup)
     assert (
         privacy.shown('_[:]<input type="alice" role="check-box">', description=True)
