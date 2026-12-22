@@ -3,8 +3,9 @@
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { chmod, lstat, mkdtemp, open, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, open, readFile, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { Cookie } from '@/lib/client/types.gen';
@@ -86,9 +87,11 @@ function symlinkError(path: string): InvalidRequestError {
  * Cookie files hold live logins. The content goes to a new file with mode 0600
  * and no ACL entries, which then replaces `path`: the replacement never follows
  * a symlink at `path`, and a file the umask or the folder's inherited ACL had
- * left readable by others becomes private. The new file is created inside a
- * private staging folder in the same directory, so nobody else can open it
- * before it is private: ACL entries are only checked when a file is opened.
+ * left readable by others becomes private. On Linux and macOS the new file is
+ * created inside a private staging folder in the same directory, so nobody
+ * else can open it before it is private: ACL entries are only checked when a
+ * file is opened. Windows has no mode bits: the file is created next to `path`
+ * and gets the folder's permissions, as any new file there does.
  */
 async function writePrivateFile(path: string, content: string): Promise<void> {
   // Resolve the directory once for both files: `join` would collapse a `..`
@@ -96,20 +99,32 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
   // stage the file elsewhere (or at a drive root for `C:cookies.json`).
   const directory = await realpath(dirname(path));
   const target = join(directory, basename(path));
-  const staging = await mkdtemp(join(directory, '.notte-cookies.'));
+  const staging = process.platform === 'win32' ? undefined : await mkdtemp(join(directory, '.notte-cookies.'));
   try {
-    await makePrivateDirectory(staging);
-    const temp = join(staging, 'cookies.json');
+    if (staging !== undefined) {
+      await makePrivateDirectory(staging);
+    }
+    const temp =
+      staging === undefined
+        ? join(directory, `.notte-cookies.${randomBytes(6).toString('hex')}.tmp`)
+        : join(staging, 'cookies.json');
     const handle = await open(temp, 'wx', 0o600);
     try {
-      await handle.chmod(0o600); // the mode `open` used still went through the umask
-      await handle.writeFile(content, 'utf-8');
-    } finally {
-      await handle.close();
+      try {
+        await handle.chmod(0o600); // the mode `open` used still went through the umask
+        await handle.writeFile(content, 'utf-8');
+      } finally {
+        await handle.close();
+      }
+      await rename(temp, target);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
     }
-    await rename(temp, target);
   } finally {
-    await rm(staging, { recursive: true, force: true });
+    if (staging !== undefined) {
+      await rmdir(staging);
+    }
   }
 }
 
@@ -133,7 +148,9 @@ const fileLocks = new Map<string, Promise<void>>();
 
 /** Run `fn` after every earlier operation queued for the same resolved path. */
 async function withFileLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
-  const key = resolve(path);
+  // Key on the resolved folder, as the writer does, so two names for one file share a lock.
+  const folder = await realpath(dirname(path)).catch(() => resolve(dirname(path)));
+  const key = join(folder, basename(path));
   const previous = fileLocks.get(key) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>(done => {

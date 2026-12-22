@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import tomllib
+import weakref
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal, Required, Self, Unpack
@@ -273,13 +274,30 @@ def create_or_append_cookies_to_file(cookie_file: Path, cookies: list[CookieDict
         write_private_file(cookie_file, json.dumps(list(merged.values())))
 
 
-_cookie_file_locks: dict[str, threading.Lock] = {}
+# Weak values: a lock lives only while a save holds it or waits for it.
+_cookie_file_locks: weakref.WeakValueDictionary[str, threading.Lock] = weakref.WeakValueDictionary()
 _cookie_file_locks_guard = threading.Lock()
 
 
+def _reset_cookie_file_locks() -> None:
+    # A lock a parent thread held at the fork would never be released in the child.
+    global _cookie_file_locks, _cookie_file_locks_guard
+    _cookie_file_locks = weakref.WeakValueDictionary()
+    _cookie_file_locks_guard = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_cookie_file_locks)
+
+
 def _cookie_file_lock(path: Path) -> threading.Lock:
+    # Key on the resolved folder, as the writer does, so two names for one file share a lock.
+    key = os.path.join(os.path.realpath(path.parent), path.name)
     with _cookie_file_locks_guard:
-        return _cookie_file_locks.setdefault(os.path.abspath(path), threading.Lock())
+        lock = _cookie_file_locks.get(key)
+        if lock is None:
+            lock = _cookie_file_locks[key] = threading.Lock()
+        return lock
 
 
 def _symlink_error(path: Path) -> ValueError:
@@ -297,26 +315,36 @@ def write_private_file(path: Path, content: str) -> None:
     Cookie files hold live logins. The content goes to a new file with mode 0600 and no ACL
     entries, which then replaces `path`: the replacement never follows a symlink at `path`, and
     a file the umask or the folder's inherited ACL had left readable by others becomes private.
-    The new file is created inside a private staging folder in the same directory, so nobody
-    else can open it before it is private: ACL entries are only checked when a file is opened.
+    On Linux and macOS the new file is created inside a private staging folder in the same
+    directory, so nobody else can open it before it is private: ACL entries are only checked
+    when a file is opened. Windows has no mode bits: the file is created next to `path` and gets
+    the folder's permissions, as any new file there does.
     """
     _refuse_symlink(path)
     # Resolve the directory once for both files: mkdtemp collapses a `..` after a symlinked
     # directory itself, unlike the kernel does for `path`, and would stage the file elsewhere.
     directory = path.parent.resolve(strict=True)
-    staging = Path(tempfile.mkdtemp(dir=directory, prefix=".notte-cookies."))
-    temp = staging / "cookies.json"
+    staging = Path(tempfile.mkdtemp(dir=directory, prefix=".notte-cookies.")) if os.name == "posix" else None
     try:
-        _make_private_directory(staging)
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            if hasattr(os, "fchmod"):  # the 0600 above still went through the umask
-                os.fchmod(f.fileno(), 0o600)
-            _ = f.write(content)
-        os.replace(temp, directory / path.name)
+        if staging is None:
+            fd, name = tempfile.mkstemp(dir=directory, prefix=".notte-cookies.", suffix=".tmp")
+            temp = Path(name)
+        else:
+            _make_private_directory(staging)
+            temp = staging / "cookies.json"
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                if hasattr(os, "fchmod"):  # the 0600 above still went through the umask
+                    os.fchmod(f.fileno(), 0o600)
+                _ = f.write(content)
+            os.replace(temp, directory / path.name)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
     finally:
-        temp.unlink(missing_ok=True)
-        staging.rmdir()
+        if staging is not None:
+            staging.rmdir()
 
 
 def _make_private_directory(path: Path) -> None:
