@@ -3,6 +3,7 @@ filters, reflections and backdrops can paint copies of a field's text outside th
 
 from collections.abc import Awaitable, Callable
 from io import BytesIO
+from typing import cast
 
 import notte_browser.vault as vault_module
 import pytest
@@ -76,7 +77,7 @@ VARIANTS: dict[str, str] = {
         "transform:scale(1, 4);transform-origin:0 0", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")
     ),
     "skewed text-shadow": _in(
-        "position:absolute;left:0;top:0;transform:skewX(-75deg);transform-origin:0 0",
+        "position:absolute;left:300px;top:0;transform:skewX(-45deg);transform-origin:0 0",
         EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0"),
     ),
     "zoomed text-shadow": _in("zoom:4", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")),
@@ -123,6 +124,11 @@ def _green(raw: bytes, *, outside: tuple[int, int, int, int] | None = None) -> i
 
 # Where most variants lay the field out (`_BOX`): their copy must show outside it.
 FIELD_BOX = (20, 20, 240, 50)
+# The field's box as the page lays it out (transforms and zoom included, shadows and filters not), rounded outward.
+FIELD_BOX_JS = """() => {
+    const r = document.querySelector('input, textarea, [contenteditable], iframe').getBoundingClientRect();
+    return [Math.floor(r.left), Math.floor(r.top), Math.ceil(r.right), Math.ceil(r.bottom)];
+}"""
 # A form field clips its text and its text shadows to its box: these draw no copy outside it.
 CLIPPED_BY_THE_FIELD = {"input text-shadow", "textarea text-shadow"}
 
@@ -139,9 +145,10 @@ async def _leaks(
     for name, body in VARIANTS.items():
         await set_content(_page(body))
         raw = await page.screenshot(type="png")
-        # each variant paints a copy of the secret outside its box (the field's box alone would leave it), except the
+        # each variant paints a copy of the secret outside the field's box (the box alone would leave it), except the
         # fields that clip their own shadows, kept to show the mask still covers them
-        assert (_green(raw, outside=FIELD_BOX) > 0) != (name in CLIPPED_BY_THE_FIELD), name
+        own = cast(tuple[int, int, int, int], tuple(await page.evaluate(FIELD_BOX_JS)))
+        assert (_green(raw, outside=own) > 0) != (name in CLIPPED_BY_THE_FIELD), name
         shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
         if green := _green(shot):
             leaks[name] = green
