@@ -169,6 +169,8 @@ def get_root_domain(url: str) -> str:
     The registrable domain uses both sections of the public suffix list, so a tenant of a shared
     hosting suffix is its own root domain ("alice.github.io", not "github.io"). A private suffix
     host itself ("https://github.io") is its own root domain. Domains are lowercase, like hostnames.
+    A host whose ending is not on the list (".internal", ".corp", ".lan") follows the list's default rule:
+    "gitlab.company.internal" is on "company.internal", never on "internal" (`_unlisted_root_domain`).
 
     The host is read as a browser reads it (`url_host`): `https://evil.com\\@github.com/login` is on
     `evil.com`, so a page there never gets the root domain of `github.com`.
@@ -180,15 +182,36 @@ def get_root_domain(url: str) -> str:
         The root domain of the URL (e.g., "example.com" from "https://www.example.com/path"),
         or an empty string for malformed URLs that start with a dot.
     """
+    from tldextract.remote import lenient_netloc
+
     host = url_host(url)
     # no host part (`about:blank`, `mailto:...`): read the string as before
     target = url if host is None else host
     extracted = _domain_extractor()(target)
     if len(extracted.domain) == 0:
         # A private suffix is also a host of its own (github.io): keep it whole, distinct from its tenants.
-        from tldextract.remote import lenient_netloc
-
         if extracted.is_private and not lenient_netloc(target).startswith("."):
             return extracted.suffix.lower()
         return ""
+    if len(extracted.suffix) == 0 and len(extracted.subdomain) > 0:
+        return _unlisted_root_domain(extracted.subdomain, extracted.domain, lenient_netloc(target))
     return ".".join((extracted.domain, extracted.suffix)).rstrip(".").lower()
+
+
+def _unlisted_root_domain(subdomain: str, last_label: str, netloc: str) -> str:
+    """The root domain of a dotted host whose ending is not on the public suffix list (`gitlab.company.internal`).
+
+    The list's default rule (`*`) applies, as in the Node SDK (tldts) and the list's own algorithm: the unknown
+    last label is the public suffix, so the root domain is the last two labels (`company.internal`). It never
+    collapses to the last label alone, which every host under `.internal`, `.corp`, `.lan` or `.local` shares:
+    a credential saved for `gitlab.company.internal` must not match `build.other-team.internal`.
+    Hosts with no root domain keep their whole name and so match only themselves: single-label names
+    (`intranet`, `localhost`) and IP literals never reach here, and a host with an empty label (`a..internal`)
+    is returned whole. A leading dot (`.company.internal`) names no host, as for private suffixes.
+    """
+    if netloc.startswith("."):
+        return ""
+    parent = subdomain.rsplit(".", 1)[-1]
+    if len(parent) == 0:
+        return f"{subdomain}.{last_label}".lower()
+    return f"{parent}.{last_label}".lower()
