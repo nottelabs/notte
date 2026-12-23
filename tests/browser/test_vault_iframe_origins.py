@@ -2448,6 +2448,10 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
         async def bounding_box(self) -> dict[str, float]:
             return {"x": 10.0, "y": 20.0, "width": 100.0, "height": 30.0}
 
+        async def evaluate(self, *_args: str) -> list[float]:
+            # the box the page draws the field in, relative to its own: no shadow or filter moves it
+            return [0, 0, 0, 0]
+
         async def dispose(self) -> None:
             self.disposed = True
 

@@ -1,0 +1,176 @@
+"""A masked screenshot shows no pixel the page draws from a secret's text, wherever its CSS draws it: text shadows,
+filters, reflections and backdrops can paint copies of a field's text outside the field's box."""
+
+from collections.abc import Awaitable, Callable
+from io import BytesIO
+
+import pytest
+from notte_browser.driver import Page
+from notte_browser.session import NotteSession
+from notte_browser.vault import VaultSecretsScreenshotMask
+from PIL import Image
+from playwright.async_api import async_playwright as stock_async_playwright
+
+from tests.mock.mock_vault import MockVault
+
+NOTE = "s3cr3t-recovery-phrase"  # pragma: allowlist secret
+SECRETS = {NOTE: "{{note}}"}
+
+# The secret and every copy the page draws of it are green: the mask must leave no green pixel.
+GREEN = "#00ff00"
+SHADOW = f"text-shadow:{GREEN} 420px 120px 0"
+DROP = f"filter:drop-shadow(420px 120px 0 {GREEN})"
+_BOX = f"position:absolute;left:20px;top:20px;width:220px;height:30px;margin:0;border:0;padding:0;background:transparent;color:{GREEN};font-size:14px"
+EDITOR = f'<div id="f" contenteditable="true" style="{_BOX};{{style}}">{NOTE}</div>'
+INPUT = f'<input id="f" value="{NOTE}" style="{_BOX};{{style}}">'
+TEXTAREA = f'<textarea id="f" style="{_BOX};resize:none;{{style}}">{NOTE}</textarea>'
+OFFSET_FILTER = (
+    '<svg width="0" height="0" style="position:absolute"><filter id="o" x="0" y="0" width="1000" height="600"'
+    ' filterUnits="userSpaceOnUse"><feOffset dx="420" dy="120" result="a"/><feMerge><feMergeNode in="SourceGraphic"/>'
+    '<feMergeNode in="a"/></feMerge></filter></svg>'
+)
+
+
+def _in(style: str, inner: str) -> str:
+    return f'<div style="{style}">{inner}</div>'
+
+
+VARIANTS: dict[str, str] = {
+    "editor text-shadow": EDITOR.format(style=SHADOW),
+    "inherited text-shadow": _in(SHADOW, EDITOR.format(style="")),
+    "child text-shadow": f'<div id="f" contenteditable="true" style="{_BOX}"><span style="{SHADOW}">{NOTE}</span></div>',
+    "first-line text-shadow": f"<style>#f::first-line{{{SHADOW}}}</style>" + EDITOR.format(style=""),
+    "selection text-shadow": f"<style>#f::selection{{{SHADOW}}}</style>"
+    + EDITOR.format(style="")
+    + '<script>const r = document.createRange(); r.selectNodeContents(document.getElementById("f"));'
+    + " getSelection().addRange(r);</script>",
+    "input text-shadow": INPUT.format(style=SHADOW),
+    "textarea text-shadow": TEXTAREA.format(style=f"overflow:visible;{SHADOW}"),
+    "editor drop-shadow": EDITOR.format(style=DROP),
+    "input drop-shadow": INPUT.format(style=DROP),
+    "ancestor drop-shadow": _in(DROP, EDITOR.format(style="")),
+    "child drop-shadow": f'<div id="f" contenteditable="true" style="{_BOX}"><span style="{DROP}">{NOTE}</span></div>',
+    "shadow host drop-shadow": f'<div id="h">{EDITOR.format(style="")}</div><script>'
+    + 'document.getElementById("h").attachShadow({ mode: "open" }).innerHTML ='
+    + f" '<div style=\"{DROP}\"><slot></slot></div>';</script>",
+    "input reflection": INPUT.format(style="-webkit-box-reflect:below 200px"),
+    "ancestor reflection": _in(
+        "position:absolute;left:0;top:0;width:300px;height:80px;-webkit-box-reflect:right 300px", INPUT.format(style="")
+    ),
+    "svg filter": OFFSET_FILTER + _in("filter:url(#o)", INPUT.format(style="")),
+    "scaled text-shadow": _in(
+        "transform:scale(1, 4);transform-origin:0 0", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")
+    ),
+    "skewed text-shadow": _in(
+        "position:absolute;left:0;top:0;transform:skewX(-75deg);transform-origin:0 0",
+        EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0"),
+    ),
+    "zoomed text-shadow": _in("zoom:4", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")),
+    "rotated drop-shadow": _in(
+        f"position:absolute;left:300px;top:200px;transform:rotate(90deg);filter:drop-shadow(200px 0 0 {GREEN})",
+        INPUT.format(style=""),
+    ),
+    "clip margin": f'<div id="f" contenteditable="true" style="{_BOX};overflow:clip;overflow-clip-margin:300px;'
+    + f'white-space:nowrap;font-size:40px">{NOTE}</div>',
+    "backdrop svg filter": OFFSET_FILTER
+    + INPUT.format(style="")
+    + '<div style="position:absolute;left:0;top:0;width:900px;height:400px;backdrop-filter:url(#o)"></div>',
+    "iframe drop-shadow": _in(
+        DROP,
+        '<iframe style="position:absolute;left:20px;top:20px;width:260px;height:60px;border:0" srcdoc=\''
+        + f'<body style="margin:0"><input value="{NOTE}" style="width:220px;height:30px;border:0;background:transparent;'
+        + f"color:{GREEN}\"></body>'></iframe>",
+    ),
+}
+
+
+def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: dict(SECRETS))
+    return vault
+
+
+def _green(raw: bytes) -> int:
+    with Image.open(BytesIO(raw)) as img:
+        return sum(1 for r, g, b in img.convert("RGB").getdata() if g > 150 and r < 110 and b < 110)
+
+
+def _page(body: str) -> str:
+    return f'<html><body style="margin:0;background:#ffffff">{body}</body></html>'
+
+
+async def _leaks(
+    mask: VaultSecretsScreenshotMask, page: Page, set_content: Callable[[str], Awaitable[None]]
+) -> dict[str, int]:
+    """The variants whose masked screenshot still shows green pixels, with their count."""
+    leaks: dict[str, int] = {}
+    for name, body in VARIANTS.items():
+        await set_content(_page(body))
+        raw = await page.screenshot(type="png")
+        # each variant paints a copy of the secret outside its box: the field's box alone would leave it
+        assert _green(raw) > 0, name
+        shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+        if green := _green(shot):
+            leaks[name] = green
+    return leaks
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_every_copy_the_page_paints(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Patchright reads the page from its isolated world
+    async with NotteSession(headless=True, vault=_vault(monkeypatch)) as session:
+        page = session.window.page
+        mask = session.window.screenshot_mask
+        assert isinstance(mask, VaultSecretsScreenshotMask)
+        await page.set_viewport_size({"width": 1000, "height": 600})
+        assert await _leaks(mask, page, page.set_content) == {}
+
+
+@pytest.mark.asyncio
+async def test_stock_playwright_screenshot_masks_every_copy_the_page_paints(monkeypatch: pytest.MonkeyPatch) -> None:
+    # stock Playwright Chromium reads the page from a CDP isolated world
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+
+            async def set_content(html: str) -> None:
+                await page.set_content(html)
+
+            assert await _leaks(mask, page, set_content) == {}  # pyright: ignore[reportArgumentType]
+        finally:
+            await browser.close()
+
+
+# Styles that draw no copy of a field far away keep its mask close: a card's soft shadow grows it by a few pixels, a
+# color filter not at all, so the content next to it (a blue box) stays visible.
+KEEP = "position:absolute;left:20px;top:70px;width:220px;height:30px;margin:0;border:0;padding:0;background:#0000ff"
+PLAIN_PAGES = {
+    "card shadow": _in(
+        "filter:drop-shadow(0 2px 4px rgba(0,0,0,.2))", INPUT.format(style="") + f'<div style="{KEEP}"></div>'
+    ),
+    "dark mode": _in("filter:invert(1) hue-rotate(180deg)", INPUT.format(style="") + f'<div style="{KEEP}"></div>'),
+}
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_stays_close_to_a_field_with_plain_effects(monkeypatch: pytest.MonkeyPatch) -> None:
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+            for name, body in PLAIN_PAGES.items():
+                await page.set_content(_page(body))
+                raw = await page.screenshot(type="png")
+                shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+                with Image.open(BytesIO(raw)) as before, Image.open(BytesIO(shot)) as after:
+                    changed = sum(
+                        1 for a, b in zip(before.convert("RGB").getdata(), after.convert("RGB").getdata()) if a != b
+                    )
+                # the field's own box, grown by at most the shadow's reach (2 + 3 * 4 px on each side)
+                assert changed <= (220 + 2 * 14) * (30 + 2 * 14), name
+                assert _green(shot) == 0, name
+        finally:
+            await browser.close()
