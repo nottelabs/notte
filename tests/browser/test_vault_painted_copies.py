@@ -252,3 +252,43 @@ async def test_page_world_frame_reads_do_not_depend_on_a_vault_match(monkeypatch
             assert len(reads) == 2  # before and after the screenshot
         finally:
             await browser.close()
+
+
+OTHER_NOTE = "x9y8z7-unrelatedphrase"  # pragma: allowlist secret
+
+
+@pytest.mark.asyncio
+async def test_masked_screenshots_of_two_secrets_are_identical(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Two vault secrets of the same length, in a monospace font, lay out the same: every pixel outside the mask that
+    # differs between their masked screenshots was drawn from the secret, however faint (a blur tail on white).
+    assert len(OTHER_NOTE) == len(NOTE)
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: {NOTE: "{{note}}", OTHER_NOTE: "{{other}}"})
+    mask = VaultSecretsScreenshotMask(vault)
+    style = "font-family:monospace;font-size:40px;white-space:nowrap"
+    pages = {
+        "blurred text-shadow": f'<div id="f" contenteditable="true" style="{_BOX};{style};'
+        + f'text-shadow:{GREEN} 0 0 60px">{{note}}</div>',
+        "blurred drop-shadow": f'<div id="f" contenteditable="true" style="{_BOX};{style};'
+        + f'filter:drop-shadow(200px 60px 20px {GREEN})">{{note}}</div>',
+        "blurred ancestor": f'<div style="filter:blur(6px)"><div id="f" contenteditable="true" style="{_BOX};{style}">'
+        + "{note}</div></div>",
+    }
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+            for name, body in pages.items():
+                raws: list[bytes] = []
+                shots: list[bytes] = []
+                for note in (NOTE, OTHER_NOTE):
+                    await page.set_content(_page(body.format(note=note)))
+                    raws.append(await page.screenshot(type="png"))
+                    shots.append(await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png")))  # pyright: ignore[reportArgumentType]
+                # unmasked, the two secrets draw differently
+                assert raws[0] != raws[1], name
+                with Image.open(BytesIO(shots[0])) as a, Image.open(BytesIO(shots[1])) as b:
+                    differing = sum(1 for x, y in zip(a.convert("RGB").getdata(), b.convert("RGB").getdata()) if x != y)
+                assert differing == 0, name
+        finally:
+            await browser.close()
