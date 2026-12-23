@@ -643,13 +643,31 @@ _PAINT_REACH_JS = r"""
     // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not the element or its
     // ancestors, whose backdrop lies behind it) are applied until none grows it further: each at most once, so a pass
     // over at most `MAX_BACKDROPS` of them is repeated at most that many times.
+    // Which backdrops an element is drawn in (itself included), as a bit mask over a read's backdrops, kept per element
+    // like `chainOf` so each element is visited once.
+    const backdropBits = new Map();
+    const behindMasks = new Map();
+    const behindMaskOf = (el, backdrops) => {
+        if (backdropBits.size === 0) backdrops.forEach((b, i) => backdropBits.set(b.el, 1n << BigInt(i)));
+        const path = [];
+        let node = el;
+        while (node && !behindMasks.has(node)) {
+            path.push(node);
+            node = flatParentOf(node);
+        }
+        let mask = node ? behindMasks.get(node) : 0n;
+        for (let i = path.length - 1; i >= 0; i--) {
+            mask |= backdropBits.get(path[i]) || 0n;
+            behindMasks.set(path[i], mask);
+        }
+        return mask;
+    };
     const paintedBox = (el, box, reach, backdrops) => {
         box = grow(box, reach);
         if (backdrops === null) return EVERYWHERE.slice();
         if (backdrops.length === 0) return box;
-        const behind = new Set();
-        for (let node = el; node; node = flatParentOf(node)) behind.add(node);
-        const pending = backdrops.filter((b) => !behind.has(b.el));
+        const behind = behindMaskOf(el, backdrops);
+        const pending = backdrops.filter((_b, i) => !(behind & (1n << BigInt(i))));
         const applied = pending.map(() => false);
         let grew = true;
         while (grew) {
