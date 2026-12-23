@@ -174,3 +174,26 @@ async def test_screenshot_mask_stays_close_to_a_field_with_plain_effects(monkeyp
                 assert _green(shot) == 0, name
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_covers_everything_past_the_backdrop_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    # past `MAX_BACKDROPS` the read stops measuring backdrops and the mask covers the whole screenshot, so many of them
+    # cannot make every read slow
+    tiles = "".join(
+        f'<div style="position:absolute;left:{(i % 50) * 20}px;top:{(i // 50) * 20}px;width:20px;height:20px;'
+        + 'backdrop-filter:blur(1px)"></div>'
+        for i in range(1500)
+    )
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+            await page.set_content(_page(INPUT.format(style="") + tiles))
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            with Image.open(BytesIO(shot)) as img:
+                pixels = list(img.convert("RGB").getdata())
+            assert all(r > 200 and b > 200 and g < 60 for r, g, b in pixels)
+        finally:
+            await browser.close()

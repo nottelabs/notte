@@ -561,17 +561,19 @@ _PAINT_REACH_JS = r"""
         return reach;
     };
     // In an editor, the reach of its text and of its children, in its own px: nothing when it clips what it draws.
-    const MAX_EDITOR_NODES = 2000;
+    // One budget of children read covers every editor of the read, so many editors cost no more than one large one;
+    // past it, the reach is unbounded.
+    const MAX_EDITOR_NODES = 5000;
+    let editorNodesRead = 0;
     const contentReach = (el, style) => {
         const [clipsX, clipsY] = ownClip(el, style);
         if (clipsX && clipsY) return 0;
         let reach = textReach(el, style);
         const stack = [[el, 1]];
-        let count = 0;
         while (stack.length > 0) {
             const [node, k] = stack.pop();
             for (let c = firstElementChildOf(node); c; c = nextElementSiblingOf(c)) {
-                if (++count > MAX_EDITOR_NODES) return Infinity;
+                if (++editorNodesRead > MAX_EDITOR_NODES) return Infinity;
                 const s = getComputedStyle(c);
                 const kc = k * transformScale(c, s);
                 reach += stretch(textReach(c, s) + paintReach(c, s), kc);
@@ -598,37 +600,42 @@ _PAINT_REACH_JS = r"""
         const top = Math.min(a[1], b[1]);
         return [left, top, Math.max(a[0] + a[2], b[0] + b[2]) - left, Math.max(a[1] + a[3], b[1] + b[3]) - top];
     };
+    // The backdrops of a read, or null past `MAX_BACKDROPS`: every mask then covers the whole screenshot, so a page
+    // cannot make the read slow with many of them.
+    const MAX_BACKDROPS = 64;
     const backdropsIn = (elements) => {
         const out = [];
         for (const el of elements) {
             const style = getComputedStyle(el);
             const value = style.backdropFilter || style.webkitBackdropFilter;
             if (!value || value === 'none') continue;
+            if (out.length >= MAX_BACKDROPS) return null;
             const r = rectOf(el);
             const box = grow([r.left, r.top, r.width, r.height], reachInViewport(el, 0));
             out.push({ el, box, reach: reachInViewport(el, filterReach(value)) });
         }
         return out;
     };
-    const isFlatAncestor = (ancestor, el) => {
-        for (let node = flatParentOf(el); node; node = flatParentOf(node)) if (node === ancestor) return true;
-        return false;
-    };
-    // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not its ancestors, whose
-    // backdrop lies behind it) are applied until none grows it further.
+    // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not the element or its
+    // ancestors, whose backdrop lies behind it) are applied until none grows it further: each at most once, so a pass
+    // over at most `MAX_BACKDROPS` of them is repeated at most that many times.
     const paintedBox = (el, box, reach, backdrops) => {
         box = grow(box, reach);
-        const pending = backdrops.filter((b) => b.el !== el && !isFlatAncestor(b.el, el));
+        if (backdrops === null) return EVERYWHERE.slice();
+        if (backdrops.length === 0) return box;
+        const behind = new Set();
+        for (let node = el; node; node = flatParentOf(node)) behind.add(node);
+        const pending = backdrops.filter((b) => !behind.has(b.el));
+        const applied = pending.map(() => false);
         let grew = true;
         while (grew) {
             grew = false;
             for (let i = 0; i < pending.length; i++) {
                 const b = pending[i];
-                if (!overlaps(b.box, box)) continue;
+                if (applied[i] || !overlaps(b.box, box)) continue;
                 box = b.reach < Infinity ? grow(box, b.reach) : union(box, b.box);
-                pending.splice(i, 1);
+                applied[i] = true;
                 grew = true;
-                break;
             }
         }
         return box;
