@@ -7,9 +7,9 @@ from typing import cast
 
 import notte_browser.vault as vault_module
 import pytest
-from notte_browser.driver import Page
+from notte_browser.driver import Frame, Page
 from notte_browser.session import NotteSession
-from notte_browser.vault import VaultSecretsScreenshotMask
+from notte_browser.vault import VaultSecretsScreenshotMask, _MaskBox  # pyright: ignore[reportPrivateUsage]
 from PIL import Image
 from playwright.async_api import async_playwright as stock_async_playwright
 
@@ -270,9 +270,9 @@ async def test_screenshot_mask_covers_everything_past_the_highlight_budget(monke
 async def test_page_world_frame_reads_do_not_depend_on_a_vault_match(monkeypatch: pytest.MonkeyPatch) -> None:
     # Firefox measures frame elements in the page's world, where the page can see the read: a scan reads them whether
     # or not a frame holds a secret, so the read tells the page nothing about the vault
-    reads: list[object] = []
+    reads: list[Frame] = []
 
-    async def read_frame_masks(frame: object) -> list[object]:
+    async def read_frame_masks(frame: Frame) -> list[tuple[_MaskBox, _MaskBox]]:
         reads.append(frame)
         return []
 
