@@ -1097,7 +1097,17 @@ _PAINTED_BOXES_JS = rf"""targets => {{
         return targets.map(() => [0, 0, 0, 0]);
     }}
 }}"""
-_PAINTED_BOX_JS = f"el => ({_PAINTED_BOXES_JS})([el])[0]"
+# `(box, painted box)` of each frame element of the page, measured in one page-world read (Firefox).
+_PAGE_FRAME_MASKS_JS = f"""() => {{
+    const frames = Array.from(Document.prototype.querySelectorAll.call(document, 'iframe, frame'));
+    const painted = ({_PAINTED_BOXES_JS})(frames);
+    return frames.map((f, i) => {{
+        const r = Element.prototype.getBoundingClientRect.call(f);
+        const [dx, dy, w, h] = painted[i];
+        const own = [r.left, r.top, r.width, r.height];
+        return w > 0 && h > 0 ? [...own, r.left + dx, r.top + dy, w, h] : [...own, ...own];
+    }});
+}}"""
 
 
 def _grown_box(raw: _JsonValue, x: float, y: float, width: float, height: float) -> tuple[float, float, float, float]:
@@ -1112,19 +1122,6 @@ def _grown_box(raw: _JsonValue, x: float, y: float, width: float, height: float)
     right = max(x + width, x + dx + text_width)
     bottom = max(y + height, y + dy + text_height)
     return left, top, right - left, bottom - top
-
-
-async def _grow_to_text_extent(
-    handle: ElementHandle, x: float, y: float, width: float, height: float
-) -> tuple[float, float, float, float]:
-    """Grow an element's box (page coordinates) to every pixel the page draws of it: text it renders outside it
-    (`overflow: visible`) and the copies text shadows, filters and reflections paint (`_PAINTED_BOXES_JS`).
-
-    The painted box is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
-    page can only change what that measurement reports, and the result is the union with the driver's box, so the
-    mask never shrinks below the element.
-    """
-    return _grown_box(cast(_JsonValue, await handle.evaluate(_PAINTED_BOX_JS)), x, y, width, height)
 
 
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
@@ -1223,7 +1220,9 @@ async def _read_frame_masks(frame: Frame) -> list[tuple[_MaskBox, _MaskBox]]:
                 pass
     if type(frame).__module__.startswith("patchright."):
         return _parse_frame_masks(cast(_JsonValue, await frame.evaluate(f"() => {_ISOLATED_FRAME_MASKS_JS}")))
-    # Other drivers (Firefox) grow the frame element's box from the page's world (`_grow_to_text_extent`).
+    if _is_utility_reader(frame):
+        # Firefox: measured in the page's world, as its fields' painted boxes are
+        return _parse_frame_masks(cast(_JsonValue, await frame.evaluate(_PAGE_FRAME_MASKS_JS)))
     return []
 
 
@@ -1459,9 +1458,6 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
             raw_box = await frame_el.bounding_box()
             if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
                 box = _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
-                if _is_utility_reader(frame):
-                    # Firefox: grown to where the page draws the frame element's pixels, measured in its world
-                    box = _canonical_box(*(await _grow_to_text_extent(frame_el, *box)))
         except PlaywrightTimeoutError:
             raise
         except _DRIVER_ERRORS:
@@ -1474,7 +1470,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     await frame_el.dispose()
                 except _DRIVER_ERRORS:
                     pass
-        if box is None or not _is_isolated_reader(frame):
+        if box is None or not (_is_isolated_reader(frame) or _is_utility_reader(frame)):
             return box
         # Grow it to where the main frame draws that frame element's pixels (a drop shadow or reflection of an element
         # it sits in). The driver's box and the isolated read agree on the element; when none matches, every frame

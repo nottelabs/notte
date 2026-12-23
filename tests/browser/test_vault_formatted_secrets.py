@@ -3,13 +3,20 @@ editable element, not only an `<input>` holding it exactly."""
 
 from collections.abc import AsyncIterator
 from io import BytesIO
+from typing import cast
 
 import pytest
 import pytest_asyncio
 from notte_browser.driver import Page
 from notte_browser.session import NotteSession
-from notte_browser.vault import VaultSecretsScreenshotMask, _grow_to_text_extent  # pyright: ignore[reportPrivateUsage]
+from notte_browser.vault import (  # pyright: ignore[reportPrivateUsage]
+    _PAINTED_BOXES_JS,
+    VaultSecretsScreenshotMask,
+    _grown_box,
+    _JsonValue,
+)
 from PIL import Image
+from playwright.async_api import ElementHandle
 from playwright.async_api import async_playwright as stock_async_playwright
 
 from tests.mock.mock_vault import MockVault
@@ -39,6 +46,14 @@ PAGE = f"""<html><body style="margin:0;background:#ffffff">
 </script>
 </body></html>"""
 MASKED_IDS = ["light-child", "rich", "spaced", "dashed", "area"]
+
+
+async def _grow_to_text_extent(
+    handle: ElementHandle, x: float, y: float, width: float, height: float
+) -> tuple[float, float, float, float]:
+    # the Firefox reader's page-world measurement of a frame's elements, for one element
+    painted = cast(list[list[float]], await handle.evaluate(f"el => ({_PAINTED_BOXES_JS})([el])"))
+    return _grown_box(cast(_JsonValue, painted[0]), x, y, width, height)
 
 
 def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
