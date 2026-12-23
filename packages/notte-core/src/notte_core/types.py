@@ -51,7 +51,7 @@ from notte_core.snapshot import TabsData as TabsData
 
 # Re-export FileInfo from notte_core for use in SDK
 from notte_core.storage import FileInfo as FileInfo  # noqa: E402
-from notte_core.url import get_root_domain
+from notte_core.url import get_root_domain, redacted_request_error
 
 # ############################################################
 # Session Management
@@ -941,14 +941,19 @@ class ReplayResponse(SdkResponse):
 
         Raises:
             ValueError: If no ``mp4_url`` is available.
+            requests.RequestException: If the download fails. Its message names the URL without its signature.
         """
         if self.mp4_url is None:
             raise ValueError("No mp4_url available for download")
 
         import requests
 
-        response = requests.get(self.mp4_url)
-        response.raise_for_status()
+        try:
+            response = requests.get(self.mp4_url)
+            response.raise_for_status()
+        except requests.RequestException as error:
+            # requests and urllib3 put the whole presigned URL, signature included, in their messages.
+            raise redacted_request_error(error, self.mp4_url) from None
         dest = Path(path)
         _ = dest.write_bytes(response.content)
         return dest

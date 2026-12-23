@@ -17,6 +17,7 @@ from notte_core.types import (
     FunctionRuntime,
     RunFunctionRequestDict,
 )
+from notte_core.url import redact_url
 from typing_extensions import override
 
 from notte_sdk._generated import operations as api
@@ -436,13 +437,17 @@ def _decrypted_url(url: str, decryption_key: str | None) -> str:
         url = encryption.decrypt(url)
         decrypted = url.startswith("https://") or url.startswith("http://")
         if not decrypted:
-            raise ValueError(f"Failed to decrypt function download url: {url}. Call support@notte.cc if you need help.")
+            # Never name the decrypted value: it may be a signed URL in a form this check does not recognize.
+            raise ValueError(
+                "Failed to decrypt function download url: the decrypted value is not a URL. Call support@notte.cc if you need help."
+            )
         logger.info("🔐 Successfully decrypted function download url")
     return url
 
 
 def _download_error(file_url: str, error: TransportError) -> ValueError:
-    return ValueError(f"Failed to download function code from {file_url} in 30 seconds: {error}")
+    # The URL is presigned: name it without its signature (the transport's error text already does).
+    return ValueError(f"Failed to download function code from {redact_url(file_url)} in 30 seconds: {error}")
 
 
 def _require_python_code(response: GetFunctionResponse) -> None:
@@ -625,7 +630,7 @@ class NotteFunction:
         try:
             code_content = get_text(file_url, timeout=self.client.DEFAULT_REQUEST_TIMEOUT_SECONDS)
         except TransportError as e:
-            raise _download_error(file_url, e)
+            raise _download_error(file_url, e) from e
 
         if final_path is None:
             return code_content
@@ -1002,7 +1007,7 @@ class AsyncNotteFunction:
         try:
             code_content = await aget_text(file_url, timeout=self.client.DEFAULT_REQUEST_TIMEOUT_SECONDS)
         except TransportError as e:
-            raise _download_error(file_url, e)
+            raise _download_error(file_url, e) from e
 
         if final_path is None:
             return code_content
