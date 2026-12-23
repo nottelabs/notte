@@ -394,16 +394,20 @@ def test_write_new_download_without_hard_links(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["kept.txt", "report (1).txt", "report.txt"]
 
 
-def test_numbered_download_name_that_cannot_fit_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # The extension alone leaves no room for a numbered name: the download
-    # fails with the action's own error, not an OS error.
-    taken = tmp_path / "taken.txt"
+@pytest.mark.parametrize("name", ["a." + "x" * 253, "." + "x" * 254, "a." + "é" * 126])
+def test_numbered_download_name_with_a_long_extension_fits(tmp_path: Path, name: str) -> None:
+    # The extension alone leaves no room for " (1)": the whole name is cut
+    # instead, so the download still saves under a name of at most 255 bytes.
+    taken = tmp_path / name
+    assert len(taken.name.encode()) <= 255
     _ = taken.write_bytes(b"keep")
-    monkeypatch.setattr("notte_browser.files._MAX_NAME_BYTES", len(" (1).txt"))
-    with pytest.raises(FailedToDownloadFileError):
-        _ = _write_new_download(taken, b"from page")
+
+    saved = _write_new_download(taken, b"from page")
+
     assert taken.read_bytes() == b"keep"
-    assert [p.name for p in tmp_path.iterdir()] == ["taken.txt"]
+    assert saved.read_bytes() == b"from page"
+    assert saved.name.endswith(" (1)")
+    assert len(saved.name.encode()) <= 255
 
 
 def test_without_hard_links_the_staged_copy_is_released_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

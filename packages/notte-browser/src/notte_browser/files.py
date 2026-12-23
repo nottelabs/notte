@@ -143,17 +143,21 @@ _MAX_DOWNLOAD_NAME_ATTEMPTS = 1000
 _MAX_NAME_BYTES = 255
 
 
-def _numbered_name(stem: str, suffix: str, number: int) -> str | None:
-    """`stem (number)suffix`, with the stem shortened so the name fits in `_MAX_NAME_BYTES`.
+def _numbered_name(stem: str, suffix: str, number: int) -> str:
+    """`stem (number)suffix`, shortened so the name fits in `_MAX_NAME_BYTES`.
 
-    None when even a one-byte stem cannot fit (an extension near the limit).
+    The stem is cut first, keeping the extension. When the extension alone
+    leaves no room, the whole name is cut and the number goes at its end.
+    Cuts fall on character boundaries.
     """
     tail = f" ({number}){suffix}"
     room = _MAX_NAME_BYTES - len(tail.encode())
-    if room < 1:
-        return None
-    short = stem.encode()[:room].decode(errors="ignore") or "_"
-    return f"{short}{tail}"
+    if room >= 1:
+        short = stem.encode()[:room].decode(errors="ignore") or "_"
+        return f"{short}{tail}"
+    number_tail = f" ({number})"
+    whole = f"{stem}{suffix}".encode()[: _MAX_NAME_BYTES - len(number_tail.encode())]
+    return f"{whole.decode(errors='ignore')}{number_tail}"
 
 
 def _write_new_download(file_path: Path, data: bytes) -> Path:
@@ -176,10 +180,7 @@ def _write_new_download(file_path: Path, data: bytes) -> Path:
         with os.fdopen(descriptor, "wb") as output:
             _ = output.write(data)
         for attempt in range(_MAX_DOWNLOAD_NAME_ATTEMPTS):
-            name = file_path.name if attempt == 0 else _numbered_name(stem, suffix, attempt)
-            if name is None:
-                raise FailedToDownloadFileError()
-            candidate = file_path.with_name(name)
+            candidate = file_path if attempt == 0 else file_path.with_name(_numbered_name(stem, suffix, attempt))
             if staged is not None:
                 try:
                     os.link(staged, candidate)
