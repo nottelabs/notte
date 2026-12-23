@@ -551,14 +551,30 @@ _PAINT_REACH_JS = r"""
     };
     const stretch = (reach, k) => (reach > 0 ? reach * k : 0);
     // How far, in viewport px, the pixels of `el` can be drawn from its layout box, `inner` being a reach in its own px.
-    const reachInViewport = (el, inner) => {
-        let reach = inner;
-        for (let node = el; node; node = flatParentOf(node)) {
-            const style = getComputedStyle(node);
-            reach = stretch(reach + paintReach(node, style), transformScale(node, style));
-            if (!(reach < Infinity)) return Infinity;
+    // Each element it is drawn in (itself included) adds its own reach and stretches everything below it by its
+    // transform. Per element, `scale` is the stretch from its coordinates to the viewport and `reach` what it and the
+    // elements above it add, kept for the read so each element's style is read once, however many fields it holds.
+    const chains = new Map();
+    const chainOf = (el) => {
+        const path = [];
+        let node = el;
+        while (node && !chains.has(node)) {
+            path.push(node);
+            node = flatParentOf(node);
         }
-        return reach;
+        let above = node ? chains.get(node) : { scale: 1, reach: 0 };
+        for (let i = path.length - 1; i >= 0; i--) {
+            const style = getComputedStyle(path[i]);
+            const scale = transformScale(path[i], style) * above.scale;
+            above = { scale, reach: stretch(paintReach(path[i], style), scale) + above.reach };
+            chains.set(path[i], above);
+        }
+        return above;
+    };
+    const reachInViewport = (el, inner) => {
+        const chain = chainOf(el);
+        const reach = stretch(inner, chain.scale) + chain.reach;
+        return reach < Infinity ? reach : Infinity;
     };
     // In an editor, the reach of its text and of its children, in its own px: nothing when it clips what it draws.
     // One budget of children read covers every editor of the read, so many editors cost no more than one large one;
@@ -1023,45 +1039,43 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
-# The box every pixel of an element is drawn in (`paintedBox`), relative to its own box: its overflowing text, the copies
-# its shadows, filters and reflections paint, and backdrops in front of it, or `[0, 0, 0, 0]` when that is its own box.
-# A frame element draws no text of its own. Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s
-# named controls shadow its own methods. This runs in the page's world, which can also break the prototypes: then the
-# element's own box is kept. An image the page draws from another element (`-moz-element()`) can show it anywhere.
-_PAINTED_BOX_JS = rf"""el => {{
+# The box every pixel of each element is drawn in (`paintedBox`), relative to its own box: its overflowing text, the
+# copies its shadows, filters and reflections paint, and backdrops in front of it, or `[0, 0, 0, 0]` when that is its own
+# box. A frame element draws no text of its own. One read measures every element of a frame, so the page is scanned
+# once. Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods.
+# This runs in the page's world, which can also break the prototypes: then each element's own box is kept. An image the
+# page draws from another element (`-moz-element()`) can show it anywhere.
+_PAINTED_BOXES_JS = rf"""targets => {{
     try {{
         {_NATIVE_DOM_JS}
-        const r = rectOf(el);
-        const own = [r.left, r.top, r.width, r.height];
         const elements = Array.from(Document.prototype.querySelectorAll.call(document, '*'));
+        let anywhere = false;
         for (const e of elements) {{
             const s = getComputedStyle(e);
             if (/element\(/i.test(`${{s.backgroundImage}} ${{s.borderImageSource}} ${{s.maskImage}}`)) {{
-                return [EVERYWHERE[0] - r.left, EVERYWHERE[1] - r.top, EVERYWHERE[2], EVERYWHERE[3]];
+                anywhere = true;
+                break;
             }}
         }}
-        const frame = el instanceof HTMLIFrameElement || el instanceof HTMLFrameElement;
-        const reach = frame ? reachInViewport(el, 0) : maskReach(el);
-        const box = paintedBox(el, frame ? own : textBox(el), reach, backdropsIn(elements));
-        if (box.every((v, i) => v === own[i])) return [0, 0, 0, 0];
-        return [box[0] - r.left, box[1] - r.top, box[2], box[3]];
+        const backdrops = anywhere ? null : backdropsIn(elements);
+        return targets.map((el) => {{
+            const r = rectOf(el);
+            const own = [r.left, r.top, r.width, r.height];
+            const frame = el instanceof HTMLIFrameElement || el instanceof HTMLFrameElement;
+            const reach = frame ? reachInViewport(el, 0) : maskReach(el);
+            const box = paintedBox(el, frame ? own : textBox(el), reach, backdrops);
+            if (box.every((v, i) => v === own[i])) return [0, 0, 0, 0];
+            return [box[0] - r.left, box[1] - r.top, box[2], box[3]];
+        }});
     }} catch (_e) {{
-        return [0, 0, 0, 0];
+        return targets.map(() => [0, 0, 0, 0]);
     }}
 }}"""
+_PAINTED_BOX_JS = f"el => ({_PAINTED_BOXES_JS})([el])[0]"
 
 
-async def _grow_to_text_extent(
-    handle: ElementHandle, x: float, y: float, width: float, height: float
-) -> tuple[float, float, float, float]:
-    """Grow an element's box (page coordinates) to every pixel the page draws of it: text it renders outside it
-    (`overflow: visible`) and the copies text shadows, filters and reflections paint (`_PAINTED_BOX_JS`).
-
-    The painted box is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
-    page can only change what that measurement reports, and the result is the union with the driver's box, so the
-    mask never shrinks below the element.
-    """
-    raw = cast(_JsonValue, await handle.evaluate(_PAINTED_BOX_JS))
+def _grown_box(raw: _JsonValue, x: float, y: float, width: float, height: float) -> tuple[float, float, float, float]:
+    """Union of a driver box (page coordinates) with a painted box measured relative to it (`_PAINTED_BOXES_JS`)."""
     if not isinstance(raw, list) or len(raw) != 4:
         raise Error("Malformed text extent while scanning for screenshot masking")
     dx, dy, text_width, text_height = (_finite_number(v) for v in raw)
@@ -1074,6 +1088,19 @@ async def _grow_to_text_extent(
     return left, top, right - left, bottom - top
 
 
+async def _grow_to_text_extent(
+    handle: ElementHandle, x: float, y: float, width: float, height: float
+) -> tuple[float, float, float, float]:
+    """Grow an element's box (page coordinates) to every pixel the page draws of it: text it renders outside it
+    (`overflow: visible`) and the copies text shadows, filters and reflections paint (`_PAINTED_BOXES_JS`).
+
+    The painted box is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
+    page can only change what that measurement reports, and the result is the union with the driver's box, so the
+    mask never shrinks below the element.
+    """
+    return _grown_box(cast(_JsonValue, await handle.evaluate(_PAINTED_BOX_JS)), x, y, width, height)
+
+
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
     """Trusted utility-world read for non-Chromium stock Playwright (e.g. Firefox without CDP).
 
@@ -1082,6 +1109,8 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
     """
     handles: list[ElementHandle] = []
     readings: list[_InputReading] = []
+    # (reading index, handle, driver box) of the elements whose painted box is measured, in one page-world read
+    grown: list[tuple[int, ElementHandle, tuple[float, float, float, float]]] = []
     try:
         handles = await frame.locator(_MASKABLE_SELECTOR).element_handles()
         for handle in handles:
@@ -1093,6 +1122,7 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 val = await handle.text_content() or ""
                 editable = True
             raw_box = await handle.bounding_box()
+            box: _MaskBox | None = None
             if raw_box is not None:
                 x = _finite_number(raw_box["x"])
                 y = _finite_number(raw_box["y"])
@@ -1101,11 +1131,18 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 if width < 0 or height < 0:
                     raise Error("Negative input dimensions while scanning for screenshot masking")
                 if editable or (width > 0 and height > 0):
-                    x, y, width, height = await _grow_to_text_extent(handle, x, y, width, height)
-                box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
-            else:
-                box = None
+                    grown.append((len(readings), handle, (x, y, width, height)))
             readings.append((val, box))
+        if grown:
+            raw = cast(_JsonValue, await frame.evaluate(_PAINTED_BOXES_JS, [handle for _, handle, _ in grown]))
+            if not isinstance(raw, list) or len(raw) != len(grown):
+                raise Error("Malformed text extents while scanning for screenshot masking")
+            for (i, _, driver_box), painted in zip(grown, raw):
+                x, y, width, height = _grown_box(painted, *driver_box)
+                readings[i] = (
+                    readings[i][0],
+                    _canonical_box(x, y, width, height) if width > 0 and height > 0 else None,
+                )
         return readings
     finally:
         for handle in handles:
