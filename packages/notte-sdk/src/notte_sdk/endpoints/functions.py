@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shlex
 from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, ClassVar, Self, Unpack, final, overload
 
@@ -318,20 +319,21 @@ class _RunEvents:
 
 
 def _curl(path: str, token: str, function_id: str, variables: dict[str, Any]) -> str:
-    variables_str = json.dumps(variables, indent=4)
-    # Indent the variables JSON to align with the surrounding structure (skip first line)
-    lines = variables_str.split("\n")
-    indented_lines = [lines[0]] + ["    " + line for line in lines[1:]]
-    indented_variables = "\n".join(indented_lines)
-    return f"""curl --location '{path}' \\
---header 'x-notte-api-key: {token}' \\
---header 'Content-Type: application/json' \\
---header 'Authorization: Bearer {token}' \\
---data '{{
-    "function_id": "{function_id}",
-    "variables": {indented_variables}
-}}'
-"""
+    """A POSIX shell command that starts a run of the function with `variables`.
+
+    The body is encoded as one JSON document and every argument is shell-quoted, so a quote,
+    `$(...)`, a backtick or a newline in a variable, the function ID, the token or the URL
+    stays inside its own argument.
+    """
+    body = json.dumps({"function_id": function_id, "variables": variables}, indent=4)
+    arguments = [
+        ("--location", path),
+        ("--header", f"x-notte-api-key: {token}"),
+        ("--header", "Content-Type: application/json"),
+        ("--header", f"Authorization: Bearer {token}"),
+        ("--data", body),
+    ]
+    return "curl " + " \\\n".join(f"{flag} {shlex.quote(value)}" for flag, value in arguments) + "\n"
 
 
 @final

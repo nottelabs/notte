@@ -1,4 +1,4 @@
-curl --location 'https://api.notte.cc/functions/function_abc123/runs/start' \
+curl --location https://api.notte.cc/functions/function_abc123/runs/start \
 --header 'x-notte-api-key: YOUR_API_KEY' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer YOUR_API_KEY' \
