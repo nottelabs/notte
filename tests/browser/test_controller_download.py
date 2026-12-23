@@ -4,6 +4,7 @@ from typing import IO, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from notte_browser import files as browser_files
 from notte_browser.driver import CDPSession, Frame, Locator
 from notte_browser.errors import FailedToDownloadFileError
 from notte_browser.files import (
@@ -391,3 +392,39 @@ def test_write_new_download_without_hard_links(
     assert saved.read_bytes() == b"from page"
     assert (tmp_path / "kept.txt").read_bytes() == b"keep"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["kept.txt", "report (1).txt", "report.txt"]
+
+
+def test_numbered_download_name_that_cannot_fit_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The extension alone leaves no room for a numbered name: the download
+    # fails with the action's own error, not an OS error.
+    taken = tmp_path / "taken.txt"
+    _ = taken.write_bytes(b"keep")
+    monkeypatch.setattr("notte_browser.files._MAX_NAME_BYTES", len(" (1).txt"))
+    with pytest.raises(FailedToDownloadFileError):
+        _ = _write_new_download(taken, b"from page")
+    assert taken.read_bytes() == b"keep"
+    assert [p.name for p in tmp_path.iterdir()] == ["taken.txt"]
+
+
+def test_without_hard_links_the_staged_copy_is_released_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Where hard links fail, the staged copy is gone before the in-place write,
+    # so the bytes are never on disk twice.
+    def no_link(src: object, dst: object) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    def staged_files() -> list[str]:
+        return [p.name for p in tmp_path.iterdir() if p.name.startswith(".notte-download-")]
+
+    seen: list[list[str]] = []
+    real_create = browser_files._create_exclusive
+
+    def create(candidate: Path, data: bytes) -> bool:
+        seen.append(staged_files())
+        return real_create(candidate, data)
+
+    monkeypatch.setattr("notte_browser.files.os.link", no_link)
+    monkeypatch.setattr("notte_browser.files._create_exclusive", create)
+    saved = _write_new_download(tmp_path / "report.txt", b"from page")
+    assert saved.read_bytes() == b"from page"
+    assert seen == [[]]
+    assert staged_files() == []

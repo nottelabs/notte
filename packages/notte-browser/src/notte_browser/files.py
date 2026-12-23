@@ -143,11 +143,16 @@ _MAX_DOWNLOAD_NAME_ATTEMPTS = 1000
 _MAX_NAME_BYTES = 255
 
 
-def _numbered_name(stem: str, suffix: str, number: int) -> str:
-    """`stem (number)suffix`, with the stem shortened so the name fits in `_MAX_NAME_BYTES`."""
+def _numbered_name(stem: str, suffix: str, number: int) -> str | None:
+    """`stem (number)suffix`, with the stem shortened so the name fits in `_MAX_NAME_BYTES`.
+
+    None when even a one-byte stem cannot fit (an extension near the limit).
+    """
     tail = f" ({number}){suffix}"
-    room = max(_MAX_NAME_BYTES - len(tail.encode()), 1)
-    short = stem.encode()[:room].decode(errors="ignore")
+    room = _MAX_NAME_BYTES - len(tail.encode())
+    if room < 1:
+        return None
+    short = stem.encode()[:room].decode(errors="ignore") or "_"
     return f"{short}{tail}"
 
 
@@ -161,27 +166,37 @@ def _write_new_download(file_path: Path, data: bytes) -> Path:
     The bytes are written to a private temporary file first and published with
     a hard link, which fails if the name exists and does not follow a symlink.
     A failed write therefore never touches the published name. Where hard links
-    are unavailable, the name is created with O_EXCL and written in place.
+    are unavailable, the staged copy is removed and the name is created with
+    O_EXCL and written in place.
     """
     stem, suffix = file_path.stem, file_path.suffix
     descriptor, staged_name = tempfile.mkstemp(dir=file_path.parent, prefix=".notte-download-")
-    staged = Path(staged_name)
+    staged: Path | None = Path(staged_name)
     try:
         with os.fdopen(descriptor, "wb") as output:
             _ = output.write(data)
         for attempt in range(_MAX_DOWNLOAD_NAME_ATTEMPTS):
-            candidate = file_path if attempt == 0 else file_path.with_name(_numbered_name(stem, suffix, attempt))
-            try:
-                os.link(staged, candidate)
-            except FileExistsError:
-                continue
-            except OSError:
-                if _create_exclusive(candidate, data):
+            name = file_path.name if attempt == 0 else _numbered_name(stem, suffix, attempt)
+            if name is None:
+                raise FailedToDownloadFileError()
+            candidate = file_path.with_name(name)
+            if staged is not None:
+                try:
+                    os.link(staged, candidate)
+                except FileExistsError:
+                    continue
+                except OSError:
+                    # No hard links here: drop the staged copy, so the bytes
+                    # are on disk once, and write each candidate in place.
+                    staged.unlink(missing_ok=True)
+                    staged = None
+                else:
                     return candidate
-                continue
-            return candidate
+            if _create_exclusive(candidate, data):
+                return candidate
     finally:
-        staged.unlink(missing_ok=True)
+        if staged is not None:
+            staged.unlink(missing_ok=True)
     raise FailedToDownloadFileError()
 
 
