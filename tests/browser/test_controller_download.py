@@ -1,5 +1,6 @@
+import os
 from pathlib import Path
-from typing import cast
+from typing import IO, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -323,3 +324,70 @@ def test_numbered_download_name_fits_the_name_limit(tmp_path: Path, stem: str) -
     assert saved.read_bytes() == b"from page"
     assert saved.name.endswith(" (1).csv")
     assert len(saved.name.encode()) <= 255
+
+
+def test_failed_download_write_never_removes_a_replacement(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A write fails, and another writer puts its own file at the name while the
+    # failure is cleaned up (here, just after the cleanup looks at the name).
+    # That file is kept: the bytes are written before the name is claimed, so
+    # the cleanup never removes the name.
+    candidate = tmp_path / "report.pdf"
+    other = tmp_path / "other.part"
+    _ = other.write_bytes(b"other writer")
+    real_fdopen, real_open, real_lstat = os.fdopen, open, os.lstat
+    placed: list[bool] = []
+
+    class FullDisk:
+        def __init__(self, file: IO[bytes]) -> None:
+            self.file: IO[bytes] = file
+
+        def __enter__(self) -> "FullDisk":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self.file.close()
+
+        def fileno(self) -> int:
+            return self.file.fileno()
+
+        def write(self, data: bytes) -> int:
+            raise OSError(28, "No space left on device")
+
+    def lstat_then_replace(path: str | os.PathLike[str]) -> os.stat_result:
+        result = real_lstat(path)
+        if Path(path) == candidate and not placed:
+            _ = other.replace(candidate)
+            placed.append(True)
+        return result
+
+    monkeypatch.setattr("notte_browser.files.os.fdopen", lambda fd, mode: FullDisk(real_fdopen(fd, mode)))
+    monkeypatch.setattr("notte_browser.files.open", lambda path, mode: FullDisk(real_open(path, mode)), raising=False)
+    monkeypatch.setattr("notte_browser.files.os.lstat", lstat_then_replace)
+    with pytest.raises(OSError, match="No space left"):
+        _ = _write_new_download(candidate, b"from page")
+    if placed:
+        assert candidate.read_bytes() == b"other writer"
+    else:
+        assert not candidate.exists()
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".notte-download-")]
+
+
+@pytest.mark.parametrize("hard_links", [True, False])
+def test_write_new_download_without_hard_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hard_links: bool
+) -> None:
+    if not hard_links:
+
+        def no_link(src: object, dst: object) -> None:
+            raise PermissionError(1, "Operation not permitted")
+
+        monkeypatch.setattr("notte_browser.files.os.link", no_link)
+    _ = (tmp_path / "kept.txt").write_bytes(b"keep")
+    (tmp_path / "report.txt").symlink_to(tmp_path / "kept.txt")
+
+    saved = _write_new_download(tmp_path / "report.txt", b"from page")
+
+    assert saved == tmp_path / "report (1).txt"
+    assert saved.read_bytes() == b"from page"
+    assert (tmp_path / "kept.txt").read_bytes() == b"keep"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["kept.txt", "report (1).txt", "report.txt"]

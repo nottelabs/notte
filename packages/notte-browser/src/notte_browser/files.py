@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import tempfile
 import traceback
 from collections.abc import Callable
 from pathlib import Path
@@ -156,32 +157,59 @@ def _write_new_download(file_path: Path, data: bytes) -> Path:
     The page chooses the name, so an entry that already has it, a symlink
     included, is never replaced or written through: like a browser, the
     download is saved as `name (1).ext`, `name (2).ext` and so on instead.
-    Each name is created with O_EXCL, which also refuses a symlink, so an entry
-    created at the same moment is never replaced either.
+
+    The bytes are written to a private temporary file first and published with
+    a hard link, which fails if the name exists and does not follow a symlink.
+    A failed write therefore never touches the published name. Where hard links
+    are unavailable, the name is created with O_EXCL and written in place.
     """
     stem, suffix = file_path.stem, file_path.suffix
-    for attempt in range(_MAX_DOWNLOAD_NAME_ATTEMPTS):
-        candidate = file_path if attempt == 0 else file_path.with_name(_numbered_name(stem, suffix, attempt))
-        try:
-            output = open(candidate, "xb")  # noqa: SIM115 - closed below, removed on failure
-        except FileExistsError:
-            continue
-        created = os.fstat(output.fileno())
-        try:
-            with output:
-                _ = output.write(data)
-        except BaseException:
-            # Remove only the file this call created, not one put there since.
+    descriptor, staged_name = tempfile.mkstemp(dir=file_path.parent, prefix=".notte-download-")
+    staged = Path(staged_name)
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            _ = output.write(data)
+        for attempt in range(_MAX_DOWNLOAD_NAME_ATTEMPTS):
+            candidate = file_path if attempt == 0 else file_path.with_name(_numbered_name(stem, suffix, attempt))
             try:
-                current = os.lstat(candidate)
-            except FileNotFoundError:
-                pass
-            else:
-                if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
-                    candidate.unlink()
-            raise
-        return candidate
+                os.link(staged, candidate)
+            except FileExistsError:
+                continue
+            except OSError:
+                if _create_exclusive(candidate, data):
+                    return candidate
+                continue
+            return candidate
+    finally:
+        staged.unlink(missing_ok=True)
     raise FailedToDownloadFileError()
+
+
+def _create_exclusive(candidate: Path, data: bytes) -> bool:
+    """Create `candidate` with O_EXCL and write `data`; False if the name is taken.
+
+    Used only where hard links are unavailable. A failed write removes the file
+    it created unless another writer has replaced it since; the check and the
+    removal are separate steps, so that is narrowed, not ruled out.
+    """
+    try:
+        output = open(candidate, "xb")  # noqa: SIM115 - closed below, removed on failure
+    except FileExistsError:
+        return False
+    created = os.fstat(output.fileno())
+    try:
+        with output:
+            _ = output.write(data)
+    except BaseException:
+        try:
+            current = os.lstat(candidate)
+        except FileNotFoundError:
+            pass
+        else:
+            if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+                candidate.unlink()
+        raise
+    return True
 
 
 async def _evaluate_blob_expression(
