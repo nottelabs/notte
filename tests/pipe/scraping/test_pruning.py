@@ -257,6 +257,21 @@ def test_unmask_pydantic_list() -> None:
     assert result.items[0].description == "A test model"
 
 
+def test_unmask_pydantic_keeps_backslashes_and_quotes_of_urls() -> None:
+    link = r'https://example.com/?q=\new "A title"'
+    image = r"https://example.com/i.png?q=\x"
+    masked_doc = MaskedDocument(content="test", links={"link1": link}, images={"img1.png": image})
+    model = _TestModel(
+        title="Test", description="[a](link1) ![b](img1.png)", image_url="img1.png", link_url="link1", nested=None
+    )
+
+    result = unmask_pydantic(masked_doc, model)
+
+    assert result.description == f"[a]({link}) ![b]({image})"
+    assert result.image_url == image
+    assert result.link_url == link
+
+
 def test_mask_same_link_twice() -> None:
     """Test masking a link that appears twice in the content."""
     content = """

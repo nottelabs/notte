@@ -1,4 +1,5 @@
 import functools
+import json
 import re
 from typing import Any, Callable, TypeVar, cast
 
@@ -14,9 +15,6 @@ class MaskedDocument(BaseModel):
     content: str
     links: dict[str, str]
     images: dict[str, str]
-
-    def with_content(self, content: str) -> "MaskedDocument":
-        return MaskedDocument(content=content, links=self.links, images=self.images)
 
 
 def compose(*functions: Callable[[T], T]) -> Callable[[T], T]:
@@ -137,7 +135,12 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
     Unmask the links and images from the document using pydantic.
     """
     # Step 1: first try to unmask the JSON string
-    json_document = document.with_content(data.model_dump_json(by_alias=True))
+    # The URLs go inside JSON strings there, so their quotes and backslashes have to be escaped
+    json_document = MaskedDocument(
+        content=data.model_dump_json(by_alias=True),
+        links={name: json.dumps(url)[1:-1] for name, url in document.links.items()},
+        images={name: json.dumps(url)[1:-1] for name, url in document.images.items()},
+    )
     try:
         unmasked = unmask_markdown(json_document)
         data = data.__class__.model_validate_json(unmasked)
