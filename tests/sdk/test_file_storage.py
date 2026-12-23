@@ -1,6 +1,7 @@
 import os
 import stat
 from pathlib import Path
+from typing import IO
 from unittest.mock import Mock, patch
 
 import pytest
@@ -10,6 +11,9 @@ from notte_sdk.errors import NotteAPIError
 from notte_sdk.types import FileSource, SessionFile, SessionFilesPage
 
 from tests.sdk.test_generated_endpoints import fake
+
+# A path argument, as os.link takes it.
+StrPath = str | os.PathLike[str]
 
 
 @pytest.fixture
@@ -141,8 +145,8 @@ def test_download_never_replaces_a_file_created_during_the_transfer(
     # download is placed: that file is kept and the download is refused.
     checked = files_module._download_destination
 
-    def check_then_race(*args: object, **kwargs: object) -> Path:
-        destination = checked(*args, **kwargs)  # pyright: ignore[reportArgumentType]
+    def check_then_race(metadata: SessionFile, file_id: str, local_dir: str, force: bool) -> Path:
+        destination = checked(metadata, file_id, local_dir, force)
         _ = destination.write_text("written meanwhile")
         return destination
 
@@ -162,7 +166,7 @@ def test_place_download_never_replaces_or_follows(
 ) -> None:
     if not hard_links:
         # A file system without hard links (FAT, exFAT, some network shares).
-        def no_link(src: object, dst: object) -> None:
+        def no_link(src: StrPath, dst: StrPath) -> None:
             raise PermissionError(1, "Operation not permitted")
 
         monkeypatch.setattr(files_module.os, "link", no_link)
@@ -200,7 +204,7 @@ def test_place_download_never_replaces_or_follows(
 
 
 def _without_hard_links(monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_link(src: object, dst: object) -> None:
+    def no_link(src: StrPath, dst: StrPath) -> None:
         raise PermissionError(1, "Operation not permitted")
 
     monkeypatch.setattr(files_module.os, "link", no_link)
@@ -229,7 +233,7 @@ def test_failed_copy_keeps_a_download_placed_meanwhile(tmp_path: Path, monkeypat
     other = tmp_path / ".other.part"
     _ = other.write_bytes(b"other download")
 
-    def copy_then_fail(source: object, output: object) -> None:
+    def copy_then_fail(source: IO[bytes], output: IO[bytes]) -> None:
         _ = other.replace(destination)
         raise OSError(28, "No space left on device")
 
@@ -245,7 +249,7 @@ def test_failed_copy_keeps_a_download_placed_meanwhile(tmp_path: Path, monkeypat
 def test_failed_copy_removes_its_own_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _without_hard_links(monkeypatch)
 
-    def fail(source: object, output: object) -> None:
+    def fail(source: IO[bytes], output: IO[bytes]) -> None:
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(files_module.shutil, "copyfileobj", fail)

@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from types import TracebackType
 from typing import IO, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -345,7 +346,12 @@ def test_failed_download_write_never_removes_a_replacement(tmp_path: Path, monke
         def __enter__(self) -> "FullDisk":
             return self
 
-        def __exit__(self, *exc: object) -> None:
+        def __exit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            traceback: TracebackType | None,
+        ) -> None:
             self.file.close()
 
         def fileno(self) -> int:
@@ -379,7 +385,7 @@ def test_write_new_download_without_hard_links(
 ) -> None:
     if not hard_links:
 
-        def no_link(src: object, dst: object) -> None:
+        def no_link(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
             raise PermissionError(1, "Operation not permitted")
 
         monkeypatch.setattr("notte_browser.files.os.link", no_link)
@@ -413,7 +419,7 @@ def test_numbered_download_name_with_a_long_extension_fits(tmp_path: Path, name:
 def test_without_hard_links_the_staged_copy_is_released_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Where hard links fail, the staged copy is gone before the in-place write,
     # so the bytes are never on disk twice.
-    def no_link(src: object, dst: object) -> None:
+    def no_link(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
         raise PermissionError(1, "Operation not permitted")
 
     def staged_files() -> list[str]:
