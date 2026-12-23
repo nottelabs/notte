@@ -24,16 +24,24 @@ def compose(*functions: Callable[[T], T]) -> Callable[[T], T]:
     return functools.reduce(lambda f, g: lambda x: g(f(x)), functions)
 
 
+# A URL, with an optional title, can hold pairs of parentheses (`/wiki/Mercury_(planet)`); anything else ends at the
+# first `)`
+_URL_PATTERN: str = r'([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?|[^)]*?)'
+
 # TODO: think about using markdown-it to handle nested images
 # First handle images - using non-greedy match for content between parentheses
-IMAGE_PATTERN: str = r"!\[([^\]]*)\]\s*\(([^)]*?)\)"
+IMAGE_PATTERN: str = rf"!\[([^\]]*)\]\s*\({_URL_PATTERN}\)"
 
 # Then handle links - using a pattern that can contain nested images
-LINK_PATTERN: str = r"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\s*\(([^)]*?)\)"
+LINK_PATTERN: str = rf"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\s*\({_URL_PATTERN}\)"
+
+# html2text escapes these characters in URLs
+_ESCAPED_CHARACTER = re.compile(r"\\([\\\[\]()])")
 
 
 def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
     alt_text, url = match.groups()
+    url = _ESCAPED_CHARACTER.sub(r"\1", url)
     # Skip empty URLs
     if not url.strip():
         return f"![{alt_text}]()"
@@ -49,6 +57,7 @@ def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
 
 def _mask_link(match: re.Match[str], links: dict[str, str]) -> str:
     text, url = match.groups()
+    url = _ESCAPED_CHARACTER.sub(r"\1", url)
     # Skip if the URL is already a placeholder reference
     if url.startswith("img"):
         return match.group(0)
