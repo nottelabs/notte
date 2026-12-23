@@ -197,3 +197,24 @@ async def test_screenshot_mask_covers_everything_past_the_backdrop_budget(monkey
             assert all(r > 200 and b > 200 and g < 60 for r, g, b in pixels)
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_covers_everything_past_the_highlight_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    # past `MAX_HIGHLIGHTS` custom highlights an editor's text is taken to reach anywhere, not read once per highlight
+    highlights = (
+        "<script>const r = document.createRange(); r.selectNodeContents(document.getElementById('f'));"
+        + " for (let i = 0; i < 500; i++) CSS.highlights.set(`h${i}`, new Highlight(r));</script>"
+    )
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+            await page.set_content(_page(EDITOR.format(style="") + highlights))
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            with Image.open(BytesIO(shot)) as img:
+                pixels = list(img.convert("RGB").getdata())
+            assert all(r > 200 and b > 200 and g < 60 for r, g, b in pixels)
+        finally:
+            await browser.close()

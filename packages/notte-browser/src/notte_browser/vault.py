@@ -491,12 +491,20 @@ _PAINT_REACH_JS = r"""
     };
     const paintReach = (el, style) => filterReach(style.filter) + reflectReach(el, style);
     const TEXT_PSEUDOS = ['::first-line', '::first-letter', '::selection', '::target-text', '::spelling-error', '::grammar-error'];
+    // A page registers its own custom highlights: past `MAX_HIGHLIGHTS` of them, text is not read once per highlight
+    // but taken to reach anywhere.
+    const MAX_HIGHLIGHTS = 16;
+    let tooManyHighlights = false;
     try {
         if (typeof CSS !== 'undefined' && CSS.highlights) {
-            for (const name of CSS.highlights.keys()) TEXT_PSEUDOS.push(`::highlight(${CSS.escape(name)})`);
+            if (CSS.highlights.size > MAX_HIGHLIGHTS) tooManyHighlights = true;
+            else for (const name of CSS.highlights.keys()) TEXT_PSEUDOS.push(`::highlight(${CSS.escape(name)})`);
         }
-    } catch (_e) {}
+    } catch (_e) {
+        tooManyHighlights = true;
+    }
     const textReach = (el, style) => {
+        if (tooManyHighlights) return Infinity;
         let reach = pxSum(style.textShadow) + pxSum(style.webkitTextStrokeWidth);
         for (const pseudo of TEXT_PSEUDOS) {
             let s;
