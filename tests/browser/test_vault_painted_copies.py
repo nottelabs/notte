@@ -131,6 +131,8 @@ FIELD_BOX_JS = """() => {
 }"""
 # A form field clips its text and its text shadows to its box: these draw no copy outside it.
 CLIPPED_BY_THE_FIELD = {"input text-shadow", "textarea text-shadow"}
+# Pseudo-element text shadows: not every platform paints them, so their copy may be missing from the raw screenshot.
+PAINTED_ON_SOME_PLATFORMS = {"first-line text-shadow", "selection text-shadow"}
 
 
 def _page(body: str) -> str:
@@ -142,16 +144,20 @@ async def _leaks(
 ) -> dict[str, int]:
     """The variants whose masked screenshot still shows green pixels, with their count."""
     leaks: dict[str, int] = {}
+    no_copy: set[str] = set()
     for name, body in VARIANTS.items():
         await set_content(_page(body))
         raw = await page.screenshot(type="png")
-        # each variant paints a copy of the secret outside the field's box (the box alone would leave it), except the
-        # fields that clip their own shadows, kept to show the mask still covers them
         own = cast(tuple[int, int, int, int], tuple(await page.evaluate(FIELD_BOX_JS)))
-        assert (_green(raw, outside=own) > 0) != (name in CLIPPED_BY_THE_FIELD), name
+        if _green(raw, outside=own) == 0:
+            no_copy.add(name)
         shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
         if green := _green(shot):
             leaks[name] = green
+    # each variant paints a copy of the secret outside the field's box (the box alone would leave it), except the
+    # fields that clip their own shadows, kept to show the mask still covers them, and pseudo-element shadows, which
+    # some platforms do not paint (headless Chromium on Linux draws no `::first-line` text shadow)
+    assert CLIPPED_BY_THE_FIELD <= no_copy <= CLIPPED_BY_THE_FIELD | PAINTED_ON_SOME_PLATFORMS, no_copy
     return leaks
 
 
