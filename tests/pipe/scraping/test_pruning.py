@@ -359,6 +359,17 @@ def test_urls_with_parentheses_are_masked_whole(to_markdown: Callable[[str], str
     assert " ".join(unmask_markdown(masked).split()) == f"[Mercury]({page}) (planet) ![Photo]({image})"
 
 
+@pytest.mark.parametrize("to_markdown", [html2text.html2text, markdownify], ids=["html2text", "markdownify"])
+def test_backslashes_of_the_page_stay_in_urls(to_markdown: Callable[[str], str]) -> None:
+    page = r"https://example.com/?q=\[x]"
+    image = r"https://example.com/i.png?q=\[x]"
+
+    masked = mask_markdown(to_markdown(f'<p><a href="{page}">a</a> <img src="{image}" alt="b"></p>'))
+
+    assert masked.links == {"link1": page}
+    assert masked.images == {"img1.png": image}
+
+
 def test_url_with_unpaired_parenthesis_ends_at_the_first_closing_one() -> None:
     masked = mask_markdown("[a](https://example.com/(a) and [b](https://example.com/b) (c))")
 

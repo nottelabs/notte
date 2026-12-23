@@ -35,13 +35,19 @@ IMAGE_PATTERN: str = rf"!\[([^\]]*)\]\s*\({_URL_PATTERN}\)"
 # Then handle links - using a pattern that can contain nested images
 LINK_PATTERN: str = rf"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\s*\({_URL_PATTERN}\)"
 
-# html2text escapes these characters in URLs
+# html2text escapes every one of these characters in a URL. markdownify escapes none, so a URL that also holds an
+# unescaped one keeps its backslashes
 _ESCAPED_CHARACTER = re.compile(r"\\([\\\[\]()])")
+_ESCAPED_URL = re.compile(r"(?:[^\\\[\]()]|\\[\\\[\]()])*")
+
+
+def _unescape_url(url: str) -> str:
+    return _ESCAPED_CHARACTER.sub(r"\1", url) if _ESCAPED_URL.fullmatch(url) else url
 
 
 def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
     alt_text, url = match.groups()
-    url = _ESCAPED_CHARACTER.sub(r"\1", url)
+    url = _unescape_url(url)
     # Skip empty URLs
     if not url.strip():
         return f"![{alt_text}]()"
@@ -57,7 +63,7 @@ def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
 
 def _mask_link(match: re.Match[str], links: dict[str, str]) -> str:
     text, url = match.groups()
-    url = _ESCAPED_CHARACTER.sub(r"\1", url)
+    url = _unescape_url(url)
     # Skip if the URL is already a placeholder reference
     if url.startswith("img"):
         return match.group(0)
