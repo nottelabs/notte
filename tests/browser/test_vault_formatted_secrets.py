@@ -400,7 +400,7 @@ async def test_text_extent_of_a_scrolled_editor_stays_in_its_box() -> None:
 @pytest.mark.asyncio
 async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> None:
     # the Firefox utility path measures editable elements in the page's world: a form's named controls shadow its
-    # methods there, and a page that breaks the prototypes leaves the element's own box
+    # methods there, and a page that breaks the prototypes gets a mask over everything
     content = f"""<html><body style="margin:0">
     <form id="f" contenteditable="true" style="width:20px;height:30px;white-space:nowrap;font-size:40px;line-height:30px">
       {NOTE}<input name="getBoundingClientRect" style="width:10px"><input name="firstElementChild" style="width:10px">
@@ -419,8 +419,8 @@ async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> Non
             _ = await page.evaluate(
                 "() => { Range.prototype.getBoundingClientRect = () => { throw new Error('no'); }; }"
             )
-            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
-            assert grown == (box["x"], box["y"], box["width"], box["height"])
+            x, y, width, height = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
+            assert x < -1e6 and y < -1e6 and width > 1e7 and height > 1e7
         finally:
             await browser.close()
 

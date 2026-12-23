@@ -57,6 +57,15 @@ VARIANTS: dict[str, str] = {
     "ancestor reflection": _in(
         "position:absolute;left:0;top:0;width:300px;height:80px;-webkit-box-reflect:right 300px", INPUT.format(style="")
     ),
+    "percentage reflection": INPUT.format(style="-webkit-box-reflect:below 2000%"),
+    "reflection of overflowing content": '<div style="position:absolute;left:20px;top:300px;width:1px;height:1px;'
+    + '-webkit-box-reflect:below 0">'
+    + f'<input value="{NOTE}" style="position:absolute;left:0;top:100px;width:220px;height:30px;border:0;'
+    + f'background:transparent;color:{GREEN}"></div>',
+    "blurred text-shadow": EDITOR.format(style=f"text-shadow:{GREEN} 0 0 60px;font-size:40px;white-space:nowrap"),
+    "slotted editor text": f'<div id="f" contenteditable="true" style="{_BOX}">{NOTE}</div><script>'
+    + 'document.getElementById("f").attachShadow({ mode: "open" }).innerHTML ='
+    + f" '<div style=\"{DROP}\"><slot></slot></div>';</script>",
     "svg filter": OFFSET_FILTER + _in("filter:url(#o)", INPUT.format(style="")),
     "scaled text-shadow": _in(
         "transform:scale(1, 4);transform-origin:0 0", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")

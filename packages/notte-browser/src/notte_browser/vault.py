@@ -454,8 +454,27 @@ _VISIBLE_TEXT_EXTENT_JS = (
 # behind it (`backdrop-filter`) can draw a field's pixels under it elsewhere in its own box, so a mask it overlaps grows
 # by its spread, or to its box when it cannot bound it. Over-estimates are fine: they only mask more.
 _PAINT_REACH_JS = r"""
-    const offsetWidthOf = nativeGetter(HTMLElement.prototype, 'offsetWidth');
-    const offsetHeightOf = nativeGetter(HTMLElement.prototype, 'offsetHeight');
+    // An element's children in its light DOM, then in its open shadow root.
+    const elementChildrenOf = (node) => {
+        const children = [];
+        for (let c = firstElementChildOf(node); c; c = nextElementSiblingOf(c)) children.push(c);
+        const shadow = shadowRootOf(node);
+        if (shadow) for (let c = fragmentFirstElementChildOf(shadow); c; c = nextElementSiblingOf(c)) children.push(c);
+        return children;
+    };
+    // Every element of the document, open shadow roots included.
+    const allElements = () => {
+        const out = [];
+        const root = documentElementOf(document);
+        const stack = root ? [root] : [];
+        while (stack.length > 0) {
+            const el = stack.pop();
+            out.push(el);
+            const children = elementChildrenOf(el);
+            for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+        }
+        return out;
+    };
     const assignedSlotOf = nativeGetter(Element.prototype, 'assignedSlot');
     const shadowHostOf = nativeGetter(ShadowRoot.prototype, 'host');
     const flatParentOf = (el) => {
@@ -481,13 +500,11 @@ _PAINT_REACH_JS = r"""
         });
         return rest.trim() ? Infinity : reach;
     };
-    const reflectReach = (el, style) => {
+    // A reflection mirrors everything the element draws, content overflowing its box included, by an offset that can
+    // be a percentage of its box: its reach is not bounded by the element's box.
+    const reflectReach = (_el, style) => {
         const reflect = style.webkitBoxReflect;
-        if (!reflect || reflect === 'none') return 0;
-        const r = rectOf(el);
-        const width = el instanceof HTMLElement ? offsetWidthOf(el) : r.width;
-        const height = el instanceof HTMLElement ? offsetHeightOf(el) : r.height;
-        return 2 * (width + height) + pxSum(reflect);
+        return !reflect || reflect === 'none' ? 0 : Infinity;
     };
     const paintReach = (el, style) => filterReach(style.filter) + reflectReach(el, style);
     const TEXT_PSEUDOS = ['::first-line', '::first-letter', '::selection', '::target-text', '::spelling-error', '::grammar-error'];
@@ -505,7 +522,8 @@ _PAINT_REACH_JS = r"""
     }
     const textReach = (el, style) => {
         if (tooManyHighlights) return Infinity;
-        let reach = pxSum(style.textShadow) + pxSum(style.webkitTextStrokeWidth);
+        // a blurred shadow's rasterized tail reaches past its blur radius: every length is counted twice
+        let reach = 2 * pxSum(style.textShadow) + pxSum(style.webkitTextStrokeWidth);
         for (const pseudo of TEXT_PSEUDOS) {
             let s;
             try {
@@ -513,7 +531,7 @@ _PAINT_REACH_JS = r"""
             } catch (_e) {
                 return Infinity;
             }
-            reach = Math.max(reach, pxSum(s.textShadow) + pxSum(s.webkitTextStrokeWidth));
+            reach = Math.max(reach, 2 * pxSum(s.textShadow) + pxSum(s.webkitTextStrokeWidth));
         }
         return reach;
     };
@@ -596,7 +614,8 @@ _PAINT_REACH_JS = r"""
         const stack = [[el, 1]];
         while (stack.length > 0) {
             const [node, k] = stack.pop();
-            for (let c = firstElementChildOf(node); c; c = nextElementSiblingOf(c)) {
+            // an open shadow root's elements draw the slotted text, so their filters apply to it
+            for (const c of elementChildrenOf(node)) {
                 if (++editorNodesRead > MAX_EDITOR_NODES) return Infinity;
                 const s = getComputedStyle(c);
                 const kc = k * transformScale(c, s);
@@ -1074,7 +1093,7 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
 _PAINTED_BOXES_JS = rf"""targets => {{
     try {{
         {_NATIVE_DOM_JS}
-        const elements = Array.from(Document.prototype.querySelectorAll.call(document, '*'));
+        const elements = allElements();
         let anywhere = false;
         for (const e of elements) {{
             const s = getComputedStyle(e);
@@ -1094,15 +1113,24 @@ _PAINTED_BOXES_JS = rf"""targets => {{
             return [box[0] - r.left, box[1] - r.top, box[2], box[3]];
         }});
     }} catch (_e) {{
-        return targets.map(() => [0, 0, 0, 0]);
+        // the page broke a read: its pixels can be anywhere
+        return targets.map((el) => {{
+            try {{
+                const r = Element.prototype.getBoundingClientRect.call(el);
+                return [-1e7 - r.left, -1e7 - r.top, 3e7, 3e7];
+            }} catch (_e2) {{
+                return [-2e7, -2e7, 6e7, 6e7];
+            }}
+        }});
     }}
 }}"""
 # `(box, painted box)` of each frame element of the page, measured in one page-world read (Firefox).
 _PAGE_FRAME_MASKS_JS = f"""() => {{
-    const frames = Array.from(Document.prototype.querySelectorAll.call(document, 'iframe, frame'));
+    {_NATIVE_DOM_JS}
+    const frames = allElements().filter((el) => matches(el, 'iframe, frame'));
     const painted = ({_PAINTED_BOXES_JS})(frames);
     return frames.map((f, i) => {{
-        const r = Element.prototype.getBoundingClientRect.call(f);
+        const r = rectOf(f);
         const [dx, dy, w, h] = painted[i];
         const own = [r.left, r.top, r.width, r.height];
         return w > 0 && h > 0 ? [...own, r.left + dx, r.top + dy, w, h] : [...own, ...own];
