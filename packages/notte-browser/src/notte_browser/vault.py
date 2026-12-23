@@ -1532,6 +1532,10 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
 
         try:
             async with asyncio.timeout(self.mask_timeout_s):
+                if len(page.frames) > 1 and _is_utility_reader(page.main_frame):
+                    # Firefox measures frame elements in the page's world, where the page can see the read: read them
+                    # on every scan with child frames, not only once one holds a secret, so the read is no match oracle
+                    _ = await frame_masks()
                 for frame in page.frames:
                     if frame.parent_frame is not None and frame.is_detached():
                         continue

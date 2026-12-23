@@ -4,6 +4,7 @@ filters, reflections and backdrops can paint copies of a field's text outside th
 from collections.abc import Awaitable, Callable
 from io import BytesIO
 
+import notte_browser.vault as vault_module
 import pytest
 from notte_browser.driver import Page
 from notte_browser.session import NotteSession
@@ -225,5 +226,29 @@ async def test_screenshot_mask_covers_everything_past_the_highlight_budget(monke
             with Image.open(BytesIO(shot)) as img:
                 pixels = list(img.convert("RGB").getdata())
             assert all(r > 200 and b > 200 and g < 60 for r, g, b in pixels)
+        finally:
+            await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_page_world_frame_reads_do_not_depend_on_a_vault_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Firefox measures frame elements in the page's world, where the page can see the read: a scan reads them whether
+    # or not a frame holds a secret, so the read tells the page nothing about the vault
+    reads: list[object] = []
+
+    async def read_frame_masks(frame: object) -> list[object]:
+        reads.append(frame)
+        return []
+
+    monkeypatch.setattr(vault_module, "_is_utility_reader", lambda _frame: True)  # pyright: ignore[reportUnknownLambdaType]
+    monkeypatch.setattr(vault_module, "_read_frame_masks", read_frame_masks)
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.set_content(_page('<iframe srcdoc="<input value=public>"></iframe>'))
+            _ = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            assert len(reads) == 2  # before and after the screenshot
         finally:
             await browser.close()
