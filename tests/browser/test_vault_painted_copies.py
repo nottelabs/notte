@@ -58,7 +58,8 @@ VARIANTS: dict[str, str] = {
     "ancestor reflection": _in(
         "position:absolute;left:0;top:0;width:300px;height:80px;-webkit-box-reflect:right 300px", INPUT.format(style="")
     ),
-    "percentage reflection": INPUT.format(style="-webkit-box-reflect:below 2000%"),
+    # reflected 15 heights below the field: y=500..530, inside the 600px viewport
+    "percentage reflection": INPUT.format(style="-webkit-box-reflect:below 1500%"),
     "reflection of overflowing content": '<div style="position:absolute;left:20px;top:300px;width:1px;height:1px;'
     + '-webkit-box-reflect:below 0">'
     + f'<input value="{NOTE}" style="position:absolute;left:0;top:100px;width:220px;height:30px;border:0;'
@@ -67,6 +68,9 @@ VARIANTS: dict[str, str] = {
     "slotted editor text": f'<div id="f" contenteditable="true" style="{_BOX}">{NOTE}</div><script>'
     + 'document.getElementById("f").attachShadow({ mode: "open" }).innerHTML ='
     + f" '<div style=\"{DROP}\"><slot></slot></div>';</script>",
+    "positioned shadow wrapper escaping a clip": f'<div id="f" contenteditable="true" style="{_BOX};overflow:hidden">'
+    + f'{NOTE}</div><script>document.getElementById("f").attachShadow({{ mode: "open" }}).innerHTML ='
+    + " '<div style=\"position:fixed;left:20px;top:400px\"><slot></slot></div>';</script>",
     "svg filter": OFFSET_FILTER + _in("filter:url(#o)", INPUT.format(style="")),
     "scaled text-shadow": _in(
         "transform:scale(1, 4);transform-origin:0 0", EDITOR.format(style=f"text-shadow:{GREEN} 0 60px 0")
@@ -100,9 +104,27 @@ def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
     return vault
 
 
-def _green(raw: bytes) -> int:
+def _green(raw: bytes, *, outside: tuple[int, int, int, int] | None = None) -> int:
+    """Green pixels, or only those outside the box `(left, top, right, bottom)`."""
     with Image.open(BytesIO(raw)) as img:
-        return sum(1 for r, g, b in img.convert("RGB").getdata() if g > 150 and r < 110 and b < 110)
+        rgb = img.convert("RGB")
+        width = rgb.width
+        return sum(
+            1
+            for i, (r, g, b) in enumerate(rgb.getdata())
+            if g > 150
+            and r < 110
+            and b < 110
+            and (
+                outside is None or not (outside[0] <= i % width < outside[2] and outside[1] <= i // width < outside[3])
+            )
+        )
+
+
+# Where most variants lay the field out (`_BOX`): their copy must show outside it.
+FIELD_BOX = (20, 20, 240, 50)
+# A form field clips its text and its text shadows to its box: these draw no copy outside it.
+CLIPPED_BY_THE_FIELD = {"input text-shadow", "textarea text-shadow"}
 
 
 def _page(body: str) -> str:
@@ -117,8 +139,9 @@ async def _leaks(
     for name, body in VARIANTS.items():
         await set_content(_page(body))
         raw = await page.screenshot(type="png")
-        # each variant paints a copy of the secret outside its box: the field's box alone would leave it
-        assert _green(raw) > 0, name
+        # each variant paints a copy of the secret outside its box (the field's box alone would leave it), except the
+        # fields that clip their own shadows, kept to show the mask still covers them
+        assert (_green(raw, outside=FIELD_BOX) > 0) != (name in CLIPPED_BY_THE_FIELD), name
         shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
         if green := _green(shot):
             leaks[name] = green

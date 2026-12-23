@@ -405,12 +405,24 @@ _CLIP_JS = r"""const pxLengths = (value) => {
         let clipsX = clips(style.overflowX);
         let clipsY = clips(style.overflowY);
         if (clipsX || clipsY) {
-            for (const d of Element.prototype.querySelectorAll.call(el, '*')) {
+            // its descendants, open shadow roots included: a positioned element of a shadow root escapes it too
+            const get = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get;
+            const firstChild = get(Element.prototype, 'firstElementChild');
+            const nextSibling = get(Element.prototype, 'nextElementSibling');
+            const shadowRoot = get(Element.prototype, 'shadowRoot');
+            const fragmentFirstChild = get(DocumentFragment.prototype, 'firstElementChild');
+            const stack = [];
+            const pushChildren = (node) => {
+                for (let c = firstChild.call(node); c; c = nextSibling.call(c)) stack.push(c);
+                const shadow = shadowRoot.call(node);
+                if (shadow) for (let c = fragmentFirstChild.call(shadow); c; c = nextSibling.call(c)) stack.push(c);
+            };
+            pushChildren(el);
+            while (stack.length > 0) {
+                const d = stack.pop();
                 const position = getComputedStyle(d).position;
-                if (position === 'absolute' || position === 'fixed') {
-                    clipsX = clipsY = false;
-                    break;
-                }
+                if (position === 'absolute' || position === 'fixed') return [false, false];
+                pushChildren(d);
             }
         }
         return [clipsX, clipsY];
