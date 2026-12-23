@@ -198,6 +198,10 @@ def get_root_domain(url: str) -> str:
     return ".".join((extracted.domain, extracted.suffix)).rstrip(".").lower()
 
 
+# The WHATWG URL standard's "ends in a number": such a host is an IPv4 address in some spelling, or invalid.
+_ENDS_IN_A_NUMBER = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]*")
+
+
 def _unlisted_root_domain(subdomain: str, last_label: str, netloc: str) -> str:
     """The root domain of a dotted host whose ending is not on the public suffix list (`gitlab.company.internal`).
 
@@ -207,11 +211,13 @@ def _unlisted_root_domain(subdomain: str, last_label: str, netloc: str) -> str:
     a credential saved for `gitlab.company.internal` must not match `build.other-team.internal`.
     Hosts with no root domain keep their whole name and so match only themselves: single-label names
     (`intranet`, `localhost`) and IP literals never reach here, and a host with an empty label (`a..internal`)
-    is returned whole. A leading dot (`.company.internal`) names no host, as for private suffixes.
+    is returned whole, as is a host whose last label is a number (`10.0.1`): a browser reads that as an IPv4
+    address (`10.0.0.1`), never as a name under an ending. A leading dot (`.company.internal`) names no host,
+    as for private suffixes.
     """
     if netloc.startswith("."):
         return ""
     parent = subdomain.rsplit(".", 1)[-1]
-    if len(parent) == 0:
+    if len(parent) == 0 or _ENDS_IN_A_NUMBER.fullmatch(last_label) is not None:
         return f"{subdomain}.{last_label}".lower()
     return f"{parent}.{last_label}".lower()

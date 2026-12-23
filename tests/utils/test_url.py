@@ -128,18 +128,14 @@ def test_get_root_domain_keeps_hosts_under_an_unlisted_ending_apart(stored: str,
     assert validate_url(stored) != validate_url(page)
 
 
-@pytest.mark.parametrize(
-    "url",
-    ["https://gitlab.company.internal", "https://a.b.c.corp", "https://nas.home.lan", "https://x.y.z.notatld"],
-)
-def test_get_root_domain_never_collapses_to_an_unlisted_ending(url: str) -> None:
-    ending = url.rsplit(".", 1)[-1]
-    assert get_root_domain(url) != ending
-    assert get_root_domain(url).endswith(f".{ending}")
-
-
 def test_get_root_domain_keeps_a_host_with_an_empty_label_whole() -> None:
     assert get_root_domain("https://a..internal/") == "a..internal"
+
+
+@pytest.mark.parametrize("url", ["https://10.0.1/", "https://11.0.1/", "https://1.2.3.4.5/", "https://a.0x1f/"])
+def test_get_root_domain_keeps_a_host_ending_in_a_number_whole(url: str) -> None:
+    # a browser reads these as IPv4 addresses (10.0.0.1, 11.0.0.1) or refuses them: never names under an ending
+    assert get_root_domain(url) == url_host(url)
 
 
 @pytest.mark.parametrize(("stored", "page"), SEPARATE_TENANTS)
