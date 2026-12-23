@@ -97,8 +97,10 @@ def _copy_exclusive(source_path: Path, destination: Path) -> None:
     """Copy `source_path` to a new file at `destination`, private to its owner.
 
     O_EXCL refuses any entry with that name, a symlink included. A failed copy
-    removes the file it created, but not one another download has since put at
-    that name.
+    removes the file it created unless another download has replaced it since.
+    The check and the removal are separate steps (POSIX has no conditional
+    unlink), so a replacement made between them is narrowed, not ruled out; the
+    hard-link path in `_place_download` never removes the name.
     """
     try:
         descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
