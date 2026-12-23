@@ -2453,9 +2453,6 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
 
     ff_handle = _FirefoxHandle()
 
-    async def _painted_boxes(handles: list[_FirefoxHandle]) -> list[list[int]]:
-        return [[0, 0, 0, 0] for _ in handles]
-
     class _FirefoxLocator:
         async def evaluate_all(self, *_args: str) -> list[list[str | int | float]]:
             raise AssertionError("Firefox must not call main-world evaluate_all")
@@ -2471,8 +2468,6 @@ async def test_screenshot_mask_scrollbars_tab_binding_lossless_jpeg_firefox_and_
             "parent_frame": None,
             "page": _FirefoxPage(),
             "locator": lambda _self, _sel: _FirefoxLocator(),
-            # the box the page draws each field in, relative to its own: no shadow or filter moves it
-            "evaluate": lambda _self, _js, handles: _painted_boxes(handles),
         },
     )
     ff_readings, ff_vp, ff_amb = await _read_frame_inputs(_FirefoxFrame())  # pyright: ignore[reportArgumentType]

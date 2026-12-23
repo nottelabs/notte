@@ -3,20 +3,13 @@ editable element, not only an `<input>` holding it exactly."""
 
 from collections.abc import AsyncIterator
 from io import BytesIO
-from typing import cast
 
 import pytest
 import pytest_asyncio
 from notte_browser.driver import Page
 from notte_browser.session import NotteSession
-from notte_browser.vault import (  # pyright: ignore[reportPrivateUsage]
-    _PAINTED_BOXES_JS,
-    VaultSecretsScreenshotMask,
-    _grown_box,
-    _JsonValue,
-)
+from notte_browser.vault import VaultSecretsScreenshotMask
 from PIL import Image
-from playwright.async_api import ElementHandle
 from playwright.async_api import async_playwright as stock_async_playwright
 
 from tests.mock.mock_vault import MockVault
@@ -46,14 +39,6 @@ PAGE = f"""<html><body style="margin:0;background:#ffffff">
 </script>
 </body></html>"""
 MASKED_IDS = ["light-child", "rich", "spaced", "dashed", "area"]
-
-
-async def _grow_to_text_extent(
-    handle: ElementHandle, x: float, y: float, width: float, height: float
-) -> tuple[float, float, float, float]:
-    # the Firefox reader's page-world measurement of a frame's elements, for one element
-    painted = cast(list[list[float]], await handle.evaluate(f"el => ({_PAINTED_BOXES_JS})([el])"))
-    return _grown_box(cast(_JsonValue, painted[0]), x, y, width, height)
 
 
 def _vault(monkeypatch: pytest.MonkeyPatch) -> MockVault:
@@ -378,51 +363,6 @@ async def test_stock_playwright_screenshot_masks_editor_text_that_escapes_a_clip
 ) -> None:
     green, _blue, _magenta = await _stock_page_capture(monkeypatch, ESCAPING_PAGE)
     assert green == 0
-
-
-@pytest.mark.asyncio
-async def test_text_extent_of_a_scrolled_editor_stays_in_its_box() -> None:
-    async with stock_async_playwright() as p:
-        browser = await p.chromium.launch(channel="chromium", headless=True)
-        try:
-            page = await browser.new_page()
-            await page.set_content(SCROLLED_PAGE)
-            handle = await page.query_selector("#editor")
-            assert handle is not None
-            box = await handle.bounding_box()
-            assert box is not None
-            grown = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
-            assert grown == (box["x"], box["y"], box["width"], box["height"])
-        finally:
-            await browser.close()
-
-
-@pytest.mark.asyncio
-async def test_text_extent_of_an_editable_form_with_clobbering_controls() -> None:
-    # the Firefox utility path measures editable elements in the page's world: a form's named controls shadow its
-    # methods there, and a page that breaks the prototypes gets a mask over everything
-    content = f"""<html><body style="margin:0">
-    <form id="f" contenteditable="true" style="width:20px;height:30px;white-space:nowrap;font-size:40px;line-height:30px">
-      {NOTE}<input name="getBoundingClientRect" style="width:10px"><input name="firstElementChild" style="width:10px">
-    </form></body></html>"""
-    async with stock_async_playwright() as p:
-        browser = await p.chromium.launch(channel="chromium", headless=True)
-        try:
-            page = await browser.new_page()
-            await page.set_content(content)
-            handle = await page.query_selector("#f")
-            assert handle is not None
-            box = await handle.bounding_box()
-            assert box is not None
-            _x, _y, width, _height = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
-            assert width > box["width"]  # grown to the overflowing text
-            _ = await page.evaluate(
-                "() => { Range.prototype.getBoundingClientRect = () => { throw new Error('no'); }; }"
-            )
-            x, y, width, height = await _grow_to_text_extent(handle, box["x"], box["y"], box["width"], box["height"])
-            assert x < -1e6 and y < -1e6 and width > 1e7 and height > 1e7
-        finally:
-            await browser.close()
 
 
 @pytest.mark.asyncio

@@ -1000,8 +1000,8 @@ def _is_isolated_reader(frame: Frame) -> bool:
 
 
 def _is_utility_reader(frame: Frame) -> bool:
-    """Non-Chromium stock Playwright (Firefox): fields are read from Playwright's utility world, and what the page
-    draws of them is measured in its own world."""
+    """Non-Chromium stock Playwright (Firefox): fields are read from Playwright's utility world, which can read
+    values and boxes but not measure where the page draws them."""
     return type(frame).__module__.startswith("playwright.") and not _is_playwright_chromium(frame)
 
 
@@ -1096,72 +1096,9 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
-# The box every pixel of each element is drawn in (`paintedBox`), relative to its own box: its overflowing text, the
-# copies its shadows, filters and reflections paint, and backdrops in front of it, or `[0, 0, 0, 0]` when that is its own
-# box. A frame element draws no text of its own. One read measures every element of a frame, so the page is scanned
-# once. Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods.
-# This runs in the page's world, which can also break the prototypes: then each element's own box is kept. An image the
-# page draws from another element (`-moz-element()`) can show it anywhere.
-_PAINTED_BOXES_JS = rf"""targets => {{
-    try {{
-        {_NATIVE_DOM_JS}
-        const elements = allElements();
-        let anywhere = false;
-        for (const e of elements) {{
-            const s = getComputedStyle(e);
-            if (/element\(/i.test(`${{s.backgroundImage}} ${{s.borderImageSource}} ${{s.maskImage}}`)) {{
-                anywhere = true;
-                break;
-            }}
-        }}
-        const backdrops = anywhere ? null : backdropsIn(elements);
-        return targets.map((el) => {{
-            const r = rectOf(el);
-            const own = [r.left, r.top, r.width, r.height];
-            const frame = el instanceof HTMLIFrameElement || el instanceof HTMLFrameElement;
-            const reach = frame ? reachInViewport(el, 0) : maskReach(el);
-            const box = paintedBox(el, frame ? own : textBox(el), reach, backdrops);
-            if (box.every((v, i) => v === own[i])) return [0, 0, 0, 0];
-            return [box[0] - r.left, box[1] - r.top, box[2], box[3]];
-        }});
-    }} catch (_e) {{
-        // the page broke a read: its pixels can be anywhere
-        return targets.map((el) => {{
-            try {{
-                const r = Element.prototype.getBoundingClientRect.call(el);
-                return [-1e7 - r.left, -1e7 - r.top, 3e7, 3e7];
-            }} catch (_e2) {{
-                return [-2e7, -2e7, 6e7, 6e7];
-            }}
-        }});
-    }}
-}}"""
-# `(box, painted box)` of each frame element of the page, measured in one page-world read (Firefox).
-_PAGE_FRAME_MASKS_JS = f"""() => {{
-    {_NATIVE_DOM_JS}
-    const frames = allElements().filter((el) => matches(el, 'iframe, frame'));
-    const painted = ({_PAINTED_BOXES_JS})(frames);
-    return frames.map((f, i) => {{
-        const r = rectOf(f);
-        const [dx, dy, w, h] = painted[i];
-        const own = [r.left, r.top, r.width, r.height];
-        return w > 0 && h > 0 ? [...own, r.left + dx, r.top + dy, w, h] : [...own, ...own];
-    }});
-}}"""
-
-
-def _grown_box(raw: _JsonValue, x: float, y: float, width: float, height: float) -> tuple[float, float, float, float]:
-    """Union of a driver box (page coordinates) with a painted box measured relative to it (`_PAINTED_BOXES_JS`)."""
-    if not isinstance(raw, list) or len(raw) != 4:
-        raise Error("Malformed text extent while scanning for screenshot masking")
-    dx, dy, text_width, text_height = (_finite_number(v) for v in raw)
-    if text_width <= 0 or text_height <= 0:
-        return x, y, width, height
-    left = min(x, x + dx)
-    top = min(y, y + dy)
-    right = max(x + width, x + dx + text_width)
-    bottom = max(y + height, y + dy + text_height)
-    return left, top, right - left, bottom - top
+# Covers every screenshot, in page coordinates: Firefox has no isolated world to measure where the page draws a field's
+# pixels in, so a secret shown there masks the whole screenshot.
+_WHOLE_SCREENSHOT: _MaskBox = (-1e7, -1e7, 3e7, 3e7)
 
 
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
@@ -1172,8 +1109,6 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
     """
     handles: list[ElementHandle] = []
     readings: list[_InputReading] = []
-    # (reading index, handle, driver box) of the elements whose painted box is measured, in one page-world read
-    grown: list[tuple[int, ElementHandle, tuple[float, float, float, float]]] = []
     try:
         handles = await frame.locator(_MASKABLE_SELECTOR).element_handles()
         for handle in handles:
@@ -1193,19 +1128,10 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 height = _finite_number(raw_box["height"])
                 if width < 0 or height < 0:
                     raise Error("Negative input dimensions while scanning for screenshot masking")
+                # an editable element shows text past an empty box; a form field clips its own
                 if editable or (width > 0 and height > 0):
-                    grown.append((len(readings), handle, (x, y, width, height)))
+                    box = _canonical_box(x, y, width, height)
             readings.append((val, box))
-        if grown:
-            raw = cast(_JsonValue, await frame.evaluate(_PAINTED_BOXES_JS, [handle for _, handle, _ in grown]))
-            if not isinstance(raw, list) or len(raw) != len(grown):
-                raise Error("Malformed text extents while scanning for screenshot masking")
-            for (i, _, driver_box), painted in zip(grown, raw):
-                x, y, width, height = _grown_box(painted, *driver_box)
-                readings[i] = (
-                    readings[i][0],
-                    _canonical_box(x, y, width, height) if width > 0 and height > 0 else None,
-                )
         return readings
     finally:
         for handle in handles:
@@ -1260,9 +1186,6 @@ async def _read_frame_masks(frame: Frame) -> list[tuple[_MaskBox, _MaskBox]]:
                 pass
     if type(frame).__module__.startswith("patchright."):
         return _parse_frame_masks(cast(_JsonValue, await frame.evaluate(f"() => {_ISOLATED_FRAME_MASKS_JS}")))
-    if _is_utility_reader(frame):
-        # Firefox: measured in the page's world, as its fields' painted boxes are
-        return _parse_frame_masks(cast(_JsonValue, await frame.evaluate(_PAGE_FRAME_MASKS_JS)))
     return []
 
 
@@ -1510,7 +1433,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     await frame_el.dispose()
                 except _DRIVER_ERRORS:
                     pass
-        if box is None or not (_is_isolated_reader(frame) or _is_utility_reader(frame)):
+        if box is None or not _is_isolated_reader(frame):
             return box
         # Grow it to where the main frame draws that frame element's pixels (a drop shadow or reflection of an element
         # it sits in). The driver's box and the isolated read agree on the element; when none matches, every frame
@@ -1544,10 +1467,6 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
 
         try:
             async with asyncio.timeout(self.mask_timeout_s):
-                if len(page.frames) > 1 and _is_utility_reader(page.main_frame):
-                    # Firefox measures frame elements in the page's world, where the page can see the read: read them
-                    # on every scan with child frames, not only once one holds a secret, so the read is no match oracle
-                    _ = await frame_masks()
                 for frame in page.frames:
                     if frame.parent_frame is not None and frame.is_detached():
                         continue
@@ -1576,6 +1495,16 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     holding = _secret_holding_indices(secrets, inputs)
                     if frame.parent_frame is None:
                         main_viewport = viewport
+                    if _is_utility_reader(frame):
+                        if frame.parent_frame is not None:
+                            child_frames.add(frame)
+                        # Firefox: no isolated world to measure where the page draws a secret's pixels in (a shadow,
+                        # filter or reflection can put a copy anywhere), so a secret on screen masks everything
+                        if (frame.parent_frame is not None and holding) or any(
+                            inputs[i][1] is not None for i in holding
+                        ):
+                            boxes.append(_WHOLE_SCREENSHOT)
+                    elif frame.parent_frame is None:
                         boxes.extend(box for i, (_, box) in enumerate(inputs) if box is not None and i in holding)
                     else:
                         child_frames.add(frame)

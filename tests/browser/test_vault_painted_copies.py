@@ -7,9 +7,9 @@ from typing import cast
 
 import notte_browser.vault as vault_module
 import pytest
-from notte_browser.driver import Frame, Page
+from notte_browser.driver import Page
 from notte_browser.session import NotteSession
-from notte_browser.vault import VaultSecretsScreenshotMask, _MaskBox  # pyright: ignore[reportPrivateUsage]
+from notte_browser.vault import VaultSecretsScreenshotMask
 from PIL import Image
 from playwright.async_api import async_playwright as stock_async_playwright
 
@@ -266,26 +266,54 @@ async def test_screenshot_mask_covers_everything_past_the_highlight_budget(monke
             await browser.close()
 
 
+# Counts every read the page's own world can see of its layout and styles.
+COUNT_PAGE_READS = """<script>
+    window.reads = 0;
+    for (const [owner, name] of [
+        [Element.prototype, "getBoundingClientRect"], [Element.prototype, "getClientRects"],
+        [Range.prototype, "getBoundingClientRect"], [Range.prototype, "getClientRects"], [window, "getComputedStyle"],
+    ]) {
+        const read = owner[name];
+        owner[name] = function (...args) { window.reads++; return read.apply(this, args); };
+    }
+</script>"""
+
+
 @pytest.mark.asyncio
-async def test_page_world_frame_reads_do_not_depend_on_a_vault_match(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Firefox measures frame elements in the page's world, where the page can see the read: a scan reads them whether
-    # or not a frame holds a secret, so the read tells the page nothing about the vault
-    reads: list[Frame] = []
-
-    async def read_frame_masks(frame: Frame) -> list[tuple[_MaskBox, _MaskBox]]:
-        reads.append(frame)
-        return []
-
-    monkeypatch.setattr(vault_module, "_is_utility_reader", lambda _frame: True)  # pyright: ignore[reportUnknownLambdaType]
-    monkeypatch.setattr(vault_module, "_read_frame_masks", read_frame_masks)
+async def test_firefox_screenshot_with_a_secret_on_screen_is_masked_everywhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Firefox reads fields from Playwright's utility world, which cannot measure where the page draws them, and the
+    # page's own world could return false measurements: a secret on screen masks the whole screenshot, and the scan
+    # makes no read the page can see. Stock Playwright Chromium on that path, with its public APIs only.
+    monkeypatch.setattr(vault_module, "_is_playwright_chromium", lambda _frame: False)  # pyright: ignore[reportUnknownLambdaType]
     mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
     async with stock_async_playwright() as p:
         browser = await p.chromium.launch(channel="chromium", headless=True)
         try:
-            page = await browser.new_page()
-            await page.set_content(_page('<iframe srcdoc="<input value=public>"></iframe>'))
-            _ = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
-            assert len(reads) == 2  # before and after the screenshot
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+
+            async def set_content(html: str) -> None:
+                await page.set_content(html)
+
+            assert await _leaks(mask, page, set_content) == {}  # pyright: ignore[reportArgumentType]
+
+            secret_pages = {
+                "field": INPUT.format(style=""),
+                "empty editor box": EDITOR.format(style="height:0;white-space:nowrap"),
+                "frame": f'<iframe srcdoc="<input value={NOTE}>"></iframe>',
+            }
+            for name, body in secret_pages.items():
+                await page.set_content(_page(COUNT_PAGE_READS + body + f'<div style="{KEEP}"></div>'))
+                shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+                with Image.open(BytesIO(shot)) as img:
+                    assert img.convert("RGB").getcolors() == [(1000 * 600, (255, 0, 255))], name
+                assert await page.evaluate("() => window.reads") == 0, name
+
+            # no secret on screen: nothing is masked
+            public = f'<input value="public" style="{_BOX}"><iframe srcdoc="<input value=public>"></iframe>'
+            await page.set_content(_page(COUNT_PAGE_READS + public))
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+            assert _green(shot) > 0
+            assert await page.evaluate("() => window.reads") == 0
         finally:
             await browser.close()
 
