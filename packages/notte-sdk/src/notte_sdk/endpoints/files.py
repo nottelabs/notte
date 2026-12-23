@@ -16,7 +16,7 @@ from typing_extensions import override
 from notte_sdk._generated import operations as api
 from notte_sdk._generated.resources import AsyncFilesOperations, FilesOperations
 from notte_sdk._requests import wire_request
-from notte_sdk._transport import athread_finally, athread_owned, awrite_chunks
+from notte_sdk._transport import athread, athread_finally, athread_owned, awrite_chunks
 from notte_sdk.endpoints.base import NotteEndpoint, UploadFile
 from notte_sdk.types import FileSource, SessionFile, SessionFilesPage
 
@@ -88,18 +88,35 @@ def _place_download(temporary: Path, destination: Path, *, force: bool) -> None:
         except FileExistsError:
             raise _exists_error(destination) from None
         except OSError:
-            try:
-                output = open(destination, "xb")
-            except FileExistsError:
-                raise _exists_error(destination) from None
-            try:
-                with output, open(temporary, "rb") as source:
-                    shutil.copyfileobj(source, output)
-            except BaseException:
-                destination.unlink(missing_ok=True)
-                raise
+            _copy_exclusive(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _copy_exclusive(source_path: Path, destination: Path) -> None:
+    """Copy `source_path` to a new file at `destination`, private to its owner.
+
+    O_EXCL refuses any entry with that name, a symlink included. A failed copy
+    removes the file it created, but not one another download has since put at
+    that name.
+    """
+    try:
+        descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise _exists_error(destination) from None
+    created = os.fstat(descriptor)
+    try:
+        with os.fdopen(descriptor, "wb") as output, open(source_path, "rb") as source:
+            shutil.copyfileobj(source, output)
+    except BaseException:
+        try:
+            current = os.lstat(destination)
+        except FileNotFoundError:
+            pass
+        else:
+            if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+                destination.unlink()
+        raise
 
 
 def _partial_file(destination: Path) -> IO[bytes]:
@@ -185,7 +202,9 @@ class AsyncFileStorageClient(AsyncFilesOperations):
                     await awrite_chunks(chunks, output)
                 finally:
                     await athread_finally(output.close)
-            await asyncio.to_thread(_place_download, temporary, destination, force=force)
+            # athread waits for the placement to finish before a cancellation
+            # propagates, so no copy is still writing the destination after it.
+            await athread(_place_download, temporary, destination, force=force)
             temporary = None
         finally:
             if temporary is not None:

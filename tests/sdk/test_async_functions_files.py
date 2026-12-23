@@ -925,6 +925,36 @@ async def test_cancelled_download_leaves_no_partial_file(monkeypatch: pytest.Mon
 
 
 @pytest.mark.asyncio
+async def test_cancelled_download_waits_for_its_placement(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Cancelled while the file is being placed (a copy where hard links are
+    # unavailable): the cancellation reaches the caller only once the placement
+    # has finished, so nothing is still writing the destination.
+    blocking = Blocking(files_module._place_download)
+    monkeypatch.setattr(files_module, "_place_download", blocking)
+    pages = [[file_entry("file-2", "second.txt")]]
+    client = async_http_client()
+    client._transport = httpx.MockTransport(Api(file_routes(pages)))
+    monkeypatch.setattr(AsyncSharedHttpClient, "get", lambda _: client)
+    notte = AsyncNotteClient(api_key=KEY, server_url=SERVER)
+    task = asyncio.ensure_future(notte.files.download("s-1", "file-2", str(tmp_path)))
+    assert await asyncio.to_thread(blocking.started.wait, 5)
+    _ = task.cancel()
+    # Released only after the cancellation has had time to reach the caller.
+    release = threading.Timer(0.3, blocking.release.set)
+    release.start()
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert blocking.done.is_set(), "the cancellation returned while the placement was still running"
+    finally:
+        release.join()
+        assert await asyncio.to_thread(blocking.done.wait, 5)
+    assert [path.name for path in tmp_path.iterdir()] == ["second.txt"]
+    assert (tmp_path / "second.txt").read_bytes() == b"hello"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_cancelled_request_download_closes_its_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     blocking = Blocking(open)
     monkeypatch.setattr(base_module, "open", blocking, raising=False)

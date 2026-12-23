@@ -1,3 +1,5 @@
+import os
+import stat
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -195,6 +197,63 @@ def test_place_download_never_replaces_or_follows(
     assert not (tmp_path / "link.txt").is_symlink()
     assert (tmp_path / "link.txt").read_bytes() == b"forced"
     assert outside.read_text() == "safe"
+
+
+def _without_hard_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_link(src: object, dst: object) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(files_module.os, "link", no_link)
+
+
+def test_place_download_copy_is_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The copy made where hard links are unavailable is as private as the
+    # temporary file, whatever the umask.
+    _without_hard_links(monkeypatch)
+    previous = os.umask(0o022)
+    try:
+        temporary = tmp_path / ".private.part"
+        _ = temporary.write_bytes(b"download")
+        temporary.chmod(0o600)
+        files_module._place_download(temporary, tmp_path / "private.txt", force=False)
+    finally:
+        _ = os.umask(previous)
+    assert stat.S_IMODE((tmp_path / "private.txt").stat().st_mode) == 0o600
+
+
+def test_failed_copy_keeps_a_download_placed_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Another download replaces the name (force=True) while this copy runs, then
+    # the copy fails: the other download is kept.
+    _without_hard_links(monkeypatch)
+    destination = tmp_path / "report.txt"
+    other = tmp_path / ".other.part"
+    _ = other.write_bytes(b"other download")
+
+    def copy_then_fail(source: object, output: object) -> None:
+        _ = other.replace(destination)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files_module.shutil, "copyfileobj", copy_then_fail)
+    temporary = tmp_path / ".report.part"
+    _ = temporary.write_bytes(b"download")
+    with pytest.raises(OSError, match="No space left"):
+        files_module._place_download(temporary, destination, force=False)
+    assert destination.read_bytes() == b"other download"
+    assert not temporary.exists()
+
+
+def test_failed_copy_removes_its_own_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _without_hard_links(monkeypatch)
+
+    def fail(source: object, output: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files_module.shutil, "copyfileobj", fail)
+    temporary = tmp_path / ".report.part"
+    _ = temporary.write_bytes(b"download")
+    with pytest.raises(OSError, match="No space left"):
+        files_module._place_download(temporary, tmp_path / "report.txt", force=False)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_remote_storage_upload_is_session_scoped(files_client: FileStorageClient, tmp_path: Path) -> None:

@@ -13,6 +13,7 @@ from notte_browser.files import (
     _resolve_download_path,
     _resolve_locator_frame,
     _should_persist_download,
+    _write_new_download,
     download_file,
 )
 from notte_browser.window import BrowserWindow
@@ -306,3 +307,19 @@ async def test_download_file_raw_branch_never_replaces_an_existing_file(
     saved = download_dir / "2026_12_18_10_00_00-data (1).csv"
     assert saved.read_bytes() == b"from page"
     storage.set_file.assert_awaited_once_with(str(saved))
+
+
+@pytest.mark.parametrize("stem", ["a" * 251, "é" * 125 + "a"])
+def test_numbered_download_name_fits_the_name_limit(tmp_path: Path, stem: str) -> None:
+    # A taken name of 255 bytes still gets a numbered name of at most 255 bytes,
+    # cut on a character boundary, with its extension kept.
+    taken = tmp_path / f"{stem}.csv"
+    assert len(taken.name.encode()) <= 255
+    _ = taken.write_bytes(b"keep")
+
+    saved = _write_new_download(taken, b"from page")
+
+    assert taken.read_bytes() == b"keep"
+    assert saved.read_bytes() == b"from page"
+    assert saved.name.endswith(" (1).csv")
+    assert len(saved.name.encode()) <= 255

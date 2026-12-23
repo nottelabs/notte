@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import traceback
 from collections.abc import Callable
 from pathlib import Path
@@ -137,6 +138,16 @@ def _resolve_download_path(download_dir: str, filename: str) -> Path:
 
 
 _MAX_DOWNLOAD_NAME_ATTEMPTS = 1000
+# Most file systems limit a name to 255 bytes.
+_MAX_NAME_BYTES = 255
+
+
+def _numbered_name(stem: str, suffix: str, number: int) -> str:
+    """`stem (number)suffix`, with the stem shortened so the name fits in `_MAX_NAME_BYTES`."""
+    tail = f" ({number}){suffix}"
+    room = max(_MAX_NAME_BYTES - len(tail.encode()), 1)
+    short = stem.encode()[:room].decode(errors="ignore")
+    return f"{short}{tail}"
 
 
 def _write_new_download(file_path: Path, data: bytes) -> Path:
@@ -150,16 +161,24 @@ def _write_new_download(file_path: Path, data: bytes) -> Path:
     """
     stem, suffix = file_path.stem, file_path.suffix
     for attempt in range(_MAX_DOWNLOAD_NAME_ATTEMPTS):
-        candidate = file_path if attempt == 0 else file_path.with_name(f"{stem} ({attempt}){suffix}")
+        candidate = file_path if attempt == 0 else file_path.with_name(_numbered_name(stem, suffix, attempt))
         try:
-            output = open(candidate, "xb")
+            output = open(candidate, "xb")  # noqa: SIM115 - closed below, removed on failure
         except FileExistsError:
             continue
+        created = os.fstat(output.fileno())
         try:
             with output:
                 _ = output.write(data)
         except BaseException:
-            candidate.unlink(missing_ok=True)
+            # Remove only the file this call created, not one put there since.
+            try:
+                current = os.lstat(candidate)
+            except FileNotFoundError:
+                pass
+            else:
+                if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+                    candidate.unlink()
             raise
         return candidate
     raise FailedToDownloadFileError()
