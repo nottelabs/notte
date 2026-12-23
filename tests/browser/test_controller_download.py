@@ -195,3 +195,114 @@ async def test_download_file_non_raw_branch_sanitizes_windows_traversal(
     expected = download_dir / "evil.txt"
     assert expected.read_bytes() == b"bytes"
     storage.set_file.assert_awaited_once_with(str(expected))
+
+
+def _native_download_window(suggested_filename: str, body: bytes) -> MagicMock:
+    download = MagicMock()
+    download.url = "https://site.test/file"
+    download.suggested_filename = suggested_filename
+    download_ctx = AsyncMock()
+    download_ctx.__aenter__.return_value = MagicMock(value=AsyncMock(return_value=download)())
+    response = MagicMock(status=200)
+    response.body = AsyncMock(return_value=body)
+    window = MagicMock()
+    window.is_chromium_based = False
+    window.page.url = "https://site.test/page"
+    window.goto_response = MagicMock(url=window.page.url, headers={"content-type": "text/html"})
+    window.page.expect_download.return_value = download_ctx
+    window.page.request.get = AsyncMock(return_value=response)
+    return window
+
+
+async def _native_download(
+    monkeypatch: pytest.MonkeyPatch, download_dir: Path, suggested_filename: str, body: bytes
+) -> AsyncMock:
+    storage = MagicMock()
+    storage.download_dir = str(download_dir)
+    storage.captures_browser_downloads = False
+    storage.set_file = AsyncMock(return_value=True)
+    monkeypatch.setattr("notte_browser.files._resolve_locator_frame", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr("notte_browser.files._evaluate_blob_expression", AsyncMock(return_value=None))
+    monkeypatch.setattr("notte_browser.files.click_or_tap", AsyncMock(return_value=None))
+    await download_file(
+        cast("BrowserWindow", _native_download_window(suggested_filename, body)),
+        cast("Locator", AsyncMock()),
+        DownloadFileAction(selector="#download"),
+        lambda: 1000.0,
+        storage=cast("BaseStorage", storage),
+    )
+    return storage.set_file
+
+
+@pytest.mark.asyncio
+async def test_download_file_never_replaces_an_existing_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The page chooses the name: a file already in download_dir under that
+    # name is kept, and the download is saved beside it, as a browser does.
+    download_dir = tmp_path / "downloads"
+    download_dir.mkdir()
+    _ = (download_dir / "report.pdf").write_bytes(b"keep")
+
+    set_file = await _native_download(monkeypatch, download_dir, "report.pdf", b"from page")
+
+    assert (download_dir / "report.pdf").read_bytes() == b"keep"
+    assert (download_dir / "report (1).pdf").read_bytes() == b"from page"
+    set_file.assert_awaited_once_with(str(download_dir / "report (1).pdf"))
+
+    set_file = await _native_download(monkeypatch, download_dir, "report.pdf", b"again")
+    assert (download_dir / "report (2).pdf").read_bytes() == b"again"
+    set_file.assert_awaited_once_with(str(download_dir / "report (2).pdf"))
+
+
+@pytest.mark.asyncio
+async def test_download_file_never_writes_through_a_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A symlink in download_dir that points to another file there passes the
+    # containment check; the download must still not write through it.
+    download_dir = tmp_path / "downloads"
+    download_dir.mkdir()
+    _ = (download_dir / "notes.txt").write_bytes(b"keep")
+    (download_dir / "invoice.txt").symlink_to(download_dir / "notes.txt")
+
+    set_file = await _native_download(monkeypatch, download_dir, "invoice.txt", b"from page")
+
+    assert (download_dir / "notes.txt").read_bytes() == b"keep"
+    assert (download_dir / "invoice.txt").is_symlink()
+    assert (download_dir / "invoice (1).txt").read_bytes() == b"from page"
+    set_file.assert_awaited_once_with(str(download_dir / "invoice (1).txt"))
+
+
+@pytest.mark.asyncio
+async def test_download_file_raw_branch_never_replaces_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    download_dir = tmp_path / "downloads"
+    download_dir.mkdir()
+    existing = download_dir / "2026_12_18_10_00_00-data.csv"
+    _ = existing.write_bytes(b"keep")
+    response = MagicMock(status=200)
+    response.headers = {"content-type": "text/csv", "content-disposition": 'attachment; filename="data.csv"'}
+    response.body = AsyncMock(return_value=b"from page")
+    window = MagicMock()
+    window.page.url = "https://site.test/raw"
+    window.goto_response = MagicMock(url=window.page.url, headers=response.headers)
+    window.page.request.get = AsyncMock(return_value=response)
+    storage = MagicMock()
+    storage.download_dir = str(download_dir)
+    storage.captures_browser_downloads = False
+    storage.set_file = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        "notte_core.raw_file.dt.datetime",
+        MagicMock(now=MagicMock(return_value=MagicMock(strftime=MagicMock(return_value="2026_12_18_10_00_00")))),
+    )
+
+    await download_file(
+        cast("BrowserWindow", window),
+        cast("Locator", AsyncMock()),
+        DownloadFileAction(selector="body"),
+        lambda: 1000.0,
+        storage=cast("BaseStorage", storage),
+    )
+
+    assert existing.read_bytes() == b"keep"
+    saved = download_dir / "2026_12_18_10_00_00-data (1).csv"
+    assert saved.read_bytes() == b"from page"
+    storage.set_file.assert_awaited_once_with(str(saved))

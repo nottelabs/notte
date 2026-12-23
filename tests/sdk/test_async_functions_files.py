@@ -702,6 +702,20 @@ def file_flows(tmp_path: Path, upload: str) -> dict[str, Flow]:
         (directory / "second.txt").write_text("keep")
         return await wait(c.files.download("s-1", "file-2", str(directory)))
 
+    async def download_onto_dangling_symlink(c: Any, wait: Any) -> Any:
+        # A symlink whose target does not exist yet is still an existing entry:
+        # it is neither replaced nor followed to create its target.
+        directory = tmp_path / "dangling"
+        directory.mkdir(exist_ok=True)
+        link = directory / "second.txt"
+        if not link.is_symlink():
+            link.symlink_to(tmp_path / "created-through-link.txt")
+        try:
+            return await wait(c.files.download("s-1", "file-2", str(directory)))
+        finally:
+            assert link.is_symlink()
+            assert not (tmp_path / "created-through-link.txt").exists()
+
     async def storage(c: Any, wait: Any) -> Any:
         store = c.FileStorage("s-1")
         uploaded = await wait(store.upload(upload))
@@ -727,6 +741,7 @@ def file_flows(tmp_path: Path, upload: str) -> dict[str, Flow]:
         "metadata_missing",
         "download",
         "download_existing",
+        "download_onto_dangling_symlink",
         "storage",
     ],
 )
@@ -743,9 +758,14 @@ async def test_files_send_the_same_requests(
         assert await exchange_async(monkeypatch, Api(routes), lambda c: flow(c, _await)) == exchange
         return
     exchange = await same_exchange(monkeypatch, routes, flow)
-    if name in ("metadata_missing", "download_existing"):
+    if name in ("metadata_missing", "download_existing", "download_onto_dangling_symlink"):
         assert (
-            exchange.outcome[1] is {"metadata_missing": FileNotFoundError, "download_existing": FileExistsError}[name]
+            exchange.outcome[1]
+            is {
+                "metadata_missing": FileNotFoundError,
+                "download_existing": FileExistsError,
+                "download_onto_dangling_symlink": FileExistsError,
+            }[name]
         )
     else:
         assert exchange.outcome[0] == "ok", exchange.outcome

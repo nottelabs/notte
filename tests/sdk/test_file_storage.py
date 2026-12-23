@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
+from notte_sdk.endpoints import files as files_module
 from notte_sdk.endpoints.files import FileStorageClient, RemoteFileStorage
 from notte_sdk.errors import NotteAPIError
 from notte_sdk.types import FileSource, SessionFile, SessionFilesPage
@@ -128,6 +129,71 @@ def test_download_does_not_follow_predictable_temporary_symlink(
         destination = files_client.download("session-id", "file-id", str(tmp_path))
 
     assert Path(destination).read_bytes() == b"download"
+    assert outside.read_text() == "safe"
+
+
+def test_download_never_replaces_a_file_created_during_the_transfer(
+    files_client: FileStorageClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The existence check passes, then another writer takes the name before the
+    # download is placed: that file is kept and the download is refused.
+    checked = files_module._download_destination
+
+    def check_then_race(*args: object, **kwargs: object) -> Path:
+        destination = checked(*args, **kwargs)  # pyright: ignore[reportArgumentType]
+        _ = destination.write_text("written meanwhile")
+        return destination
+
+    monkeypatch.setattr(files_module, "_download_destination", check_then_race)
+    _ = fake(monkeypatch, b"download")
+    with patch.object(files_client, "metadata", return_value=file_metadata()):
+        with pytest.raises(FileExistsError):
+            _ = files_client.download("session-id", "file-id", str(tmp_path))
+
+    assert (tmp_path / "input.txt").read_text() == "written meanwhile"
+    assert [p.name for p in tmp_path.iterdir()] == ["input.txt"]
+
+
+@pytest.mark.parametrize("hard_links", [True, False])
+def test_place_download_never_replaces_or_follows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hard_links: bool
+) -> None:
+    if not hard_links:
+        # A file system without hard links (FAT, exFAT, some network shares).
+        def no_link(src: object, dst: object) -> None:
+            raise PermissionError(1, "Operation not permitted")
+
+        monkeypatch.setattr(files_module.os, "link", no_link)
+    outside = tmp_path / "outside.txt"
+    _ = outside.write_text("safe")
+    for name, prepare in {
+        "existing.txt": lambda p: p.write_text("keep"),
+        "link.txt": lambda p: p.symlink_to(outside),
+        "dangling.txt": lambda p: p.symlink_to(tmp_path / "missing.txt"),
+    }.items():
+        destination = tmp_path / name
+        _ = prepare(destination)
+        temporary = tmp_path / f".{name}.part"
+        _ = temporary.write_bytes(b"download")
+        with pytest.raises(FileExistsError):
+            files_module._place_download(temporary, destination, force=False)
+        assert not temporary.exists()
+    assert (tmp_path / "existing.txt").read_text() == "keep"
+    assert outside.read_text() == "safe"
+    assert not (tmp_path / "missing.txt").exists()
+
+    temporary = tmp_path / ".new.part"
+    _ = temporary.write_bytes(b"download")
+    files_module._place_download(temporary, tmp_path / "new.txt", force=False)
+    assert (tmp_path / "new.txt").read_bytes() == b"download"
+    assert not temporary.exists()
+
+    # force replaces the symlink itself, never the file it points to.
+    temporary = tmp_path / ".link.part"
+    _ = temporary.write_bytes(b"forced")
+    files_module._place_download(temporary, tmp_path / "link.txt", force=True)
+    assert not (tmp_path / "link.txt").is_symlink()
+    assert (tmp_path / "link.txt").read_bytes() == b"forced"
     assert outside.read_text() == "safe"
 
 
