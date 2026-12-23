@@ -315,3 +315,32 @@ async def test_masked_screenshots_of_two_secrets_are_identical(monkeypatch: pyte
                 assert differing == 0, name
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_mask_of_a_clipping_editor_with_a_shadow_wrapper_is_its_box(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # an editor that clips both axes keeps its text inside its box when its open shadow root wraps the text in an
+    # element that is not positioned: the mask is the editor's box, nothing more
+    body = (
+        f'<div id="f" contenteditable="true" style="{_BOX};overflow:hidden">{NOTE}</div><script>'
+        + 'document.getElementById("f").attachShadow({ mode: "open" }).innerHTML ='
+        + " '<div style=\"padding-top:400px\"><slot></slot></div>';</script>"
+    )
+    mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page(viewport={"width": 1000, "height": 600})
+            await page.set_content(_page(body))
+            shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))  # pyright: ignore[reportArgumentType]
+            with Image.open(BytesIO(shot)) as img:
+                rgb = img.convert("RGB")
+                magenta = [i for i, (r, g, b) in enumerate(rgb.getdata()) if r > 200 and b > 200 and g < 60]
+                xs = {i % rgb.width for i in magenta}
+                ys = {i // rgb.width for i in magenta}
+            assert (min(xs), min(ys), max(xs) + 1, max(ys) + 1) == FIELD_BOX
+            assert len(magenta) == 220 * 30
+        finally:
+            await browser.close()
