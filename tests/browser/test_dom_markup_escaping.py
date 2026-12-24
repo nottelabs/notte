@@ -352,13 +352,13 @@ async def test_an_attribute_that_reads_as_an_escape_is_rendered_as_the_page_wrot
 @pytest.mark.asyncio
 async def test_a_secret_on_an_escaped_line_is_still_masked() -> None:
     # escaped once masked: the matcher reads the page's own text
-    secret = "B7[:]Zq81xW"
-    texts: dict[str, object] = {"p": f"Code\n{secret}", "b": f"Copy\n{secret}"}
+    vaulted = "B7[:]Zq81xW"
+    texts: dict[str, object] = {"p": f"Code\n{vaulted}", "b": f"Copy\n{vaulted}"}
     body = '<p data-text="p"></p><button data-text="b"></button>'
     async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
         await _open(session, _scripted(body, texts))
         _ = await session.aobserve()
-        description = build_action_space(session.snapshot.dom_node, secrets={secret: "PLACEHOLDER"}).description
+        description = build_action_space(session.snapshot.dom_node, secrets={vaulted: "PLACEHOLDER"}).description
         assert "Zq81xW" not in description, description
         assert description.count("PLACEHOLDER") == 2, description
 
