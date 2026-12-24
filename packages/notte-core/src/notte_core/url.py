@@ -123,6 +123,46 @@ def url_host(url: str) -> str | None:
     return host.lower()
 
 
+def redact_url(url: str) -> str:
+    """`url` as an error message or log line may name it: without its query, fragment and userinfo.
+
+    A presigned or signed URL (object storage, a download link, a decrypted function URL) is a bearer credential:
+    its signature sits in the query (`X-Amz-Signature=...`, `Signature=...`, `token=...`), and a URL's userinfo is a
+    password. Whoever reads an exception or a log line that holds the whole URL can fetch the resource until it
+    expires, so errors name the resource through this instead: `https://bucket.s3.amazonaws.com/key?X-Amz-...`
+    becomes `https://bucket.s3.amazonaws.com/key`. Tabs and newlines are removed first, as a browser does.
+
+    Everything before the last `@` that precedes the first `/` is treated as userinfo and dropped, even past a `\\`
+    (which a browser reads as `/` in an http(s) URL), so a password holding a `\\` is dropped whole.
+    Dropping too much only names the resource less exactly (`https://evil.test\\@good.test/x` becomes
+    `https://good.test/x`); keeping part of a password would put it in the log.
+    """
+    raw = _TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE))
+    # Cut at the first `?` or `#` of the raw text: whatever a parser reads as the query or fragment starts after it.
+    base = re.split(r"[?#]", raw, maxsplit=1)[0]
+    scheme = _SCHEME.match(base)
+    head = scheme.group(0) if scheme is not None else ""
+    rest = base[len(head) :]
+    if head and not rest.startswith(("/", "\\")):
+        # No `//` after the "scheme": in `user:pass@host/path` it is the user name, part of the userinfo.
+        head, rest = "", base
+    after = rest.lstrip("/\\")
+    first_slash = after.find("/")
+    userinfo_end = after.rfind("@", 0, len(after) if first_slash < 0 else first_slash)
+    return head + rest[: len(rest) - len(after)] + after[userinfo_end + 1 :]
+
+
+def redacted_request_error(error: requests.RequestException, url: str) -> requests.RequestException:
+    """`error` again, of the same type and with its response, but naming `url` through `redact_url`.
+
+    requests and urllib3 write the URL they fetched, query included, into their messages (`... for url: <url>`,
+    `Max retries exceeded with url: <path>?<query>`). Raise this `from None` so the original is not printed either.
+    """
+    response = error.response
+    detail = f"{response.status_code} {response.reason}" if response is not None else type(error).__name__
+    return type(error)(f"Failed to download {redact_url(url)}: {detail}", response=response, request=error.request)
+
+
 def get_root_domain(url: str) -> str:
     """Get the root domain of a URL.
 

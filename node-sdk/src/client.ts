@@ -35,6 +35,7 @@ import {
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
 import { checkPathParams } from '@/path-segment';
+import { isLoopbackHttp, redirectRefusal } from '@/redirect-policy';
 import { clientUserAgent } from '@/client-info';
 import { RemoteFileStorage, SessionFiles } from '@/files';
 import type { SearchOptions, SearchResponse, SearchResultsResponse, SearchSourcedAnswerResponse, SearchStructuredResponse } from '@/search';
@@ -180,8 +181,7 @@ export class NotteClient {
     const isProxyMode = isRelativeProxyUrl(baseUrl);
     if (!isProxyMode) {
       const url = new URL(baseUrl);
-      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+      if (url.protocol !== 'https:' && !isLoopbackHttp(url)) {
         throw new InvalidRequestError(
           'API base URL must use HTTPS (HTTP is only allowed on loopback for local development)',
         );
@@ -279,21 +279,12 @@ export class NotteClient {
       for (let hop = 0; (response.status === 307 || response.status === 308) && response.headers.get('location'); hop++) {
         if (hop >= 10) throw new InvalidRequestError('Too many API redirects');
         const location = new URL(response.headers.get('location')!, currentUrl);
-        const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-        // Plain HTTP only from one loopback HTTP server to another: never as a downgrade
-        // from HTTPS, where a 307/308 would replay the body in plaintext.
-        const fromLoopbackHttp = currentUrl.protocol === 'http:' &&
-          ['localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname);
-        if (location.protocol !== 'https:' && !(location.protocol === 'http:' && loopback && fromLoopbackHttp)) {
-          throw new InvalidRequestError(`Refusing to follow a redirect to an insecure URL: ${location.origin}`);
-        }
-        if (location.username || location.password) {
-          throw new InvalidRequestError('Refusing to follow a redirect containing URL credentials');
-        }
+        // Checked against the URL that answered, so a chain cannot downgrade at any hop.
+        const refusal = redirectRefusal(currentUrl, location);
+        if (refusal) throw new InvalidRequestError(refusal);
         if (location.origin !== currentUrl.origin) {
           headers.delete('Authorization');
-          const localHandoff = location.protocol === 'http:' && initialUrl.protocol === 'http:' &&
-            ['localhost', '127.0.0.1', '[::1]'].includes(initialUrl.hostname) && loopback;
+          const localHandoff = isLoopbackHttp(location) && isLoopbackHttp(initialUrl);
           if (!(hop === 0 && runtimeHandoff && (location.protocol === 'https:' || localHandoff))) {
             headers.delete('x-notte-api-key');
           }

@@ -702,6 +702,20 @@ def file_flows(tmp_path: Path, upload: str) -> dict[str, Flow]:
         (directory / "second.txt").write_text("keep")
         return await wait(c.files.download("s-1", "file-2", str(directory)))
 
+    async def download_onto_dangling_symlink(c: Any, wait: Any) -> Any:
+        # A symlink whose target does not exist yet is still an existing entry:
+        # it is neither replaced nor followed to create its target.
+        directory = tmp_path / "dangling"
+        directory.mkdir(exist_ok=True)
+        link = directory / "second.txt"
+        if not link.is_symlink():
+            link.symlink_to(tmp_path / "created-through-link.txt")
+        try:
+            return await wait(c.files.download("s-1", "file-2", str(directory)))
+        finally:
+            assert link.is_symlink()
+            assert not (tmp_path / "created-through-link.txt").exists()
+
     async def storage(c: Any, wait: Any) -> Any:
         store = c.FileStorage("s-1")
         uploaded = await wait(store.upload(upload))
@@ -727,6 +741,7 @@ def file_flows(tmp_path: Path, upload: str) -> dict[str, Flow]:
         "metadata_missing",
         "download",
         "download_existing",
+        "download_onto_dangling_symlink",
         "storage",
     ],
 )
@@ -743,9 +758,14 @@ async def test_files_send_the_same_requests(
         assert await exchange_async(monkeypatch, Api(routes), lambda c: flow(c, _await)) == exchange
         return
     exchange = await same_exchange(monkeypatch, routes, flow)
-    if name in ("metadata_missing", "download_existing"):
+    if name in ("metadata_missing", "download_existing", "download_onto_dangling_symlink"):
         assert (
-            exchange.outcome[1] is {"metadata_missing": FileNotFoundError, "download_existing": FileExistsError}[name]
+            exchange.outcome[1]
+            is {
+                "metadata_missing": FileNotFoundError,
+                "download_existing": FileExistsError,
+                "download_onto_dangling_symlink": FileExistsError,
+            }[name]
         )
     else:
         assert exchange.outcome[0] == "ok", exchange.outcome
@@ -901,6 +921,36 @@ async def test_cancelled_download_leaves_no_partial_file(monkeypatch: pytest.Mon
     output = await blocking.cancel_while_creating(notte.files.download("s-1", "file-2", str(tmp_path)))
     assert output.closed
     assert list(tmp_path.iterdir()) == []
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_download_waits_for_its_placement(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Cancelled while the file is being placed (a copy where hard links are
+    # unavailable): the cancellation reaches the caller only once the placement
+    # has finished, so nothing is still writing the destination.
+    blocking = Blocking(files_module._place_download)
+    monkeypatch.setattr(files_module, "_place_download", blocking)
+    pages = [[file_entry("file-2", "second.txt")]]
+    client = async_http_client()
+    client._transport = httpx.MockTransport(Api(file_routes(pages)))
+    monkeypatch.setattr(AsyncSharedHttpClient, "get", lambda _: client)
+    notte = AsyncNotteClient(api_key=KEY, server_url=SERVER)
+    task = asyncio.ensure_future(notte.files.download("s-1", "file-2", str(tmp_path)))
+    assert await asyncio.to_thread(blocking.started.wait, 5)
+    _ = task.cancel()
+    # Released only after the cancellation has had time to reach the caller.
+    release = threading.Timer(0.3, blocking.release.set)
+    release.start()
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert blocking.done.is_set(), "the cancellation returned while the placement was still running"
+    finally:
+        release.join()
+        assert await asyncio.to_thread(blocking.done.wait, 5)
+    assert [path.name for path in tmp_path.iterdir()] == ["second.txt"]
+    assert (tmp_path / "second.txt").read_bytes() == b"hello"
     await client.aclose()
 
 

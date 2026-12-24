@@ -858,10 +858,87 @@ describe('handleProxyRequest', () => {
       expect(hopHeaders.get('x-notte-api-key')).toBe('test-api-key');
     });
 
-    it('strips x-notte-api-key when an HTTPS API redirects a function run to http loopback', async () => {
+    it.each([
+      'http://localhost:8000/execute',
+      'http://LOCALHOST:8000/execute',
+      'http://127.0.0.1:2375/internal',
+      'http://127.1:2375/internal',
+      'http://0x7f000001:2375/internal',
+      'http://[::1]:2375/internal',
+      'http://[0:0:0:0:0:0:0:1]:2375/internal',
+      'HTTP://localhost:8000/execute',
+    ])('refuses an HTTPS function run redirected down to loopback http (%s)', async location => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status: 307, headers: { location } }),
+      );
+
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: '{}' }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect((await response.json()).details).toContain('insecure URL');
+    });
+
+    it.each([301, 302, 303, 307, 308])('refuses a %s from HTTPS to loopback http on a GET', async status => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status, headers: { location: 'http://localhost:2375/containers/json' } }),
+      );
+
+      const response = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a downgrade at a later hop of an HTTPS chain', async () => {
       vi.mocked(globalThis.fetch)
         .mockResolvedValueOnce(
-          new Response('', { status: 307, headers: { location: 'http://localhost:8000/execute' } }),
+          new Response('', { status: 307, headers: { location: 'https://runtime.example/execute' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'http://127.0.0.1:2375/internal' } }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: '{}' }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses an https hop back to loopback http after a loopback http API', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'https://runtime.example/execute' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'http://127.0.0.1:9000/execute' } }),
+        );
+
+      const response = await handleProxyRequest(
+        makeRequest('sessions'),
+        ['sessions'],
+        baseConfig({ apiUrl: 'http://127.0.0.1:8000' }),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('follows a chain of loopback http servers for local development', async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'http://localhost:9000/a' } }),
+        )
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'http://[::1]:9001/b' } }),
         )
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ ok: true }), {
@@ -871,16 +948,32 @@ describe('handleProxyRequest', () => {
         );
 
       const response = await handleProxyRequest(
-        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: '{}' }),
-        ['functions', 'fn-1', 'runs', 'start'],
-        baseConfig(),
+        makeRequest('sessions'),
+        ['sessions'],
+        baseConfig({ apiUrl: 'http://127.0.0.1:8000' }),
       );
 
       expect(response.status).toBe(200);
-      const hopHeaders = vi.mocked(globalThis.fetch).mock.calls[1]?.[1]?.headers as Headers;
-      expect(hopHeaders.has('Authorization')).toBe(false);
-      expect(hopHeaders.has('x-notte-api-key')).toBe(false);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(3);
     });
+
+    it.each(['http://127.0.0.2:9000/a', 'http://0.0.0.0:9000/a', 'http://[::ffff:127.0.0.1]:9000/a', 'http://localhost.:9000/a'])(
+      'refuses loopback http forms outside the allowed names (%s)',
+      async location => {
+        vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location } }),
+        );
+
+        const response = await handleProxyRequest(
+          makeRequest('sessions'),
+          ['sessions'],
+          baseConfig({ apiUrl: 'http://127.0.0.1:8000' }),
+        );
+
+        expect(response.status).toBe(502);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it('refuses plaintext http redirects to non-loopback hosts', async () => {
       vi.mocked(globalThis.fetch).mockResolvedValueOnce(

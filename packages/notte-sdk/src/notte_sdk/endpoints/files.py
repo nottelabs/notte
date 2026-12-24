@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import tempfile
 from abc import ABC
 from pathlib import Path, PureWindowsPath
@@ -15,7 +16,7 @@ from typing_extensions import override
 from notte_sdk._generated import operations as api
 from notte_sdk._generated.resources import AsyncFilesOperations, FilesOperations
 from notte_sdk._requests import wire_request
-from notte_sdk._transport import athread_finally, athread_owned, awrite_chunks
+from notte_sdk._transport import athread, athread_finally, athread_owned, awrite_chunks
 from notte_sdk.endpoints.base import NotteEndpoint, UploadFile
 from notte_sdk.types import FileSource, SessionFile, SessionFilesPage
 
@@ -58,9 +59,66 @@ def _download_destination(metadata: SessionFile, file_id: str, local_dir: str, f
     if safe_name in {"", ".", ".."}:
         raise ValueError(f"Unsafe filename returned for file {file_id}: {metadata.filename!r}")
     destination = directory / safe_name
-    if destination.exists() and not force:
-        raise FileExistsError(f"{destination} already exists; pass force=True to overwrite it")
+    # lexists: a symlink counts even when its target does not exist.
+    if os.path.lexists(destination) and not force:
+        raise _exists_error(destination)
     return destination
+
+
+def _exists_error(destination: Path) -> FileExistsError:
+    return FileExistsError(f"{destination} already exists; pass force=True to overwrite it")
+
+
+def _place_download(temporary: Path, destination: Path, *, force: bool) -> None:
+    """Move a finished download into place and remove `temporary`.
+
+    With `force` it replaces the entry itself, a symlink included, never the file
+    a symlink points to. Without it, it never replaces an existing entry, even one
+    created after `_download_destination` checked: a hard link fails if the name
+    exists, whatever it is, and does not follow a symlink. On a file system
+    without hard links the name is created with O_EXCL instead, which is just as
+    atomic and also refuses a symlink, and the download is copied into it.
+    """
+    if force:
+        _ = temporary.replace(destination)
+        return
+    try:
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise _exists_error(destination) from None
+        except OSError:
+            _copy_exclusive(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _copy_exclusive(source_path: Path, destination: Path) -> None:
+    """Copy `source_path` to a new file at `destination`, private to its owner.
+
+    O_EXCL refuses any entry with that name, a symlink included. A failed copy
+    removes the file it created unless another download has replaced it since.
+    The check and the removal are separate steps (POSIX has no conditional
+    unlink), so a replacement made between them is narrowed, not ruled out; the
+    hard-link path in `_place_download` never removes the name.
+    """
+    try:
+        descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise _exists_error(destination) from None
+    created = os.fstat(descriptor)
+    try:
+        with os.fdopen(descriptor, "wb") as output, open(source_path, "rb") as source:
+            shutil.copyfileobj(source, output)
+    except BaseException:
+        try:
+            current = os.lstat(destination)
+        except FileNotFoundError:
+            pass
+        else:
+            if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+                destination.unlink()
+        raise
 
 
 def _partial_file(destination: Path) -> IO[bytes]:
@@ -106,7 +164,7 @@ class FileStorageClient(FilesOperations):
                     temporary = Path(output.name)
                     for chunk in chunks:
                         _ = output.write(chunk)
-            _ = temporary.replace(destination)
+            _place_download(temporary, destination, force=force)
             temporary = None
         finally:
             if temporary is not None:
@@ -146,7 +204,9 @@ class AsyncFileStorageClient(AsyncFilesOperations):
                     await awrite_chunks(chunks, output)
                 finally:
                     await athread_finally(output.close)
-            _ = await asyncio.to_thread(temporary.replace, destination)
+            # athread waits for the placement to finish before a cancellation
+            # propagates, so no copy is still writing the destination after it.
+            await athread(_place_download, temporary, destination, force=force)
             temporary = None
         finally:
             if temporary is not None:

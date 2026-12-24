@@ -109,7 +109,7 @@ Evaluate JavaScript code on the current page and return the result.
 
 The JavaScript code is executed in the context of the page's main frame.
 
-The evaluated value is printed alone on stdout (objects and arrays as JSON, a JS null as "null"), so it pipes straight into jq or a shell variable; the status line goes to stderr. Use -o json for the full execution result.
+The evaluated value is printed alone on stdout (objects and arrays as JSON, a JS null as "null"), so it pipes straight into jq or a shell variable; the status line goes to stderr. Terminal control sequences in the value are removed, as the page wrote it; use -o json for the full execution result, byte for byte.
 
 Examples:
 

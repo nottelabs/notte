@@ -43,7 +43,7 @@ Starts a cloud browser and returns the session. Every body field is optional: an
 | `idle_timeout_minutes` | integer | No | Minutes without any operation before the session closes. Default `3`, at most `30`, and not more than `max_duration_minutes`. |
 | `proxies` | boolean or object[] | No | `true` (default) uses Notte's residential proxies. `false` turns them off. A list sets [proxies](/docs/stealth/proxies), such as `{"type": "notte", "country": "fr"}` or `{"type": "external", "server": "..."}`. |
 | `solve_captchas` | boolean | No | Solve CAPTCHAs automatically. Default `true`. |
-| `browser_type` | string | No | `chromium` (default), `chrome` or `chrome-nitro`. |
+| `browser_type` | string | No | `chromium` (default) or `chrome`. |
 | `viewport_width` | integer | No | Viewport width in pixels, at least `320`. Set together with `viewport_height`. |
 | `viewport_height` | integer | No | Viewport height in pixels, at least `500`. Set together with `viewport_width`. |
 | `user_agent` | string | No | Overrides the user agent. This can make the fingerprint inconsistent. |

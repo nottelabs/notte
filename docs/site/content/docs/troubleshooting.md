@@ -63,7 +63,7 @@ Each entry starts with the error when Notte returns one: an HTTP status, an `X-E
 - **`ERR_TUNNEL_CONNECTION_FAILED`**: the proxy had a temporary failure, or the site is not supported by Notte's proxies. Try again in a new session, and email [support@notte.cc](mailto:support@notte.cc) if one site keeps failing. [Proxies](/docs/stealth/proxies)
 - **`PROXY_UNAVAILABLE_NO_PROXY_FALLBACK` in `warnings`**, or `started_without_proxy` is `true`: no managed proxy was available, so the session started on Notte's own IP addresses. Start a new session or pick another country. [Proxies](/docs/stealth/proxies#check-that-it-worked)
 - **`PROXY_FALLBACK_USED` in `warnings`**: the first proxy in your list could not be used, so the session started on a later one. Check the first entry's settings. [Configuration](/docs/sessions/configuration)
-- **A custom proxy does not connect**: the server is not reachable from the internet, the credentials are wrong, or `chrome-nitro` is used with a SOCKS5 proxy. Test the proxy elsewhere, and use `http://` or `https://` with `chrome-nitro`. [Proxies](/docs/stealth/proxies#bring-your-own-proxy)
+- **A custom proxy does not connect**: the server is not reachable from the internet, or the credentials are wrong. Test the proxy elsewhere. [Proxies](/docs/stealth/proxies#bring-your-own-proxy)
 - **Proxy charges are higher than expected**: bandwidth is billed on every session with a proxy, request plus response bytes, rounded up per session. Check `network_request_bytes` and `network_response_bytes`, and turn proxies off where you do not need them. [Proxies](/docs/stealth/proxies#proxy-billing)
 
 ## Logins and profiles

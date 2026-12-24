@@ -9,6 +9,13 @@ write the clipboard, show a link to another URL), in their 7-bit and 8-bit forms
 characters; newlines and tabs stay. An `onLog` callback still receives each line as it is, and returned
 values and errors are unchanged. Python's SDK does the same for its log messages.
 
+## Unreleased: the proxy follows the client's redirect rule
+
+`handleProxyRequest` (and the Next.js route built on it) now refuses an API redirect from HTTPS to plain
+HTTP, even to `localhost`, `127.0.0.1` or `[::1]`, and answers 502, as the client already did. The rule is
+checked at every hop against the URL that answered, so a chain cannot step down later. Plain HTTP is still
+followed from one loopback HTTP server to another for local development.
+
 ## Unreleased: cookie files are private to their owner on Linux and macOS
 
 The file a session saves its cookies to (`cookie_file`, `createOrAppendCookiesToFile`) is now written with

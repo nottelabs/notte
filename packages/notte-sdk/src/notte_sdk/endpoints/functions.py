@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shlex
 from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, ClassVar, Self, Unpack, final, overload
 
@@ -16,6 +17,7 @@ from notte_core.types import (
     FunctionRuntime,
     RunFunctionRequestDict,
 )
+from notte_core.url import redact_url
 from typing_extensions import override
 
 from notte_sdk._generated import operations as api
@@ -318,20 +320,21 @@ class _RunEvents:
 
 
 def _curl(path: str, token: str, function_id: str, variables: dict[str, Any]) -> str:
-    variables_str = json.dumps(variables, indent=4)
-    # Indent the variables JSON to align with the surrounding structure (skip first line)
-    lines = variables_str.split("\n")
-    indented_lines = [lines[0]] + ["    " + line for line in lines[1:]]
-    indented_variables = "\n".join(indented_lines)
-    return f"""curl --location '{path}' \\
---header 'x-notte-api-key: {token}' \\
---header 'Content-Type: application/json' \\
---header 'Authorization: Bearer {token}' \\
---data '{{
-    "function_id": "{function_id}",
-    "variables": {indented_variables}
-}}'
-"""
+    """A POSIX shell command that starts a run of the function with `variables`.
+
+    The body is encoded as one JSON document and every argument is shell-quoted, so a quote,
+    `$(...)`, a backtick or a newline in a variable, the function ID, the token or the URL
+    stays inside its own argument.
+    """
+    body = json.dumps({"function_id": function_id, "variables": variables}, indent=4)
+    arguments = [
+        ("--location", path),
+        ("--header", f"x-notte-api-key: {token}"),
+        ("--header", "Content-Type: application/json"),
+        ("--header", f"Authorization: Bearer {token}"),
+        ("--data", body),
+    ]
+    return "curl " + " \\\n".join(f"{flag} {shlex.quote(value)}" for flag, value in arguments) + "\n"
 
 
 @final
@@ -434,13 +437,17 @@ def _decrypted_url(url: str, decryption_key: str | None) -> str:
         url = encryption.decrypt(url)
         decrypted = url.startswith("https://") or url.startswith("http://")
         if not decrypted:
-            raise ValueError(f"Failed to decrypt function download url: {url}. Call support@notte.cc if you need help.")
+            # Never name the decrypted value: it may be a signed URL in a form this check does not recognize.
+            raise ValueError(
+                "Failed to decrypt function download url: the decrypted value is not a URL. Call support@notte.cc if you need help."
+            )
         logger.info("🔐 Successfully decrypted function download url")
     return url
 
 
 def _download_error(file_url: str, error: TransportError) -> ValueError:
-    return ValueError(f"Failed to download function code from {file_url} in 30 seconds: {error}")
+    # The URL is presigned: name it without its signature (the transport's error text already does).
+    return ValueError(f"Failed to download function code from {redact_url(file_url)} in 30 seconds: {error}")
 
 
 def _require_python_code(response: GetFunctionResponse) -> None:
@@ -623,7 +630,7 @@ class NotteFunction:
         try:
             code_content = get_text(file_url, timeout=self.client.DEFAULT_REQUEST_TIMEOUT_SECONDS)
         except TransportError as e:
-            raise _download_error(file_url, e)
+            raise _download_error(file_url, e) from e
 
         if final_path is None:
             return code_content
@@ -1000,7 +1007,7 @@ class AsyncNotteFunction:
         try:
             code_content = await aget_text(file_url, timeout=self.client.DEFAULT_REQUEST_TIMEOUT_SECONDS)
         except TransportError as e:
-            raise _download_error(file_url, e)
+            raise _download_error(file_url, e) from e
 
         if final_path is None:
             return code_content
