@@ -21,7 +21,7 @@ Open [Billing](https://console.notte.cc/billing) in the workspace that owns your
 | A browser closes while your code waits | Session close reason | Check the idle timeout. |
 | Work stops with `402` | Credits and included usage | Review [billing](/docs/platform/billing). |
 
-Use the [error class](/docs/reference/rate-limits) to distinguish the two kinds of `429`. For `529`, distinguish a capacity refusal from a [worker timeout](/docs/production/retries#choose-a-recovery-path) before retrying.
+Use the [error class](/docs/reference/rate-limits) to distinguish the kinds of `429`. For `529`, distinguish a capacity refusal from a [worker timeout](/docs/production/retries#choose-a-recovery-path) before retrying.
 
 ## Set a session budget
 

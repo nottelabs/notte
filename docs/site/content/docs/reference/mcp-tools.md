@@ -70,7 +70,7 @@ Choose one `action`. Start a browser before calling a page tool.
 | `save_profile` | `browser_id`, optionally `profile_name` or `profile_id` | Saved `profile_id` and `persisted_domains` |
 | `stop` | `browser_id` | Browser details after stopping |
 
-A paused browser is not billed and keeps its pages, but page tools fail until you resume it. See [Pause and resume](/docs/sessions/lifecycle#pause-and-resume).
+A paused browser is not billed and keeps its pages, but page tools fail until you resume it. A browser that your workspace limits to a list of websites cannot pause. See [Pause and resume](/docs/sessions/lifecycle#pause-and-resume).
 
 **Start settings**
 
