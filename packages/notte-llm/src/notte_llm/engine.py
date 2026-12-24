@@ -299,7 +299,6 @@ class LLMEngine:
         self.extra_body: dict[str, Any] = dict(extra_body or {})
         # Total seconds per HTTP attempt, including gateways that send keepalive bytes.
         self.timeout: float = timeout
-        self.sc: StructuredContent = StructuredContent(inner_tag="json", fail_if_inner_tag=False)
 
         if nb_retries_structured_output is None:
             nb_retries_structured_output = self.settings.nb_retries_structured_output
@@ -361,16 +360,14 @@ class LLMEngine:
                     tries += 1
                     continue
                 raise
-            content = self.sc.extract(content).strip()
-
-            if "```json" in content:
-                # extract content from JSON code blocks
-                content = self.sc.extract(content).strip()
-            elif content.startswith(LLMEngine.PREFIXES[0]):
-                content = content[len(LLMEngine.PREFIXES[0]) : -1].strip()
-            elif content.startswith(LLMEngine.PREFIXES[1]):
-                content = content[len(LLMEngine.PREFIXES[1]) : -1].strip()
-            elif not content.startswith("{") or not content.endswith("}"):
+            try:
+                # A valid answer is used as is: text inside its values (copied from a page, for
+                # example) can hold a fenced block or a wrapper that must not replace it.
+                return response_format.model_validate_json(content)
+            except ValidationError:
+                pass
+            content = unwrap_json_answer(content)
+            if not content.startswith("{") or not content.endswith("}"):
                 messages.append(
                     Message(
                         role="user",
@@ -620,6 +617,30 @@ class LLMEngine:
                         should_retry_later=True,
                     ) from None
         raise AssertionError("unreachable: the last attempt returns or raises")
+
+
+# A fenced block that holds the whole answer: ```json ... ```, ~~~ ... ~~~, any case, any line ending.
+_WHOLE_ANSWER_FENCE = re.compile(
+    r"\A(?P<fence>`{3,}|~{3,})[ \t]*(?:json)?[ \t]*(?:\r?\n)?(?P<body>.*?)(?:\r?\n)?[ \t]*(?P=fence)\Z",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def unwrap_json_answer(content: str) -> str:
+    """Return the JSON text of a model answer that did not parse as the requested format.
+
+    A fenced block, then a `LLMEngine.PREFIXES` wrapper, is removed only when it holds the whole
+    answer (surrounding whitespace aside). A block or wrapper anywhere else, such as inside a string
+    value, is part of the answer and never replaces it.
+    """
+    content = content.strip()
+    match = _WHOLE_ANSWER_FENCE.match(content)
+    if match is not None:
+        content = match.group("body").strip()
+    for prefix in LLMEngine.PREFIXES:
+        if content.startswith(prefix) and content.endswith("}"):
+            return content[len(prefix) : -1].strip()
+    return content
 
 
 @dataclass
