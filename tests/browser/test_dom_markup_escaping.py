@@ -480,3 +480,23 @@ def test_attribute_masking_keeps_the_widest_match() -> None:
     spaced = ActPrivacy()
     spaced.remember({"snippet": '<button  title="draft">Private project</button>', "draft": "draft"})
     assert "Private project" not in spaced.shown(line, description=True)
+
+
+def test_attribute_masking_does_not_parse_decoded_values_again() -> None:
+    from notte_core.act.privacy import ActPrivacy
+    from notte_core.act.space import render_attribute_value
+
+    privacy = ActPrivacy()
+    privacy.remember({"code": "Zq81xW"})
+    # markup nested in markup's attribute values, as deep as the page likes: masked flat, with no recursion
+    nested = "leaf"
+    for _ in range(200):
+        nested = f'<a title="{render_attribute_value(nested)}">x</a>'
+    line = f"B1[:]<button>{nested}</button>"
+    assert privacy.text(line) == line
+    assert privacy.shown(line, description=True) == line
+    # a protected snippet whose attribute value the renderer escapes is masked whole
+    privacy.remember({"snippet": '<button title="Private project > draft">'})
+    rendered = 'B2[:]<button title="Private project &gt; draft">Open</button>'
+    assert "Private project" not in privacy.text(rendered)
+    assert "Private project" not in privacy.shown(rendered, description=True)

@@ -43,6 +43,14 @@ def _structure(value: str) -> list[tuple[int, int]]:
     return ranges
 
 
+def _rendered_markup(value: str) -> str:
+    """`value`, when it holds markup, with its attribute values as the page description writes them
+    (`render_attribute_value`): a protected snippet of markup is matched whole in the description."""
+    return _TAG.sub(
+        lambda tag: _ATTRIBUTE.sub(lambda found: f'{found[1]}="{render_attribute_value(found[2])}"', tag[0]), value
+    )
+
+
 def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
     return any(start < range_end and range_start < end for range_start, range_end in ranges)
 
@@ -117,9 +125,10 @@ class ActPrivacy:
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:
             return
-        # also as the page description writes it in a tag name of the page (attribute values are masked decoded,
-        # `_attribute_values`)
-        for literal in (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value)):
+        # also as the page description writes it in a tag name of the page, and a value holding markup with its
+        # attribute values as the description writes them (attribute values are masked decoded, `_attribute_values`)
+        spellings = (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value))
+        for literal in (*spellings, _rendered_markup(value)):
             self.replacements[literal] = placeholder
             # observe() caps field values at 200 UTF-16 code units. A protected
             # long value must not disclose its prefix through the capped state.
@@ -151,7 +160,12 @@ class ActPrivacy:
             return value
         # A rendered attribute can end partway through a protected literal, including when a URL prefix
         # precedes it. Mask that suffix before models see the already-shortened HTML or labels read from it.
-        value = self._attribute_values(value, self.text)
+        # a decoded attribute value is masked as plain text: never parsed as markup again, however the page nests it
+        value = self._attribute_values(value, self._flat_text)
+        return self._flat_text(value)
+
+    def _flat_text(self, value: str) -> str:
+        """`text` on `value` as plain text: its attribute values are not decoded."""
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
         compiled = self._compiled()
@@ -236,7 +250,7 @@ class ActPrivacy:
             cut = rendered.endswith("...")
             decoded = decode_attribute_value(rendered[:-3] if cut else rendered)
             masked = self._cut_suffix(decoded) if cut else decoded
-            masked = self.text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
+            masked = self._flat_text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
             if masked == decoded:
                 return match[0]
             return f'{name}="{render_attribute_value(masked)}{"..." if cut else ""}"'
