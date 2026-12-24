@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { redirectRefusal } from '@/redirect-policy';
 
@@ -49,12 +49,28 @@ describe('redirectRefusal', () => {
 });
 
 describe('redirect call sites', () => {
-  // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so it
-  // must check each hop with the shared policy.
-  it.each(sourceFiles(SRC).filter(path => /redirect:\s*'manual'/.test(code(path))).map(path => [
-    relative(SRC, path),
-    path,
-  ]))('%s checks every hop with redirectRefusal', (_name, path) => {
-    expect(code(path)).toContain('redirectRefusal(');
+  // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so each
+  // such site must check every hop with the shared policy. The list pins every site: a new
+  // one (a new file, or another loop in a listed file) fails here until it is checked and
+  // added. Each loop has two sites, its first request and its hop request; client.ts's first
+  // is `setConfig`, whose redirects the response interceptor follows.
+  const MANUAL_REDIRECT_SITES: Record<string, number> = {
+    'client.ts': 2,
+    'proxy/core.ts': 2,
+  };
+  const MANUAL = /redirect:\s*(['"`])manual\1/g;
+  const found = Object.fromEntries(
+    sourceFiles(SRC)
+      .map(path => [relative(SRC, path).split(sep).join('/'), (code(path).match(MANUAL) ?? []).length] as const)
+      .filter(([, sites]) => sites > 0),
+  );
+
+  it('lists every manual-redirect site', () => {
+    expect(found).toEqual(MANUAL_REDIRECT_SITES);
+  });
+
+  it.each(Object.keys(MANUAL_REDIRECT_SITES))('%s checks every hop with redirectRefusal', name => {
+    const calls = (code(join(SRC, name)).match(/redirectRefusal\(/g) ?? []).length;
+    expect(calls).toBe(MANUAL_REDIRECT_SITES[name] / 2);
   });
 });
