@@ -366,7 +366,13 @@ class LLMEngine:
                 return response_format.model_validate_json(content)
             except ValidationError:
                 pass
-            content = unwrap_json_answer(content)
+            unfenced = strip_whole_answer_fence(content)
+            if unfenced != content:
+                try:
+                    return response_format.model_validate_json(unfenced)
+                except ValidationError:
+                    pass
+            content = strip_answer_wrapper(unfenced)
             if not content.startswith("{") or not content.endswith("}"):
                 messages.append(
                     Message(
@@ -619,24 +625,31 @@ class LLMEngine:
         raise AssertionError("unreachable: the last attempt returns or raises")
 
 
-# A fenced block that holds the whole answer: ```json ... ```, ~~~ ... ~~~, any case, any line ending.
-_WHOLE_ANSWER_FENCE = re.compile(
-    r"\A(?P<fence>`{3,}|~{3,})[ \t]*(?:json)?[ \t]*(?:\r?\n)?(?P<body>.*?)(?:\r?\n)?[ \t]*(?P=fence)\Z",
-    re.DOTALL | re.IGNORECASE,
-)
+def strip_whole_answer_fence(content: str) -> str:
+    """Return the body of a fenced block that holds the whole answer, else the answer unchanged.
 
-
-def unwrap_json_answer(content: str) -> str:
-    """Return the JSON text of a model answer that did not parse as the requested format.
-
-    A fenced block, then a `LLMEngine.PREFIXES` wrapper, is removed only when it holds the whole
-    answer (surrounding whitespace aside). A block or wrapper anywhere else, such as inside a string
-    value, is part of the answer and never replaces it.
+    The block opens with 3 or more backticks or tildes and an optional `json` label (any case), and
+    closes with a run of the same character at least as long; surrounding whitespace is ignored.
+    A block anywhere else, such as inside a string value, is part of the answer and never replaces it.
     """
     content = content.strip()
-    match = _WHOLE_ANSWER_FENCE.match(content)
-    if match is not None:
-        content = match.group("body").strip()
+    fence = content[:1]
+    if fence not in ("`", "~"):
+        return content
+    rest = content.lstrip(fence)
+    opener = len(content) - len(rest)
+    body = rest.rstrip(fence)
+    closer = len(rest) - len(body)
+    if opener < 3 or closer < opener or not body:
+        return content
+    body = body.lstrip(" \t")
+    if body[:4].lower() == "json":
+        body = body[4:]
+    return body.strip()
+
+
+def strip_answer_wrapper(content: str) -> str:
+    """Remove a `LLMEngine.PREFIXES` wrapper that holds the whole answer, else return it unchanged."""
     for prefix in LLMEngine.PREFIXES:
         if content.startswith(prefix) and content.endswith("}"):
             return content[len(prefix) : -1].strip()

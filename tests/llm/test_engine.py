@@ -1,10 +1,17 @@
 import json
+import time
 
 import httpx
 import pytest
 from notte_core.actions import ActionUnion
 from notte_core.errors import ErrorConfig, LLMParsingError, LLMProviderError, UnsupportedResponseSchemaError
-from notte_llm.engine import LLMEngine, StructuredContent, fix_schema_for_openai, is_schema_rejection
+from notte_llm.engine import (
+    LLMEngine,
+    StructuredContent,
+    fix_schema_for_openai,
+    is_schema_rejection,
+    strip_whole_answer_fence,
+)
 from pydantic import BaseModel, Field, create_model
 
 
@@ -397,6 +404,7 @@ async def test_fenced_answer_keeps_a_fenced_block_inside_its_values(engine_facto
         '```json\n{"text": "done",}\n```',
         '{"json": {"text": "done"}}',
         '```json\n{"json": {"text": "done"}}\n```',
+        '```\n{"text": "done"}\n````',
     ],
 )
 async def test_unwraps_an_answer_wrapped_as_a_whole(engine_factory, content):
@@ -408,8 +416,8 @@ async def test_a_field_named_like_a_wrapper_is_not_unwrapped(engine_factory):
     class Wrapped(BaseModel):
         json_: str = Field(alias="json")
 
-    content = '{"json": "done"}'
-    assert (await engine_factory(lambda _: reply(content)).structured_completion([], Wrapped)).json_ == "done"
+    for content in ('{"json": "done"}', '```json\n{"json": "done"}\n```'):
+        assert (await engine_factory(lambda _: reply(content)).structured_completion([], Wrapped)).json_ == "done"
 
 
 @pytest.mark.asyncio
@@ -431,3 +439,19 @@ async def test_a_block_that_does_not_wrap_the_whole_answer_is_not_taken(engine_f
 
     assert (await engine_factory(handler).structured_completion([], Answer)).text == "retried"
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("fence", ["`", "~"])
+def test_a_long_unclosed_fence_run_is_rejected_quickly(fence):
+    start = time.perf_counter()
+    for content in (fence * 200_000 + "x", "x" + fence * 200_000, fence * 200_000):
+        assert strip_whole_answer_fence(content) == content
+    assert time.perf_counter() - start < 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['``\n{"text": "done"}\n``', '````\n{"text": "done"}\n```', '```\n{"text": "done"}\n~~~', "```"],
+)
+def test_a_fence_that_does_not_open_and_close_the_answer_is_kept(content):
+    assert strip_whole_answer_fence(content) == content
