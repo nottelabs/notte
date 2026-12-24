@@ -513,6 +513,22 @@ def test_attribute_masking_keeps_the_widest_match() -> None:
     card.remember({"lead": '4242</p><button title="Pay'})
     masked = card.shown('B8[:]<p>Card 4242 4242 4242 4242</p><button title="Pay now">Go</button>', description=True)
     assert "4242" not in masked and "now" not in masked, masked
+    # a protected snippet whose tag name the renderer escapes is masked whole
+    custom = ActPrivacy()
+    custom.remember({"snippet": '<x,y role="button">Private project</x,y>'})
+    line = 'B9[:]<x&#44;y role="button">Private project</x&#44;y>'
+    assert "Private project" not in custom.text(line)
+    assert "Private project" not in custom.shown(line, description=True)
+    # also with a `<` in one of its attribute values, and a name the parser keeps a nonbreaking space in
+    custom.remember(
+        {"quoted": '<x,y title="a<b">Private project</x,y>', "spaced": "<x\u00a0y>Private project</x\u00a0y>"}
+    )
+    for line in (
+        'B10[:]<x&#44;y title="a&lt;b">Private project</x&#44;y>',
+        "B11[:]<x&#160;y>Private project</x&#160;y>",
+    ):
+        assert "Private project" not in custom.text(line), line
+        assert "Private project" not in custom.shown(line, description=True), line
 
 
 def test_attribute_masking_does_not_parse_decoded_values_again() -> None:

@@ -2,6 +2,7 @@
 
 import html
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
@@ -22,6 +23,9 @@ _TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
+# a tag of markup a protected value may hold, as the HTML parser reads one: its name starts with an ASCII letter and
+# runs to ASCII whitespace, `/` or `>`; a quoted attribute value in it holds no tag
+_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r />]*)((?:[^>"']|"[^"]*"|'[^']*')*>)""")
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
@@ -51,8 +55,22 @@ def _rendered_markup(value: str) -> str:
     )
 
 
+def _rendered_tag_names(value: str) -> str:
+    """`value`, when it holds markup, with its tag names as the page description writes them (`render_tag_name`:
+    `<x,y>` as `<x&#44;y>`)."""
+    return _RAW_TAG.sub(lambda found: found[1] + render_tag_name(found[2]) + found[3], value)
+
+
+def _reached(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The `ranges` (in page order, none overlapping another: the action ids) that overlap `[start, end)`, found by
+    bisection: a page with many lines and many matches costs no product of the two."""
+    first = bisect_right(ranges, start, key=lambda found: found[1])
+    return ranges[first : bisect_left(ranges, (end,))]
+
+
 def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
-    return any(start < range_end and range_start < end for range_start, range_end in ranges)
+    """`[start, end)` overlaps one of `ranges` (in page order, none overlapping another)."""
+    return bool(_reached(start, end, ranges))
 
 
 def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -128,7 +146,8 @@ class ActPrivacy:
         # also as the page description writes it in a tag name of the page, and a value holding markup with its
         # attribute values as the description writes them (attribute values are masked decoded, `_attribute_values`)
         spellings = (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value))
-        for literal in (*spellings, _rendered_markup(value)):
+        # (the tag names escaped too: their only spelling `_TAG` reads as a tag)
+        for literal in (*spellings, _rendered_markup(value), _rendered_markup(_rendered_tag_names(value))):
             self.replacements[literal] = placeholder
             # observe() caps field values at 200 UTF-16 code units. A protected
             # long value must not disclose its prefix through the capped state.
@@ -201,6 +220,7 @@ class ActPrivacy:
         # the page's text
         structure = _structure(value) if description else []
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
+        kept = [(id_start - 1, id_end) for id_start, id_end in ids]
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
             for m in compiled.literals.finditer(value)
@@ -212,7 +232,7 @@ class ActPrivacy:
             (start, end, placeholder)
             for pattern, placeholder in compiled.multiline
             for m in pattern.finditer(value)
-            for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
+            for start, end in _around(m.start(), m.end(), _reached(m.start(), m.end(), kept))
         ]
         spans += self._vault_spans(value, structure, ids, description or masked)
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
@@ -255,18 +275,29 @@ class ActPrivacy:
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         if description:
             wider += self._vault_spans(value, _structure(value), ids, True)
+        # one pass over the values and the matches in page order: a page that repeats a protected value costs work in
+        # proportion to its size, never to the number of values times the number of matches
+        wider.sort()
         spans: list[tuple[int, int, str]] = []
         # the values a match crosses into, each with all of that match (`replace_spans` merges those that overlap)
         crossed: list[tuple[int, int, str]] = []
+        crossed_groups: list[tuple[int, int, str]] = []
+        # the matches that start before the current value ends and end after it starts
+        active: list[tuple[int, int, str]] = []
+        following = 0
         for tag in _TAG.finditer(value):
             for found in _ATTRIBUTE.finditer(value, tag.start(), tag.end()):
                 name, rendered = found[1], found[2]
                 start, end = found.start(2), found.end(2)
-                if any(s <= start and e >= end and (s < start or e > end) for s, e, _ in wider):
+                while following < len(wider) and wider[following][0] < end:
+                    active.append(wider[following])
+                    following += 1
+                active = [match for match in active if match[1] > start]
+                if any(s <= start and e >= end and (s < start or e > end) for s, e, _ in active):
                     continue
                 # a match from outside the value into it (a value touching it is masked on its own, as is a match
                 # inside the value)
-                crossing = [(s, e, text) for s, e, text in wider if s < end and start < e and (s < start or e > end)]
+                crossing = [(s, e, text) for s, e, text in active if s < start or e > end]
                 if crossing:
                     crossed += [(min(s, start), max(e, end), text) for s, e, text in crossing]
                     continue
@@ -278,15 +309,23 @@ class ActPrivacy:
                     spans.append((start, end, render_attribute_value(masked) + ("..." if cut else "")))
         if crossed:
             # a match overlapping a value masked with a crossing one would no longer match once it is replaced: it
-            # is masked with it, and so on for the matches overlapping that one
-            grown = True
-            while grown:
-                more = [w for w in wider if w not in crossed and _overlaps(w[0], w[1], [(s, e) for s, e, _ in crossed])]
-                crossed += more
-                grown = bool(more)
+            # is masked with it, and so on for the matches overlapping that one (a group of overlapping spans, found
+            # in one pass in page order)
+            group: list[tuple[int, int, str]] = []
+            group_end, group_crossed = -1, False
+            for span, is_crossed in sorted([(span, True) for span in crossed] + [(match, False) for match in wider]):
+                if span[0] >= group_end:
+                    if group_crossed:
+                        crossed_groups.extend(group)
+                    group, group_end, group_crossed = [], span[1], False
+                group.append(span)
+                group_end, group_crossed = max(group_end, span[1]), group_crossed or is_crossed
+            if group_crossed:
+                crossed_groups.extend(group)
             # in a description, the action ids a match over a line break reaches stay (with the line break before)
             kept = [(start - 1, end) for start, end in ids]
-            spans += [(s, e, text) for start, end, text in crossed for s, e in _around(start, end, kept)]
+            for start, end, text in crossed_groups:
+                spans += [(s, e, text) for s, e in _around(start, end, _reached(start, end, kept))]
         return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
 
     def _compiled(self) -> _Patterns:
