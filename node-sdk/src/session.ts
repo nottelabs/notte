@@ -65,6 +65,7 @@ import {
   backoffDelayMs,
   isRetryableNetworkError,
   isRetryableStatus,
+  PAUSE_UNCONFIRMED_ERROR_CLASS,
   retryDelayMs,
   WORKER_TIMEOUT_ERROR_CLASS,
 } from '@/retry';
@@ -598,8 +599,8 @@ export class Session {
    * Not every session can pause: `(await session.status()).pausable` tells
    * whether this one can now.
    *
-   * Throws a `NotteAPIError` when the pause is refused, and the session keeps
-   * running: `statusCode` 409 with `errorClass` `SessionNotPausableError` when
+   * Throws a `NotteAPIError` when the pause is refused, which changes
+   * nothing: `statusCode` 409 with `errorClass` `SessionNotPausableError` when
    * this session cannot pause, 429 at the plan's limit of paused sessions. With
    * `statusCode` 503 and `errorClass` `SessionPauseUnconfirmedError` the pause
    * could not be confirmed: call `resume()` to continue, or `stop()`.
@@ -612,12 +613,20 @@ export class Session {
    * }
    */
   async pause(): Promise<void> {
-    const response = await sessionPause({
-      client: this.client.getClient(),
-      path: { session_id: this.requireSessionId() },
-      throwOnError: true,
-    });
-    this.response = response.data;
+    try {
+      const response = await sessionPause({
+        client: this.client.getClient(),
+        path: { session_id: this.requireSessionId() },
+        throwOnError: true,
+      });
+      this.response = response.data;
+    } catch (error) {
+      if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS && this.response) {
+        this.response = { ...this.response, status: 'paused', cdp_url: undefined };
+        await this.closePlaywright();
+      }
+      throw error;
+    }
     await this.closePlaywright();
   }
 

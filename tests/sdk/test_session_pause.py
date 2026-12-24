@@ -10,6 +10,7 @@ import pytest
 from notte_sdk._retry import is_retryable_status
 from notte_sdk.endpoints.sessions import AsyncRemoteSession, RemoteSession
 from notte_sdk.errors import NotteAPIError
+from notte_sdk.types import SessionResponse
 
 from tests.sdk.test_async_resources import SESSION
 from tests.sdk.test_async_sessions import COOKIE, SESSION_ROUTES, same_on_both
@@ -133,6 +134,31 @@ def test_a_refused_pause_keeps_the_playwright_page() -> None:
         session.pause()
     assert session._playwright_page is page
     session._playwright_browser.close.assert_not_called()
+
+
+UNCONFIRMED = NotteAPIError(
+    "sessions/s-1/pause", httpx.Response(503, json={}, headers={"X-Error-Class": "SessionPauseUnconfirmedError"})
+)
+
+
+def test_an_unconfirmed_pause_counts_as_paused() -> None:
+    browser = MagicMock()
+    session = _connected(RemoteSession, browser)
+    session.response = SessionResponse.model_validate(ACTIVE)
+    session.client.pause.side_effect = UNCONFIRMED
+    with pytest.raises(NotteAPIError):
+        session.pause()
+    browser.close.assert_called_once()
+    assert (session.response.status, session.response.cdp_url, session._playwright_page) == ("paused", None, None)
+
+
+@pytest.mark.asyncio
+async def test_an_unconfirmed_async_pause_counts_as_paused() -> None:
+    session = _connected(AsyncRemoteSession, MagicMock(close=AsyncMock()), pause=AsyncMock(side_effect=UNCONFIRMED))
+    session.response = SessionResponse.model_validate(ACTIVE)
+    with pytest.raises(NotteAPIError):
+        await session.pause()
+    assert (session.response.status, session._async_playwright_page) == ("paused", None)
 
 
 def test_an_unconfirmed_pause_is_not_sent_again() -> None:

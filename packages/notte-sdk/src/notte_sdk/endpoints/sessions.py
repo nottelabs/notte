@@ -86,6 +86,7 @@ from notte_sdk._generated.public import (
     TabSessionDebugResponse,
 )
 from notte_sdk._generated.resources import AsyncSessionsOperations, SessionsOperations
+from notte_sdk._retry import PAUSE_UNCONFIRMED_ERROR_CLASS
 from notte_sdk._transport import TransportError
 from notte_sdk.client_info import client_user_agent
 from notte_sdk.endpoints.base import NotteEndpoint, path_segment
@@ -686,6 +687,11 @@ def _unavailable_session_error(response: SessionResponse) -> RuntimeError | None
     )
 
 
+def _marked_paused(response: SessionResponse | None) -> SessionResponse | None:
+    """The session's response after a pause the API could not confirm: it is marked paused."""
+    return None if response is None else response.model_copy(update={"status": "paused", "cdp_url": None})
+
+
 def _paused_message(session_id: str) -> str:
     return f"Session {session_id} is paused: call resume() to use its browser."
 
@@ -1183,7 +1189,7 @@ class RemoteSession(SyncResource):
         the pause are disconnected. Leaving the `with` block stops a paused session too.
 
         Not every session can pause: `session.status().pausable` tells whether this one can now. A refused pause
-        raises a `NotteAPIError` and the session keeps running: status 409 with `error_class`
+        raises a `NotteAPIError` and changes nothing: status 409 with `error_class`
         `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
         With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
         `resume()` to continue, or `stop()`.
@@ -1200,7 +1206,13 @@ class RemoteSession(SyncResource):
             ValueError: If the session hasn't been started yet (no session_id available).
             NotteAPIError: If the API refuses the pause.
         """
-        self.response = self.client.pause(session_id=self.session_id)
+        try:
+            self.response = self.client.pause(session_id=self.session_id)
+        except NotteAPIError as error:
+            if error.error_class == PAUSE_UNCONFIRMED_ERROR_CLASS:
+                self.response = _marked_paused(self.response)
+                self._disconnect_page()
+            raise
         self._disconnect_page()
 
     def resume(self) -> None:
@@ -2527,7 +2539,7 @@ class AsyncRemoteSession:
         the pause are disconnected. Leaving the `async with` block stops a paused session too.
 
         Not every session can pause: `(await session.status()).pausable` tells whether this one can now. A refused pause
-        raises a `NotteAPIError` and the session keeps running: status 409 with `error_class`
+        raises a `NotteAPIError` and changes nothing: status 409 with `error_class`
         `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
         With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
         `resume()` to continue, or `stop()`.
@@ -2544,7 +2556,13 @@ class AsyncRemoteSession:
             ValueError: If the session hasn't been started yet (no session_id available).
             NotteAPIError: If the API refuses the pause.
         """
-        self.response = await self.client.pause(session_id=self.session_id)
+        try:
+            self.response = await self.client.pause(session_id=self.session_id)
+        except NotteAPIError as error:
+            if error.error_class == PAUSE_UNCONFIRMED_ERROR_CLASS:
+                self.response = _marked_paused(self.response)
+                await _disconnect_async_page(self)
+            raise
         await _disconnect_async_page(self)
 
     async def resume(self) -> None:

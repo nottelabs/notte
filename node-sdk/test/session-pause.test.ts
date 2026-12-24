@@ -1,6 +1,7 @@
 /** `session.pause()` and `session.resume()`. Mirrors `tests/sdk/test_session_pause.py`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chromium } from 'playwright-core';
+import { NotteAPIError } from '@/errors';
 import { Session } from '@/session';
 import {
   sessionCookiesGet,
@@ -74,6 +75,19 @@ describe('session.pause() and session.resume()', () => {
     await expect(session.pause()).rejects.toThrow('refused');
     expect(connected.close).not.toHaveBeenCalled();
     expect(await session.page()).toBe(page);
+  });
+
+  it('treats a pause the API could not confirm as paused', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    await session.page();
+    const headers = { 'x-error-class': 'SessionPauseUnconfirmedError' };
+    const error = new NotteAPIError('sessions/session-123/pause', 503, {}, new Response(null, { status: 503, headers }));
+    vi.mocked(sessionPause).mockRejectedValue(error);
+
+    await expect(session.pause()).rejects.toBe(error);
+    expect(connected.close).toHaveBeenCalledTimes(1);
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
   });
 
   it('says to resume a paused session, and uses one resumed elsewhere', async () => {
