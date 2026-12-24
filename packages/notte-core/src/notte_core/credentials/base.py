@@ -145,7 +145,7 @@ def validate_credential_transport(cred_key: str, page_url: str, frame_origins: S
     host = _cleartext_host(page_url)
     if host is not None:
         raise InsecurePageCredentialError(cred_key, host)
-    page_is_https = url_scheme(page_url) == "https"
+    page_is_https = url_scheme(_without_blob(page_url)) == "https"
     for frame_origin in frame_origins:
         if normalize_origin(_without_blob(frame_origin)) is None:
             if not page_is_https:
