@@ -12,7 +12,7 @@ from notte_llm.engine import (
     is_schema_rejection,
     strip_whole_answer_fence,
 )
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field, RootModel, create_model
 
 
 class TestStructuredContent:
@@ -463,3 +463,10 @@ def test_a_fence_that_does_not_open_and_close_the_answer_is_kept(content):
 def test_a_deeply_nested_body_with_an_inner_fence_is_kept():
     content = "```json\n" + '{"a": ' + "[" * 1_000_000 + '"```"' + "\n```"
     assert strip_whole_answer_fence(content) == content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content", ['{"json": [1, 2]}', '```json\n{"json": [1, 2]}\n```'])
+async def test_a_wrapped_list_answer_is_unwrapped(engine_factory, content):
+    result = await engine_factory(lambda _: reply(content)).structured_completion([], RootModel[list[int]])
+    assert result.root == [1, 2]

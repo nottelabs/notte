@@ -373,6 +373,11 @@ class LLMEngine:
                 except ValidationError:
                     pass
             content = strip_answer_wrapper(unfenced)
+            if content != unfenced:
+                try:
+                    return response_format.model_validate_json(content)
+                except ValidationError:
+                    pass
             if not content.startswith("{") or not content.endswith("}"):
                 messages.append(
                     Message(
