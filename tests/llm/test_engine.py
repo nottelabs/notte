@@ -484,3 +484,19 @@ async def test_a_wrapped_list_answer_reports_its_validation_error(engine_factory
     assert result.root == [1, 2]
     retry = bodies[1]["messages"][-1]["content"]
     assert "int_parsing" in retry and "curly brackets" not in retry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", ['["Hat", "Coat"]', '```json\n["Hat"]\n```', '{"json": ["Hat"]}', '"Hat"'])
+async def test_a_non_object_answer_for_an_object_format_is_retried(engine_factory, first):
+    from notte_core.data import DictBaseModel, StructuredData
+
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return reply(first if len(calls) == 1 else '{"success": true, "data": ["Hat", "Coat"]}')
+
+    result = await engine_factory(handler).structured_completion([], StructuredData[DictBaseModel])
+    assert result.data is not None and result.data.model_dump() == ["Hat", "Coat"]
+    assert len(calls) == 2

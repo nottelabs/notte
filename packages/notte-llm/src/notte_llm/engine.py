@@ -318,6 +318,16 @@ class LLMEngine:
         tries = self.nb_retries_structured_output + 1
         content = None
         effective_model = model or self.model
+        # Only a root model can take a non-object answer: any other format's validators expect an object.
+        any_json_value = response_format.__pydantic_root_model__
+
+        def validates(candidate: str) -> TResponseFormat | None:
+            if not any_json_value and not (candidate.startswith("{") and candidate.endswith("}")):
+                return None
+            try:
+                return response_format.model_validate_json(candidate)
+            except ValidationError:
+                return None
 
         request_format: dict[str, Any] | None = dict(type="json_object")
         raw_schema = response_format.model_json_schema()
@@ -360,21 +370,17 @@ class LLMEngine:
                     tries += 1
                     continue
                 raise
-            try:
-                # A valid answer is used as is: text inside its values (copied from a page, for
-                # example) can hold a fenced block or a wrapper that must not replace it.
-                return response_format.model_validate_json(content)
-            except ValidationError:
-                pass
+            # A valid answer is used as is: text inside its values (copied from a page, for
+            # example) can hold a fenced block or a wrapper that must not replace it.
+            if (valid := validates(content)) is not None:
+                return valid
             unfenced = strip_whole_answer_fence(content)
-            if unfenced != content:
-                try:
-                    return response_format.model_validate_json(unfenced)
-                except ValidationError:
-                    pass
+            if unfenced != content and (valid := validates(unfenced)) is not None:
+                return valid
             content = strip_answer_wrapper(unfenced)
-            # The value under a wrapper can be any JSON value: its validation errors are reported below.
-            if content == unfenced and (not content.startswith("{") or not content.endswith("}")):
+            is_object = content.startswith("{") and content.endswith("}")
+            # A root model's value under a wrapper can be any JSON value: its validation errors are reported below.
+            if not is_object and not (any_json_value and content != unfenced):
                 messages.append(
                     Message(
                         role="user",
