@@ -1,12 +1,19 @@
+import os
+import stat
 from pathlib import Path
+from typing import IO
 from unittest.mock import Mock, patch
 
 import pytest
+from notte_sdk.endpoints import files as files_module
 from notte_sdk.endpoints.files import FileStorageClient, RemoteFileStorage
 from notte_sdk.errors import NotteAPIError
 from notte_sdk.types import FileSource, SessionFile, SessionFilesPage
 
 from tests.sdk.test_generated_endpoints import fake
+
+# A path argument, as os.link takes it.
+StrPath = str | os.PathLike[str]
 
 
 @pytest.fixture
@@ -129,6 +136,128 @@ def test_download_does_not_follow_predictable_temporary_symlink(
 
     assert Path(destination).read_bytes() == b"download"
     assert outside.read_text() == "safe"
+
+
+def test_download_never_replaces_a_file_created_during_the_transfer(
+    files_client: FileStorageClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The existence check passes, then another writer takes the name before the
+    # download is placed: that file is kept and the download is refused.
+    checked = files_module._download_destination
+
+    def check_then_race(metadata: SessionFile, file_id: str, local_dir: str, force: bool) -> Path:
+        destination = checked(metadata, file_id, local_dir, force)
+        _ = destination.write_text("written meanwhile")
+        return destination
+
+    monkeypatch.setattr(files_module, "_download_destination", check_then_race)
+    _ = fake(monkeypatch, b"download")
+    with patch.object(files_client, "metadata", return_value=file_metadata()):
+        with pytest.raises(FileExistsError):
+            _ = files_client.download("session-id", "file-id", str(tmp_path))
+
+    assert (tmp_path / "input.txt").read_text() == "written meanwhile"
+    assert [p.name for p in tmp_path.iterdir()] == ["input.txt"]
+
+
+@pytest.mark.parametrize("hard_links", [True, False])
+def test_place_download_never_replaces_or_follows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hard_links: bool
+) -> None:
+    if not hard_links:
+        # A file system without hard links (FAT, exFAT, some network shares).
+        def no_link(src: StrPath, dst: StrPath) -> None:
+            raise PermissionError(1, "Operation not permitted")
+
+        monkeypatch.setattr(files_module.os, "link", no_link)
+    outside = tmp_path / "outside.txt"
+    _ = outside.write_text("safe")
+    for name, prepare in {
+        "existing.txt": lambda p: p.write_text("keep"),
+        "link.txt": lambda p: p.symlink_to(outside),
+        "dangling.txt": lambda p: p.symlink_to(tmp_path / "missing.txt"),
+    }.items():
+        destination = tmp_path / name
+        _ = prepare(destination)
+        temporary = tmp_path / f".{name}.part"
+        _ = temporary.write_bytes(b"download")
+        with pytest.raises(FileExistsError):
+            files_module._place_download(temporary, destination, force=False)
+        assert not temporary.exists()
+    assert (tmp_path / "existing.txt").read_text() == "keep"
+    assert outside.read_text() == "safe"
+    assert not (tmp_path / "missing.txt").exists()
+
+    temporary = tmp_path / ".new.part"
+    _ = temporary.write_bytes(b"download")
+    files_module._place_download(temporary, tmp_path / "new.txt", force=False)
+    assert (tmp_path / "new.txt").read_bytes() == b"download"
+    assert not temporary.exists()
+
+    # force replaces the symlink itself, never the file it points to.
+    temporary = tmp_path / ".link.part"
+    _ = temporary.write_bytes(b"forced")
+    files_module._place_download(temporary, tmp_path / "link.txt", force=True)
+    assert not (tmp_path / "link.txt").is_symlink()
+    assert (tmp_path / "link.txt").read_bytes() == b"forced"
+    assert outside.read_text() == "safe"
+
+
+def _without_hard_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_link(src: StrPath, dst: StrPath) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(files_module.os, "link", no_link)
+
+
+def test_place_download_copy_is_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The copy made where hard links are unavailable is as private as the
+    # temporary file, whatever the umask.
+    _without_hard_links(monkeypatch)
+    previous = os.umask(0o022)
+    try:
+        temporary = tmp_path / ".private.part"
+        _ = temporary.write_bytes(b"download")
+        temporary.chmod(0o600)
+        files_module._place_download(temporary, tmp_path / "private.txt", force=False)
+    finally:
+        _ = os.umask(previous)
+    assert stat.S_IMODE((tmp_path / "private.txt").stat().st_mode) == 0o600
+
+
+def test_failed_copy_keeps_a_download_placed_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Another download replaces the name (force=True) while this copy runs, then
+    # the copy fails: the other download is kept.
+    _without_hard_links(monkeypatch)
+    destination = tmp_path / "report.txt"
+    other = tmp_path / ".other.part"
+    _ = other.write_bytes(b"other download")
+
+    def copy_then_fail(source: IO[bytes], output: IO[bytes]) -> None:
+        _ = other.replace(destination)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files_module.shutil, "copyfileobj", copy_then_fail)
+    temporary = tmp_path / ".report.part"
+    _ = temporary.write_bytes(b"download")
+    with pytest.raises(OSError, match="No space left"):
+        files_module._place_download(temporary, destination, force=False)
+    assert destination.read_bytes() == b"other download"
+    assert not temporary.exists()
+
+
+def test_failed_copy_removes_its_own_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _without_hard_links(monkeypatch)
+
+    def fail(source: IO[bytes], output: IO[bytes]) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files_module.shutil, "copyfileobj", fail)
+    temporary = tmp_path / ".report.part"
+    _ = temporary.write_bytes(b"download")
+    with pytest.raises(OSError, match="No space left"):
+        files_module._place_download(temporary, tmp_path / "report.txt", force=False)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_remote_storage_upload_is_session_scoped(files_client: FileStorageClient, tmp_path: Path) -> None:
