@@ -56,9 +56,17 @@ describe('session.page() of a closed session', () => {
     expect((error as SessionClosedError).cause).toBe(REFUSED);
   });
 
+  it('says to resume when the session is paused', async () => {
+    vi.mocked(sessionStatus).mockResolvedValue({ data: sessionResponse({ status: 'paused' }) } as never);
+    const session = await startedSession();
+    await expect(session.page()).rejects.toMatchObject({
+      message: 'Session session-123 is paused: call resume() to use its browser.',
+      cause: REFUSED,
+    });
+  });
+
   it.each([
     ['active', () => vi.mocked(sessionStatus).mockResolvedValue({ data: sessionResponse({ status: 'active' }) } as never)],
-    ['paused', () => vi.mocked(sessionStatus).mockResolvedValue({ data: sessionResponse({ status: 'paused' }) } as never)],
     ['status unavailable', () => vi.mocked(sessionStatus).mockRejectedValue(new Error('status unavailable'))],
   ])('keeps the connection error when the session is %s', async (_name, mockStatus) => {
     mockStatus();

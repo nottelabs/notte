@@ -48,6 +48,14 @@ export class NotteAPIError extends NotteError {
     return typeof message === 'string' ? message : undefined;
   }
 
+  /**
+   * The kind of error, when the API named one (its `X-Error-Class` header), for example
+   * `SessionNotPausableError`. Compare it rather than the message.
+   */
+  get errorClass(): string | undefined {
+    return this.response?.headers.get('x-error-class') ?? undefined;
+  }
+
   static fromBody(path: string, statusCode: number, body: unknown, response?: Response): NotteAPIError {
     return new NotteAPIError(path, statusCode, normalizeErrorBody(body), response);
   }

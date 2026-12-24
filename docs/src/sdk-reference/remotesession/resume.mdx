@@ -1,0 +1,29 @@
+---
+title: "resume"
+description: "Resume a paused session where it was, with the same session ID"
+---
+
+
+
+The CDP URL changes: open `page` again, and read `cdp_url()` again for your own CDP client.
+A resumed session counts toward your concurrent sessions, like a started one: at that limit the resume
+raises a `NotteAPIError` with status 429 and the session stays paused. Status 409 means that it is not
+paused, or that it could no longer be resumed and was closed (`error_class` `SessionPauseExpiredError`
+or `SessionNotResumableError`).
+
+**Example:**
+```python
+session.resume()
+session.page.reload()
+```
+
+
+
+## Returns
+
+`None`
+
+## Raises
+
+- `ValueError`: If the session hasn't been started yet (no session_id available).
+- `NotteAPIError`: If the API refuses the resume.

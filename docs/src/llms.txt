@@ -597,6 +597,8 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 - [viewer](https://docs.notte.cc/typescript-sdk-reference/session/viewer.md)
 - [status](https://docs.notte.cc/typescript-sdk-reference/session/status.md)
 - [waitForAuth](https://docs.notte.cc/typescript-sdk-reference/session/waitforauth.md)
+- [pause](https://docs.notte.cc/typescript-sdk-reference/session/pause.md)
+- [resume](https://docs.notte.cc/typescript-sdk-reference/session/resume.md)
 - [downloadReplay](https://docs.notte.cc/typescript-sdk-reference/session/downloadreplay.md)
 - [saveProfile](https://docs.notte.cc/typescript-sdk-reference/session/saveprofile.md): Save a running session's browser state into a profile.
 - [steps](https://docs.notte.cc/typescript-sdk-reference/session/steps.md)

@@ -30,8 +30,10 @@ import {
   sessionCookiesGet,
   sessionCookiesSet,
   sessionDebugInfo,
+  sessionPause,
   sessionProfileSave,
   sessionReplay,
+  sessionResume,
   sessionStart,
   sessionAuthReadiness,
   sessionStatus,
@@ -171,8 +173,15 @@ async function connectOverCdpWithRetry(connect: () => Promise<Browser>): Promise
   return connect();
 }
 
-/** The error for a page connection that failed because the session closed; null otherwise. */
-function closedSessionError(response: SessionResponse, cause: unknown): SessionClosedError | null {
+function pausedMessage(sessionId: string): string {
+  return `Session ${sessionId} is paused: call resume() to use its browser.`;
+}
+
+/** The error for a page connection that failed because the session closed or is paused; null otherwise. */
+function unavailableSessionError(response: SessionResponse, cause: unknown): Error | null {
+  if (response.status === 'paused') {
+    return new Error(pausedMessage(response.session_id), { cause });
+  }
   if (response.status !== 'closed' && response.status !== 'error' && response.status !== 'timed_out') {
     return null;
   }
@@ -541,7 +550,9 @@ export class Session {
     const sessionId = this.sessionId;
     await this.closePlaywright();
 
-    if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active')) {
+    if (this.cookieFile !== undefined && this.response?.status === 'paused') {
+      terminal.warn(`🍪 Cookies not saved to ${this.cookieFile}: the session is paused. Resume it before stopping.`);
+    } else if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active')) {
       try {
         const cookies = await this.getCookies();
         await createOrAppendCookiesToFile(this.cookieFile, cookies);
@@ -571,6 +582,70 @@ export class Session {
     }
     this.isActive = false;
     this.sessionId = null;
+  }
+
+  /**
+   * Pause the session: its browser stops where it is, and `resume()` continues
+   * from there.
+   *
+   * Open tabs, page state, cookies and logins are kept. Paused time is not
+   * billed and does not count toward the session's timeouts, but a session
+   * lives at most 24 hours from its start, paused time included. Page actions
+   * and `page()` do not work until `resume()`, and Playwright pages opened
+   * before the pause are disconnected. `use()` stops a paused session too when
+   * its callback ends.
+   *
+   * Not every session can pause: `(await session.status()).pausable` tells
+   * whether this one can now.
+   *
+   * Throws a `NotteAPIError` when the pause is refused, and the session keeps
+   * running: `statusCode` 409 with `errorClass` `SessionNotPausableError` when
+   * this session cannot pause, 429 at the plan's limit of paused sessions. With
+   * `statusCode` 503 and `errorClass` `SessionPauseUnconfirmedError` the pause
+   * could not be confirmed: call `resume()` to continue, or `stop()`.
+   *
+   * @example
+   * if ((await session.status()).pausable) {
+   *   await session.pause();
+   *   // ... wait for a person or another system ...
+   *   await session.resume();
+   * }
+   */
+  async pause(): Promise<void> {
+    const response = await sessionPause({
+      client: this.client.getClient(),
+      path: { session_id: this.requireSessionId() },
+      throwOnError: true,
+    });
+    this.response = response.data;
+    await this.closePlaywright();
+  }
+
+  /**
+   * Resume a paused session where it was, with the same session ID.
+   *
+   * The CDP URL changes: call `page()` again, and read `cdpUrl()` again for
+   * your own CDP client. A resumed session counts toward your concurrent
+   * sessions, like a started one.
+   *
+   * Throws a `NotteAPIError` with `statusCode` 409 when the session is not
+   * paused, or could no longer be resumed and was closed (`errorClass`
+   * `SessionPauseExpiredError` or `SessionNotResumableError`), and 429 at the
+   * limit of concurrent sessions, which leaves it paused.
+   *
+   * @example
+   * await session.resume();
+   * const page = await session.page();
+   */
+  async resume(): Promise<void> {
+    const response = await sessionResume({
+      client: this.client.getClient(),
+      path: { session_id: this.requireSessionId() },
+      throwOnError: true,
+    });
+    this.response = response.data;
+    // Its CDP connection, if one was opened before the pause, ended with it.
+    await this.closePlaywright();
   }
 
   private async closePlaywright(): Promise<void> {
@@ -902,6 +977,11 @@ export class Session {
     if (!this.response) {
       throw new Error('Session not started');
     }
+    if (this.response.status === 'paused') {
+      // It may have been resumed elsewhere since.
+      this.response = await this.status();
+      if (this.response.status === 'paused') throw new Error(pausedMessage(this.response.session_id));
+    }
     // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.
@@ -958,14 +1038,14 @@ export class Session {
       this.playwrightPage = page;
       return page;
     } catch (error) {
-      let closed: SessionClosedError | null = null;
+      let unavailable: Error | null = null;
       try {
-        closed = closedSessionError(await this.status(), error);
+        unavailable = unavailableSessionError(await this.status(), error);
       } catch {
         // The status is only read to explain the failure.
       }
-      if (closed) {
-        throw closed;
+      if (unavailable) {
+        throw unavailable;
       }
       throw new Error(`Failed to access the playwright page from CDP: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error,

@@ -605,10 +605,8 @@ async def _guarded_entry(
         raise
 
 
-async def _close_async_playwright(session: "AsyncRemoteSession") -> None:
-    """Close the async Playwright browser, then stop its driver. A failure is logged, not raised,
-    and does not skip the other step: a failed browser close must not leak the driver process.
-    Each handle is dropped only once its close was attempted."""
+async def _disconnect_async_page(session: "AsyncRemoteSession") -> None:
+    """Close the async Playwright connection, if any. The driver stays for the next `page`."""
     if session._async_playwright_browser is not None:  # pyright: ignore [reportPrivateUsage]
         try:
             await session._async_playwright_browser.close()  # pyright: ignore [reportPrivateUsage]
@@ -616,6 +614,13 @@ async def _close_async_playwright(session: "AsyncRemoteSession") -> None:
             logger.error(f"Failed to close the Playwright browser: {close_error}")
         session._async_playwright_browser = None  # pyright: ignore [reportPrivateUsage]
     session._async_playwright_page = None  # pyright: ignore [reportPrivateUsage]
+
+
+async def _close_async_playwright(session: "AsyncRemoteSession") -> None:
+    """Close the async Playwright browser, then stop its driver. A failure is logged, not raised,
+    and does not skip the other step: a failed browser close must not leak the driver process.
+    Each handle is dropped only once its close was attempted."""
+    await _disconnect_async_page(session)
     if session._async_playwright_context is not None:  # pyright: ignore [reportPrivateUsage]
         try:
             await session._async_playwright_context.stop()  # pyright: ignore [reportPrivateUsage]
@@ -666,8 +671,10 @@ def _forget_stopped_session(session: "RemoteSession | AsyncRemoteSession") -> No
         session._async_playwright_page = None  # pyright: ignore [reportPrivateUsage]
 
 
-def _closed_session_error(response: SessionResponse) -> SessionClosedError | None:
-    """The error for a page connection that failed because the session closed; None otherwise."""
+def _unavailable_session_error(response: SessionResponse) -> RuntimeError | None:
+    """The error for a page connection that failed because the session closed or is paused; None otherwise."""
+    if response.status == "paused":
+        return RuntimeError(_paused_message(response.session_id))
     if response.status not in ("closed", "error", "timed_out"):
         return None
     return SessionClosedError(
@@ -677,6 +684,18 @@ def _closed_session_error(response: SessionResponse) -> SessionClosedError | Non
         idle_timeout_minutes=response.idle_timeout_minutes,
         max_duration_minutes=response.max_duration_minutes,
     )
+
+
+def _paused_message(session_id: str) -> str:
+    return f"Session {session_id} is paused: call resume() to use its browser."
+
+
+def _cookies_unreadable(response: SessionResponse | None, cookie_file: Path) -> bool:
+    """Whether `stop` skips saving cookies: a paused session's browser does not answer."""
+    if response is None or response.status != "paused":
+        return False
+    logger.warning(f"🍪 Cookies not saved to {cookie_file}: the session is paused. Resume it before stopping.")
+    return True
 
 
 def _already_stopped(error: Exception) -> bool:
@@ -716,6 +735,8 @@ def _known_cdp_url(client: "SessionsClient | AsyncSessionsClient", response: Ses
     """The session's CDP url, or None when only `debug_info` knows it."""
     if response is None:
         raise ValueError("You need to start the session first to get the cdp url")
+    if response.status == "paused":
+        raise RuntimeError(_paused_message(response.session_id))
     # The urls are websocket endpoints on our own API, which reads
     # the preview branch from the query string. Without it the handshake is
     # served from the default database and rejects a preview-branch session.
@@ -825,7 +846,7 @@ async def _async_page(session: "AsyncRemoteSession", cdp_url: Callable[[], Await
         return session._async_playwright_page  # pyright: ignore [reportPrivateUsage]
     except Exception as e:
         try:
-            closed = _closed_session_error(await session.status())
+            closed = _unavailable_session_error(await session.status())
         except Exception:
             # The status is only read to explain the failure.
             closed = None
@@ -1004,19 +1025,13 @@ class RemoteSession(SyncResource):
         # Clean up sync playwright resources. A dead local driver must not keep the remote browser
         # running, nor replace the block's own exception: log it and stop the session anyway.
         # The browser and the driver are closed separately: a failed close must not leak the driver.
-        if self._playwright_browser is not None:
-            try:
-                self._playwright_browser.close()
-            except Exception as close_error:
-                logger.error(f"Failed to close the Playwright browser: {close_error}")
+        self._disconnect_page()
         if self._playwright_context is not None:
             try:
                 self._playwright_context.stop()
             except Exception as stop_error:
                 logger.error(f"Failed to stop the Playwright driver: {stop_error}")
-        self._playwright_browser = None
         self._playwright_context = None
-        self._playwright_page = None
 
         try:
             self.stop(close_reason="error" if exc_val is not None else "manual")
@@ -1144,7 +1159,7 @@ class RemoteSession(SyncResource):
             ValueError: If the session hasn't been started (no session_id available).
             RuntimeError: If the session fails to close properly.
         """
-        if self._cookie_file is not None:
+        if self._cookie_file is not None and not _cookies_unreadable(self.response, self._cookie_file):
             try:
                 cookies = self.get_cookies()
                 create_or_append_cookies_to_file(self._cookie_file, cookies)
@@ -1157,6 +1172,69 @@ class RemoteSession(SyncResource):
                 logger.warning(f"Session {self.session_id} was already stopped")
             else:
                 raise
+
+    def pause(self) -> None:
+        """
+        Pause the session: its browser stops where it is, and `resume()` continues from there.
+
+        Open tabs, page state, cookies and logins are kept. Paused time is not billed and does not count
+        toward the session's timeouts, but a session lives at most 24 hours from its start, paused time
+        included. Page actions and `page` do not work until `resume()`, and Playwright pages opened before
+        the pause are disconnected. Leaving the `with` block stops a paused session too.
+
+        Not every session can pause: `session.status().pausable` tells whether this one can now. A refused pause
+        raises a `NotteAPIError` and the session keeps running: status 409 with `error_class`
+        `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
+        With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
+        `resume()` to continue, or `stop()`.
+
+        **Example:**
+        ```python
+        if session.status().pausable:
+            session.pause()
+            # ... wait for a person or another system ...
+            session.resume()
+        ```
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+            NotteAPIError: If the API refuses the pause.
+        """
+        self.response = self.client.pause(session_id=self.session_id)
+        self._disconnect_page()
+
+    def resume(self) -> None:
+        """
+        Resume a paused session where it was, with the same session ID.
+
+        The CDP URL changes: open `page` again, and read `cdp_url()` again for your own CDP client.
+        A resumed session counts toward your concurrent sessions, like a started one: at that limit the resume
+        raises a `NotteAPIError` with status 429 and the session stays paused. Status 409 means that it is not
+        paused, or that it could no longer be resumed and was closed (`error_class` `SessionPauseExpiredError`
+        or `SessionNotResumableError`).
+
+        **Example:**
+        ```python
+        session.resume()
+        session.page.reload()
+        ```
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+            NotteAPIError: If the API refuses the resume.
+        """
+        self.response = self.client.resume(session_id=self.session_id)
+        # Its CDP connection, if one was opened before the pause, ended with it.
+        self._disconnect_page()
+
+    def _disconnect_page(self) -> None:
+        """Close the Playwright connection, if any. The driver stays for the next `page`."""
+        browser, self._playwright_browser, self._playwright_page = self._playwright_browser, None, None
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception as close_error:
+                logger.error(f"Failed to close the Playwright browser: {close_error}")
 
     @override
     def reset(self) -> None:
@@ -1474,6 +1552,9 @@ class RemoteSession(SyncResource):
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
+        if self.response is not None and self.response.status == "paused":
+            # It may have been resumed elsewhere since.
+            self.response = self.status()
         if (known := _known_cdp_url(self.client, self.response)) is not None:
             return known
         # cdp url from the session provider
@@ -1542,7 +1623,7 @@ class RemoteSession(SyncResource):
             return self._playwright_page
         except Exception as e:
             try:
-                closed = _closed_session_error(self.status())
+                closed = _unavailable_session_error(self.status())
             except Exception:
                 # The status is only read to explain the failure.
                 closed = None
@@ -2422,7 +2503,7 @@ class AsyncRemoteSession:
             ValueError: If the session hasn't been started yet (no session_id available).
             RuntimeError: If the session fails to close properly.
         """
-        if self._cookie_file is not None:
+        if self._cookie_file is not None and not _cookies_unreadable(self.response, self._cookie_file):
             try:
                 cookies = await self.get_cookies()
                 await asyncio.to_thread(create_or_append_cookies_to_file, self._cookie_file, cookies)
@@ -2435,6 +2516,61 @@ class AsyncRemoteSession:
                 logger.warning(f"Session {self.session_id} was already stopped")
             else:
                 raise
+
+    async def pause(self) -> None:
+        """
+        Pause the session: its browser stops where it is, and `resume()` continues from there.
+
+        Open tabs, page state, cookies and logins are kept. Paused time is not billed and does not count
+        toward the session's timeouts, but a session lives at most 24 hours from its start, paused time
+        included. Page actions and `page` do not work until `resume()`, and Playwright pages opened before
+        the pause are disconnected. Leaving the `async with` block stops a paused session too.
+
+        Not every session can pause: `(await session.status()).pausable` tells whether this one can now. A refused pause
+        raises a `NotteAPIError` and the session keeps running: status 409 with `error_class`
+        `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
+        With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
+        `resume()` to continue, or `stop()`.
+
+        **Example:**
+        ```python
+        if (await session.status()).pausable:
+            await session.pause()
+            # ... wait for a person or another system ...
+            await session.resume()
+        ```
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+            NotteAPIError: If the API refuses the pause.
+        """
+        self.response = await self.client.pause(session_id=self.session_id)
+        await _disconnect_async_page(self)
+
+    async def resume(self) -> None:
+        """
+        Resume a paused session where it was, with the same session ID.
+
+        The CDP URL changes: open `page` again, and read `cdp_url()` again for your own CDP client.
+        A resumed session counts toward your concurrent sessions, like a started one: at that limit the resume
+        raises a `NotteAPIError` with status 429 and the session stays paused. Status 409 means that it is not
+        paused, or that it could no longer be resumed and was closed (`error_class` `SessionPauseExpiredError`
+        or `SessionNotResumableError`).
+
+        **Example:**
+        ```python
+        await session.resume()
+        page = await session.page
+        await page.reload()
+        ```
+
+        Raises:
+            ValueError: If the session hasn't been started yet (no session_id available).
+            NotteAPIError: If the API refuses the resume.
+        """
+        self.response = await self.client.resume(session_id=self.session_id)
+        # Its CDP connection, if one was opened before the pause, ended with it.
+        await _disconnect_async_page(self)
 
     async def reset(self) -> None:
         """
@@ -2583,7 +2719,11 @@ class AsyncRemoteSession:
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        if (known := _known_cdp_url(self.client, await self._loaded())) is not None:
+        response = await self._loaded()
+        if response is not None and response.status == "paused":
+            # It may have been resumed elsewhere since.
+            response = self.response = await self.status()
+        if (known := _known_cdp_url(self.client, response)) is not None:
             return known
         # cdp url from the session provider
         return self.client._with_db_preview((await self.debug_info()).ws.cdp)  # pyright: ignore [reportPrivateUsage]
