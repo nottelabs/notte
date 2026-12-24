@@ -381,7 +381,7 @@ class InsecurePageCredentialError(CredentialReplacementError):
 
     Vault values are only filled over HTTPS, so they are never sent in clear text. `http://` documents on
     localhost, a loopback address or a literal IP address are exempt. `host` is the http host refused, or None
-    for an opaque (sandboxed) frame on a page that isn't https, whose transport cannot be checked. Messages only name the
+    for an opaque (sandboxed) frame, whose transport cannot be checked. Messages only name the
     host, never credential values or URL paths.
     """
 
@@ -389,22 +389,23 @@ class InsecurePageCredentialError(CredentialReplacementError):
         self.cred_key: str = cred_key
         self.host: str | None = host
         self.in_iframe: bool = in_iframe
+        # an opaque frame is not known to be http: its connection can't be checked, so it isn't known to be https
         if not in_iframe:
-            where = f"the page (http://{host})"
+            where, problem = f"the page (http://{host})", "isn't https"
         elif host is None:
-            where = "an opaque iframe on a page that isn't https"
+            where, problem = "an opaque (sandboxed) iframe", "can't be checked for https"
         else:
-            where = f"an iframe from http://{host}"
+            where, problem = f"an iframe from http://{host}", "isn't https"
         dev_message = (
-            f"Refused to fill vault credential {cred_key!r} into {where}: it isn't https, so the "
+            f"Refused to fill vault credential {cred_key!r} into {where}: it {problem}, so the "
             "credentials weren't filled. Vault credentials and cards are only filled into https pages and frames "
             "(or http ones served from localhost, a loopback address or an IP address)."
         )
         agent_message = (
-            f"Blocked filling credential {cred_key!r}: {where} isn't https, so the vault "
+            f"Blocked filling credential {cred_key!r}: {where} {problem}, so the vault "
             "credentials weren't filled. Navigate to the site's https:// page and retry."
         )
-        user_message = f"Vault credential {cred_key!r} was not filled because {where} isn't https."
+        user_message = f"Vault credential {cred_key!r} was not filled because {where} {problem}."
         super().__init__(
             agent_message=agent_message,
             user_message=user_message,

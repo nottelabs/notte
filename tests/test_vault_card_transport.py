@@ -138,8 +138,6 @@ def test_card_fields_refused_in_opaque_frame_on_http_page() -> None:
         ("https://shop.example.com/checkout", ()),
         ("https://shop.example.com/checkout", ("https://js.stripe.test",)),
         ("https://shop.example.com/checkout", ("https://checkoutshopper-live.adyen.test", "https://shop.example.com")),
-        # an opaque frame on an https page: mixed-content blocking keeps it off http
-        ("https://shop.example.com/checkout", ("null",)),
         ("http://localhost:3000/checkout", ()),
         ("http://localhost:3000/checkout", ("https://js.stripe.test",)),
         ("http://localhost:3000/checkout", ("http://localhost:4000",)),
@@ -223,8 +221,11 @@ def test_login_in_cross_origin_http_frame_still_reports_cross_origin() -> None:
         ("http://localhost/", ("blob:http://evil.test/5b3c",), "evil.test"),
         ("http://localhost/", ("blob:null/5b3c",), None),
         ("about:blank", ("null",), None),
-        ("https://shop.example.com/", ("blob:null/5b3c",), "allowed"),
-        ("blob:https://shop.example.com/7d1e", ("null",), "allowed"),
+        # an opaque frame is refused on an https page too: mixed-content blocking can be off
+        ("https://shop.example.com/", ("null",), None),
+        ("https://shop.example.com/", ("blob:null/5b3c",), None),
+        ("blob:https://shop.example.com/7d1e", ("null",), None),
+        ("blob:https://shop.example.com/7d1e", ("blob:https://shop.example.com",), "allowed"),
         ("blob:http://localhost/7d1e", ("null",), None),
         ("blob:http://evil.test/7d1e", (), "evil.test"),
         ("file:///tmp/checkout.html", (), "allowed"),

@@ -139,18 +139,16 @@ def validate_credential_transport(cred_key: str, page_url: str, frame_origins: S
     localhost, a loopback address or a literal IP address (local development, intranet appliances) are still filled.
 
     `frame_origins` are the origins of the element's frame and each iframe ancestor (`LocatorAttributes`): each must
-    be https or local http too. An opaque frame (`"null"`) has no origin to check: it is only filled on an
-    `https://` page, where the browser's mixed-content blocking keeps every frame off `http://`.
+    be https or local http too. An opaque frame (`"null"`: sandboxed, `data:`, or one whose origin could not be
+    verified) has no origin to check, so it is refused on every page: mixed-content blocking is not relied on, since
+    a browser can run without it (launch flags, a browser connected over CDP).
     """
     host = _cleartext_host(page_url)
     if host is not None:
         raise InsecurePageCredentialError(cred_key, host)
-    page_is_https = url_scheme(_without_blob(page_url)) == "https"
     for frame_origin in frame_origins:
         if normalize_origin(_without_blob(frame_origin)) is None:
-            if not page_is_https:
-                raise InsecurePageCredentialError(cred_key, None, in_iframe=True)
-            continue
+            raise InsecurePageCredentialError(cred_key, None, in_iframe=True)
         host = _cleartext_host(frame_origin)
         if host is not None:
             raise InsecurePageCredentialError(cred_key, host, in_iframe=True)
