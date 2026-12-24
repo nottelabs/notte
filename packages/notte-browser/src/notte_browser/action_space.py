@@ -1,8 +1,7 @@
-import re
 from collections.abc import Mapping
 from functools import lru_cache
 
-from notte_core.act.space import BLOCK_START, escaped_block_start
+from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
 from notte_core.credentials.matching import SecretMatcher, replace_spans, shown_formatted
@@ -122,22 +121,13 @@ LIVE_STATE_FLAGS = ("checked", "mixed", "pressed", "selected", "expanded")
 RANGE_ROLES = frozenset(["slider", "spinbutton"])
 
 # The description is read line by line, one element per id (`act.space`): what the page controls in it (its text,
-# attribute values, tag names) cannot start a line or end an attribute. The line breaks are those `str.splitlines`
-# splits on.
-_LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
-# an attribute value (and a tag name) is escaped as in HTML: its quotes, angle brackets and line breaks. A static
-# value keeps its `&` (a link's query string), which cannot end it
-_STATIC_ESCAPES = {'"': "&quot;", "<": "&lt;", ">": "&gt;"} | {char: f"&#{ord(char)};" for char in _LINE_BREAKS}
-_ATTRIBUTE_ESCAPES = str.maketrans(_STATIC_ESCAPES)
-# a live value, also its `&`
-_LIVE_VALUE_ESCAPES = str.maketrans({"&": "&amp;"} | _STATIC_ESCAPES)
-# an `&` that starts an escape the description parser decodes (`notte_core.act.space._RENDERED_ESCAPE`)
-_RENDERED_ESCAPE_START = re.compile(r"&(?=(?:quot|lt|gt|amp|#\d+);)")
+# attribute values, tag names) cannot start a line or end an attribute (`render_attribute_value`, `render_tag_name`).
+# A live value is escaped as in HTML, its line breaks included
+_LIVE_VALUE_ESCAPES = str.maketrans(
+    {"&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;"} | {char: f"&#{ord(char)};" for char in LINE_BREAKS}
+)
 # the page's text keeps its lines, each broken by `\n`
-_TEXT_LINE_BREAKS = str.maketrans(dict.fromkeys(_LINE_BREAKS, "\n"))
-# a tag name keeps only these characters as they are (letters and digits of any script included, `<xé>`): any other
-# is escaped (`<x&#44;y>`, `<input&#160;checked>`)
-_PLAIN_TAG = re.compile(r"^[\w.:-]*$")
+_TEXT_LINE_BREAKS = str.maketrans(dict.fromkeys(LINE_BREAKS, "\n"))
 
 
 def _one_line(text: str) -> str:
@@ -146,30 +136,20 @@ def _one_line(text: str) -> str:
 
 
 def _page_text(text: str) -> str:
-    """The page's text as lines of the description, once masked: each broken by `\n`, and none after the first (which
-    follows its block's own `_[:]` or opening tag) starting like a block, which the description parser would read as an
-    element of the page's making (`B1[:]<input type="file">`). Such a line's first character is escaped
-    (`&#66;1[:]<input ...>`)."""
-    lines = text.translate(_TEXT_LINE_BREAKS).split("\n")
-    for index, line in enumerate(lines[1:], start=1):
-        stripped = line.lstrip()
-        if BLOCK_START.match(stripped):
-            lines[index] = line[: len(line) - len(stripped)] + escaped_block_start(stripped)
+    """The page's text as lines of the description: each broken by `\n`, and none after the first (which follows its
+    block's own `_[:]` or opening tag) starting like a block, which the description parser would read as an element of
+    the page's making (`B1[:]<input type="file">`). Such a line goes on the line before it, after a space: the page's
+    characters are kept, so the matchers that mask secrets and the caller's values read them as before."""
+    lines: list[str] = []
+    for line in text.translate(_TEXT_LINE_BREAKS).split("\n"):
+        if lines and BLOCK_START.match(line.lstrip()):
+            # onto the last line with text: a blank line between them would leave it at the start of a line
+            while len(lines) > 1 and not lines[-1].strip():
+                _ = lines.pop()
+            lines[-1] = f"{lines[-1].rstrip()} {line.lstrip()}" if lines[-1].strip() else line.lstrip()
+        else:
+            lines.append(line)
     return "\n".join(lines)
-
-
-def _attribute(value: str) -> str:
-    """An attribute value as it is rendered between double quotes. Its `&` is kept (`?a=1&b=2`) unless it starts what
-    reads as one of these escapes (`&#102;ile`), which the description parser decodes."""
-    return _RENDERED_ESCAPE_START.sub("&amp;", value).translate(_ATTRIBUTE_ESCAPES)
-
-
-def _rendered_tag(tag_name: str) -> str:
-    """A tag name as rendered: a name the HTML parser took with other characters (`<x,y>`, `<input\u00a0checked>`)
-    is escaped, so that it reads as no other tag and no attribute."""
-    if _PLAIN_TAG.match(tag_name):
-        return tag_name
-    return "".join(char if _PLAIN_TAG.match(char) else f"&#{ord(char)};" for char in tag_name)
 
 
 def render_node(
@@ -262,7 +242,7 @@ def render_node(
         # escaped once cut, as a live value is: a quote in a value cannot end it and add attributes
         attrs_str = " " + " ".join(
             [
-                f'{key}="{_attribute(value) if isinstance(value, str) else value}"'
+                f'{key}="{render_attribute_value(value) if isinstance(value, str) else value}"'
                 for key, value in attrs_relevant.items()
             ]
         )
@@ -281,7 +261,7 @@ def render_node(
                 attrs_str += f" {flag}"
     if state is not None and live_value:
         attrs_str += f' value="{_attribute_value(live_value, max_len_per_attribute, state.value_truncated)}"'
-    tag_name = _rendered_tag(attrs.tag_name)
+    tag_name = render_tag_name(attrs.tag_name)
     return f"<{tag_name}{attrs_str}>{children_str}</{tag_name}>"
 
 

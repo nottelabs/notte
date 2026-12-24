@@ -2,12 +2,12 @@
 
 import html
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
-from notte_core.act.space import BLOCK_START, ObservedPage, escaped_block_start
+from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
@@ -17,7 +17,8 @@ _LINE_BREAK = r"(?:\n[ \t]*(?:[A-Z]\d+|_)\[:\]|\s)+"
 # observe() renders attributes with a 60-character cap followed by an ellipsis.
 _CUT_ATTRIBUTE = re.compile(r'(\b[\w-]+=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
-_TAG = re.compile(r'</?[A-Za-z][\w-]*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# (a tag name as the renderer writes it: `x.button`, `x&#44;y`, `render_tag_name`)
+_TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
@@ -85,11 +86,6 @@ class _Patterns:
     # every literal the patterns match, with its placeholder: the protected literals, and each caller value as the
     # browser shows it once the vault secrets in it are masked (`alice@x.org` as `cooljohnny1567@x.org`)
     lookup: dict[str, str]
-    # each literal that starts like a block of the description, as the renderer writes it at the start of a line
-    # (`&#66;7[:]...`), with its placeholder: matched apart from `literals`, so that it cannot hide a match of another
-    # literal it overlaps
-    escaped: re.Pattern[str] | None = None
-    escaped_lookup: dict[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass
@@ -121,7 +117,9 @@ class ActPrivacy:
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:
             return
-        for literal in (value, html.escape(value), quote(value, safe=""), quote_plus(value)):
+        # also as the page description writes it in a tag name of the page (attribute values are masked decoded,
+        # `_attribute_values`)
+        for literal in (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value)):
             self.replacements[literal] = placeholder
             # observe() caps field values at 200 UTF-16 code units. A protected
             # long value must not disclose its prefix through the capped state.
@@ -136,18 +134,24 @@ class ActPrivacy:
         return self._cut_suffix(self.text(value))
 
     def _cut_suffix(self, value: str) -> str:
-        for literal in sorted(self.replacements, key=len, reverse=True):
+        # the literal whose start covers most of the end of `value` (the longer literal on a tie), so that a shorter
+        # one inside it cannot leave the rest of its start visible
+        best: tuple[int, int, str] | None = None
+        for literal in self.replacements:
             # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
             length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
-            if length > 0:
-                return value[: len(value) - length] + self.replacements[literal]
-        return value
+            if length > 0 and (best is None or (length, len(literal)) > best[:2]):
+                best = (length, len(literal), literal)
+        if best is None:
+            return value
+        return value[: len(value) - best[0]] + self.replacements[best[2]]
 
     def text(self, value: str) -> str:
         if not self.replacements:
             return value
         # A rendered attribute can end partway through a protected literal, including when a URL prefix
         # precedes it. Mask that suffix before models see the already-shortened HTML or labels read from it.
+        value = self._attribute_values(value, self.text)
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
         compiled = self._compiled()
@@ -172,6 +176,8 @@ class ActPrivacy:
         if not self.replacements or not value:
             return value
         compiled = self._compiled()
+        if description:
+            value = self._attribute_values(value, self.shown_masked)
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
@@ -194,13 +200,6 @@ class ActPrivacy:
             for m in compiled.literals.finditer(value)
             if not _overlaps(m.start(), m.end(), ids)
         ]
-        # a protected value on a line the renderer escaped, merged with the other matches
-        if compiled.escaped is not None:
-            spans += [
-                (m.start(), m.end(), compiled.escaped_lookup[m.group()])
-                for m in compiled.escaped.finditer(value)
-                if not _overlaps(m.start(), m.end(), ids)
-            ]
         # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
         # is masked on each line, around the next line's action id and the line break before it
         spans += [
@@ -217,6 +216,36 @@ class ActPrivacy:
         ]
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
+    def _attribute_values(self, value: str, mask: Callable[[str], str]) -> str:
+        """Rendered markup (a description, an element's line) with the page's attribute values masked as the page
+        wrote them: the renderer escapes them (`render_attribute_value`: `&quot;`, a line break as a space), where a
+        protected value can start or end inside an escape. Each value is decoded, masked by `mask` (exact literals
+        only in the attributes that say what an element is, as `shown` matches them), the end of one a cut ended
+        (`...`) first, as `_CUT_ATTRIBUTE` masks it, and written again. A value inside a wider exact match of the
+        markup itself (a protected value that is a whole snippet of it) is left to that match."""
+        compiled = self._compiled()
+        # the exact matches, and those with other whitespace (`_multiline`), on the markup as rendered
+        wider = [(m.start(), m.end()) for m in compiled.literals.finditer(value)]
+        wider += [(m.start(), m.end()) for pattern, _ in compiled.multiline for m in pattern.finditer(value)]
+
+        def attribute(match: re.Match[str], offset: int) -> str:
+            name, rendered = match[1], match[2]
+            start, end = offset + match.start(2), offset + match.end(2)
+            if any(s <= end and e >= start and (s < start or e > end) for s, e in wider):
+                return match[0]
+            cut = rendered.endswith("...")
+            decoded = decode_attribute_value(rendered[:-3] if cut else rendered)
+            masked = self._cut_suffix(decoded) if cut else decoded
+            masked = self.text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
+            if masked == decoded:
+                return match[0]
+            return f'{name}="{render_attribute_value(masked)}{"..." if cut else ""}"'
+
+        def tag(match: re.Match[str]) -> str:
+            return _ATTRIBUTE.sub(lambda found: attribute(found, match.start()), match[0])
+
+        return _TAG.sub(tag, value)
+
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())
         secrets = tuple(self.secrets.items())
@@ -229,30 +258,17 @@ class ActPrivacy:
                 if placeholder not in vault_placeholders:
                     _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
             literals = sorted(lookup, key=len, reverse=True)
-            escaped_lookup = {
-                escaped_block_start(literal): lookup[literal] for literal in literals if BLOCK_START.match(literal)
-            }
-            escaped = (
-                re.compile("|".join(re.escape(key) for key in sorted(escaped_lookup, key=len, reverse=True)))
-                if escaped_lookup
-                else None
-            )
             pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
                 # accessible names and rendered text collapse and trim whitespace
                 if " ".join(literal.split()) == literal:
                     continue
-                # a part can start a line, where the renderer escapes its first character when the line starts like a
-                # block: a part such as `###` starts one only with the words after it (`### Content of `), so any part
-                # may be written that way
-                parts = [f"(?:{re.escape(part)}|{re.escape(escaped_block_start(part))})" for part in literal.split()]
+                parts = [re.escape(part) for part in literal.split()]
                 if not parts:
                     continue
                 multiline.append((re.compile(_LINE_BREAK.join(parts)), lookup[literal]))
-            self._patterns = _Patterns(
-                source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup, escaped, escaped_lookup
-            )
+            self._patterns = _Patterns(source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup)
         return self._patterns
 
     def _multiline(self, value: str) -> str:

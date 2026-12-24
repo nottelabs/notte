@@ -62,14 +62,32 @@ TargetKind = Literal["click", "check", "fill", "select_option", "select_text"]
 LabelMode = Literal["html", "accessible"]
 
 _DESCRIPTION_LINE = re.compile(r"^([A-Z]\d+)\[:\](.*)$")
-# what starts a block of the description: an element (`B1[:]`), a text (`_[:]`), a component header. The renderer
-# escapes the first character of a line of page text that would (`&#66;1[:]...`, `escaped_block_start`)
+# what starts a block of the description: an element (`B1[:]`), a text (`_[:]`), a component header. No line of the
+# page's text starts like one: the renderer puts such a line on the line before it
 BLOCK_START = re.compile(r"^(?:(?:[A-Z]\d+|_)\[:\]|### Content of )")
+# the line breaks of the description, as `str.splitlines` reads them
+LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+# a static attribute value: its quotes and angle brackets escaped as in HTML, its line breaks spaces, as the page's
+# text reads in a name, and its `&` kept (a link's query string) unless it starts an escape `_attributes` decodes
+_STATIC_ATTRIBUTE_ESCAPES = str.maketrans({'"': "&quot;", "<": "&lt;", ">": "&gt;"} | dict.fromkeys(LINE_BREAKS, " "))
+_RENDERED_ESCAPE_START = re.compile(r"&(?=(?:quot|lt|gt|amp|#\d+);)")
+# a tag name keeps only these characters as they are (letters and digits of any script included, `<xé>`)
+_PLAIN_TAG = re.compile(r"^[\w.:-]*$")
 
 
-def escaped_block_start(text: str) -> str:
-    """`text`, which starts like a block (`BLOCK_START`), as the renderer writes it on a line of page text."""
-    return f"&#{ord(text[0])};{text[1:]}"
+def render_attribute_value(value: str) -> str:
+    """A static attribute value of the page as the description writes it between double quotes: the page's value
+    cannot end it or start a line (`title="x&quot; type=&quot;file"`). `ActPrivacy` masks a caller's value in this
+    spelling too."""
+    return _RENDERED_ESCAPE_START.sub("&amp;", value).translate(_STATIC_ATTRIBUTE_ESCAPES)
+
+
+def render_tag_name(tag_name: str) -> str:
+    """A tag name as the description writes it: a name the HTML parser took with other characters (`<x,y>`,
+    `<input\u00a0checked>`) is escaped, so that it reads as no other tag and no attribute (`<x&#44;y>`)."""
+    if _PLAIN_TAG.match(tag_name):
+        return tag_name
+    return "".join(char if _PLAIN_TAG.match(char) else f"&#{ord(char)};" for char in tag_name)
 
 
 # one rendered element (`I1[:]<input ...>`) or text (`_[:]Sign in`); its next lines continue it
@@ -98,11 +116,16 @@ def _unescape(found: re.Match[str]) -> str:
     return _RENDERED_LINE_BREAKS.get(code, found.group(0))
 
 
+def decode_attribute_value(value: str) -> str:
+    """The page's value of an attribute the description wrote (`render_attribute_value`, or a live value)."""
+    return _RENDERED_ESCAPE.sub(_unescape, value)
+
+
 def _attributes(opening: str) -> dict[str, str]:
     """The attributes of a rendered opening tag (`type="text" title="a &quot;b&quot;"`), their values unescaped: the
     observation escapes them, so that a quote in a page's value cannot end it and add attributes. Only those escapes
     are read: a link's query string (`?a=1&copy=2`) is left as it is."""
-    return {name: _RENDERED_ESCAPE.sub(_unescape, value) for name, value in _RENDERED_ATTRIBUTE.findall(opening)}
+    return {name: decode_attribute_value(value) for name, value in _RENDERED_ATTRIBUTE.findall(opening)}
 
 
 # the live state the observation renders on a control with an id as bare flags (`checked`)
