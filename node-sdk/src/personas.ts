@@ -19,6 +19,7 @@ import {
   listPersonas
 } from '@/lib/client/sdk.gen';
 import { formatError } from '@/utils';
+import { terminal } from '@/terminal';
 
 // Type aliases from generated types for convenience
 export type MessageReadOptions = NonNullable<PersonaEmailsListData['query']>;
@@ -141,7 +142,7 @@ export class NottePersona {
     }
 
     this.response = withPersonaDefaults(response.data as PersonaResponseWithInternalEmail);
-    console.warn(
+    terminal.warn(
       `[Persona] ${this.response.persona_id} created since no persona id was provided. Please store this to retrieve it later.`
     );
     return this.response;
@@ -193,7 +194,7 @@ export class NottePersona {
    */
   async stop(): Promise<void> {
     await this.ensureInitialized();
-    console.log(`[Persona] ${this.personaId} deleted.`);
+    terminal.log(`[Persona] ${this.personaId} deleted.`);
     await this.delete();
   }
 
@@ -314,7 +315,7 @@ export class NottePersona {
         try {
           await this.delete();
         } catch (error) {
-          console.warn(`Failed to delete persona during cleanup: ${error}`);
+          terminal.warn(`Failed to delete persona during cleanup: ${error}`);
         }
       }
     }

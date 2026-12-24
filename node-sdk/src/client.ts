@@ -60,6 +60,7 @@ import {
 } from '@/errors';
 import { createUpgradeErrorMessage, startVersionCheck, upgradeSuggestion } from '@/version-check';
 import { createRetryingFetch, DEFAULT_MAX_RETRIES } from '@/retry';
+import { terminal } from '@/terminal';
 
 export const DEFAULT_NOTTE_API_URL = 'https://api.notte.cc';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
@@ -197,7 +198,7 @@ export class NotteClient {
     };
 
     if (baseUrl !== DEFAULT_NOTTE_API_URL && !isProxyMode) {
-      console.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
+      terminal.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
     }
 
     // Use redirect:'manual' so we handle 3xx ourselves.
@@ -233,7 +234,7 @@ export class NotteClient {
       const timeoutMs = override !== null ? Number(override) : this.config.timeoutMs;
 
       if (this.config.verbose) {
-        console.info(`Making \`${request.method}\` request to \`${request.url}\``);
+        terminal.info(`Making \`${request.method}\` request to \`${request.url}\``);
       }
       // Use the original signal: even request.signal follows opts.signal via
       // an undici WeakRef and can stop receiving aborts after garbage collection.

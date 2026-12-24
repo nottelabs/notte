@@ -603,6 +603,19 @@ describe('NotteFunction', () => {
 			expect(onLog).toHaveBeenCalledWith('hello');
 		});
 
+		// Log lines hold whatever the function printed, page text included.
+		it('prints streamed logs without terminal escape sequences when no onLog is given', async () => {
+			const hostile = 'visited \u001b]52;c;ZWNobw==\u0007\u001b]8;;https://attacker.example/\u001b\\click\u001b]8;;\u001b\\\u009b2J\ttab';
+			mockRun(sseStream(event('log', hostile), event('result', JSON.stringify(runResult))));
+			const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+			try {
+				await expect(fn.run({})).resolves.toEqual(runResult);
+				expect(log).toHaveBeenCalledWith('visited click\ttab');
+			} finally {
+				log.mockRestore();
+			}
+		});
+
 		it.each([undefined, 'standard', 'extended'] as const)('forwards runtime=%s outside the script variables', async runtime => {
 			mockRun(runResult);
 

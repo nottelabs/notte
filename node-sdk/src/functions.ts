@@ -33,6 +33,7 @@ import {
 	functionUpdate,
 	listFunctionRunsByFunctionId,
 } from '@/lib/client/sdk.gen';
+import { terminal } from '@/terminal';
 
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 /** Default deadline of `run()`, the counterpart of `WorkflowsClient.WORKFLOW_RUN_TIMEOUT` (5 minutes). */
@@ -290,7 +291,7 @@ export class NotteFunction {
 			body: { file, name: data.name, description: data.description, shared: data.shared },
 		});
 		this._functionId = response.data.function_id;
-		console.info(`[Function] ${this._functionId} created successfully.`);
+		terminal.info(`[Function] ${this._functionId} created successfully.`);
 		return this._functionId;
 	}
 
@@ -342,7 +343,7 @@ export class NotteFunction {
 			},
 			body: { file },
 		});
-		console.info(`[Function] ${functionId} updated successfully to version ${response.data.latest_version}.`);
+		terminal.info(`[Function] ${functionId} updated successfully to version ${response.data.latest_version}.`);
 		return response.data;
 	}
 
@@ -389,7 +390,7 @@ export class NotteFunction {
 			throwOnError: true,
 			path: { function_id: functionId },
 		});
-		console.info(`[Function] ${functionId} deleted successfully.`);
+		terminal.info(`[Function] ${functionId} deleted successfully.`);
 		return response.data;
 	}
 
@@ -630,7 +631,7 @@ export class NotteFunction {
 				signal: controller.signal,
 			});
 			const result = stream
-				? await readFunctionStream(raw as ReadableStream<Uint8Array>, options.onLog ?? console.log, endpointPath, controller.signal)
+				? await readFunctionStream(raw as ReadableStream<Uint8Array>, options.onLog ?? terminal.log, endpointPath, controller.signal)
 				: parseFunctionRunResult(raw, endpointPath);
 			// A rejected run is never a result: it raises the subclass, so existing
 			// `FailedToRunCloudFunctionError` handlers still catch it.

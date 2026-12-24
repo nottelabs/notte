@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: console messages without terminal escape sequences
+
+The SDK's console messages quote text from the API, web pages and function output: a function run's
+streamed log lines (when no `onLog` is given), a failed action's message, error text in retry warnings.
+They are now written without the escape sequences a terminal would act on (clear the screen, set the title,
+write the clipboard, show a link to another URL), in their 7-bit and 8-bit forms, and without other control
+characters; newlines and tabs stay. An `onLog` callback still receives each line as it is, and returned
+values and errors are unchanged. Python's SDK does the same for its log messages.
+
 ## Unreleased: the proxy follows the client's redirect rule
 
 `handleProxyRequest` (and the Next.js route built on it) now refuses an API redirect from HTTPS to plain

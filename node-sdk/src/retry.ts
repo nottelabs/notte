@@ -20,6 +20,7 @@
  *
  * Nothing else is retried: 500, other 5xx codes, and 4xx always surface as is.
  */
+import { terminal } from '@/terminal';
 
 /** Retries after the first attempt, unless `NotteClientConfig.maxRetries` says otherwise. */
 export const DEFAULT_MAX_RETRIES = 6;
@@ -159,7 +160,7 @@ export function createRetryingFetch(options: RetryingFetchOptions): typeof fetch
 }
 
 function warn(reason: string, delay: number, attempt: number, maxRetries: number): void {
-  console.warn(`${reason}, retrying in ${(delay / 1000).toFixed(1)}s (${attempt + 1}/${maxRetries})`);
+  terminal.warn(`${reason}, retrying in ${(delay / 1000).toFixed(1)}s (${attempt + 1}/${maxRetries})`);
 }
 
 function abortableSleep(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
