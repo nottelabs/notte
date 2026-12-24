@@ -200,7 +200,14 @@ def test_a_secret_typed_into_a_contenteditable_element_is_masked_in_its_text() -
     )
     assert _line(search, CARD).split("[:]", 1)[1] == '<div role="searchbox">{{password}}</div>'
     space = build_action_space(card, secrets=CARD)
-    assert "4111" not in space.model_dump_json()
+    # `notte_selector` ends with the process-seeded `hash()` of the element's paths, which can hold any digits
+    selectors = card.computed_attributes.selectors
+    assert selectors is not None
+    hashes = f":{hash(selectors.xpath_selector)}:{hash(selectors.css_selector)}"
+    selector = f'"notte_selector":"https://example.com{hashes}"'
+    dumped = space.model_dump_json()
+    assert selector in dumped
+    assert "4111" not in dumped.replace(selector, '"notte_selector":"https://example.com"')
 
 
 def test_a_secret_the_vault_chose_in_a_select_is_masked() -> None:
