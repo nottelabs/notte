@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: log messages without terminal escape sequences
+
+The SDK's log messages quote text from the API, web pages and function output: a function run's streamed
+log lines, a failed action's message, error text in retry warnings. They are now written without the
+escape sequences a terminal would act on (clear the screen, set the title, write the clipboard, show a link
+to another URL), in their 7-bit and 8-bit forms, and without other control characters; newlines and tabs
+stay. A function's own colors are still shown, except on a line that held other escape sequences. This
+applies to every logger of the notte packages (`notte_core.logging`) and leaves your application's own
+loguru logger as it is. Returned values and exceptions are unchanged. Node's SDK does the same for its
+console messages.
+
 ## Unreleased: cookie files are private to their owner on Linux and macOS
 
 The file a session saves its cookies to (`cookie_file`), and the one `generate_cookies` writes, are now

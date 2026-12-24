@@ -35,6 +35,7 @@ import {
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
 import { checkPathParams } from '@/path-segment';
+import { isLoopbackHttp, redirectRefusal } from '@/redirect-policy';
 import { clientUserAgent } from '@/client-info';
 import { RemoteFileStorage, SessionFiles } from '@/files';
 import type { SearchOptions, SearchResponse, SearchResultsResponse, SearchSourcedAnswerResponse, SearchStructuredResponse } from '@/search';
@@ -59,6 +60,7 @@ import {
 } from '@/errors';
 import { createUpgradeErrorMessage, startVersionCheck, upgradeSuggestion } from '@/version-check';
 import { createRetryingFetch, DEFAULT_MAX_RETRIES } from '@/retry';
+import { terminal } from '@/terminal';
 
 export const DEFAULT_NOTTE_API_URL = 'https://api.notte.cc';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
@@ -179,8 +181,7 @@ export class NotteClient {
     const isProxyMode = isRelativeProxyUrl(baseUrl);
     if (!isProxyMode) {
       const url = new URL(baseUrl);
-      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+      if (url.protocol !== 'https:' && !isLoopbackHttp(url)) {
         throw new InvalidRequestError(
           'API base URL must use HTTPS (HTTP is only allowed on loopback for local development)',
         );
@@ -197,7 +198,7 @@ export class NotteClient {
     };
 
     if (baseUrl !== DEFAULT_NOTTE_API_URL && !isProxyMode) {
-      console.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
+      terminal.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
     }
 
     // Use redirect:'manual' so we handle 3xx ourselves.
@@ -233,7 +234,7 @@ export class NotteClient {
       const timeoutMs = override !== null ? Number(override) : this.config.timeoutMs;
 
       if (this.config.verbose) {
-        console.info(`Making \`${request.method}\` request to \`${request.url}\``);
+        terminal.info(`Making \`${request.method}\` request to \`${request.url}\``);
       }
       // Use the original signal: even request.signal follows opts.signal via
       // an undici WeakRef and can stop receiving aborts after garbage collection.
@@ -278,21 +279,12 @@ export class NotteClient {
       for (let hop = 0; (response.status === 307 || response.status === 308) && response.headers.get('location'); hop++) {
         if (hop >= 10) throw new InvalidRequestError('Too many API redirects');
         const location = new URL(response.headers.get('location')!, currentUrl);
-        const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-        // Plain HTTP only from one loopback HTTP server to another: never as a downgrade
-        // from HTTPS, where a 307/308 would replay the body in plaintext.
-        const fromLoopbackHttp = currentUrl.protocol === 'http:' &&
-          ['localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname);
-        if (location.protocol !== 'https:' && !(location.protocol === 'http:' && loopback && fromLoopbackHttp)) {
-          throw new InvalidRequestError(`Refusing to follow a redirect to an insecure URL: ${location.origin}`);
-        }
-        if (location.username || location.password) {
-          throw new InvalidRequestError('Refusing to follow a redirect containing URL credentials');
-        }
+        // Checked against the URL that answered, so a chain cannot downgrade at any hop.
+        const refusal = redirectRefusal(currentUrl, location);
+        if (refusal) throw new InvalidRequestError(refusal);
         if (location.origin !== currentUrl.origin) {
           headers.delete('Authorization');
-          const localHandoff = location.protocol === 'http:' && initialUrl.protocol === 'http:' &&
-            ['localhost', '127.0.0.1', '[::1]'].includes(initialUrl.hostname) && loopback;
+          const localHandoff = isLoopbackHttp(location) && isLoopbackHttp(initialUrl);
           if (!(hop === 0 && runtimeHandoff && (location.protocol === 'https:' || localHandoff))) {
             headers.delete('x-notte-api-key');
           }

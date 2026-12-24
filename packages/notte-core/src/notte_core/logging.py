@@ -7,6 +7,8 @@ from typing import Any, TypeVar
 import loguru
 from loguru import logger as _loguru_logger
 
+from notte_core.terminal import strip_terminal_controls
+
 
 class _LoggerProxy:
     def __getattr__(self, name: str):
@@ -14,8 +16,16 @@ class _LoggerProxy:
         return getattr(current_logger, name)
 
 
+def _strip_message(record: loguru.Record) -> None:
+    # Log messages quote text from the API, pages and function output. A
+    # terminal escape sequence in it must not reach the terminal the logs go to.
+    record["message"] = strip_terminal_controls(record["message"])
+
+
 def get_logger() -> loguru.Logger:
-    return _loguru_logger.bind(package="notte")
+    # `patch` applies only to records logged through this logger, so the
+    # application's own loguru logger is left as it is.
+    return _loguru_logger.bind(package="notte").patch(_strip_message)
 
 
 logger: loguru.Logger = _LoggerProxy()  # pyright: ignore [reportAssignmentType]

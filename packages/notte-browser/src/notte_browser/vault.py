@@ -386,44 +386,332 @@ _EVAL_ALL_READ_INPUTS_JS = (
     "})"
 )
 
+# Lengths in a computed style value, in px, and whether an element clips what it draws on each axis: its overflow clips
+# (`hidden`, `auto`, `scroll`, or `clip` without an `overflow-clip-margin`, which draws past the box) and it holds no
+# positioned content (`absolute`, `fixed`), which can escape the clip. Ancestors' clips are never applied: positioned
+# content escapes them too, so a larger mask is kept. Reads go through the prototypes: a `<form>`'s named controls
+# shadow its own properties and methods.
+_CLIP_JS = r"""const pxLengths = (value) => {
+        const out = [];
+        for (const m of String(value || '').matchAll(/(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)px/gi)) {
+            out.push(Math.abs(parseFloat(m[1])));
+        }
+        return out;
+    };
+    const pxSum = (value) => pxLengths(value).reduce((a, b) => a + b, 0);
+    const ownClip = (el, style) => {
+        const clipMargin = pxSum(style.overflowClipMargin);
+        const clips = (overflow) => overflow !== 'visible' && !(overflow === 'clip' && clipMargin > 0);
+        let clipsX = clips(style.overflowX);
+        let clipsY = clips(style.overflowY);
+        if (clipsX || clipsY) {
+            // its descendants, open shadow roots included: a positioned element of a shadow root escapes it too
+            const get = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get;
+            const firstChild = get(Element.prototype, 'firstElementChild');
+            const nextSibling = get(Element.prototype, 'nextElementSibling');
+            const shadowRoot = get(Element.prototype, 'shadowRoot');
+            const fragmentFirstChild = get(DocumentFragment.prototype, 'firstElementChild');
+            const stack = [];
+            const pushChildren = (node) => {
+                for (let c = firstChild.call(node); c; c = nextSibling.call(c)) stack.push(c);
+                const shadow = shadowRoot.call(node);
+                if (shadow) for (let c = fragmentFirstChild.call(shadow); c; c = nextSibling.call(c)) stack.push(c);
+            };
+            pushChildren(el);
+            while (stack.length > 0) {
+                const d = stack.pop();
+                const position = getComputedStyle(d).position;
+                if (position === 'absolute' || position === 'fixed') return [false, false];
+                pushChildren(d);
+            }
+        }
+        return [clipsX, clipsY];
+    };"""
+
 # The extent of the text an editable element renders, in viewport coordinates, or null when it renders none. Its text can
 # overflow its box (`overflow: visible`), so the extent can be larger than the box. On each axis where the element
-# clips its own overflow (`hidden`, `auto`, `scroll`, `clip`), the extent is cut to its box, so a scrolled editor's
-# hidden text does not cover the page around it. That is skipped when the editor holds positioned content
-# (`absolute`, `fixed`), which can escape its clip. Ancestors' clips are never applied: positioned content escapes them
-# too, so a larger mask is kept. Reads go through the prototypes: a `<form>`'s named controls shadow its own
-# properties and methods.
-_VISIBLE_TEXT_EXTENT_JS = """const visibleTextExtent = (el) => {
+# clips its own overflow (`ownClip`), the extent is cut to its box, so a scrolled editor's hidden text does not cover the
+# page around it.
+_VISIBLE_TEXT_EXTENT_JS = (
+    _CLIP_JS
+    + """
+    const visibleTextExtent = (el) => {
         const range = document.createRange();
         Range.prototype.selectNodeContents.call(range, el);
         const t = Range.prototype.getBoundingClientRect.call(range);
         if (!(t.width > 0 && t.height > 0)) return null;
         let left = t.left, top = t.top, right = t.right, bottom = t.bottom;
-        const style = getComputedStyle(el);
-        const clipsX = style.overflowX !== 'visible';
-        const clipsY = style.overflowY !== 'visible';
+        const [clipsX, clipsY] = ownClip(el, getComputedStyle(el));
         if (clipsX || clipsY) {
-            let escapes = false;
-            for (const d of Element.prototype.querySelectorAll.call(el, '*')) {
-                const position = getComputedStyle(d).position;
-                if (position === 'absolute' || position === 'fixed') {
-                    escapes = true;
-                    break;
-                }
+            const box = Element.prototype.getBoundingClientRect.call(el);
+            if (clipsX) {
+                left = Math.max(left, box.left);
+                right = Math.min(right, box.right);
             }
-            if (!escapes) {
-                const box = Element.prototype.getBoundingClientRect.call(el);
-                if (clipsX) {
-                    left = Math.max(left, box.left);
-                    right = Math.min(right, box.right);
-                }
-                if (clipsY) {
-                    top = Math.max(top, box.top);
-                    bottom = Math.min(bottom, box.bottom);
-                }
+            if (clipsY) {
+                top = Math.max(top, box.top);
+                bottom = Math.min(bottom, box.bottom);
             }
         }
         return right > left && bottom > top ? [left, top, right, bottom] : null;
+    };"""
+)
+
+# How far the page can draw pixels of an element away from where it lays the element out: the copies of its text that
+# text shadows paint (the element's, its pseudo-elements' and, in an editor that does not clip them, its children's),
+# the copies and spread of `filter: drop-shadow()` and `blur()` and the mirror image of `-webkit-box-reflect`, of the
+# element and of every element it is drawn in (its flat-tree ancestors), each stretched by the transforms above it.
+# Lengths come from computed styles, in px. A reach it cannot bound (an SVG `url()` filter, a 3D transform, content
+# drawn in SVG user space) is Infinity: the mask then covers the whole screenshot. An element filtering what lies
+# behind it (`backdrop-filter`) can draw a field's pixels under it elsewhere in its own box, so a mask it overlaps grows
+# by its spread, or to its box when it cannot bound it. Over-estimates are fine: they only mask more.
+_PAINT_REACH_JS = r"""
+    // An element's children in its light DOM, then in its open shadow root.
+    const elementChildrenOf = (node) => {
+        const children = [];
+        for (let c = firstElementChildOf(node); c; c = nextElementSiblingOf(c)) children.push(c);
+        const shadow = shadowRootOf(node);
+        if (shadow) for (let c = fragmentFirstElementChildOf(shadow); c; c = nextElementSiblingOf(c)) children.push(c);
+        return children;
+    };
+    // Every element of the document, open shadow roots included.
+    const allElements = () => {
+        const out = [];
+        const root = documentElementOf(document);
+        const stack = root ? [root] : [];
+        while (stack.length > 0) {
+            const el = stack.pop();
+            out.push(el);
+            const children = elementChildrenOf(el);
+            for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+        }
+        return out;
+    };
+    const assignedSlotOf = nativeGetter(Element.prototype, 'assignedSlot');
+    const shadowHostOf = nativeGetter(ShadowRoot.prototype, 'host');
+    const flatParentOf = (el) => {
+        const slot = assignedSlotOf(el);
+        if (slot) return slot;
+        const parent = parentElementOf(el);
+        if (parent) return parent;
+        const root = Node.prototype.getRootNode.call(el);
+        return root instanceof ShadowRoot ? shadowHostOf(root) : null;
+    };
+    const PIXEL_KEEPING_FILTERS = /^(?:brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia)$/i;
+    const filterReach = (value) => {
+        if (!value || value === 'none') return 0;
+        let reach = 0;
+        const rest = String(value).replace(/([a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/gi, (_all, name, args) => {
+            const fn = name.toLowerCase();
+            if (PIXEL_KEEPING_FILTERS.test(fn)) return '';
+            const lengths = pxLengths(args);
+            if (fn === 'blur') reach += 3 * (lengths[0] || 0);
+            else if (fn === 'drop-shadow') reach += (lengths[0] || 0) + (lengths[1] || 0) + 3 * (lengths[2] || 0);
+            else reach = Infinity;
+            return '';
+        });
+        return rest.trim() ? Infinity : reach;
+    };
+    // A reflection mirrors everything the element draws, content overflowing its box included, by an offset that can
+    // be a percentage of its box: its reach is not bounded by the element's box.
+    const reflectReach = (_el, style) => {
+        const reflect = style.webkitBoxReflect;
+        return !reflect || reflect === 'none' ? 0 : Infinity;
+    };
+    const paintReach = (el, style) => filterReach(style.filter) + reflectReach(el, style);
+    const TEXT_PSEUDOS = ['::first-line', '::first-letter', '::selection', '::target-text', '::spelling-error', '::grammar-error'];
+    // A page registers its own custom highlights: past `MAX_HIGHLIGHTS` of them, text is not read once per highlight
+    // but taken to reach anywhere.
+    const MAX_HIGHLIGHTS = 16;
+    let tooManyHighlights = false;
+    try {
+        if (typeof CSS !== 'undefined' && CSS.highlights) {
+            if (CSS.highlights.size > MAX_HIGHLIGHTS) tooManyHighlights = true;
+            else for (const name of CSS.highlights.keys()) TEXT_PSEUDOS.push(`::highlight(${CSS.escape(name)})`);
+        }
+    } catch (_e) {
+        tooManyHighlights = true;
+    }
+    const textReach = (el, style) => {
+        if (tooManyHighlights) return Infinity;
+        // a blurred shadow's rasterized tail reaches past its blur radius: every length is counted twice
+        let reach = 2 * pxSum(style.textShadow) + pxSum(style.webkitTextStrokeWidth);
+        for (const pseudo of TEXT_PSEUDOS) {
+            let s;
+            try {
+                s = getComputedStyle(el, pseudo);
+            } catch (_e) {
+                return Infinity;
+            }
+            reach = Math.max(reach, 2 * pxSum(s.textShadow) + pxSum(s.webkitTextStrokeWidth));
+        }
+        return reach;
+    };
+    // The largest stretch of a length drawn in the element's own coordinates: the largest singular value of its 2D
+    // transform. A 3D transform, which a perspective stretches without bound, and SVG content, scaled by `viewBox`, are
+    // Infinity.
+    const singularValue = (a, b, c, d) => {
+        const s = a * a + b * b + c * c + d * d;
+        const det = a * d - b * c;
+        return Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * det * det))) / 2);
+    };
+    const numbersIn = (value) => value.split(/[\s,]+/).filter(Boolean).map(Number);
+    const transformScale = (el, style) => {
+        if (el instanceof SVGElement) return Infinity;
+        let k = 1;
+        const t = style.transform;
+        if (t && t !== 'none') {
+            let m = /^matrix\((.*)\)$/.exec(t);
+            if (m) {
+                const v = numbersIn(m[1]);
+                if (v.length !== 6) return Infinity;
+                k *= singularValue(v[0], v[1], v[2], v[3]);
+            } else if ((m = /^matrix3d\((.*)\)$/.exec(t))) {
+                const v = numbersIn(m[1]);
+                const flat = v.length === 16 && [2, 3, 6, 7, 8, 9, 11, 14].every((i) => v[i] === 0) && v[10] === 1 && v[15] === 1;
+                if (!flat) return Infinity;
+                k *= singularValue(v[0], v[1], v[4], v[5]);
+            } else {
+                return Infinity;
+            }
+        }
+        const scale = style.scale;
+        if (scale && scale !== 'none') {
+            const v = numbersIn(scale);
+            if (v.length > 2 && v[2] !== 1) return Infinity;
+            k *= Math.max(Math.abs(v[0]), Math.abs(v.length > 1 ? v[1] : v[0]));
+        }
+        const rotate = style.rotate;
+        if (rotate && rotate !== 'none' && /\s/.test(rotate.trim())) return Infinity;
+        const zoom = parseFloat(style.zoom);
+        if (zoom > 1) k *= zoom;
+        return k < Infinity ? k : Infinity;
+    };
+    const stretch = (reach, k) => (reach > 0 ? reach * k : 0);
+    // How far, in viewport px, the pixels of `el` can be drawn from its layout box, `inner` being a reach in its own px.
+    // Each element it is drawn in (itself included) adds its own reach and stretches everything below it by its
+    // transform. Per element, `scale` is the stretch from its coordinates to the viewport and `reach` what it and the
+    // elements above it add, kept for the read so each element's style is read once, however many fields it holds.
+    const chains = new Map();
+    const chainOf = (el) => {
+        const path = [];
+        let node = el;
+        while (node && !chains.has(node)) {
+            path.push(node);
+            node = flatParentOf(node);
+        }
+        let above = node ? chains.get(node) : { scale: 1, reach: 0 };
+        for (let i = path.length - 1; i >= 0; i--) {
+            const style = getComputedStyle(path[i]);
+            const scale = transformScale(path[i], style) * above.scale;
+            above = { scale, reach: stretch(paintReach(path[i], style), scale) + above.reach };
+            chains.set(path[i], above);
+        }
+        return above;
+    };
+    const reachInViewport = (el, inner) => {
+        const chain = chainOf(el);
+        const reach = stretch(inner, chain.scale) + chain.reach;
+        return reach < Infinity ? reach : Infinity;
+    };
+    // In an editor, the reach of its text and of its children, in its own px: nothing when it clips what it draws.
+    // One budget of children read covers every editor of the read, so many editors cost no more than one large one;
+    // past it, the reach is unbounded.
+    const MAX_EDITOR_NODES = 5000;
+    let editorNodesRead = 0;
+    const contentReach = (el, style) => {
+        const [clipsX, clipsY] = ownClip(el, style);
+        if (clipsX && clipsY) return 0;
+        let reach = textReach(el, style);
+        const stack = [[el, 1]];
+        while (stack.length > 0) {
+            const [node, k] = stack.pop();
+            // an open shadow root's elements draw the slotted text, so their filters apply to it
+            for (const c of elementChildrenOf(node)) {
+                if (++editorNodesRead > MAX_EDITOR_NODES) return Infinity;
+                const s = getComputedStyle(c);
+                const kc = k * transformScale(c, s);
+                reach += stretch(textReach(c, s) + paintReach(c, s), kc);
+                if (!(reach < Infinity)) return Infinity;
+                stack.push([c, kc]);
+            }
+        }
+        return reach;
+    };
+    // A form field clips its own text and its text shadows to its box.
+    const maskReach = (el) => {
+        const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+        return reachInViewport(el, field ? 0 : contentReach(el, getComputedStyle(el)));
+    };
+    const EVERYWHERE = [-1e7, -1e7, 3e7, 3e7];
+    const grow = (box, reach) => {
+        if (!(reach < Infinity)) return EVERYWHERE.slice();
+        if (reach <= 0) return box;
+        return [box[0] - reach, box[1] - reach, box[2] + 2 * reach, box[3] + 2 * reach];
+    };
+    const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    const union = (a, b) => {
+        const left = Math.min(a[0], b[0]);
+        const top = Math.min(a[1], b[1]);
+        return [left, top, Math.max(a[0] + a[2], b[0] + b[2]) - left, Math.max(a[1] + a[3], b[1] + b[3]) - top];
+    };
+    // The backdrops of a read, or null past `MAX_BACKDROPS`: every mask then covers the whole screenshot, so a page
+    // cannot make the read slow with many of them.
+    const MAX_BACKDROPS = 64;
+    const backdropsIn = (elements) => {
+        const out = [];
+        for (const el of elements) {
+            const style = getComputedStyle(el);
+            const value = style.backdropFilter || style.webkitBackdropFilter;
+            if (!value || value === 'none') continue;
+            if (out.length >= MAX_BACKDROPS) return null;
+            const r = rectOf(el);
+            const box = grow([r.left, r.top, r.width, r.height], reachInViewport(el, 0));
+            out.push({ el, box, reach: reachInViewport(el, filterReach(value)) });
+        }
+        return out;
+    };
+    // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not the element or its
+    // ancestors, whose backdrop lies behind it) are applied until none grows it further: each at most once, so a pass
+    // over at most `MAX_BACKDROPS` of them is repeated at most that many times.
+    // Which backdrops an element is drawn in (itself included), as a bit mask over a read's backdrops, kept per element
+    // like `chainOf` so each element is visited once.
+    const backdropBits = new Map();
+    const behindMasks = new Map();
+    const behindMaskOf = (el, backdrops) => {
+        if (backdropBits.size === 0) backdrops.forEach((b, i) => backdropBits.set(b.el, 1n << BigInt(i)));
+        const path = [];
+        let node = el;
+        while (node && !behindMasks.has(node)) {
+            path.push(node);
+            node = flatParentOf(node);
+        }
+        let mask = node ? behindMasks.get(node) : 0n;
+        for (let i = path.length - 1; i >= 0; i--) {
+            mask |= backdropBits.get(path[i]) || 0n;
+            behindMasks.set(path[i], mask);
+        }
+        return mask;
+    };
+    const paintedBox = (el, box, reach, backdrops) => {
+        box = grow(box, reach);
+        if (backdrops === null) return EVERYWHERE.slice();
+        if (backdrops.length === 0) return box;
+        const behind = behindMaskOf(el, backdrops);
+        const pending = backdrops.filter((_b, i) => !(behind & (1n << BigInt(i))));
+        const applied = pending.map(() => false);
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (let i = 0; i < pending.length; i++) {
+                const b = pending[i];
+                if (applied[i] || !overlaps(b.box, box)) continue;
+                box = b.reach < Infinity ? grow(box, b.reach) : union(box, b.box);
+                applied[i] = true;
+                grew = true;
+            }
+        }
+        return box;
     };"""
 
 # DOM reads the page cannot redirect: a `<form>` exposes its controls as properties named after their `name` or `id`,
@@ -470,21 +758,26 @@ _NATIVE_DOM_JS = (
         }
         return [left, top, right - left, bottom - top];
     };"""
+    + _PAINT_REACH_JS
 )
 
 # Playwright returns the matches of a selector list (`_MASKABLE_SELECTOR`) in DOM order, a shadow host's light-DOM
 # children before its open shadow root's (its `sortInDOMOrder`). Walk the same order so `locator(...).nth(i)` is the
-# i-th reading.
+# i-th reading. Each reading's box covers every pixel the page draws of it (`paintedBox`), and each frame element is
+# listed as its box, then the box its pixels can be drawn in.
 _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
     if (!document) return {{ inputs: [], frames: [], viewport: null, roots: [], key: '' }};
     {_NATIVE_DOM_JS}
     const inputs = [];
     const frames = [];
+    const painted = [];
+    const elements = [];
     const roots = [document];
     const root = documentElementOf(document);
     const stack = root ? [root] : [];
     while (stack.length > 0) {{
         const el = stack.pop();
+        elements.push(el);
         if (matches(el, '{_MASKABLE_SELECTOR}')) {{
             // only under a parent that lays out a box: a `display: contents` editor has none to mask
             const editorChild =
@@ -492,11 +785,15 @@ _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
                 !(el instanceof HTMLTextAreaElement) &&
                 matches(el, '{_EDITOR_CHILD_SELECTOR}') &&
                 Element.prototype.getClientRects.call(parentElementOf(el)).length > 0;
-            inputs.push([elementText(el), ...(editorChild ? [0, 0, 0, 0] : textBox(el))]);
+            const entry = [elementText(el), ...(editorChild ? [0, 0, 0, 0] : textBox(el))];
+            inputs.push(entry);
+            if (entry[3] > 0 && entry[4] > 0) painted.push([el, entry, 1, maskReach]);
         }}
         if (matches(el, 'iframe, frame')) {{
             const r = rectOf(el);
-            frames.push([r.left, r.top, r.width, r.height]);
+            const entry = [r.left, r.top, r.width, r.height, r.left, r.top, r.width, r.height];
+            frames.push(entry);
+            if (r.width > 0 && r.height > 0) painted.push([el, entry, 4, (f) => reachInViewport(f, 0)]);
         }}
         const children = [];
         for (let c = firstElementChildOf(el); c; c = nextElementSiblingOf(c)) children.push(c);
@@ -506,6 +803,11 @@ _SNAP_FRAME_HELPER_JS = f"""const snapFrame = () => {{
             for (let c = fragmentFirstElementChildOf(shadow); c; c = nextElementSiblingOf(c)) children.push(c);
         }}
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }}
+    const backdrops = painted.length > 0 ? backdropsIn(elements) : [];
+    for (const [el, entry, at, reachOf] of painted) {{
+        const box = paintedBox(el, entry.slice(at, at + 4), reachOf(el), backdrops);
+        entry.splice(at, 4, ...box);
     }}
     const vv = window.visualViewport;
     const viewport = [
@@ -522,6 +824,11 @@ _ISOLATED_READ_FRAME_JS = f"""(() => {{
     {_SNAP_FRAME_HELPER_JS}
     const s = snapFrame();
     return {{ inputs: s.inputs, viewport: s.viewport }};
+}})()"""
+
+_ISOLATED_FRAME_MASKS_JS = f"""(() => {{
+    {_SNAP_FRAME_HELPER_JS}
+    return snapFrame().frames;
 }})()"""
 
 
@@ -687,6 +994,17 @@ def _parse_frame_payload(
     return readings, viewport, raw_changed
 
 
+def _is_isolated_reader(frame: Frame) -> bool:
+    """Whether fields are read from an isolated world (`snapFrame`): stock Playwright Chromium and Patchright."""
+    return _is_playwright_chromium(frame) or type(frame).__module__.startswith("patchright.")
+
+
+def _is_utility_reader(frame: Frame) -> bool:
+    """Non-Chromium stock Playwright (Firefox): fields are read from Playwright's utility world, which can read
+    values and boxes but not measure where the page draws them."""
+    return type(frame).__module__.startswith("playwright.") and not _is_playwright_chromium(frame)
+
+
 def _is_playwright_chromium(frame: Frame) -> bool:
     if not type(frame).__module__.startswith("playwright."):
         return False
@@ -778,41 +1096,9 @@ async def _cdp_read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Vi
             pass
 
 
-# Through the prototypes, as `snapFrame` does: a `<form contenteditable>`'s named controls shadow its own methods. This
-# runs in the page's world, which can also break the prototypes: then the element's own box is kept.
-_TEXT_EXTENT_JS = f"""el => {{
-    try {{
-        {_VISIBLE_TEXT_EXTENT_JS}
-        const t = visibleTextExtent(el);
-        if (!t) return [0, 0, 0, 0];
-        const r = Element.prototype.getBoundingClientRect.call(el);
-        return [t[0] - r.left, t[1] - r.top, t[2] - t[0], t[3] - t[1]];
-    }} catch (_e) {{
-        return [0, 0, 0, 0];
-    }}
-}}"""
-
-
-async def _grow_to_text_extent(
-    handle: ElementHandle, x: float, y: float, width: float, height: float
-) -> tuple[float, float, float, float]:
-    """Grow an editable element's box (page coordinates) to the text it renders outside it (`overflow: visible`).
-
-    The text extent is measured relative to the element's own box, so it maps onto the driver's `bounding_box`. The
-    page can only change what that measurement reports, and the result is the union with the driver's box, so the
-    mask never shrinks below the element.
-    """
-    raw = cast(_JsonValue, await handle.evaluate(_TEXT_EXTENT_JS))
-    if not isinstance(raw, list) or len(raw) != 4:
-        raise Error("Malformed text extent while scanning for screenshot masking")
-    dx, dy, text_width, text_height = (_finite_number(v) for v in raw)
-    if text_width <= 0 or text_height <= 0:
-        return x, y, width, height
-    left = min(x, x + dx)
-    top = min(y, y + dy)
-    right = max(x + width, x + dx + text_width)
-    bottom = max(y + height, y + dy + text_height)
-    return left, top, right - left, bottom - top
+# Covers every screenshot, in page coordinates: Firefox has no isolated world to measure where the page draws a field's
+# pixels in, so a secret shown there masks the whole screenshot.
+_WHOLE_SCREENSHOT: _MaskBox = (-1e7, -1e7, 3e7, 3e7)
 
 
 async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputReading]:
@@ -834,6 +1120,7 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 val = await handle.text_content() or ""
                 editable = True
             raw_box = await handle.bounding_box()
+            box: _MaskBox | None = None
             if raw_box is not None:
                 x = _finite_number(raw_box["x"])
                 y = _finite_number(raw_box["y"])
@@ -841,11 +1128,9 @@ async def _playwright_utility_read_frame_inputs(frame: Frame) -> list[_InputRead
                 height = _finite_number(raw_box["height"])
                 if width < 0 or height < 0:
                     raise Error("Negative input dimensions while scanning for screenshot masking")
-                if editable:
-                    x, y, width, height = await _grow_to_text_extent(handle, x, y, width, height)
-                box: _MaskBox | None = _canonical_box(x, y, width, height) if width > 0 and height > 0 else None
-            else:
-                box = None
+                # an editable element shows text past an empty box; a form field clips its own
+                if editable or (width > 0 and height > 0):
+                    box = _canonical_box(x, y, width, height)
             readings.append((val, box))
         return readings
     finally:
@@ -870,6 +1155,44 @@ async def _read_frame_inputs(frame: Frame) -> tuple[list[_InputReading], _Viewpo
     # Test doubles without a Playwright/Patchright driver module.
     raw: _JsonValue = await frame.locator(_MASKABLE_SELECTOR).evaluate_all(_EVAL_ALL_READ_INPUTS_JS)
     return _parse_input_readings(raw), None, False
+
+
+def _parse_frame_masks(raw: _JsonValue) -> list[tuple[_MaskBox, _MaskBox]]:
+    if not isinstance(raw, list):
+        raise Error("Malformed frame boxes while scanning for screenshot masking")
+    masks: list[tuple[_MaskBox, _MaskBox]] = []
+    for item in raw:
+        if not isinstance(item, list) or len(item) != 8:
+            raise Error("Malformed frame box while scanning for screenshot masking")
+        v = [_finite_number(n) for n in item]
+        masks.append((_canonical_box(*v[:4]), _canonical_box(*v[4:])))
+    return masks
+
+
+async def _read_frame_masks(frame: Frame) -> list[tuple[_MaskBox, _MaskBox]]:
+    """`(box, painted box)` of each `<iframe>`/`<frame>` element of `frame`: the page can draw a child frame's pixels
+    outside its box (a drop shadow or reflection of an element it sits in), read like the fields (`snapFrame`)."""
+    if _is_playwright_chromium(frame):
+        cdp, ctx_ids = await _open_cdp_isolated_contexts(frame)
+        try:
+            masks: list[tuple[_MaskBox, _MaskBox]] = []
+            for ctx_id in ctx_ids:
+                masks.extend(_parse_frame_masks(await _cdp_eval_isolated(cdp, ctx_id, _ISOLATED_FRAME_MASKS_JS)))
+            return masks
+        finally:
+            try:
+                await cdp.detach()
+            except _DRIVER_ERRORS:
+                pass
+    if type(frame).__module__.startswith("patchright."):
+        return _parse_frame_masks(cast(_JsonValue, await frame.evaluate(f"() => {_ISOLATED_FRAME_MASKS_JS}")))
+    return []
+
+
+def _union_box(a: _MaskBox, b: _MaskBox) -> _MaskBox:
+    left = min(a[0], b[0])
+    top = min(a[1], b[1])
+    return _canonical_box(left, top, max(a[0] + a[2], b[0] + b[2]) - left, max(a[1] + a[3], b[1] + b[3]) - top)
 
 
 class _FrameWatchHandle:
@@ -1079,17 +1402,25 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
             return isolated_vp
         raise Error("Cannot determine trusted viewport bounds for vault screenshot masking")
 
-    async def _collect_iframe_box(self, frame: Frame, masked_top_iframes: set[Frame]) -> _MaskBox | None:
+    async def _collect_iframe_box(
+        self,
+        frame: Frame,
+        masked_top_iframes: set[Frame],
+        frame_masks: Callable[[], Awaitable[list[tuple[_MaskBox, _MaskBox]]]],
+    ) -> _MaskBox | None:
         top_child = _top_level_child_frame(frame)
         if top_child in masked_top_iframes:
             return None
         masked_top_iframes.add(top_child)
         frame_el: ElementHandle | None = None
+        box: _MaskBox | None = None
         try:
             # Redact the outermost iframe box in main-frame coordinates so cross-origin borders,
             # padding, and CSS transforms/scales are always covered without touching frame JS.
             frame_el = await top_child.frame_element()
             raw_box = await frame_el.bounding_box()
+            if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
+                box = _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
         except PlaywrightTimeoutError:
             raise
         except _DRIVER_ERRORS:
@@ -1102,9 +1433,16 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     await frame_el.dispose()
                 except _DRIVER_ERRORS:
                     pass
-        if raw_box is not None and raw_box["width"] > 0 and raw_box["height"] > 0:
-            return _canonical_box(raw_box["x"], raw_box["y"], raw_box["width"], raw_box["height"])
-        return None
+        if box is None or not _is_isolated_reader(frame):
+            return box
+        # Grow it to where the main frame draws that frame element's pixels (a drop shadow or reflection of an element
+        # it sits in). The driver's box and the isolated read agree on the element; when none matches, every frame
+        # element's painted box is kept.
+        masks = await frame_masks()
+        matched = [painted for own, painted in masks if all(abs(a - b) <= 1 for a, b in zip(own, box))]
+        for painted in matched or [painted for _, painted in masks]:
+            box = _union_box(box, painted)
+        return box
 
     async def _scan_secret_boxes(
         self,
@@ -1120,6 +1458,13 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
         main_viewport: _ViewportMetrics | None = None
         any_changed = False
         started_watches: list[_FrameWatchHandle] = []
+        main_frame_masks: list[list[tuple[_MaskBox, _MaskBox]]] = []
+
+        async def frame_masks() -> list[tuple[_MaskBox, _MaskBox]]:
+            if not main_frame_masks:
+                main_frame_masks.append(await _read_frame_masks(page.main_frame))
+            return main_frame_masks[0]
+
         try:
             async with asyncio.timeout(self.mask_timeout_s):
                 for frame in page.frames:
@@ -1150,11 +1495,21 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
                     holding = _secret_holding_indices(secrets, inputs)
                     if frame.parent_frame is None:
                         main_viewport = viewport
+                    if _is_utility_reader(frame):
+                        if frame.parent_frame is not None:
+                            child_frames.add(frame)
+                        # Firefox: no isolated world to measure where the page draws a secret's pixels in (a shadow,
+                        # filter or reflection can put a copy anywhere), so a secret on screen masks everything
+                        if (frame.parent_frame is not None and holding) or any(
+                            inputs[i][1] is not None for i in holding
+                        ):
+                            boxes.append(_WHOLE_SCREENSHOT)
+                    elif frame.parent_frame is None:
                         boxes.extend(box for i, (_, box) in enumerate(inputs) if box is not None and i in holding)
                     else:
                         child_frames.add(frame)
                         if holding:
-                            iframe_box = await self._collect_iframe_box(frame, masked_top_iframes)
+                            iframe_box = await self._collect_iframe_box(frame, masked_top_iframes, frame_masks)
                             if iframe_box is not None:
                                 boxes.append(iframe_box)
         except TimeoutError as exc:
