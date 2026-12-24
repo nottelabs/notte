@@ -236,3 +236,33 @@ def test_transport_variants(page_url: str, frames: tuple[str, ...], refused_host
     with pytest.raises(InsecurePageCredentialError) as exc_info:
         validate_credential_transport("card_number", page_url, frames)
     assert exc_info.value.host == refused_host
+
+
+def test_form_fill_keeps_card_literals_of_non_payment_fields_on_http() -> None:
+    # 'John Doe' and '4242 4242 4242 4242' in a name or company field of a form are ordinary text, as on https
+    # when the vault has no card: the http page does not turn them into a refused card value
+    vault = CardVault()
+    action = FormFillAction(value={"full_name": CARD_HOLDER_NAME, "company": CARD_NUMBER, "first_name": "John"})
+    snapshot = make_snapshot("http://shop.example.com/signup")
+    replaced = asyncio.run(
+        vault.replace_credentials(action, LocatorAttributes(type=None, autocomplete=None, outerHTML=None), snapshot)
+    )
+    assert isinstance(replaced, FormFillAction)
+    assert replaced.value == {"full_name": CARD_HOLDER_NAME, "company": CARD_NUMBER, "first_name": "John"}
+    assert vault.card_lookups == 0
+
+
+@pytest.mark.parametrize("key", ["cc_name", "cc_number"])
+def test_form_fill_payment_fields_still_refused_on_http(key: str) -> None:
+    vault = CardVault()
+    value = CARD_HOLDER_NAME if key == "cc_name" else CARD_NUMBER
+    action = FormFillAction(value={key: value, "full_name": CARD_HOLDER_NAME})
+    with pytest.raises(InsecurePageCredentialError):
+        _ = asyncio.run(
+            vault.replace_credentials(
+                action,
+                LocatorAttributes(type=None, autocomplete=None, outerHTML=None),
+                make_snapshot("http://shop.example.com/checkout"),
+            )
+        )
+    assert vault.card_lookups == 0

@@ -383,6 +383,9 @@ class CardFullExpirationField(RegexCredentialField, frozen=True):
 PLAIN_TEXT_PLACEHOLDER_FIELDS: tuple[type[CredentialField], ...] = (CardHolderField, CardNumberField)
 
 
+# `FormFillAction` keys of payment fields (`cc_name`, `cc_number`, ...)
+_FORM_FILL_CARD_KEY_PREFIX = "cc_"
+
 # Card details are stored once per vault, not per site
 CARD_FIELDS: tuple[type[CredentialField], ...] = (
     CardHolderField,
@@ -979,7 +982,18 @@ class BaseVault(VaultState, ABC):
 
             # Refuse plain-http pages and frames, for login and card fields alike, before querying the vault so no
             # secret is fetched or typed (form fill only fills the top-level document, whose URL this checks).
-            validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
+            try:
+                validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
+            except InsecurePageCredentialError:
+                if (
+                    isinstance(action, FormFillAction)
+                    and cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS
+                    and not str(action_key).startswith(_FORM_FILL_CARD_KEY_PREFIX)
+                ):
+                    # 'John Doe' in a name field of a form, not a payment field: the ordinary text, never the card
+                    logger.info(f"[Vault] Page isn't https: {cred_key!r} in a non-payment form field is filled as-is")
+                    continue
+                raise
 
             try:
                 cred_value = await self._resolve_credential(cred_class, snapshot.metadata.url)
