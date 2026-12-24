@@ -1,13 +1,15 @@
 import asyncio
+import json
 import threading
 from collections.abc import AsyncIterator
 from typing import Any, Callable
 
-import websockets.client
+import websockets.exceptions
 from notte_core.logging import logger
 from notte_core.resource import SyncResource
 from pydantic import BaseModel, PrivateAttr
 from typing_extensions import override
+from websockets.asyncio.client import connect as websocket_connect
 
 
 class WebsocketService(BaseModel, SyncResource):  # pyright: ignore [reportUnsafeMultipleInheritance]
@@ -84,14 +86,17 @@ class WebsocketService(BaseModel, SyncResource):  # pyright: ignore [reportUnsaf
         Yields:
             Binary data chunks from the recording stream
         """
-        websocket = None
         try:
-            websocket = await websockets.client.connect(self.wss_url)  # pyright: ignore [reportAttributeAccessIssue, reportUnknownVariableType, reportUnknownMemberType]
-            async for message in websocket:  # pyright: ignore [reportUnknownVariableType]
-                if isinstance(message, bytes):
-                    yield message
-                else:
-                    logger.debug(f"[Session Viewer] Received non-binary message: {message}")
+            async with websocket_connect(self.wss_url) as websocket:
+                async for message in websocket:
+                    if isinstance(message, bytes):
+                        yield message
+                    else:
+                        logger.debug(f"[Session Viewer] Received non-binary message: {message}")
+        except websockets.exceptions.InvalidStatus as e:
+            # The API refused the live view before it opened: say why, with its own explanation.
+            logger.warning(f"[Session Viewer] Live view not available: {_refusal_message(e)}")
+            raise
         except websockets.exceptions.WebSocketException as e:
             logger.debug(f"[Session Viewer] WebSocket error: {e}")
             raise
@@ -99,10 +104,6 @@ class WebsocketService(BaseModel, SyncResource):  # pyright: ignore [reportUnsaf
             # Handle cancellation explicitly
             logger.trace("[Session Viewer] WebSocket connection cancelled")
             raise
-        finally:
-            # Clean up WebSocket connection
-            if websocket and not websocket.closed:  # pyright: ignore [reportUnknownMemberType]
-                await websocket.close()  # pyright: ignore [reportUnknownMemberType]
 
     async def watch(self) -> None:
         """Watch the websocket and process the data."""
@@ -115,3 +116,14 @@ class WebsocketService(BaseModel, SyncResource):  # pyright: ignore [reportUnsaf
 
         except asyncio.CancelledError:
             logger.trace("[Session Viewer] Task cancelled")
+
+
+def _refusal_message(error: websockets.exceptions.InvalidStatus) -> str:
+    """The API's `detail` for a refused handshake, with its HTTP status."""
+    status = error.response.status_code
+    try:
+        payload: dict[str, str] = json.loads(error.response.body or b"")
+        detail = payload.get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    return f"HTTP {status}: {detail}" if detail else f"HTTP {status}"
