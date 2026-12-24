@@ -1182,6 +1182,23 @@
 
 
 	/**
+	 * The name test of an XPath step for an element of tag `tagName` (lowercase). A tag name is the page's: the HTML
+	 * parser takes any character but whitespace, `/` and `>` (`<x,#evil>`, `<x|id("a")>`, `<x[2]>`), which would
+	 * change what the XPath, and the CSS path built from it (`csspaths.py`), match. Such a name is given by value.
+	 *
+	 * @param {string} tagName - The lowercase tag name.
+	 * @returns {string} `tagName`, or `*[name()="..."]`.
+	 */
+	function xpathStepName(tagName) {
+		if (/^[a-z_][a-z0-9_.-]*$/.test(tagName)) return tagName;
+		let literal;
+		if (!tagName.includes('"')) literal = `"${tagName}"`;
+		else if (!tagName.includes("'")) literal = `'${tagName}'`;
+		else literal = `concat(${tagName.split('"').map((part) => `"${part}"`).join(`, '"', `)})`;
+		return `*[name()=${literal}]`;
+	}
+
+	/**
 	 * The XPath of an element in its document, or in its shadow root: the path restarts at a shadow root,
 	 * whose direct children have their own step alone (the Python side chains the paths of the hosts).
 	 *
@@ -1194,7 +1211,7 @@
 		const position = getElementPosition(element);
 		const tagName = nodeNameOf(element).toLowerCase();
 		const xpathIndex = position > 0 ? `[${position}]` : "";
-		const segment = `${tagName}${xpathIndex}`;
+		const segment = `${xpathStepName(tagName)}${xpathIndex}`;
 		// the parent's path is cached: the tree is built from the top, so it is usually already known
 		const parent = parentNodeOf(element);
 		const parentPath = parent && nodeTypeOf(parent) === Node.ELEMENT_NODE ? getXPathTree(parent) : "";

@@ -7,28 +7,13 @@ from notte_core.errors import CrossOriginCredentialError
 from notte_core.logging import logger
 
 from notte_browser.action_hooks import notify_pointer_moved
+from notte_browser.dom.csspaths import css_ident, css_string
 from notte_browser.driver import ElementHandle, Locator, Page
 from notte_browser.driver import Error as PlaywrightError
 from notte_browser.js import script
 from notte_browser.touch import is_touch_page
 
 _SELECT_OPTIONS = script("select_options.js")
-
-
-def escape_css_selector(selector: str) -> str:
-    """
-    Escape special characters in CSS selectors.
-    This is a simplified version of CSS.escape() for common cases.
-    """
-    # Handle special characters that need escaping in CSS selectors
-    special_chars = ":._-[]#()"
-    result = ""
-    for char in selector:
-        if char in special_chars:
-            result += f"\\{char}"
-        else:
-            result += char
-    return result
 
 
 class FormFiller:
@@ -425,7 +410,8 @@ class FormFiller:
                     if for_attr:
                         try:
                             # Try different strategies to find the input/select
-                            escaped_id = escape_css_selector(for_attr)
+                            # the `for` value is the page's: escaped so that each selector is the one field it names
+                            escaped_id = css_ident(for_attr)
 
                             # Try both input and select elements
                             for element_type in ["input", "select"]:
@@ -439,7 +425,7 @@ class FormFiller:
                                         return self._found_fields[field_type]
 
                                 # Try by exact attribute match
-                                field = self.page.locator(f'{element_type}[id="{for_attr}"]')
+                                field = self.page.locator(f"{element_type}[id={css_string(for_attr)}]")
                                 if await field.count() > 0:
                                     # Verify it's a valid input/select element
                                     tag_name = await field.first.evaluate("el => el.tagName.toLowerCase()")
@@ -448,7 +434,7 @@ class FormFiller:
                                         return self._found_fields[field_type]
 
                                 # Try by name attribute
-                                field = self.page.locator(f'{element_type}[name="{for_attr}"]')
+                                field = self.page.locator(f"{element_type}[name={css_string(for_attr)}]")
                                 if await field.count() > 0:
                                     # Verify it's a valid input/select element
                                     tag_name = await field.first.evaluate("el => el.tagName.toLowerCase()")

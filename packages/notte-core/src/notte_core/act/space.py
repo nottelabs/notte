@@ -16,6 +16,7 @@ next to it is not repeated as its own line or element. `html` labels each elemen
 HTML (`<input placeholder="Search">`) and sends the rendered page (`I1[:]<input ...>` lines).
 """
 
+import html
 import math
 import os
 import re
@@ -69,6 +70,23 @@ _RENDERED_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
 # the opening tag of a rendered element, after its `<id>[:]` prefix when the line has one
 _OPENING_TAG = re.compile(r'^(\s*(?:[A-Z]\d+\[:\])?<(\w+))((?:\s+\w+(?:="[^"]*")?)*)(\s*>.*)$', re.DOTALL)
 _TAG_ATTRIBUTE = re.compile(r'\s+(\w+)(?:="([^"]*)")?')
+
+
+# the escapes the observation writes in an attribute value: quotes, angle brackets, line breaks (as `&#10;`), and the
+# `&` of a live value
+_RENDERED_ESCAPE = re.compile(r"&(?:quot|lt|gt|amp|#\d+);")
+
+
+def _attributes(opening: str) -> dict[str, str]:
+    """The attributes of a rendered opening tag (`type="text" title="a &quot;b&quot;"`), their values unescaped: the
+    observation escapes them, so that a quote in a page's value cannot end it and add attributes. Only those escapes
+    are read: a link's query string (`?a=1&copy=2`) is left as it is."""
+    return {
+        name: _RENDERED_ESCAPE.sub(lambda found: html.unescape(found.group(0)), value)
+        for name, value in _RENDERED_ATTRIBUTE.findall(opening)
+    }
+
+
 # the live state the observation renders on a control with an id as bare flags (`checked`)
 _LIVE_STATE_FLAGS = frozenset(["checked", "mixed", "pressed", "selected", "expanded"])
 # a text next to a field is taken as its label (the rendered page has no `<label for>` links) when short
@@ -320,7 +338,7 @@ def _approximate_name(action: InteractionAction, rendered: str, before: str | No
     tag, attributes, content = "", dict[str, str](), ""
     if match is not None:
         tag = match.group(1).lower()
-        attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+        attributes = _attributes(match.group(2))
         content = " ".join(match.group(3).split())
 
     def nearby(text: str | None) -> str | None:
@@ -382,7 +400,7 @@ def _disabled(content: str) -> str | None:
     match = _RENDERED_ELEMENT.match(content)
     if match is None or "disabled" not in _RENDERED_ATTRIBUTE.sub("", match.group(2)).split():
         return None
-    attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+    attributes = _attributes(match.group(2))
     candidates = [" ".join(match.group(3).split()), attributes.get("aria_label"), attributes.get("placeholder")]
     candidates += [attributes.get("title"), attributes.get("value"), attributes.get("role")]
     tag = match.group(1).lower()
@@ -407,7 +425,7 @@ def _states(content: str) -> list[str]:
     if match is None:
         return []
     flags = _RENDERED_ATTRIBUTE.sub("", match.group(2)).split()
-    attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+    attributes = _attributes(match.group(2))
     return [state for state in _RENDERED_STATES if state in flags or attributes.get(f"aria_{state}") == "true"]
 
 
@@ -417,7 +435,7 @@ def _offscreen_role(content: str) -> str | None:
     match = _RENDERED_ELEMENT.match(content)
     if match is None:
         return None
-    attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+    attributes = _attributes(match.group(2))
     tag = match.group(1).lower()
     kind = attributes.get("type", "text") if tag == "input" else None
     role = attributes.get("role") or {"a": "link", "select": "select", "textarea": "textbox"}.get(tag)
@@ -437,7 +455,7 @@ def _offscreen(content: str, before: str | None = None, after: str | None = None
     match = _RENDERED_ELEMENT.match(content)
     if role is None or match is None:
         return None
-    attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+    attributes = _attributes(match.group(2))
 
     def nearby(text: str | None) -> str | None:
         return text if text is not None and len(text) <= MAX_NEARBY_LABEL_LENGTH else None
@@ -1022,7 +1040,7 @@ def _role(action: InteractionAction, line: str) -> str:
             match = _RENDERED_ELEMENT.match(line)
             if match is None or match.group(1).lower() in ("input", "textarea"):
                 return "textbox"
-            role = dict(_RENDERED_ATTRIBUTE.findall(match.group(2))).get("role", "").split(" ")[0].lower()
+            role = _attributes(match.group(2)).get("role", "").split(" ")[0].lower()
             return role if role and role not in _TEXT_ROLES else "textbox"
         case "M", "click" if _aria_role(line) == "spinbutton":
             # an ARIA spin button (a div with the role, not a number input) gets an M id and a click action
@@ -1040,7 +1058,7 @@ def _aria_role(line: str) -> str | None:
     match = _RENDERED_ELEMENT.match(line)
     if match is None or match.group(1).lower() == "input":
         return None
-    return dict(_RENDERED_ATTRIBUTE.findall(match.group(2))).get("role", "").split(" ")[0].lower() or None
+    return _attributes(match.group(2)).get("role", "").split(" ")[0].lower() or None
 
 
 def _input_type(line: str) -> str | None:
@@ -1048,7 +1066,7 @@ def _input_type(line: str) -> str | None:
     match = _RENDERED_ELEMENT.match(line)
     if match is None or match.group(1).lower() != "input":
         return None
-    input_type = dict(_RENDERED_ATTRIBUTE.findall(match.group(2))).get("type", "").lower()
+    input_type = _attributes(match.group(2)).get("type", "").lower()
     return input_type if input_type in _SHOWN_INPUT_TYPES else None
 
 
@@ -1450,7 +1468,7 @@ def optional_field(page: ObservedPage, element_id: str) -> bool:
     texts = [accessible_names(page).get(element_id, "")]
     match = _RENDERED_ELEMENT.match(_rendered_lines(page.description).get(element_id, ""))
     if match is not None:
-        attributes = dict(_RENDERED_ATTRIBUTE.findall(match.group(2)))
+        attributes = _attributes(match.group(2))
         texts += [attributes.get("placeholder", ""), attributes.get("aria_label", "")]
         # the content of an input or a textarea is the value typed in it, never what the field says about itself
         if match.group(1).lower() not in ("input", "textarea"):
@@ -1533,7 +1551,7 @@ def field_context(
     after it (`after`: "Please enter a valid phone number")."""
     context: dict[str, str] = {}
     match = _RENDERED_ELEMENT.match(_rendered_lines(page.description).get(element_id, ""))
-    placeholder = None if match is None else dict(_RENDERED_ATTRIBUTE.findall(match.group(2))).get("placeholder")
+    placeholder = None if match is None else _attributes(match.group(2)).get("placeholder")
     if placeholder and not _same_text(placeholder, exclude):
         context["placeholder"] = _cut(display_text(placeholder), MAX_NEARBY_LABEL_LENGTH)
     lines = _description_lines(page.description) if labels == "html" else _accessible_lines(page, display_text)

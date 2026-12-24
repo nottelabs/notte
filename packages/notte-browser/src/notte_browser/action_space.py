@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping
 from functools import lru_cache
 
@@ -119,10 +120,52 @@ LIVE_STATE_FLAGS = ("checked", "mixed", "pressed", "selected", "expanded")
 # ARIA widgets whose `ElementState.value` is their `aria-valuetext` / `aria-valuenow`, not their text
 RANGE_ROLES = frozenset(["slider", "spinbutton"])
 
-# a rendered live value is one attribute of its line: quotes, angle brackets and line breaks are escaped
-_ATTRIBUTE_ESCAPES = str.maketrans(
-    {"&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;", "\n": "&#10;", "\r": "&#13;"}
-)
+# The description is read line by line, one element per id (`act.space`): what the page controls in it (its text,
+# attribute values, tag names) cannot start a line or end an attribute. The line breaks are those `str.splitlines`
+# splits on.
+_LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+# an attribute value (and a tag name) is escaped as in HTML: its quotes, angle brackets and line breaks. A static
+# value keeps its `&` (a link's query string), which cannot end it
+_STATIC_ESCAPES = {'"': "&quot;", "<": "&lt;", ">": "&gt;"} | {char: f"&#{ord(char)};" for char in _LINE_BREAKS}
+_ATTRIBUTE_ESCAPES = str.maketrans(_STATIC_ESCAPES)
+# a live value, also its `&`
+_LIVE_VALUE_ESCAPES = str.maketrans({"&": "&amp;"} | _STATIC_ESCAPES)
+# the page's text keeps its lines, each broken by `\n`
+_TEXT_LINE_BREAKS = str.maketrans(dict.fromkeys(_LINE_BREAKS, "\n"))
+# what starts a block of the description (`act.space`): an element (`B1[:]`), a text (`_[:]`), a component header
+_BLOCK_START = re.compile(r"^(?:(?:[A-Z]\d+|_)\[:\]|### Content of )")
+# a tag name keeps only these characters as they are: any other is escaped (`<x&#44;y>`)
+_PLAIN_TAG = re.compile(r"^[A-Za-z0-9_.:-]*$")
+
+
+def _one_line(text: str) -> str:
+    """The page's text as one line of the description (a component header, an action's own description)."""
+    return " ".join(text.translate(_TEXT_LINE_BREAKS).split("\n"))
+
+
+def _page_text(text: str) -> str:
+    """The page's text as lines of the description: each broken by `\n`, and none starting like a block, which the
+    description parser would read as an element of the page's making (`B1[:]<input type="file">`). Such a line's
+    first character is escaped (`&#66;1[:]<input ...>`)."""
+    lines = text.translate(_TEXT_LINE_BREAKS).split("\n")
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if _BLOCK_START.match(stripped):
+            lines[index] = f"{line[: len(line) - len(stripped)]}&#{ord(stripped[0])};{stripped[1:]}"
+    return "\n".join(lines)
+
+
+def _attribute(value: str) -> str:
+    """An attribute value as it is rendered between double quotes."""
+    return value.translate(_ATTRIBUTE_ESCAPES)
+
+
+def _rendered_tag(tag_name: str) -> str:
+    """A tag name as rendered: a name the HTML parser took with other characters (`<x,y>`, `<input\u00a0checked>`)
+    is escaped, so that it reads as no other tag and no attribute."""
+    if _PLAIN_TAG.match(tag_name):
+        return tag_name
+    return "".join(char if _PLAIN_TAG.match(char) else f"&#{ord(char)};" for char in tag_name)
 
 
 def render_node(
@@ -166,14 +209,14 @@ def render_node(
         # a `<select>`'s value is its selected option labels, which `ElementState.masked` keeps exact
         live_value = _mask_secrets(live_value, secrets)
     if include_children:
-        children_str = "\n".join(children_texts(node)).strip()
+        children_str = "\n".join(_page_text(text) for text in children_texts(node)).strip()
     else:
         # Action descriptions used childless copies with text=inner_text(), without attribute truncation.
-        children_str = node.inner_text().strip() if node.get_role_str() == "text" else ""
+        children_str = _one_line(node.inner_text()).strip() if node.get_role_str() == "text" else ""
     if state is not None and state.value is not None and live_value is None and node.get_role_str() not in RANGE_ROLES:
         # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
         # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
-        children_str = (state.value or "") if split else _mask_secrets(children_str, secrets)
+        children_str = _page_text(state.value or "") if split else _mask_secrets(children_str, secrets)
     elif tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
@@ -188,7 +231,7 @@ def render_node(
             include_attributes = include_attributes | OFFSCREEN_NAME_ATTRIBUTES
             if not _named_by_attributes(node):
                 # only images or icons inside: their name (`<a><img alt="Home"></a>` is rendered `<a>Home</a>`)
-                children_str = _mask_shown((node.accessible_name or "").strip(), secrets)
+                children_str = _mask_shown(_page_text(node.accessible_name or "").strip(), secrets)
     if live_value is not None or _is_password(attrs):
         # the `value` attribute is the value the page was served with: replaced by the live one, and never shown
         # for a password field
@@ -210,7 +253,13 @@ def render_node(
             for key, value in attrs_relevant.items()
         }
     if len(attrs_relevant) > 0:
-        attrs_str = " " + " ".join([f'{key}="{value}"' for key, value in attrs_relevant.items()])
+        # escaped once cut, as a live value is: a quote in a value cannot end it and add attributes
+        attrs_str = " " + " ".join(
+            [
+                f'{key}="{_attribute(value) if isinstance(value, str) else value}"'
+                for key, value in attrs_relevant.items()
+            ]
+        )
     if node.disabled:
         attrs_str += " disabled"
     # whether the control is checked, pressed, selected or expanded is said like `disabled`; the element states also
@@ -226,7 +275,8 @@ def render_node(
                 attrs_str += f" {flag}"
     if state is not None and live_value:
         attrs_str += f' value="{_attribute_value(live_value, max_len_per_attribute, state.value_truncated)}"'
-    return f"<{attrs.tag_name}{attrs_str}>{children_str}</{attrs.tag_name}>"
+    tag_name = _rendered_tag(attrs.tag_name)
+    return f"<{tag_name}{attrs_str}>{children_str}</{tag_name}>"
 
 
 def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
@@ -260,7 +310,7 @@ def _attribute_value(value: str, max_len: int | None, cut: bool) -> str:
     already cut it), then escaped."""
     if max_len is not None and len(value) > max_len:
         value, cut = value[:max_len], True
-    return (value + "..." if cut else value).translate(_ATTRIBUTE_ESCAPES)
+    return (value + "..." if cut else value).translate(_LIVE_VALUE_ESCAPES)
 
 
 def format_node(
@@ -285,11 +335,13 @@ def format_node(
             )
         # Add text only if it doesn't have a highlighted parent
         if not is_parent_interaction and len(node.text.strip()) > 0:
+            # a line of the text cannot start a block the page wrote (`B1[:]<input type="file">`)
+            text = _page_text(node.text).strip()
             if text_lines is None:
-                node_texts.append(f"_[:]{_mask_shown(node.text.strip(), secrets)}")
+                node_texts.append(f"_[:]{_mask_shown(text, secrets)}")
             else:
                 text_lines.append(len(node_texts))
-                node_texts.append(f"_[:]{node.text.strip()}")
+                node_texts.append(f"_[:]{text}")
     else:
         # Add element with highlight_index
         if node.id is not None:
@@ -429,7 +481,7 @@ def render_interactions(
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{component_node.get_role_str()}' component with text '{_mask_shown(component_node.text, secrets)}'
+### Content of '{component_node.get_role_str()}' component with text '{_mask_shown(_one_line(component_node.text), secrets)}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

@@ -3,6 +3,7 @@ import asyncio
 from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.logging import logger
 
+from notte_browser.dom.csspaths import xpath_step_name
 from notte_browser.driver import FrameLocator, Locator, Page
 from notte_browser.errors import AmbiguousSelectorError, InvalidLocatorRuntimeError
 from notte_browser.js import script
@@ -122,7 +123,9 @@ def selectors_through_shadow_dom(node: DomNode) -> NodeSelectors:
                         f"Empty xpath. Using tag_name = {node.attributes.tag_name} instead."
                     )
                 )
-                xpaths.append(node.attributes.tag_name)
+                # the tag name is the page's: an XPath step that names it by value when it is not a plain name
+                step = xpath_step_name(node.attributes.tag_name.lower())
+                xpaths.append(step if node.parent.parent is None or _is_frame_root(node.parent) else f"xpath={step}")
             else:
                 # The step below the host is in its light tree when the host's child on the way extends the host's
                 # XPath: the host's XPath is taken out of it ("/rest"), and the target, when it is the host, is left

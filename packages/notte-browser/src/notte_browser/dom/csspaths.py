@@ -4,6 +4,76 @@ from functools import lru_cache
 
 from notte_core.logging import logger
 
+# A tag name and an attribute value are the page's: the HTML parser takes any character but whitespace, `/` and `>`
+# in a tag name (`<x,#evil>`, `<x[2]>`, `<x"y>`), and a value can hold anything. Every CSS selector and XPath built
+# from them escapes them, so that it matches only the element it was built from.
+
+# a tag name an XPath step names as it is; `buildDomNode.js` writes any other as `*[name()="..."]`
+_PLAIN_XPATH_NAME = re.compile(r"^[a-z_][a-z0-9_.-]*$")
+_XPATH_LITERAL = r"(?:\"[^\"]*\"|'[^']*')"
+# an XPath step naming its element by `name()`: `*[name()="x,#evil"]`, `*[name()=concat("x", '"', "y")]`
+_NAMED_XPATH_STEP = re.compile(
+    rf"^\*\[name\(\)=(?P<name>{_XPATH_LITERAL}|concat\({_XPATH_LITERAL}(?:,\s*{_XPATH_LITERAL})*\))\](?P<rest>.*)$"
+)
+
+
+def css_ident(value: str) -> str:
+    """`value` as one CSS identifier (a type selector, an id, a class), escaped as the browsers' `CSS.escape` does."""
+    out: list[str] = []
+    for index, char in enumerate(value):
+        code = ord(char)
+        if code == 0:
+            out.append("\ufffd")
+        elif 0x01 <= code <= 0x1F or code == 0x7F:
+            out.append(f"\\{code:x} ")
+        elif char.isascii() and char.isdigit() and (index == 0 or (index == 1 and value[0] == "-")):
+            out.append(f"\\{code:x} ")
+        elif index == 0 and char == "-" and len(value) == 1:
+            out.append("\\-")
+        elif code >= 0x80 or char in "-_" or (char.isascii() and char.isalnum()):
+            out.append(char)
+        else:
+            out.append(f"\\{char}")
+    return "".join(out)
+
+
+def css_string(value: str) -> str:
+    """`value` as a quoted CSS string (an attribute value in a selector), with its quotes, backslashes, line breaks
+    and controls escaped."""
+    out: list[str] = []
+    for char in value:
+        code = ord(char)
+        if code == 0:
+            out.append("\ufffd")
+        elif 0x01 <= code <= 0x1F or code == 0x7F:
+            out.append(f"\\{code:x} ")
+        elif char in '"\\':
+            out.append(f"\\{char}")
+        else:
+            out.append(char)
+    return '"' + "".join(out) + '"'
+
+
+def xpath_literal(value: str) -> str:
+    """`value` as an XPath 1.0 string literal: quoted by the quote it does not hold, else a `concat()`."""
+    if '"' not in value:
+        return f'"{value}"'
+    if "'" not in value:
+        return f"'{value}'"
+    return "concat(" + ", '\"', ".join(f'"{part}"' for part in value.split('"')) + ")"
+
+
+def xpath_step_name(tag_name: str) -> str:
+    """The name test of an XPath step for an element of tag `tag_name` (lowercase), as `buildDomNode.js` writes it."""
+    if _PLAIN_XPATH_NAME.match(tag_name):
+        return tag_name
+    return f"*[name()={xpath_literal(tag_name)}]"
+
+
+def _xpath_literal_value(literal: str) -> str:
+    """The string an XPath literal or `concat()` of literals (`xpath_literal`) stands for."""
+    return "".join(part[1:-1] for part in re.findall(_XPATH_LITERAL, literal))
+
 
 def xpath_to_css_path(xpath: str) -> str:
     """Converts simple XPath expressions to CSS selectors."""
@@ -13,7 +83,7 @@ def xpath_to_css_path(xpath: str) -> str:
     # Remove leading slash if present
     xpath = xpath.lstrip("/")
 
-    # Split into parts
+    # Split into parts (a tag name holds no `/`)
     parts: list[str] = xpath.split("/")
     css_parts = [_xpath_part_to_css(part) for part in parts if part]
 
@@ -37,11 +107,15 @@ def child_css_path(parent_xpath: str, parent_css_path: str, xpath: str) -> str:
 # steps such as `div[3]` repeat across the elements of a page
 @lru_cache(maxsize=4096)
 def _xpath_part_to_css(part: str) -> str:
-    # Handle index notation [n]
-    if "[" not in part:
-        return part
-    base_part = part[: part.find("[")]
-    index_part = part[part.find("[") :]
+    named = _NAMED_XPATH_STEP.match(part)
+    if named is not None:
+        # a tag name that is not a plain XPath name, given by its value
+        base_part, index_part = css_ident(_xpath_literal_value(named.group("name"))), named.group("rest")
+    elif "[" not in part:
+        return css_ident(part) if part else part
+    else:
+        base_part = css_ident(part[: part.find("[")])
+        index_part = part[part.find("[") :]
 
     # Handle multiple indices
     indices = [i.strip("[]") for i in index_part.split("]")[:-1]]
@@ -156,24 +230,11 @@ def build_csspath(
             if attribute not in safe_attributes:
                 continue
 
-            # Escape special characters in attribute names
-            safe_attribute = attribute.replace(":", r"\:")
-
-            # Handle different value cases
-            if value == "":
-                css_selector += f"[{safe_attribute}]"
-            elif any(char in value for char in "\"'<>`\n\r\t"):
-                # Use contains for values with special characters
-                # Regex-substitute *any* whitespace with a single space, then strip.
-                collapsed_value = re.sub(r"\s+", " ", value).strip()
-                # Escape embedded double-quotes.
-                safe_value = collapsed_value.replace('"', '\\"')
-                css_selector += f'[{safe_attribute}*="{safe_value}"]'
-            else:
-                css_selector += f'[{safe_attribute}="{value}"]'
+            # the names are the safe ones above: only the values are the page's
+            css_selector += f"[{attribute}]" if value == "" else f"[{attribute}={css_string(value)}]"
 
         return css_selector
 
     except Exception:
         logger.opt(exception=True).debug("Failed to build CSS path; using the fallback selector")
-        return f"{tag_name}[highlight_index='{highlight_index}']"
+        return f"{css_ident(tag_name)}[highlight_index='{highlight_index}']"
