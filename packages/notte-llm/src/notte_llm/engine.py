@@ -651,7 +651,7 @@ def strip_whole_answer_fence(content: str) -> str:
         # Outside a JSON string, an inner fence run means separate blocks: none of them is the answer.
         try:
             _ = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             return content
     return body
 

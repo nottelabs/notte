@@ -458,3 +458,8 @@ def test_a_long_unclosed_fence_run_is_rejected_quickly(fence):
 )
 def test_a_fence_that_does_not_open_and_close_the_answer_is_kept(content):
     assert strip_whole_answer_fence(content) == content
+
+
+def test_a_deeply_nested_body_with_an_inner_fence_is_kept():
+    content = "```json\n" + '{"a": ' + "[" * 1_000_000 + '"```"' + "\n```"
+    assert strip_whole_answer_fence(content) == content
