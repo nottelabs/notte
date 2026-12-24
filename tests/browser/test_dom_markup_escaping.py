@@ -529,6 +529,12 @@ def test_attribute_masking_keeps_the_widest_match() -> None:
     ):
         assert "Private project" not in custom.text(line), line
         assert "Private project" not in custom.shown(line, description=True), line
+    # an unfinished tag in a long caller value is read in linear time (a quadratic scan takes minutes at this size)
+    unfinished = ActPrivacy()
+    unfinished.remember(
+        {"open": "<a" + "b" * 200_000, "opens": "<a " * 100_000, "packed": "<a" * 100_000, "quoted": '<a "<b"' * 30_000}
+    )
+    assert set(unfinished.replacements.values()) == {"{{open}}", "{{opens}}", "{{packed}}", "{{quoted}}"}
 
 
 def test_attribute_masking_does_not_parse_decoded_values_again() -> None:

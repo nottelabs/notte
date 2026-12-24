@@ -140,16 +140,24 @@ def _page_text(text: str) -> str:
     block's own `_[:]` or opening tag) starting like a block, which the description parser would read as an element of
     the page's making (`B1[:]<input type="file">`). Such a line goes on the line before it, after a space: the page's
     characters are kept, so the matchers that mask secrets and the caller's values read them as before."""
-    lines: list[str] = []
+    # each line in pieces, joined once at the end: a page of many such lines costs no quadratic copying
+    lines: list[list[str]] = []
     for line in text.translate(_TEXT_LINE_BREAKS).split("\n"):
         if lines and BLOCK_START.match(line.lstrip()):
-            # onto the last line with text: a blank line between them would leave it at the start of a line
-            while len(lines) > 1 and not lines[-1].strip():
+            # onto the last line with text: a blank line between them would leave it at the start of a line (a line
+            # that took one is never blank: what it took has text)
+            while len(lines) > 1 and len(lines[-1]) == 1 and not lines[-1][0].strip():
                 _ = lines.pop()
-            lines[-1] = f"{lines[-1].rstrip()} {line.lstrip()}" if lines[-1].strip() else line.lstrip()
+            last = lines[-1]
+            if len(last) == 1 and not last[0].strip():
+                lines[-1] = [line.lstrip()]
+            else:
+                # its last piece holds its last text, so stripping it strips the line
+                last[-1] = last[-1].rstrip()
+                last.append(" " + line.lstrip())
         else:
-            lines.append(line)
-    return "\n".join(lines)
+            lines.append([line])
+    return "\n".join("".join(pieces) for pieces in lines)
 
 
 def render_node(

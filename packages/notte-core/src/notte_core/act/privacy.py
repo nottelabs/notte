@@ -24,8 +24,11 @@ _TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
 # a tag of markup a protected value may hold, as the HTML parser reads one: its name starts with an ASCII letter and
-# runs to ASCII whitespace, `/` or `>`; a quoted attribute value in it holds no tag
-_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r />]*)((?:[^>"']|"[^"]*"|'[^']*')*>)""")
+# runs to ASCII whitespace, `/` or `>`; a quoted attribute value in it holds no tag. Matched without backtracking, the
+# name ending at a `<` or a quote too and the unquoted attributes at the next `<` (which no snippet holds there): an
+# unfinished tag in a long value is scanned once, not again from every `<` after it, and only the last tag before a
+# quote can open a value there
+_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r <>/"']*+)((?:[\t\n\f\r /](?:[^<>"']|"[^"]*"|'[^']*')*+)?>)""")
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
