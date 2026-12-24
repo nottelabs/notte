@@ -390,7 +390,7 @@ async def test_a_caller_value_on_a_joined_line_is_masked_for_the_models() -> Non
         "p": "Ref\nB7[:]Zq81xW",
         "q": "Pair alpha\nB8[:]betaQ7",
         "h": "Note gamma\n### Content of deltaQ8",
-        "s": "Ref\u2028B12345678[:] status",
+        "s": "Ref\u2028Z98765432[:] status",
         "t": {"title": "epsilon\nzetaQ9"},
         "u": {"title": 'R&D "draftQ5"'},
     }
@@ -409,7 +409,7 @@ async def test_a_caller_value_on_a_joined_line_is_masked_for_the_models() -> Non
                 "code": "B7[:]Zq81xW",
                 "pair": "alpha  B8[:]betaQ7",
                 "note": "gamma\n### Content of deltaQ8",
-                "ref": "B12345678",
+                "ref": "Z98765432",
                 "title": "epsilon\nzetaQ9",
                 "team": 'R&D "draftQ5"',
                 "tag": "draft,previewq3",
@@ -418,7 +418,7 @@ async def test_a_caller_value_on_a_joined_line_is_masked_for_the_models() -> Non
         masked = privacy.page(ObservedPage.from_observation(observation)).description
         assert 'title="R&D &quot;draftQ5&quot;"' in observation.space.description
         assert "<draft&#44;previewq3 " in observation.space.description
-        hidden = ("Zq81xW", "betaQ7", "deltaQ8", "B12345678", "zetaQ9", "draftQ5", "previewq3")
+        hidden = ("Zq81xW", "betaQ7", "deltaQ8", "Z98765432", "zetaQ9", "draftQ5", "previewq3")
         assert not any(value in masked for value in hidden), masked
         assert all(f"{{{{{name}}}}}" in masked for name in ("code", "pair", "note", "ref", "title", "team", "tag")), (
             masked
