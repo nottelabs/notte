@@ -385,6 +385,19 @@ PLAIN_TEXT_PLACEHOLDER_FIELDS: tuple[type[CredentialField], ...] = (CardHolderFi
 
 # `FormFillAction` keys of payment fields (`cc_name`, `cc_number`, ...)
 _FORM_FILL_CARD_KEY_PREFIX = "cc_"
+# What marks an element as a payment input, unlike the wider `CardHolderField` and `CardNumberField` matches
+# (`autocomplete="name"`, a bare `number`): a `cc-*` autocomplete, `card` or a standalone `cc` in its markup
+_PAYMENT_ELEMENT_REGEX = re.compile(r"card|(?<![a-z])cc(?![a-z])|cc[-_]?(?:name|num|number|no)\b", re.IGNORECASE)
+
+
+def _is_payment_target(action: BaseAction, action_key: str, attrs: LocatorAttributes) -> bool:
+    """Whether a fill targets a payment input (a form fill's `cc_*` key, an element with payment markup)."""
+    if isinstance(action, FormFillAction):
+        return action_key.startswith(_FORM_FILL_CARD_KEY_PREFIX)
+    if (attrs.autocomplete or "").lower().startswith("cc-"):
+        return True
+    return _PAYMENT_ELEMENT_REGEX.search(attrs.outerHTML or "") is not None
+
 
 # Card details are stored once per vault, not per site
 CARD_FIELDS: tuple[type[CredentialField], ...] = (
@@ -985,13 +998,11 @@ class BaseVault(VaultState, ABC):
             try:
                 validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
             except InsecurePageCredentialError:
-                if (
-                    isinstance(action, FormFillAction)
-                    and cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS
-                    and not str(action_key).startswith(_FORM_FILL_CARD_KEY_PREFIX)
+                if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS and not _is_payment_target(
+                    action, str(action_key), attrs
                 ):
-                    # 'John Doe' in a name field of a form, not a payment field: the ordinary text, never the card
-                    logger.info(f"[Vault] Page isn't https: {cred_key!r} in a non-payment form field is filled as-is")
+                    # 'John Doe' in a name field, not a payment field: the ordinary text, never the card
+                    logger.info(f"[Vault] Page isn't https: {cred_key!r} in a non-payment field is filled as-is")
                     continue
                 raise
 

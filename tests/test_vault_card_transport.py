@@ -269,3 +269,49 @@ def test_form_fill_payment_fields_still_refused_on_http(key: str) -> None:
             )
         )
     assert vault.card_lookups == 0
+
+
+class NoCardVault(CardVault):
+    """A login-only vault: it holds no card."""
+
+    async def get_credit_card_async(self) -> CreditCardDict:
+        self.card_lookups += 1
+        raise ValueError("no card stored")
+
+
+@pytest.mark.parametrize("vault_class", [CardVault, NoCardVault], ids=["with-card", "login-only"])
+@pytest.mark.parametrize(
+    ("value", "attrs"),
+    [
+        # `autocomplete="name"` and a bare `number` pass `CardHolderField` and `CardNumberField`, but are no payment input
+        (
+            CARD_HOLDER_NAME,
+            LocatorAttributes(type="text", autocomplete="name", outerHTML='<input autocomplete="name">'),
+        ),
+        (CARD_HOLDER_NAME, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="full-name">')),
+        (CARD_NUMBER, LocatorAttributes(type="tel", autocomplete="tel", outerHTML='<input name="phone-number">')),
+    ],
+)
+def test_single_field_card_literals_of_non_payment_inputs_stay_text_on_http(
+    vault_class: type[CardVault], value: str, attrs: LocatorAttributes
+) -> None:
+    vault = vault_class()
+    replaced = _fill(vault, value, "http://shop.example.com/signup", attrs)
+    assert replaced.value == value
+    assert vault.card_lookups == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "attrs"),
+    [
+        (CARD_HOLDER_NAME, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="cardholder">')),
+        (CARD_HOLDER_NAME, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input id="cc-name">')),
+        (CARD_NUMBER, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="card_number">')),
+        (CARD_NUMBER, LocatorAttributes(type="text", autocomplete="cc-number", outerHTML="<input>")),
+    ],
+)
+def test_single_field_payment_inputs_still_refused_on_http(value: str, attrs: LocatorAttributes) -> None:
+    vault = CardVault()
+    with pytest.raises(InsecurePageCredentialError):
+        _ = _fill(vault, value, "http://shop.example.com/checkout", attrs)
+    assert vault.card_lookups == 0
