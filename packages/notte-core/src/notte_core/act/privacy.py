@@ -191,7 +191,7 @@ class ActPrivacy:
             return value
         compiled = self._compiled()
         if description:
-            value = self._attribute_values(value, self.shown_masked)
+            value = self._attribute_values(value, self.shown_masked, description=True)
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
@@ -200,14 +200,6 @@ class ActPrivacy:
         # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
         # the page's text
         structure = _structure(value) if description else []
-        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
-        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
-        # holds none, so a secret there is matched in full
-        placeholders = (
-            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
-            if description or masked
-            else []
-        )
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
@@ -222,43 +214,80 @@ class ActPrivacy:
             for m in pattern.finditer(value)
             for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
         ]
-        # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
-        # shorter match next to it
-        spans += [
-            (start, end, self.secrets[secret])
-            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids, *placeholders])
-        ]
+        spans += self._vault_spans(value, structure, ids, description or masked)
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
-    def _attribute_values(self, value: str, mask: Callable[[str], str]) -> str:
+    def _vault_spans(
+        self, value: str, structure: list[tuple[int, int]], ids: list[tuple[int, int]], placeholders: bool
+    ) -> list[tuple[int, int, str]]:
+        """The vault secrets `shown` matches in `value` as the page reformatted them, with their placeholders."""
+        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
+        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
+        # holds none, so a secret there is matched in full
+        written = (
+            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
+            if placeholders
+            else []
+        )
+        # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
+        # shorter match next to it
+        return [
+            (start, end, self.secrets[secret])
+            for start, end, secret in self._compiled().matcher.shown_spans(value, outside=[*structure, *ids, *written])
+        ]
+
+    def _attribute_values(self, value: str, mask: Callable[[str], str], *, description: bool = False) -> str:
         """Rendered markup (a description, an element's line) with the page's attribute values masked as the page
         wrote them: the renderer escapes them (`render_attribute_value`: `&quot;`, a line break as a space), where a
         protected value can start or end inside an escape. Each value is decoded, masked by `mask` (exact literals
         only in the attributes that say what an element is, as `shown` matches them), the end of one a cut ended
-        (`...`) first, as `_CUT_ATTRIBUTE` masks it, and written again. A value inside a wider exact match of the
-        markup itself (a protected value that is a whole snippet of it) is left to that match."""
+        (`...`) first, as `_CUT_ATTRIBUTE` masks it, and written again. A value a wider exact match of the markup
+        itself covers whole (a protected value that is a whole snippet of it) is left to that match. A match that
+        covers only part of a value is masked with all of that value, so that neither is left partly visible. With
+        `description` (`shown` on a rendered description), the vault secrets `shown` matches reformatted count as
+        matches too, and the action ids stay."""
         compiled = self._compiled()
         # the exact matches, and those with other whitespace (`_multiline`), on the markup as rendered
-        wider = [(m.start(), m.end()) for m in compiled.literals.finditer(value)]
-        wider += [(m.start(), m.end()) for pattern, _ in compiled.multiline for m in pattern.finditer(value)]
-
-        def attribute(match: re.Match[str], offset: int) -> str:
-            name, rendered = match[1], match[2]
-            start, end = offset + match.start(2), offset + match.end(2)
-            if any(s <= end and e >= start and (s < start or e > end) for s, e in wider):
-                return match[0]
-            cut = rendered.endswith("...")
-            decoded = decode_attribute_value(rendered[:-3] if cut else rendered)
-            masked = self._cut_suffix(decoded) if cut else decoded
-            masked = self._flat_text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
-            if masked == decoded:
-                return match[0]
-            return f'{name}="{render_attribute_value(masked)}{"..." if cut else ""}"'
-
-        def tag(match: re.Match[str]) -> str:
-            return _ATTRIBUTE.sub(lambda found: attribute(found, match.start()), match[0])
-
-        return _TAG.sub(tag, value)
+        wider = [
+            (m.start(), m.end(), compiled.lookup.get(m.group(), m.group())) for m in compiled.literals.finditer(value)
+        ]
+        wider += [(m.start(), m.end(), text) for pattern, text in compiled.multiline for m in pattern.finditer(value)]
+        ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
+        if description:
+            wider += self._vault_spans(value, _structure(value), ids, True)
+        spans: list[tuple[int, int, str]] = []
+        # the values a match crosses into, each with all of that match (`replace_spans` merges those that overlap)
+        crossed: list[tuple[int, int, str]] = []
+        for tag in _TAG.finditer(value):
+            for found in _ATTRIBUTE.finditer(value, tag.start(), tag.end()):
+                name, rendered = found[1], found[2]
+                start, end = found.start(2), found.end(2)
+                if any(s <= start and e >= end and (s < start or e > end) for s, e, _ in wider):
+                    continue
+                # a match from outside the value into it (a value touching it is masked on its own, as is a match
+                # inside the value)
+                crossing = [(s, e, text) for s, e, text in wider if s < end and start < e and (s < start or e > end)]
+                if crossing:
+                    crossed += [(min(s, start), max(e, end), text) for s, e, text in crossing]
+                    continue
+                cut = rendered.endswith("...")
+                decoded = decode_attribute_value(rendered[:-3] if cut else rendered)
+                masked = self._cut_suffix(decoded) if cut else decoded
+                masked = self._flat_text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
+                if masked != decoded:
+                    spans.append((start, end, render_attribute_value(masked) + ("..." if cut else "")))
+        if crossed:
+            # a match overlapping a value masked with a crossing one would no longer match once it is replaced: it
+            # is masked with it, and so on for the matches overlapping that one
+            grown = True
+            while grown:
+                more = [w for w in wider if w not in crossed and _overlaps(w[0], w[1], [(s, e) for s, e, _ in crossed])]
+                crossed += more
+                grown = bool(more)
+            # in a description, the action ids a match over a line break reaches stay (with the line break before)
+            kept = [(start - 1, end) for start, end in ids]
+            spans += [(s, e, text) for start, end, text in crossed for s, e in _around(start, end, kept)]
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
 
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())
