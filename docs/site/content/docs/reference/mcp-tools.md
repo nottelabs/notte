@@ -48,6 +48,14 @@ Choose one `action`. Start a browser before calling a page tool.
 }
 ```
 
+```json tab=Pause
+{ "action": "pause", "browser_id": "<browser_id>" }
+```
+
+```json tab=Resume
+{ "action": "resume", "browser_id": "<browser_id>" }
+```
+
 ```json tab=Stop
 { "action": "stop", "browser_id": "<browser_id>" }
 ```
@@ -56,9 +64,13 @@ Choose one `action`. Start a browser before calling a page tool.
 | - | - | - |
 | `start` | Optional settings below | Browser details including `browser_id` and `status` |
 | `list` | `page` (1), `page_size` (10) | A page of browsers in `items` |
-| `status` | `browser_id` | Current state and timestamps |
+| `status` | `browser_id` | Current state, timestamps and `pausable` |
+| `pause` | `browser_id` | Browser details with `status` `paused`. Only when `pausable` is `true`. |
+| `resume` | `browser_id` | Browser details with `status` `active` |
 | `save_profile` | `browser_id`, optionally `profile_name` or `profile_id` | Saved `profile_id` and `persisted_domains` |
 | `stop` | `browser_id` | Browser details after stopping |
+
+A paused browser is not billed and keeps its pages, but page tools fail until you resume it. See [Pause and resume](/docs/sessions/lifecycle#pause-and-resume).
 
 **Start settings**
 

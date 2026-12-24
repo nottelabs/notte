@@ -1,8 +1,8 @@
 ---
 title: Session lifecycle
-description: A session runs from its start until you stop it or a timeout passes. Learn its states, how it ends, its timeouts, and what remains after it stops.
+description: A session runs from its start until you stop it or a timeout passes. Learn its states, how to pause it, how it ends, its timeouts, and what remains after it stops.
 type: concept
-reviewed: 2026-12-08
+reviewed: 2026-12-24
 readFirst:
   - sessions
 related:
@@ -24,11 +24,100 @@ A session's `status` is one of these values:
 | - | - |
 | `authenticating` | The session started with [Managed Auth](/docs/logins/browser-state) connections in `auth_ids`, and the login is still running. |
 | `active` | The browser runs. You can send actions, connect over CDP and watch it. |
+| `paused` | You [paused the session](#pause-and-resume). Its browser is stopped and waits for a resume. |
 | `closed` | The session ended normally, usually because you stopped it. |
 | `timed_out` | The session reached its idle timeout or its maximum duration. |
 | `error` | The session hit an error and ended unexpectedly. |
 
-A session is `active` once the start call returns, or `authenticating` first when you pass `auth_ids` and the SDK does not wait for the login. It then ends once, as `closed`, `timed_out` or `error`, and never becomes `active` again. To keep working, start a new session. To keep its logins, start the new one from a [profile](/docs/logins/profiles).
+A session is `active` once the start call returns, or `authenticating` first when you pass `auth_ids` and the SDK does not wait for the login. It can switch between `active` and `paused`. It then ends once, as `closed`, `timed_out` or `error`, and never becomes `active` again. To keep working, start a new session. To keep its logins, start the new one from a [profile](/docs/logins/profiles).
+
+## Pause and resume
+
+Pause a session to wait for a person, an approval or another system without paying for an idle browser. Resuming continues where the browser stopped, with the same `session_id`.
+
+Not every session can pause. Read `pausable` in the session's status first: it is `true` when a pause works now.
+
+```python tab=Python
+from notte_sdk import NotteClient
+
+client = NotteClient()
+with client.Session(max_duration_minutes=30) as session:
+    session.execute(type="goto", url="https://example.com")
+    if session.status().pausable:
+        session.pause()
+        input("Press Enter to continue.")
+        session.resume()
+    print(session.page.url)  # https://example.com/
+```
+
+```typescript tab=TypeScript
+import { NotteClient } from "notte-sdk";
+import { createInterface } from "node:readline/promises";
+
+const client = new NotteClient();
+await client.Session({ max_duration_minutes: 30 }).use(async (session) => {
+  await session.execute({ type: "goto", url: "https://example.com" });
+  if ((await session.status()).pausable) {
+    await session.pause();
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    await prompt.question("Press Enter to continue.");
+    prompt.close();
+    await session.resume();
+  }
+  console.log((await session.page()).url()); // https://example.com/
+});
+```
+
+```bash tab=CLI
+notte sessions status "$SESSION_ID" -o json | jq .pausable
+notte sessions pause "$SESSION_ID"
+notte sessions resume "$SESSION_ID"
+```
+
+```bash tab=cURL
+curl -X POST "https://api.notte.cc/sessions/$SESSION_ID/pause" \
+  -H "Authorization: Bearer $NOTTE_API_KEY"
+
+curl -X POST "https://api.notte.cc/sessions/$SESSION_ID/resume" \
+  -H "Authorization: Bearer $NOTTE_API_KEY"
+```
+
+The `with` block and `use()` stop a paused session too when they end. To leave a session paused after your program exits, start it with `start()`, then pause and resume it by ID with `client.sessions.pause(session_id)` and `client.sessions.resume(session_id)`.
+
+**What is kept.** The browser's memory is saved, so open tabs, the state of each page, cookies and logins are as you left them. Connections do not survive: CDP clients are disconnected, and a site can drop its own connections or expire a login while the session is paused. The resumed session has a new `cdp_url`. The SDKs reconnect when you open `session.page` again; other CDP clients must read the new URL from the resume response.
+
+**While it is paused.** Page actions, CDP connections and live view do not work. You can read its status, resume it or stop it. It does not count toward your concurrent sessions, and lists of active sessions leave it out: use `only_active=false`, or `notte sessions list --all`.
+
+**What you pay.** Paused time is not billed. Browser time before the pause and after the resume is.
+
+**How long.** Neither timeout runs while a session is paused, and resuming restarts the idle timeout. A session lives at most 24 hours from its start, paused time included, and its `max_duration_minutes` counts in full toward that. A session with a maximum of 60 minutes can be paused for 23 hours in total, and one with a maximum of 1440 minutes cannot pause. A session still paused at that limit closes with `close_reason` `max_duration`.
+
+**How many.** Your plan limits how many sessions a workspace can hold paused at once, 10 by default. The next pause returns `429` until you resume or stop one.
+
+### When a pause or resume is refused
+
+A refused pause leaves the session running. The response's `X-Error-Class` header names the reason, which the SDKs expose as `error_class` (Python) and `errorClass` (TypeScript) on `NotteAPIError`.
+
+| Status | Error class | Meaning |
+| - | - | - |
+| `409` | `SessionNotPausableError` | This session cannot pause. The message says why. |
+| `429` | `PausedSessionsLimitError` | The workspace already holds as many paused sessions as its plan allows. |
+| `409` | `SessionNotPausedError` | You resumed a session that is not paused. |
+| `409` | `SessionPauseExpiredError` | The 24-hour limit passed, and the session closed. Start a new one. |
+| `409` | `SessionNotResumableError` | The saved browser was lost, and the session closed. Start a new one. |
+| `503` | `SessionPauseUnavailableError` | Nothing changed. Try again. |
+| `503` | `SessionPauseUnconfirmedError` | The session is marked paused. Resume it to continue, or stop it. |
+| `503` | `SessionResumeUnconfirmedError` | The session is still paused. Try again. |
+
+A resume is checked like a start: at your limit of concurrent sessions it returns `429`, and the session stays paused.
+
+These sessions cannot pause:
+
+- A session that is not `active`: still authenticating, closing or already paused.
+- A session whose [Managed Auth](/docs/logins/browser-state) connections save their state when it closes.
+- A session started with `browser_size` `large`.
+- A session whose maximum duration leaves no time within the 24 hours.
+- A session whose browser does not support pausing. You cannot choose this at the start, so handle `pausable: false` by keeping the session open, or by [saving a profile](/docs/logins/profiles) and starting a new session later.
 
 ## How a session ends
 
@@ -98,7 +187,7 @@ except KeyboardInterrupt:
 
 ## Timeouts
 
-Two limits end a session that you do not stop. You set both when you start the session, in minutes, and you cannot change them on a running session.
+Two limits end a session that you do not stop. Neither runs while the session is [paused](#pause-and-resume). You set both when you start the session, in minutes, and you cannot change them on a running session.
 
 | Option | Default | Maximum | Ends the session |
 | - | - | - | - |
@@ -122,7 +211,7 @@ What does not:
 
 ## What you pay for
 
-Notte bills browser time for a session from its start until it ends, so the billed time never passes `max_duration_minutes`. On top of browser time, a session can add proxy traffic (`network_request_bytes` and `network_response_bytes` in its status), CAPTCHA solves, and LLM usage for [AI actions](/docs/control/ai-actions). Your plan sets the rates. [Usage](https://console.notte.cc) in the Console shows the totals.
+Notte bills browser time for a session from its start until it ends, without the time it was [paused](#pause-and-resume), so the billed time never passes `max_duration_minutes`. On top of browser time, a session can add proxy traffic (`network_request_bytes` and `network_response_bytes` in its status), CAPTCHA solves, and LLM usage for [AI actions](/docs/control/ai-actions). Your plan sets the rates. [Usage](https://console.notte.cc) in the Console shows the totals.
 
 The cheapest session ends as soon as its work is done. Stop it explicitly, and keep `idle_timeout_minutes` short as a safety net.
 
