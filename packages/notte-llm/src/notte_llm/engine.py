@@ -630,7 +630,8 @@ def strip_whole_answer_fence(content: str) -> str:
 
     The block opens with 3 or more backticks or tildes and an optional `json` label (any case), and
     closes with a run of the same character at least as long; surrounding whitespace is ignored.
-    A block anywhere else, such as inside a string value, is part of the answer and never replaces it.
+    A block anywhere else, such as inside a string value, is part of the answer and never replaces it,
+    and an answer made of several blocks is returned unchanged.
     """
     content = content.strip()
     fence = content[:1]
@@ -645,7 +646,14 @@ def strip_whole_answer_fence(content: str) -> str:
     body = body.lstrip(" \t")
     if body[:4].lower() == "json":
         body = body[4:]
-    return body.strip()
+    body = body.strip()
+    if fence * opener in body:
+        # Outside a JSON string, an inner fence run means separate blocks: none of them is the answer.
+        try:
+            _ = json.loads(body)
+        except ValueError:
+            return content
+    return body
 
 
 def strip_answer_wrapper(content: str) -> str:

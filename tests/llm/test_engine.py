@@ -428,6 +428,9 @@ async def test_a_field_named_like_a_wrapper_is_not_unwrapped(engine_factory):
         '```json\n{"text": "replaced"}\n``` trailing',
         '{"other": "```json\n{\\"text\\": \\"replaced\\"}\n```"}',
         '{"text": "```json\n{\\"text\\": \\"replaced\\"}\n```", }x',
+        '```json\n{"text": "first"}\n```\n\n```json\n{"text": "second"}\n```',
+        '```json {"text": "first"} ``` ```json {"text": "second"} ```',
+        '~~~json\n{"text": "first"}\n~~~\n~~~json\n{"text": "second"}\n~~~',
     ],
 )
 async def test_a_block_that_does_not_wrap_the_whole_answer_is_not_taken(engine_factory, content):
