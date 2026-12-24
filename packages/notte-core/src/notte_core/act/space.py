@@ -16,7 +16,6 @@ next to it is not repeated as its own line or element. `html` labels each elemen
 HTML (`<input placeholder="Search">`) and sends the rendered page (`I1[:]<input ...>` lines).
 """
 
-import html
 import math
 import os
 import re
@@ -74,17 +73,26 @@ _TAG_ATTRIBUTE = re.compile(r'\s+(\w+)(?:="([^"]*)")?')
 
 # the escapes the observation writes in an attribute value: quotes, angle brackets, line breaks (as `&#10;`), and the
 # `&` of a live value
-_RENDERED_ESCAPE = re.compile(r"&(?:quot|lt|gt|amp|#\d+);")
+_RENDERED_ESCAPE = re.compile(r"&(?:(quot|lt|gt|amp)|#(\d+));")
+_RENDERED_ENTITIES = {"quot": '"', "lt": "<", "gt": ">", "amp": "&"}
+# the numeric escapes it writes, as it spells them: the line breaks (`str.splitlines`)
+_RENDERED_LINE_BREAKS = {str(ord(char)): char for char in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"}
+
+
+def _unescape(found: re.Match[str]) -> str:
+    # a numeric escape is the character itself (`html.unescape` drops `&#11;`, remaps `&#133;`); any other reference,
+    # as an older observation can hold (`&#010;`, `&#99999999;`), is left as it is
+    name, code = found.groups()
+    if name is not None:
+        return _RENDERED_ENTITIES[name]
+    return _RENDERED_LINE_BREAKS.get(code, found.group(0))
 
 
 def _attributes(opening: str) -> dict[str, str]:
     """The attributes of a rendered opening tag (`type="text" title="a &quot;b&quot;"`), their values unescaped: the
     observation escapes them, so that a quote in a page's value cannot end it and add attributes. Only those escapes
     are read: a link's query string (`?a=1&copy=2`) is left as it is."""
-    return {
-        name: _RENDERED_ESCAPE.sub(lambda found: html.unescape(found.group(0)), value)
-        for name, value in _RENDERED_ATTRIBUTE.findall(opening)
-    }
+    return {name: _RENDERED_ESCAPE.sub(_unescape, value) for name, value in _RENDERED_ATTRIBUTE.findall(opening)}
 
 
 # the live state the observation renders on a control with an id as bare flags (`checked`)

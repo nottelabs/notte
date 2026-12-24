@@ -230,6 +230,9 @@ def build_csspath(
             if attribute not in safe_attributes:
                 continue
 
+            if "\x00" in value:
+                # no CSS selector matches a NUL (it reads as U+FFFD): the value could select another element
+                continue
             # the names are the safe ones above: only the values are the page's
             css_selector += f"[{attribute}]" if value == "" else f"[{attribute}={css_string(value)}]"
 

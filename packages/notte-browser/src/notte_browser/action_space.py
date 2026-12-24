@@ -130,6 +130,8 @@ _STATIC_ESCAPES = {'"': "&quot;", "<": "&lt;", ">": "&gt;"} | {char: f"&#{ord(ch
 _ATTRIBUTE_ESCAPES = str.maketrans(_STATIC_ESCAPES)
 # a live value, also its `&`
 _LIVE_VALUE_ESCAPES = str.maketrans({"&": "&amp;"} | _STATIC_ESCAPES)
+# an `&` that starts an escape the description parser decodes (`notte_core.act.space._RENDERED_ESCAPE`)
+_RENDERED_ESCAPE_START = re.compile(r"&(?=(?:quot|lt|gt|amp|#\d+);)")
 # the page's text keeps its lines, each broken by `\n`
 _TEXT_LINE_BREAKS = str.maketrans(dict.fromkeys(_LINE_BREAKS, "\n"))
 # what starts a block of the description (`act.space`): an element (`B1[:]`), a text (`_[:]`), a component header
@@ -156,8 +158,9 @@ def _page_text(text: str) -> str:
 
 
 def _attribute(value: str) -> str:
-    """An attribute value as it is rendered between double quotes."""
-    return value.translate(_ATTRIBUTE_ESCAPES)
+    """An attribute value as it is rendered between double quotes. Its `&` is kept (`?a=1&b=2`) unless it starts what
+    reads as one of these escapes (`&#102;ile`), which the description parser decodes."""
+    return _RENDERED_ESCAPE_START.sub("&amp;", value).translate(_ATTRIBUTE_ESCAPES)
 
 
 def _rendered_tag(tag_name: str) -> str:
@@ -481,7 +484,7 @@ def render_interactions(
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{component_node.get_role_str()}' component with text '{_mask_shown(_one_line(component_node.text), secrets)}'
+### Content of '{_one_line(component_node.get_role_str())}' component with text '{_mask_shown(_one_line(component_node.text), secrets)}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

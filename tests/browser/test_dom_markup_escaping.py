@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import pytest
 from notte_browser.dom.csspaths import css_ident, css_string, xpath_to_css_path
-from notte_browser.dom.locate import locate_element
+from notte_browser.dom.locate import locate_element, selectors_through_shadow_dom
 from notte_browser.session import NotteSession
 from notte_core.act import ObservedPage
 from notte_core.act.space import (
@@ -47,7 +47,9 @@ _TAGS = [
     "x\u2028y",
     "x\u00a0y",
     "x\x85y",
-    "\u00e9-el",
+    "x\u00e9-el",
+    # a sibling the HTML parser does not fold into it (it lowercases ASCII only)
+    "x\u00c9-el",
 ]
 
 # attribute values in the selector (`name`, `title`, `placeholder`, ...) that break out of a quoted CSS string, end
@@ -66,6 +68,8 @@ _VALUES = [
     "a >> css=#evil",
     "a]b",
     "a\\\"b'c",
+    # no CSS selector matches a NUL: it reads as U+FFFD, the value of a decoy
+    "a\x00b",
 ]
 
 
@@ -94,7 +98,11 @@ def _page() -> str:
     for index, value in enumerate(_VALUES):
         texts[f"value-{index}"] = {"name": value, "title": value}
         elements.append(f'<button data-mark="value-{index}" data-attributes="value-{index}">value {index}</button>')
-    decoys = '<button id="evil" data-mark="decoy">evil</button><x data-mark="decoy" role="button">x</x>'
+    texts["decoy"] = {"name": "a\ufffdb", "title": "a\ufffdb"}
+    decoys = (
+        '<button id="evil" data-mark="decoy">evil</button><x data-mark="decoy" role="button">x</x>'
+        '<button data-mark="decoy" data-attributes="decoy">decoy</button>'
+    )
     return _scripted(decoys + "".join(elements), texts)
 
 
@@ -137,7 +145,8 @@ async def test_selectors_match_only_their_element() -> None:
             assert xpath_marks == [mark], (selectors.xpath_selector, xpath_marks)
             located = await locate_element(page, selectors)
             assert await located.evaluate("e => e.dataset.mark") == mark
-        # every element of the page was observed and checked
+        # every element of the page was parsed as written, observed and checked
+        assert {m for m in marks if m.startswith("tag-")} == {f"tag-{i}" for i in range(len(_TAGS))}
         assert set(found) == {m for m in marks if m != "decoy"}
 
 
@@ -295,3 +304,45 @@ def test_rendered_attributes_are_read_unescaped() -> None:
     )
     assert description_lines(page.description)["L1"] == line
     assert _attributes(line[2 : line.index(">")]) == {"title": 'say "hi"\nnow', "href": "/p?a=1&copy=2&b"}
+    # a reference no observation writes, as an older one can hold, is left as it is
+    huge = "&#" + "9" * 5000 + ";"
+    assert _attributes(f'title="&#99999999; &#65; &#010; {huge}"') == {"title": f"&#99999999; &#65; &#010; {huge}"}
+
+
+# an element in a shadow root is located by the chain of its XPaths through the hosts (`shadow_chain_index.js`)
+_SHADOW = """<!doctype html><html><body><div id="evil"><button data-mark="decoy">Decoy</button></div>
+<my-host></my-host><script>
+document.querySelector("my-host").attachShadow({mode: "open"}).innerHTML =
+  '<x,#evil><button data-mark="shadow">Shadow</button></x,#evil>';
+</script></body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_shadow_root_element_under_an_escaped_tag_is_located() -> None:
+    async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
+        await _open(session, _SHADOW)
+        _ = await session.aobserve()
+        target = next(node for node in _marked(session.snapshot.dom_node) if node.inner_text() == "Shadow")
+        selectors = target.computed_attributes.selectors
+        assert selectors is not None and selectors.in_shadow_root
+        located = await locate_element(session.window.page, selectors_through_shadow_dom(target))
+        assert await located.evaluate("e => e.dataset.mark") == "shadow"
+
+
+@pytest.mark.asyncio
+async def test_an_attribute_that_reads_as_an_escape_is_rendered_as_the_page_wrote_it() -> None:
+    # neither `fi\vle` nor `&#102;ile` is a type the browser knows (a text field): the parser must not read `file`
+    texts: dict[str, object] = {"amp": {"type": "fi\x0ble", "title": "&quot; a &amp; b ?c=1&d=2 &#102;ile"}}
+    async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
+        await _open(session, _scripted('<input name="q" data-attributes="amp">', texts))
+        observation = await session.aobserve()
+        (action,) = observation.space.interaction_actions
+        line = description_lines(observation.space.description)[action.id]
+        assert 'type="fi&#11;le"' in line and 'title="&amp;quot; a &amp;amp; b ?c=1&d=2 &amp;#102;ile"' in line, line
+        assert _attributes(line[: line.index(">")]) == {
+            "type": "fi\x0ble",
+            "title": "&quot; a &amp; b ?c=1&d=2 &#102;ile",
+            "name": "q",
+        }
+        space = build_act_space(ObservedPage.from_observation(observation))
+        assert not space.file_input

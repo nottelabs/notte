@@ -407,7 +407,8 @@ class FormFiller:
                 if field_type.replace("_", " ") in label_text:
                     # Try to find the associated input or select
                     for_attr = await label.get_attribute("for")
-                    if for_attr:
+                    # a NUL reads as U+FFFD in a CSS selector, which could name another field
+                    if for_attr and "\x00" not in for_attr:
                         try:
                             # Try different strategies to find the input/select
                             # the `for` value is the page's: escaped so that each selector is the one field it names
