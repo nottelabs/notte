@@ -696,12 +696,8 @@ def _paused_message(session_id: str) -> str:
     return f"Session {session_id} is paused: call resume() to use its browser."
 
 
-def _cookies_unreadable(response: SessionResponse | None, cookie_file: Path) -> bool:
-    """Whether `stop` skips saving cookies: a paused session's browser does not answer."""
-    if response is None or response.status != "paused":
-        return False
-    logger.warning(f"🍪 Cookies not saved to {cookie_file}: the session is paused. Resume it before stopping.")
-    return True
+def _cookies_not_saved(cookie_file: Path) -> str:
+    return f"🍪 Cookies not saved to {cookie_file}: the session is paused. Resume it before stopping."
 
 
 def _already_stopped(error: Exception) -> bool:
@@ -1165,10 +1161,13 @@ class RemoteSession(SyncResource):
             ValueError: If the session hasn't been started (no session_id available).
             RuntimeError: If the session fails to close properly.
         """
-        if self._cookie_file is not None and not _cookies_unreadable(self.response, self._cookie_file):
+        if self._cookie_file is not None:
             try:
-                cookies = self.get_cookies()
-                create_or_append_cookies_to_file(self._cookie_file, cookies)
+                if self._still_paused():
+                    logger.warning(_cookies_not_saved(self._cookie_file))
+                else:
+                    cookies = self.get_cookies()
+                    create_or_append_cookies_to_file(self._cookie_file, cookies)
             except Exception as e:
                 logger.error(f"🍪 Error saving cookies to {self._cookie_file}: {e}")
         try:
@@ -1188,7 +1187,7 @@ class RemoteSession(SyncResource):
         included. Page actions and `page` do not work until `resume()`, and Playwright pages opened before
         the pause are disconnected. Leaving the `with` block stops a paused session too.
 
-        Not every session can pause: `session.status().pausable` tells whether this one can now. A refused pause
+        Not every session can pause: `session.status().pausable` tells whether this one can. A refused pause
         raises a `NotteAPIError` and changes nothing: status 409 with `error_class`
         `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
         With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
@@ -1238,6 +1237,12 @@ class RemoteSession(SyncResource):
         self.response = self.client.resume(session_id=self.session_id)
         # Its CDP connection, if one was opened before the pause, ended with it.
         self._disconnect_page()
+
+    def _still_paused(self) -> bool:
+        """Whether the session is paused. A pause seen earlier is read again: another client may have resumed it."""
+        if self.response is not None and self.response.status == "paused":
+            self.response = self.status()
+        return self.response is not None and self.response.status == "paused"
 
     def _disconnect_page(self) -> None:
         """Close the Playwright connection, if any. The driver stays for the next `page`."""
@@ -1564,9 +1569,7 @@ class RemoteSession(SyncResource):
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        if self.response is not None and self.response.status == "paused":
-            # It may have been resumed elsewhere since.
-            self.response = self.status()
+        _ = self._still_paused()
         if (known := _known_cdp_url(self.client, self.response)) is not None:
             return known
         # cdp url from the session provider
@@ -2515,10 +2518,13 @@ class AsyncRemoteSession:
             ValueError: If the session hasn't been started yet (no session_id available).
             RuntimeError: If the session fails to close properly.
         """
-        if self._cookie_file is not None and not _cookies_unreadable(self.response, self._cookie_file):
+        if self._cookie_file is not None:
             try:
-                cookies = await self.get_cookies()
-                await asyncio.to_thread(create_or_append_cookies_to_file, self._cookie_file, cookies)
+                if await self._still_paused():
+                    logger.warning(_cookies_not_saved(self._cookie_file))
+                else:
+                    cookies = await self.get_cookies()
+                    await asyncio.to_thread(create_or_append_cookies_to_file, self._cookie_file, cookies)
             except Exception as e:
                 logger.error(f"🍪 Error saving cookies to {self._cookie_file}: {e}")
         try:
@@ -2538,7 +2544,7 @@ class AsyncRemoteSession:
         included. Page actions and `page` do not work until `resume()`, and Playwright pages opened before
         the pause are disconnected. Leaving the `async with` block stops a paused session too.
 
-        Not every session can pause: `(await session.status()).pausable` tells whether this one can now. A refused pause
+        Not every session can pause: `(await session.status()).pausable` tells whether this one can. A refused pause
         raises a `NotteAPIError` and changes nothing: status 409 with `error_class`
         `SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
         With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
@@ -2589,6 +2595,12 @@ class AsyncRemoteSession:
         self.response = await self.client.resume(session_id=self.session_id)
         # Its CDP connection, if one was opened before the pause, ended with it.
         await _disconnect_async_page(self)
+
+    async def _still_paused(self) -> bool:
+        """Whether the session is paused. A pause seen earlier is read again: another client may have resumed it."""
+        if self.response is not None and self.response.status == "paused":
+            self.response = await self.status()
+        return self.response is not None and self.response.status == "paused"
 
     async def reset(self) -> None:
         """
@@ -2737,11 +2749,9 @@ class AsyncRemoteSession:
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        response = await self._loaded()
-        if response is not None and response.status == "paused":
-            # It may have been resumed elsewhere since.
-            response = self.response = await self.status()
-        if (known := _known_cdp_url(self.client, response)) is not None:
+        _ = await self._loaded()
+        _ = await self._still_paused()
+        if (known := _known_cdp_url(self.client, self.response)) is not None:
             return known
         # cdp url from the session provider
         return self.client._with_db_preview((await self.debug_info()).ws.cdp)  # pyright: ignore [reportPrivateUsage]

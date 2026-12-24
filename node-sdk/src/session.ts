@@ -551,12 +551,14 @@ export class Session {
     const sessionId = this.sessionId;
     await this.closePlaywright();
 
-    if (this.cookieFile !== undefined && this.response?.status === 'paused') {
-      terminal.warn(`🍪 Cookies not saved to ${this.cookieFile}: the session is paused. Resume it before stopping.`);
-    } else if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active')) {
+    if (this.cookieFile !== undefined) {
       try {
-        const cookies = await this.getCookies();
-        await createOrAppendCookiesToFile(this.cookieFile, cookies);
+        if (await this.stillPaused()) {
+          terminal.warn(`🍪 Cookies not saved to ${this.cookieFile}: the session is paused. Resume it before stopping.`);
+        } else if (this.authenticationReady || this.response?.status === 'active') {
+          const cookies = await this.getCookies();
+          await createOrAppendCookiesToFile(this.cookieFile, cookies);
+        }
       } catch (error) {
         terminal.error(`🍪 Error saving cookies to ${this.cookieFile}: ${String(error)}`);
       }
@@ -597,7 +599,7 @@ export class Session {
    * its callback ends.
    *
    * Not every session can pause: `(await session.status()).pausable` tells
-   * whether this one can now.
+   * whether this one can.
    *
    * Throws a `NotteAPIError` when the pause is refused, which changes
    * nothing: `statusCode` 409 with `errorClass` `SessionNotPausableError` when
@@ -655,6 +657,12 @@ export class Session {
     this.response = response.data;
     // Its CDP connection, if one was opened before the pause, ended with it.
     await this.closePlaywright();
+  }
+
+  /** Whether the session is paused. A pause seen earlier is read again: another client may have resumed it. */
+  private async stillPaused(): Promise<boolean> {
+    if (this.response?.status === 'paused') this.response = await this.status();
+    return this.response?.status === 'paused';
   }
 
   private async closePlaywright(): Promise<void> {
@@ -986,11 +994,7 @@ export class Session {
     if (!this.response) {
       throw new Error('Session not started');
     }
-    if (this.response.status === 'paused') {
-      // It may have been resumed elsewhere since.
-      this.response = await this.status();
-      if (this.response.status === 'paused') throw new Error(pausedMessage(this.response.session_id));
-    }
+    if (await this.stillPaused()) throw new Error(pausedMessage(this.response.session_id));
     // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.

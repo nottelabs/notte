@@ -5,7 +5,7 @@
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the
 same tabs, page state, cookies and logins; `client.sessions.pause(id)` and `client.sessions.resume(id)` do the
 same by session ID. The CDP URL changes on resume, so `session.page()` opens a new connection. Not every
-session can pause: `(await session.status()).pausable` tells whether one can now. A refused pause throws a
+session can pause: `(await session.status()).pausable` tells whether one can. A refused pause throws a
 `NotteAPIError`, whose new `errorClass` names the kind of error, for example `SessionNotPausableError`.
 Python's SDK has the same methods, and `error_class` on its `NotteAPIError`.
 

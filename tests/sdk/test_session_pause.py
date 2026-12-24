@@ -90,8 +90,17 @@ def test_stopping_a_paused_session_does_not_read_its_cookies(monkeypatch: pytest
 
     exchange = same_on_both(monkeypatch, ROUTES, scenario, cookie_file=cookie_file)
     assert exchange.outcome[0] == "ok", exchange.outcome
-    assert _paths(exchange)[-2:] == [("POST", "/s-1/pause"), ("DELETE", "/s-1/stop")]
+    assert _paths(exchange)[-3:] == [("POST", "/s-1/pause"), ("GET", "/s-1"), ("DELETE", "/s-1/stop")]
     assert json.loads(cookie_file.read_text()) == [COOKIE]
+
+
+def test_stopping_a_session_resumed_elsewhere_reads_its_cookies(tmp_path: Path) -> None:
+    session = _connected(RemoteSession, None)
+    session._cookie_file = tmp_path / "cookies.json"
+    session.response = SessionResponse.model_validate(PAUSED)
+    session.client.status.return_value = SessionResponse.model_validate(RESUMED)
+    session.stop()
+    session.client.get_cookies.assert_called_once()
 
 
 def _connected(cls: type[Any], browser: Any, **client: Any) -> Any:
