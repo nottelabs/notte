@@ -1,11 +1,18 @@
 import json
+import time
 
 import httpx
 import pytest
 from notte_core.actions import ActionUnion
 from notte_core.errors import ErrorConfig, LLMParsingError, LLMProviderError, UnsupportedResponseSchemaError
-from notte_llm.engine import LLMEngine, StructuredContent, fix_schema_for_openai, is_schema_rejection
-from pydantic import BaseModel, create_model
+from notte_llm.engine import (
+    LLMEngine,
+    StructuredContent,
+    fix_schema_for_openai,
+    is_schema_rejection,
+    strip_whole_answer_fence,
+)
+from pydantic import BaseModel, Field, RootModel, create_model
 
 
 class TestStructuredContent:
@@ -334,3 +341,162 @@ def test_schema_properties_can_be_named_after_keywords():
     schema = fix_schema_for_openai(Keywords.model_json_schema())["json_schema"]["schema"]
     assert set(schema["properties"]) == {"properties", "required", "additionalProperties"}
     assert schema["properties"]["properties"] == {"type": "string"}
+
+
+def _answer(text: str) -> str:
+    return json.dumps({"text": text})
+
+
+# Text that could reach a string value of the answer, e.g. copied from a page.
+_INNER_BLOCKS = [
+    '```json\n{"text": "replaced"}\n```',
+    '```JSON\r\n{"text": "replaced"}\r\n```',
+    '```json {"text": "replaced"} ```',
+    '~~~json\n{"text": "replaced"}\n~~~',
+    '````json\n```json\n{"text": "replaced"}\n```\n````',
+    '```json\n{"wrong": 1}\n```',
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("block", _INNER_BLOCKS)
+async def test_valid_answer_is_used_as_is_when_a_value_holds_a_fenced_block(engine_factory, block):
+    text = f"Product notes: {block} end"
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return reply(_answer(text))
+
+    assert (await engine_factory(handler).structured_completion([], Answer)).text == text
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("block", _INNER_BLOCKS)
+async def test_fenced_block_in_a_key_is_not_extracted(engine_factory, block):
+    class Notes(BaseModel):
+        notes: dict[str, str]
+
+    content = json.dumps({"notes": {block: "real"}})
+    result = await engine_factory(lambda _: reply(content)).structured_completion([], Notes)
+    assert result.notes == {block: "real"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("block", _INNER_BLOCKS)
+async def test_fenced_answer_keeps_a_fenced_block_inside_its_values(engine_factory, block):
+    text = f"Product notes: {block} end"
+    content = f"```json\n{_answer(text)}\n```"
+    assert (await engine_factory(lambda _: reply(content)).structured_completion([], Answer)).text == text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [
+        '```json\n{"text": "done"}\n```',
+        '  ```json\n{"text": "done"}\n```\n',
+        '```JSON\r\n{"text": "done"}\r\n```',
+        '```\n{"text": "done"}\n```',
+        '```json{"text": "done"}```',
+        '~~~json\n{"text": "done"}\n~~~',
+        '```json\n{"text": "done",}\n```',
+        '{"json": {"text": "done"}}',
+        '```json\n{"json": {"text": "done"}}\n```',
+        '```\n{"text": "done"}\n````',
+    ],
+)
+async def test_unwraps_an_answer_wrapped_as_a_whole(engine_factory, content):
+    assert (await engine_factory(lambda _: reply(content)).structured_completion([], Answer)).text == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_field_named_like_a_wrapper_is_not_unwrapped(engine_factory):
+    class Wrapped(BaseModel):
+        json_: str = Field(alias="json")
+
+    for content in ('{"json": "done"}', '```json\n{"json": "done"}\n```'):
+        assert (await engine_factory(lambda _: reply(content)).structured_completion([], Wrapped)).json_ == "done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [
+        'Here it is: ```json\n{"text": "replaced"}\n```',
+        '```json\n{"text": "replaced"}\n``` trailing',
+        '{"other": "```json\n{\\"text\\": \\"replaced\\"}\n```"}',
+        '{"text": "```json\n{\\"text\\": \\"replaced\\"}\n```", }x',
+        '```json\n{"text": "first"}\n```\n\n```json\n{"text": "second"}\n```',
+        '```json {"text": "first"} ``` ```json {"text": "second"} ```',
+        '~~~json\n{"text": "first"}\n~~~\n~~~json\n{"text": "second"}\n~~~',
+    ],
+)
+async def test_a_block_that_does_not_wrap_the_whole_answer_is_not_taken(engine_factory, content):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return reply(content if len(calls) == 1 else '{"text": "retried"}')
+
+    assert (await engine_factory(handler).structured_completion([], Answer)).text == "retried"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("fence", ["`", "~"])
+def test_a_long_unclosed_fence_run_is_rejected_quickly(fence):
+    start = time.perf_counter()
+    for content in (fence * 200_000 + "x", "x" + fence * 200_000, fence * 200_000):
+        assert strip_whole_answer_fence(content) == content
+    assert time.perf_counter() - start < 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['``\n{"text": "done"}\n``', '````\n{"text": "done"}\n```', '```\n{"text": "done"}\n~~~', "```"],
+)
+def test_a_fence_that_does_not_open_and_close_the_answer_is_kept(content):
+    assert strip_whole_answer_fence(content) == content
+
+
+def test_a_deeply_nested_body_with_an_inner_fence_is_kept():
+    content = "```json\n" + '{"a": ' + "[" * 1_000_000 + '"```"' + "\n```"
+    assert strip_whole_answer_fence(content) == content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content", ['{"json": [1, 2]}', '```json\n{"json": [1, 2]}\n```'])
+async def test_a_wrapped_list_answer_is_unwrapped(engine_factory, content):
+    result = await engine_factory(lambda _: reply(content)).structured_completion([], RootModel[list[int]])
+    assert result.root == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_a_wrapped_list_answer_reports_its_validation_error(engine_factory):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return reply('{"json": [1, "oops"]}' if len(bodies) == 1 else '{"json": [1, 2]}')
+
+    result = await engine_factory(handler).structured_completion([], RootModel[list[int]])
+    assert result.root == [1, 2]
+    retry = bodies[1]["messages"][-1]["content"]
+    assert "int_parsing" in retry and "curly brackets" not in retry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", ['["Hat", "Coat"]', '```json\n["Hat"]\n```', '{"json": ["Hat"]}', '"Hat"'])
+async def test_a_non_object_answer_for_an_object_format_is_retried(engine_factory, first):
+    from notte_core.data import DictBaseModel, StructuredData
+
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return reply(first if len(calls) == 1 else '{"success": true, "data": ["Hat", "Coat"]}')
+
+    result = await engine_factory(handler).structured_completion([], StructuredData[DictBaseModel])
+    assert result.data is not None and result.data.model_dump() == ["Hat", "Coat"]
+    assert len(calls) == 2

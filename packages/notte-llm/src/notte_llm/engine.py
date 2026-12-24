@@ -299,7 +299,6 @@ class LLMEngine:
         self.extra_body: dict[str, Any] = dict(extra_body or {})
         # Total seconds per HTTP attempt, including gateways that send keepalive bytes.
         self.timeout: float = timeout
-        self.sc: StructuredContent = StructuredContent(inner_tag="json", fail_if_inner_tag=False)
 
         if nb_retries_structured_output is None:
             nb_retries_structured_output = self.settings.nb_retries_structured_output
@@ -319,6 +318,16 @@ class LLMEngine:
         tries = self.nb_retries_structured_output + 1
         content = None
         effective_model = model or self.model
+        # Only a root model can take a non-object answer: any other format's validators expect an object.
+        any_json_value = response_format.__pydantic_root_model__
+
+        def validates(candidate: str) -> TResponseFormat | None:
+            if not any_json_value and not (candidate.startswith("{") and candidate.endswith("}")):
+                return None
+            try:
+                return response_format.model_validate_json(candidate)
+            except ValidationError:
+                return None
 
         request_format: dict[str, Any] | None = dict(type="json_object")
         raw_schema = response_format.model_json_schema()
@@ -361,16 +370,17 @@ class LLMEngine:
                     tries += 1
                     continue
                 raise
-            content = self.sc.extract(content).strip()
-
-            if "```json" in content:
-                # extract content from JSON code blocks
-                content = self.sc.extract(content).strip()
-            elif content.startswith(LLMEngine.PREFIXES[0]):
-                content = content[len(LLMEngine.PREFIXES[0]) : -1].strip()
-            elif content.startswith(LLMEngine.PREFIXES[1]):
-                content = content[len(LLMEngine.PREFIXES[1]) : -1].strip()
-            elif not content.startswith("{") or not content.endswith("}"):
+            # A valid answer is used as is: text inside its values (copied from a page, for
+            # example) can hold a fenced block or a wrapper that must not replace it.
+            if (valid := validates(content)) is not None:
+                return valid
+            unfenced = strip_whole_answer_fence(content)
+            if unfenced != content and (valid := validates(unfenced)) is not None:
+                return valid
+            content = strip_answer_wrapper(unfenced)
+            is_object = content.startswith("{") and content.endswith("}")
+            # A root model's value under a wrapper can be any JSON value: its validation errors are reported below.
+            if not is_object and not (any_json_value and content != unfenced):
                 messages.append(
                     Message(
                         role="user",
@@ -620,6 +630,45 @@ class LLMEngine:
                         should_retry_later=True,
                     ) from None
         raise AssertionError("unreachable: the last attempt returns or raises")
+
+
+def strip_whole_answer_fence(content: str) -> str:
+    """Return the body of a fenced block that holds the whole answer, else the answer unchanged.
+
+    The block opens with 3 or more backticks or tildes and an optional `json` label (any case), and
+    closes with a run of the same character at least as long; surrounding whitespace is ignored.
+    A block anywhere else, such as inside a string value, is part of the answer and never replaces it,
+    and an answer made of several blocks is returned unchanged.
+    """
+    content = content.strip()
+    fence = content[:1]
+    if fence not in ("`", "~"):
+        return content
+    rest = content.lstrip(fence)
+    opener = len(content) - len(rest)
+    body = rest.rstrip(fence)
+    closer = len(rest) - len(body)
+    if opener < 3 or closer < opener or not body:
+        return content
+    body = body.lstrip(" \t")
+    if body[:4].lower() == "json":
+        body = body[4:]
+    body = body.strip()
+    if fence * opener in body:
+        # Outside a JSON string, an inner fence run means separate blocks: none of them is the answer.
+        try:
+            _ = json.loads(body)
+        except (ValueError, RecursionError):
+            return content
+    return body
+
+
+def strip_answer_wrapper(content: str) -> str:
+    """Remove a `LLMEngine.PREFIXES` wrapper that holds the whole answer, else return it unchanged."""
+    for prefix in LLMEngine.PREFIXES:
+        if content.startswith(prefix) and content.endswith("}"):
+            return content[len(prefix) : -1].strip()
+    return content
 
 
 @dataclass
