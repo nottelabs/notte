@@ -40,7 +40,7 @@ from notte_core.logging import logger
 from notte_core.profiling import profiler
 from notte_core.schema import TResponseFormat
 from notte_core.snapshot import BrowserSnapshot
-from notte_core.url import get_root_domain, url_host
+from notte_core.url import get_root_domain, url_host, url_scheme
 
 
 class Credential(BaseModel):
@@ -113,23 +113,52 @@ def _is_local_host(host: str) -> bool:
     return host == "localhost" or host.endswith(".localhost") or _is_ip_address(host)
 
 
-def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
-    """Refuse to fill a login credential on a plain `http://` page.
+def _without_blob(url: str) -> str:
+    """The URL a `blob:` URL was created by (its origin's), or `url` itself."""
+    return url.strip()[len("blob:") :] if url_scheme(url) == "blob" else url
 
-    Vaults match login credentials on the site's root domain whatever the scheme, so a credential saved for
-    `https://example.com` would otherwise be typed into `http://example.com` and sent in clear text. `http://`
-    pages on localhost, a loopback address or a literal IP address (local development, intranet appliances)
-    are still filled. Card fields are not checked here.
-    """
-    if urlsplit(page_url.strip()).scheme.lower() != "http":
-        return
+
+def _cleartext_host(url: str) -> str | None:
+    """The host of an `http://` URL (a `blob:http://` one too) that is not localhost, a loopback address or a
+    literal IP address: a document served from it reaches the browser in clear text. None for any other URL."""
+    url = _without_blob(url)
+    if url_scheme(url) != "http":
+        return None
     # the host the browser loads the page from: `http://evil.com\\@localhost/` is on `evil.com`
-    host = url_host(page_url) or ""
-    if host.startswith("[") and host.endswith("]"):
-        host = host[1:-1]
-    if _is_local_host(host):
-        return
-    raise InsecurePageCredentialError(cred_key, host)
+    host = url_host(url) or ""
+    if _is_local_host(host.removeprefix("[").removesuffix("]")):
+        return None
+    return host
+
+
+def validate_credential_transport(cred_key: str, page_url: str, frame_origins: Sequence[str] = ()) -> None:
+    """Refuse to fill a vault value (login or card) into a plain `http://` page or frame.
+
+    Vaults match login credentials on the site's root domain whatever the scheme, and card details are vault-global,
+    so either would otherwise be typed into an `http://` document and sent in clear text. `http://` documents on
+    localhost, a loopback address or a literal IP address (local development, intranet appliances) are still filled.
+
+    `frame_origins` are the origins of the element's frame and each iframe ancestor (`LocatorAttributes`): each must
+    be https or local http too. An opaque frame (`"null"`) has no origin to check: it is only filled on an
+    `https://` page, where the browser's mixed-content blocking keeps every frame off `http://`.
+    """
+    host = _cleartext_host(page_url)
+    if host is not None:
+        raise InsecurePageCredentialError(cred_key, host)
+    page_is_https = url_scheme(page_url) == "https"
+    for frame_origin in frame_origins:
+        if normalize_origin(_without_blob(frame_origin)) is None:
+            if not page_is_https:
+                raise InsecurePageCredentialError(cred_key, None, in_iframe=True)
+            continue
+        host = _cleartext_host(frame_origin)
+        if host is not None:
+            raise InsecurePageCredentialError(cred_key, host, in_iframe=True)
+
+
+def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
+    """Refuse to fill a login credential on a plain `http://` page (`validate_credential_transport` without frames)."""
+    validate_credential_transport(cred_key, page_url)
 
 
 def is_allowed_credential_frame(
@@ -948,9 +977,9 @@ class BaseVault(VaultState, ABC):
                     allowed_iframe_origins=self._allowed_iframe_origins,
                 )
 
-            if cred_class not in CARD_FIELDS:
-                # Refuse plain-http pages before querying the vault so no login secret is fetched or typed.
-                validate_login_credential_scheme(cred_key, snapshot.metadata.url)
+            # Refuse plain-http pages and frames, for login and card fields alike, before querying the vault so no
+            # secret is fetched or typed (form fill only fills the top-level document, whose URL this checks).
+            validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
 
             try:
                 cred_value = await self._resolve_credential(cred_class, snapshot.metadata.url)

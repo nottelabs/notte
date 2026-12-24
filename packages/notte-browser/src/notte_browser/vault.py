@@ -23,6 +23,7 @@ from notte_core.credentials.base import (
     LocatorAttributes,
     normalize_origin,
     validate_credential_frame_origins,
+    validate_credential_transport,
 )
 from notte_core.credentials.matching import SecretMatcher
 from notte_core.credentials.types import ValueWithPlaceholder
@@ -288,6 +289,11 @@ def verify_form_fill_origin(action: FormFillAction, current_page_url: str) -> No
             _verify_top_level_origin(cred_class.alias, value.source_url, current_page_url)
 
 
+# A pre-fill check of the located element. It returns the verified `ElementHandle` a login credential is written
+# into, or None once it has checked a card value's transport: the card is then typed through the ordinary fill path.
+CredentialLocatorVerifier: TypeAlias = Callable[[Locator], Awaitable[ElementHandle | None]]
+
+
 def _make_single_credential_verifier(
     cred_key: str,
     lookup_url: str,
@@ -305,6 +311,7 @@ def _make_single_credential_verifier(
                     frame_origins=frame_origins,
                     allowed_iframe_origins=allowed_iframe_origins,
                 )
+            validate_credential_transport(cred_key, locator.page.url, frame_origins)
         except BaseException:
             with suppress(Error):
                 await element.dispose()
@@ -314,22 +321,44 @@ def _make_single_credential_verifier(
     return verify
 
 
+def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitable[None]]:
+    """Check, right before typing, that a card value goes into an https (or local http) page and frame chain.
+
+    Card details are vault-global and may go into cross-origin payment iframes, so only the transport is checked:
+    the page can have navigated to an `http://` document since the card was resolved.
+    """
+
+    async def verify(locator: Locator) -> None:
+        element = await locator.element_handle()
+        try:
+            validate_credential_transport(cred_key, locator.page.url, await element_frame_origins(element))
+        finally:
+            with suppress(Error):
+                await element.dispose()
+
+    return verify
+
+
 def make_form_fill_field_verifiers(
     action: FormFillAction,
     allowed_iframe_origins: Collection[str],
     fallback_page_url: str,
-) -> dict[str, Callable[[Locator], Awaitable[ElementHandle]]]:
-    """Return per-field pre-fill verifiers for every login credential in a `FormFillAction`.
+) -> dict[str, CredentialLocatorVerifier]:
+    """Return per-field pre-fill verifiers for every vault value in a `FormFillAction`.
 
-    Each verifier resolves and checks the target `ElementHandle` right before writing so navigation during
-    multi-field form filling cannot route a credential to another document. `CARD_FIELDS` remain exempt.
+    Each verifier checks the target element right before writing so navigation during multi-field form filling
+    cannot route a credential to another document: a login credential is bound to its verified `ElementHandle`, a
+    card value (`CARD_FIELDS`, any origin) only has its page's transport checked.
     """
-    verifiers: dict[str, Callable[[Locator], Awaitable[ElementHandle]]] = {}
+    verifiers: dict[str, CredentialLocatorVerifier] = {}
     for field_name, value in action.value.items():
         if not isinstance(value, ValueWithPlaceholder):
             continue
         cred_class = CredentialField.from_placeholder(value.placeholder_value)
-        if cred_class is None or cred_class in CARD_FIELDS:
+        if cred_class is None:
+            continue
+        if cred_class in CARD_FIELDS:
+            verifiers[field_name] = _make_card_transport_verifier(cred_class.alias)
             continue
         verifiers[field_name] = _make_single_credential_verifier(
             cred_class.alias, value.source_url or fallback_page_url, allowed_iframe_origins
@@ -341,18 +370,22 @@ def make_credential_locator_verifier(
     action: BaseAction,
     allowed_iframe_origins: Collection[str],
     fallback_page_url: str,
-) -> Callable[[Locator], Awaitable[ElementHandle]] | None:
-    """Return a pre-fill verifier for login credentials that binds execution to the verified `ElementHandle`.
+) -> CredentialLocatorVerifier | None:
+    """Return a pre-fill verifier for a vault value, run on the located element right before typing.
 
-    Verifies exact origin equality for the top-level page against the URL the credential was originally resolved
-    for (`ValueWithPlaceholder.source_url`), and checks the element's full iframe ancestor chain against the
-    same-origin / same-site HTTPS / allowlist policy. Credit card fields (`CARD_FIELDS`) are exempt.
+    For login credentials it binds execution to the verified `ElementHandle`: it verifies exact origin equality for
+    the top-level page against the URL the credential was originally resolved for (`ValueWithPlaceholder.source_url`),
+    and checks the element's full iframe ancestor chain against the same-origin / same-site HTTPS / allowlist policy.
+    Credit card fields (`CARD_FIELDS`) may go into any origin; for them it only checks that the page and every frame
+    of the chain are https (or local http), and returns no handle.
     """
     if not isinstance(action, _ELEMENT_FILL_ACTIONS) or not isinstance(action.value, ValueWithPlaceholder):
         return None
     cred_class = CredentialField.from_placeholder(action.value.placeholder_value)
-    if cred_class is None or cred_class in CARD_FIELDS:
+    if cred_class is None:
         return None
+    if cred_class in CARD_FIELDS:
+        return _make_card_transport_verifier(cred_class.alias)
 
     return _make_single_credential_verifier(
         cred_class.alias, action.value.source_url or fallback_page_url, allowed_iframe_origins
