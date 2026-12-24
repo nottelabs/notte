@@ -386,17 +386,27 @@ PLAIN_TEXT_PLACEHOLDER_FIELDS: tuple[type[CredentialField], ...] = (CardHolderFi
 # `FormFillAction` keys of payment fields (`cc_name`, `cc_number`, ...)
 _FORM_FILL_CARD_KEY_PREFIX = "cc_"
 # What marks an element as a payment input, unlike the wider `CardHolderField` and `CardNumberField` matches
-# (`autocomplete="name"`, a bare `number`): a `cc-*` autocomplete, `card` or a standalone `cc` in its markup
+# (`autocomplete="name"`, a bare `number`): a `cc-*` autocomplete, `card` or a standalone `cc` in its attributes
 _PAYMENT_ELEMENT_REGEX = re.compile(r"card|(?<![a-z])cc(?![a-z])|cc[-_]?(?:name|num|number|no)\b", re.IGNORECASE)
+# the element's opening tag (quoted attribute values may hold `>`), and its `value` attribute
+_OPENING_TAG_REGEX = re.compile(r"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_VALUE_ATTRIBUTE_REGEX = re.compile(r"""\svalue\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
 
 
 def _is_payment_target(action: BaseAction, action_key: str, attrs: LocatorAttributes) -> bool:
-    """Whether a fill targets a payment input (a form fill's `cc_*` key, an element with payment markup)."""
+    """Whether a fill targets a payment input (a form fill's `cc_*` key, an element with payment attributes).
+
+    Only the element's own attributes count, without its current `value` or any text inside it: a name field
+    already holding 'Riccardo' or 'Card' is still a name field.
+    """
     if isinstance(action, FormFillAction):
         return action_key.startswith(_FORM_FILL_CARD_KEY_PREFIX)
     if (attrs.autocomplete or "").lower().startswith("cc-"):
         return True
-    return _PAYMENT_ELEMENT_REGEX.search(attrs.outerHTML or "") is not None
+    opening_tag = _OPENING_TAG_REGEX.search(attrs.outerHTML or "")
+    if opening_tag is None:
+        return False
+    return _PAYMENT_ELEMENT_REGEX.search(_VALUE_ATTRIBUTE_REGEX.sub("", opening_tag.group(0))) is not None
 
 
 # Card details are stored once per vault, not per site

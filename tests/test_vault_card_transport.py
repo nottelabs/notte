@@ -290,6 +290,27 @@ class NoCardVault(CardVault):
         ),
         (CARD_HOLDER_NAME, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="full-name">')),
         (CARD_NUMBER, LocatorAttributes(type="tel", autocomplete="tel", outerHTML='<input name="phone-number">')),
+        # the field's current value and the text inside it are not its attributes
+        (
+            CARD_HOLDER_NAME,
+            LocatorAttributes(
+                type="text", autocomplete="name", outerHTML='<input autocomplete="name" value="Riccardo">'
+            ),
+        ),
+        (
+            CARD_HOLDER_NAME,
+            LocatorAttributes(
+                type="text", autocomplete="name", outerHTML="<input autocomplete=name value='Card Smith'>"
+            ),
+        ),
+        (
+            CARD_HOLDER_NAME,
+            LocatorAttributes(
+                type=None,
+                autocomplete="name",
+                outerHTML='<div contenteditable="true" autocomplete="name">Credit card</div>',
+            ),
+        ),
     ],
 )
 def test_single_field_card_literals_of_non_payment_inputs_stay_text_on_http(
@@ -308,6 +329,14 @@ def test_single_field_card_literals_of_non_payment_inputs_stay_text_on_http(
         (CARD_HOLDER_NAME, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input id="cc-name">')),
         (CARD_NUMBER, LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="card_number">')),
         (CARD_NUMBER, LocatorAttributes(type="text", autocomplete="cc-number", outerHTML="<input>")),
+        (
+            CARD_NUMBER,
+            LocatorAttributes(type="text", autocomplete=None, outerHTML='<input title="a>b" name="card_number">'),
+        ),
+        (
+            CARD_HOLDER_NAME,
+            LocatorAttributes(type="text", autocomplete=None, outerHTML='<input name="cardholder" value="Riccardo">'),
+        ),
     ],
 )
 def test_single_field_payment_inputs_still_refused_on_http(value: str, attrs: LocatorAttributes) -> None:
