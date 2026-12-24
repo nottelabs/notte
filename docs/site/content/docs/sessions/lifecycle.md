@@ -35,7 +35,7 @@ A session is `active` once the start call returns, or `authenticating` first whe
 
 Pause a session to wait for a person, an approval or another system without paying for an idle browser. Resuming continues where the browser stopped, with the same `session_id`.
 
-Not every session can pause. Read `pausable` in the session's status first: it is `true` when a pause works now.
+Not every session can pause. Read `pausable` in the session's status first: it is `true` when this session can pause, and `false` or missing when it cannot. It does not check [how many sessions](#limits-of-a-pause) your workspace already holds paused.
 
 ```python tab=Python
 from notte_sdk import NotteClient
@@ -90,20 +90,22 @@ The `with` block and `use()` stop a paused session too when they end. To leave a
 
 **What you pay.** Paused time is not billed. Browser time before the pause and after the resume is.
 
-**How long.** Neither timeout runs while a session is paused, and resuming restarts the idle timeout. A session lives at most 24 hours from its start, paused time included, and its `max_duration_minutes` counts in full toward that. A session with a maximum of 60 minutes can be paused for 23 hours in total, and one with a maximum of 1440 minutes cannot pause. A session still paused at that limit closes with `close_reason` `max_duration`.
+### Limits of a pause
+
+**How long.** Neither timeout runs while a session is paused, and resuming restarts the idle timeout. All pauses of a session together can last 24 hours minus its `max_duration_minutes`: 23 hours for a maximum of 60 minutes, and nothing for 1440, so that session cannot pause. When this time is used up, a paused session closes with `close_reason` `max_duration`.
 
 **How many.** Your plan limits how many sessions a workspace can hold paused at once, 10 by default. The next pause returns `429` until you resume or stop one.
 
 ### When a pause or resume is refused
 
-A refused pause leaves the session running. The response's `X-Error-Class` header names the reason, which the SDKs expose as `error_class` (Python) and `errorClass` (TypeScript) on `NotteAPIError`.
+A refused pause changes nothing, except where the table says so. The response's `X-Error-Class` header names the reason, which the SDKs expose as `error_class` (Python) and `errorClass` (TypeScript) on `NotteAPIError`.
 
 | Status | Error class | Meaning |
 | - | - | - |
 | `409` | `SessionNotPausableError` | This session cannot pause. The message says why. |
 | `429` | `PausedSessionsLimitError` | The workspace already holds as many paused sessions as its plan allows. |
 | `409` | `SessionNotPausedError` | You resumed a session that is not paused. |
-| `409` | `SessionPauseExpiredError` | The 24-hour limit passed, and the session closed. Start a new one. |
+| `409` | `SessionPauseExpiredError` | The session was paused too long, and it closed. Start a new one. |
 | `409` | `SessionNotResumableError` | The saved browser was lost, and the session closed. Start a new one. |
 | `503` | `SessionPauseUnavailableError` | Nothing changed. Try again. |
 | `503` | `SessionPauseUnconfirmedError` | The session is marked paused. Resume it to continue, or stop it. |
@@ -116,7 +118,7 @@ These sessions cannot pause:
 - A session that is not `active`: still authenticating, closing or already paused.
 - A session whose [Managed Auth](/docs/logins/browser-state) connections save their state when it closes.
 - A session started with `browser_size` `large`.
-- A session whose maximum duration leaves no time within the 24 hours.
+- A session whose maximum duration leaves no time to pause.
 - A session whose browser does not support pausing. You cannot choose this at the start, so handle `pausable: false` by keeping the session open, or by [saving a profile](/docs/logins/profiles) and starting a new session later.
 
 ## How a session ends

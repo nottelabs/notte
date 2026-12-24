@@ -18,7 +18,7 @@ Open [Billing](https://console.notte.cc/billing) in the workspace that owns your
 | Starting a browser returns `429` even at a low request rate | Active sessions | Stop unused browsers or queue the job. |
 | Pausing a browser returns `429` | [Paused sessions](/docs/sessions/lifecycle#pause-and-resume) | Resume or stop one that is paused. |
 | A burst of requests returns `429` with free browser slots | Request rate for the endpoint and key | Spread starts over time. |
-| A browser closes during a pause | Session close reason | Check the idle timeout. |
+| A browser closes while your code waits | Session close reason | Check the idle timeout. |
 | Work stops with `402` | Credits and included usage | Review [billing](/docs/platform/billing). |
 
 Use the [error class](/docs/reference/rate-limits) to distinguish the two kinds of `429`. For `529`, distinguish a capacity refusal from a [worker timeout](/docs/production/retries#choose-a-recovery-path) before retrying.

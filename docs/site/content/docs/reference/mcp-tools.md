@@ -65,7 +65,7 @@ Choose one `action`. Start a browser before calling a page tool.
 | `start` | Optional settings below | Browser details including `browser_id` and `status` |
 | `list` | `page` (1), `page_size` (10) | A page of browsers in `items` |
 | `status` | `browser_id` | Current state, timestamps and `pausable` |
-| `pause` | `browser_id` | Browser details with `status` `paused`. Only when `pausable` is `true`. |
+| `pause` | `browser_id` | Browser details with `status` `paused`. Check `pausable` first. |
 | `resume` | `browser_id` | Browser details with `status` `active` |
 | `save_profile` | `browser_id`, optionally `profile_name` or `profile_id` | Saved `profile_id` and `persisted_domains` |
 | `stop` | `browser_id` | Browser details after stopping |
