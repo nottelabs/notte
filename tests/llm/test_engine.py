@@ -470,3 +470,17 @@ def test_a_deeply_nested_body_with_an_inner_fence_is_kept():
 async def test_a_wrapped_list_answer_is_unwrapped(engine_factory, content):
     result = await engine_factory(lambda _: reply(content)).structured_completion([], RootModel[list[int]])
     assert result.root == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_a_wrapped_list_answer_reports_its_validation_error(engine_factory):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return reply('{"json": [1, "oops"]}' if len(bodies) == 1 else '{"json": [1, 2]}')
+
+    result = await engine_factory(handler).structured_completion([], RootModel[list[int]])
+    assert result.root == [1, 2]
+    retry = bodies[1]["messages"][-1]["content"]
+    assert "int_parsing" in retry and "curly brackets" not in retry
