@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
-from notte_core.act.space import ObservedPage
+from notte_core.act.space import BLOCK_START, ObservedPage, escaped_block_start
 from notte_core.credentials.matching import SecretMatcher, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
@@ -85,6 +85,11 @@ class _Patterns:
     # every literal the patterns match, with its placeholder: the protected literals, and each caller value as the
     # browser shows it once the vault secrets in it are masked (`alice@x.org` as `cooljohnny1567@x.org`)
     lookup: dict[str, str]
+    # each literal that starts like a block of the description, as the renderer writes it at the start of a line
+    # (`&#66;7[:]...`), with its placeholder: matched apart from `literals`, so that it cannot hide a match of another
+    # literal it overlaps
+    escaped: re.Pattern[str] | None = None
+    escaped_lookup: dict[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass
@@ -189,6 +194,13 @@ class ActPrivacy:
             for m in compiled.literals.finditer(value)
             if not _overlaps(m.start(), m.end(), ids)
         ]
+        # a protected value on a line the renderer escaped, merged with the other matches
+        if compiled.escaped is not None:
+            spans += [
+                (m.start(), m.end(), compiled.escaped_lookup[m.group()])
+                for m in compiled.escaped.finditer(value)
+                if not _overlaps(m.start(), m.end(), ids)
+            ]
         # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
         # is masked on each line, around the next line's action id and the line break before it
         spans += [
@@ -217,17 +229,30 @@ class ActPrivacy:
                 if placeholder not in vault_placeholders:
                     _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
             literals = sorted(lookup, key=len, reverse=True)
+            escaped_lookup = {
+                escaped_block_start(literal): lookup[literal] for literal in literals if BLOCK_START.match(literal)
+            }
+            escaped = (
+                re.compile("|".join(re.escape(key) for key in sorted(escaped_lookup, key=len, reverse=True)))
+                if escaped_lookup
+                else None
+            )
             pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
                 # accessible names and rendered text collapse and trim whitespace
                 if " ".join(literal.split()) == literal:
                     continue
-                parts = [re.escape(part) for part in literal.split()]
+                # a part can start a line, where the renderer escapes its first character when the line starts like a
+                # block: a part such as `###` starts one only with the words after it (`### Content of `), so any part
+                # may be written that way
+                parts = [f"(?:{re.escape(part)}|{re.escape(escaped_block_start(part))})" for part in literal.split()]
                 if not parts:
                     continue
                 multiline.append((re.compile(_LINE_BREAK.join(parts)), lookup[literal]))
-            self._patterns = _Patterns(source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup)
+            self._patterns = _Patterns(
+                source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup, escaped, escaped_lookup
+            )
         return self._patterns
 
     def _multiline(self, value: str) -> str:

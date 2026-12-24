@@ -62,6 +62,16 @@ TargetKind = Literal["click", "check", "fill", "select_option", "select_text"]
 LabelMode = Literal["html", "accessible"]
 
 _DESCRIPTION_LINE = re.compile(r"^([A-Z]\d+)\[:\](.*)$")
+# what starts a block of the description: an element (`B1[:]`), a text (`_[:]`), a component header. The renderer
+# escapes the first character of a line of page text that would (`&#66;1[:]...`, `escaped_block_start`)
+BLOCK_START = re.compile(r"^(?:(?:[A-Z]\d+|_)\[:\]|### Content of )")
+
+
+def escaped_block_start(text: str) -> str:
+    """`text`, which starts like a block (`BLOCK_START`), as the renderer writes it on a line of page text."""
+    return f"&#{ord(text[0])};{text[1:]}"
+
+
 # one rendered element (`I1[:]<input ...>`) or text (`_[:]Sign in`); its next lines continue it
 _DESCRIPTION_BLOCK = re.compile(r"^([A-Z]\d+|_)\[:\](.*)$")
 _RENDERED_ELEMENT = re.compile(r"^<(\w+)([^>]*)>(.*)</\1>$", re.DOTALL)

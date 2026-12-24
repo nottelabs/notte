@@ -2,6 +2,7 @@ import re
 from collections.abc import Mapping
 from functools import lru_cache
 
+from notte_core.act.space import BLOCK_START, escaped_block_start
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
 from notte_core.credentials.matching import SecretMatcher, replace_spans, shown_formatted
@@ -134,10 +135,9 @@ _LIVE_VALUE_ESCAPES = str.maketrans({"&": "&amp;"} | _STATIC_ESCAPES)
 _RENDERED_ESCAPE_START = re.compile(r"&(?=(?:quot|lt|gt|amp|#\d+);)")
 # the page's text keeps its lines, each broken by `\n`
 _TEXT_LINE_BREAKS = str.maketrans(dict.fromkeys(_LINE_BREAKS, "\n"))
-# what starts a block of the description (`act.space`): an element (`B1[:]`), a text (`_[:]`), a component header
-_BLOCK_START = re.compile(r"^(?:(?:[A-Z]\d+|_)\[:\]|### Content of )")
-# a tag name keeps only these characters as they are: any other is escaped (`<x&#44;y>`)
-_PLAIN_TAG = re.compile(r"^[A-Za-z0-9_.:-]*$")
+# a tag name keeps only these characters as they are (letters and digits of any script included, `<xé>`): any other
+# is escaped (`<x&#44;y>`, `<input&#160;checked>`)
+_PLAIN_TAG = re.compile(r"^[\w.:-]*$")
 
 
 def _one_line(text: str) -> str:
@@ -146,14 +146,15 @@ def _one_line(text: str) -> str:
 
 
 def _page_text(text: str) -> str:
-    """The page's text as lines of the description: each broken by `\n`, and none starting like a block, which the
-    description parser would read as an element of the page's making (`B1[:]<input type="file">`). Such a line's
-    first character is escaped (`&#66;1[:]<input ...>`)."""
+    """The page's text as lines of the description, once masked: each broken by `\n`, and none after the first (which
+    follows its block's own `_[:]` or opening tag) starting like a block, which the description parser would read as an
+    element of the page's making (`B1[:]<input type="file">`). Such a line's first character is escaped
+    (`&#66;1[:]<input ...>`)."""
     lines = text.translate(_TEXT_LINE_BREAKS).split("\n")
-    for index, line in enumerate(lines):
+    for index, line in enumerate(lines[1:], start=1):
         stripped = line.lstrip()
-        if _BLOCK_START.match(stripped):
-            lines[index] = f"{line[: len(line) - len(stripped)]}&#{ord(stripped[0])};{stripped[1:]}"
+        if BLOCK_START.match(stripped):
+            lines[index] = line[: len(line) - len(stripped)] + escaped_block_start(stripped)
     return "\n".join(lines)
 
 
@@ -212,14 +213,14 @@ def render_node(
         # a `<select>`'s value is its selected option labels, which `ElementState.masked` keeps exact
         live_value = _mask_secrets(live_value, secrets)
     if include_children:
-        children_str = "\n".join(_page_text(text) for text in children_texts(node)).strip()
+        children_str = "\n".join(children_texts(node)).strip()
     else:
         # Action descriptions used childless copies with text=inner_text(), without attribute truncation.
-        children_str = _one_line(node.inner_text()).strip() if node.get_role_str() == "text" else ""
+        children_str = node.inner_text().strip() if node.get_role_str() == "text" else ""
     if state is not None and state.value is not None and live_value is None and node.get_role_str() not in RANGE_ROLES:
         # what the element holds is its text, not a `value`: a contenteditable editor (whatever its role) or a listbox
         # button showing its chosen option; an ARIA slider's value is an attribute, its text only a label
-        children_str = _page_text(state.value or "") if split else _mask_secrets(children_str, secrets)
+        children_str = (state.value or "") if split else _mask_secrets(children_str, secrets)
     elif tag == "textarea" and live_value is not None:
         # the text of a textarea is the value it was served with: what it holds now is its live value
         children_str = ""
@@ -234,7 +235,9 @@ def render_node(
             include_attributes = include_attributes | OFFSCREEN_NAME_ATTRIBUTES
             if not _named_by_attributes(node):
                 # only images or icons inside: their name (`<a><img alt="Home"></a>` is rendered `<a>Home</a>`)
-                children_str = _mask_shown(_page_text(node.accessible_name or "").strip(), secrets)
+                children_str = _mask_shown((node.accessible_name or "").strip(), secrets)
+    # once masked (an escape would hide a secret from the matchers): a line of the page's text cannot start a block
+    children_str = _page_text(children_str) if include_children else _one_line(children_str)
     if live_value is not None or _is_password(attrs):
         # the `value` attribute is the value the page was served with: replaced by the live one, and never shown
         # for a password field
@@ -338,13 +341,13 @@ def format_node(
             )
         # Add text only if it doesn't have a highlighted parent
         if not is_parent_interaction and len(node.text.strip()) > 0:
-            # a line of the text cannot start a block the page wrote (`B1[:]<input type="file">`)
-            text = _page_text(node.text).strip()
+            # a line of the text cannot start a block the page wrote (`B1[:]<input type="file">`), escaped once masked
             if text_lines is None:
-                node_texts.append(f"_[:]{_mask_shown(text, secrets)}")
+                node_texts.append(f"_[:]{_page_text(_mask_shown(node.text.strip(), secrets))}")
             else:
+                # masked over the lines in a row and escaped then (`render_interactions`)
                 text_lines.append(len(node_texts))
-                node_texts.append(f"_[:]{text}")
+                node_texts.append(f"_[:]{node.text.strip()}")
     else:
         # Add element with highlight_index
         if node.id is not None:
@@ -479,12 +482,15 @@ def render_interactions(
             text_lines=text_lines,
         )
         _mask_text_lines(formatted_text, text_lines, secrets)
+        for index in text_lines:
+            if index >= 0:
+                formatted_text[index] = "_[:]" + _page_text(formatted_text[index][len("_[:]") :])
 
         rendered_component = "\n".join(formatted_text).strip()
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{_one_line(component_node.get_role_str())}' component with text '{_mask_shown(_one_line(component_node.text), secrets)}'
+### Content of '{_one_line(component_node.get_role_str())}' component with text '{_one_line(_mask_shown(component_node.text, secrets))}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

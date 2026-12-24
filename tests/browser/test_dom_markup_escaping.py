@@ -12,6 +12,7 @@ import re
 from urllib.parse import quote
 
 import pytest
+from notte_browser.action_space import build_action_space
 from notte_browser.dom.csspaths import css_ident, css_string, xpath_to_css_path
 from notte_browser.dom.locate import locate_element, selectors_through_shadow_dom
 from notte_browser.session import NotteSession
@@ -346,3 +347,64 @@ async def test_an_attribute_that_reads_as_an_escape_is_rendered_as_the_page_wrot
         }
         space = build_act_space(ObservedPage.from_observation(observation))
         assert not space.file_input
+
+
+@pytest.mark.asyncio
+async def test_a_secret_on_an_escaped_line_is_still_masked() -> None:
+    # escaped once masked: the matcher reads the page's own text
+    secret = "B7[:]Zq81xW"
+    texts: dict[str, object] = {"p": f"Code\n{secret}", "b": f"Copy\n{secret}"}
+    body = '<p data-text="p"></p><button data-text="b"></button>'
+    async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
+        await _open(session, _scripted(body, texts))
+        _ = await session.aobserve()
+        description = build_action_space(session.snapshot.dom_node, secrets={secret: "PLACEHOLDER"}).description
+        assert "Zq81xW" not in description, description
+        assert description.count("PLACEHOLDER") == 2, description
+
+
+@pytest.mark.asyncio
+async def test_a_tag_name_of_any_script_keeps_its_role() -> None:
+    # `xé` is written as it is (`\w`): the parser reads its tag and its role, and the spinbutton takes typed text
+    async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
+        body = '<x\u00e9 role="spinbutton" tabindex="0" aria-valuenow="5">5</x\u00e9><p>B12[:] first line</p>'
+        await _open(session, _scripted(body, {}))
+        observation = await session.aobserve()
+        (action,) = observation.space.interaction_actions
+        assert description_lines(observation.space.description)[action.id].startswith("<x\u00e9 ")
+        # the first line of a text follows its own `_[:]`: written as it is
+        assert "_[:]B12[:] first line" in observation.space.description.splitlines()
+        space = build_act_space(ObservedPage.from_observation(observation))
+        roles = {element["index"]: element["role"] for element in space.elements}
+        assert roles[action.id] == "spinbutton", roles
+
+
+@pytest.mark.asyncio
+async def test_a_caller_value_on_an_escaped_line_is_masked_for_the_models() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    # act() masks the caller's values in the rendered description, where a line that starts like a block is escaped
+    texts: dict[str, object] = {
+        "p": "Ref\nB7[:]Zq81xW",
+        "q": "Pair alpha\nB8[:]betaQ7",
+        "h": "Note gamma\n### Content of deltaQ8",
+    }
+    async with NotteSession(headless=True, viewport_width=1280, viewport_height=720) as session:
+        body = '<p data-text="p"></p><p data-text="q"></p><p data-text="h"></p><button>Go</button>'
+        await _open(session, _scripted(body, texts))
+        observation = await session.aobserve()
+        assert "&#66;7[:]Zq81xW" in observation.space.description
+        privacy = ActPrivacy()
+        privacy.remember({"code": "B7[:]Zq81xW", "pair": "alpha  B8[:]betaQ7", "note": "gamma\n### Content of deltaQ8"})
+        masked = privacy.page(ObservedPage.from_observation(observation)).description
+        assert not any(value in masked for value in ("Zq81xW", "betaQ7", "deltaQ8")), masked
+        assert all(f"{{{{{name}}}}}" in masked for name in ("code", "pair", "note")), masked
+
+
+def test_an_escaped_value_does_not_hide_another_value_it_overlaps() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"code": "B7[:]Zq81xW", "tail": "Zq81xW suffixP9"})
+    shown = privacy.shown("_[:]Ref\n&#66;7[:]Zq81xW suffixP9", description=True)
+    assert not any(part in shown for part in ("&#66;7[:]", "Zq81xW", "suffixP9")), shown
