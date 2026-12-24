@@ -2,6 +2,7 @@ import { validatePath, DEFAULT_ALLOWED_PATTERNS } from './patterns';
 import type { NotteProxyConfig } from './types';
 import { NotteProxyAuthError } from './types';
 import { ACCEPT_RUN_STATUSES_HEADER } from '../run-statuses';
+import { isLoopbackHttp, redirectRefusal } from '../redirect-policy';
 
 const DEFAULT_API_URL = 'https://api.notte.cc';
 const DEFAULT_FORWARD_HEADERS = ['content-type', 'accept', ACCEPT_RUN_STATUSES_HEADER];
@@ -15,7 +16,6 @@ const BODY_HEADERS = [
   'content-language',
   'content-location',
 ];
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_REDIRECTS = 10;
 const MAX_HANDOFF_BODY_BYTES = 5 * 1024 * 1024;
 const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(
@@ -308,12 +308,10 @@ export async function handleProxyRequest(
         }
 
         const location = new URL(locationHeader, currentUrl);
-        const loopback = LOOPBACK_HOSTS.has(location.hostname);
-        if (location.protocol !== 'https:' && !(location.protocol === 'http:' && loopback)) {
-          throw new Error(`Refusing to follow a redirect to an insecure URL: ${location.origin}`);
-        }
-        if (location.username || location.password) {
-          throw new Error('Refusing to follow a redirect containing URL credentials');
+        // Checked against the URL that answered, so a chain cannot downgrade at any hop.
+        const refusal = redirectRefusal(currentUrl, location);
+        if (refusal) {
+          throw new Error(refusal);
         }
 
         const preservesMethod = response.status === 307 || response.status === 308;
@@ -322,11 +320,7 @@ export async function handleProxyRequest(
           for (const header of CROSS_ORIGIN_STRIPPED_HEADERS) {
             nextHeaders.delete(header);
           }
-          const localHandoff =
-            location.protocol === 'http:' &&
-            initialUrl.protocol === 'http:' &&
-            LOOPBACK_HOSTS.has(initialUrl.hostname) &&
-            loopback;
+          const localHandoff = isLoopbackHttp(location) && isLoopbackHttp(initialUrl);
           if (!(hop === 0 && preservesMethod && runtimeHandoff && (location.protocol === 'https:' || localHandoff))) {
             nextHeaders.delete('x-notte-api-key');
           }
