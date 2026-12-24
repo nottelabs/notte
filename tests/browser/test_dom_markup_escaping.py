@@ -521,11 +521,20 @@ def test_attribute_masking_keeps_the_widest_match() -> None:
     assert "Private project" not in custom.shown(line, description=True)
     # also with a `<` in one of its attribute values, and a name the parser keeps a nonbreaking space in
     custom.remember(
-        {"quoted": '<x,y title="a<b">Private project</x,y>', "spaced": "<x\u00a0y>Private project</x\u00a0y>"}
+        {
+            "quoted": '<x,y title="a<b">Private project</x,y>',
+            "spaced": "<x\u00a0y>Private project</x\u00a0y>",
+            "quote": '<x"y role="button">Private project</x"y>',
+            "lt": "<x<y>Private project</x<y>",
+            "unfinished": "<draft <x,y>Private project</x,y>",
+        }
     )
     for line in (
         'B10[:]<x&#44;y title="a&lt;b">Private project</x&#44;y>',
         "B11[:]<x&#160;y>Private project</x&#160;y>",
+        'B12[:]<x&#34;y role="button">Private project</x&#34;y>',
+        "B13[:]<x&#60;y>Private project</x&#60;y>",
+        "B14[:]<draft <x&#44;y>Private project</x&#44;y>",
     ):
         assert "Private project" not in custom.text(line), line
         assert "Private project" not in custom.shown(line, description=True), line
@@ -535,6 +544,12 @@ def test_attribute_masking_keeps_the_widest_match() -> None:
         {"open": "<a" + "b" * 200_000, "opens": "<a " * 100_000, "packed": "<a" * 100_000, "quoted": '<a "<b"' * 30_000}
     )
     assert set(unfinished.replacements.values()) == {"{{open}}", "{{opens}}", "{{packed}}", "{{quoted}}"}
+    # so is a long run of attribute name characters with no `="` after it, in a caller value or on the page
+    unfinished.remember({"names": "<x<1 " + "a-" * 100_000 + ">"})
+    small = ActPrivacy()
+    small.remember({"code": "Zq81xW"})
+    run = 'B1[:]<button title="x" ' + "a-" * 100_000 + ">Go</button>"
+    assert small.text(run) == run and small.shown(run, description=True) == run
 
 
 def test_attribute_masking_does_not_parse_decoded_values_again() -> None:

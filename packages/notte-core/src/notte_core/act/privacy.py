@@ -2,6 +2,7 @@
 
 import html
 import re
+import string
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -16,19 +17,23 @@ from notte_core.element_state import ElementState, mask_split_secrets
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
 _LINE_BREAK = r"(?:\n[ \t]*(?:[A-Z]\d+|_)\[:\]|\s)+"
 # observe() renders attributes with a 60-character cap followed by an ellipsis.
-_CUT_ATTRIBUTE = re.compile(r'(\b[\w-]+=")([^"\n]*)\.\.\.(?=")')
+# (an attribute name is read once from the start of its run of name characters, without backtracking: a page's long
+# run of them with no `="` after it costs no quadratic work)
+_CUT_ATTRIBUTE = re.compile(r'((?<![\w-])-*+\b[\w-]++=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
 # (a tag name as the renderer writes it: `x.button`, `x&#44;y`, `render_tag_name`)
 _TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
-_ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
-# a tag of markup a protected value may hold, as the HTML parser reads one: its name starts with an ASCII letter and
-# runs to ASCII whitespace, `/` or `>`; a quoted attribute value in it holds no tag. Matched without backtracking, the
-# name ending at a `<` or a quote too and the unquoted attributes at the next `<` (which no snippet holds there): an
-# unfinished tag in a long value is scanned once, not again from every `<` after it, and only the last tag before a
-# quote can open a value there
-_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r <>/"']*+)((?:[\t\n\f\r /](?:[^<>"']|"[^"]*"|'[^']*')*+)?>)""")
+_ATTRIBUTE = re.compile(r'(?<![\w-])-*+\b([\w-]++)="([^"\n]*)"')
+# what ends a tag name as the HTML parser reads one (`_rendered_tag_names`), and what it starts with
+_TAG_NAME_END = frozenset("\t\n\f\r />")
+_ASCII_LETTERS = frozenset(string.ascii_letters)
+# a tag of markup read with no `<` or quote in its name and none unquoted in its attributes: the spelling of a snippet
+# whose unfinished tag (`<draft <x,y>`) the HTML reading takes the next one into. Without backtracking, every character
+# is scanned from at most one `<`
+_PLAIN_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r <>/"']*+)((?:[\t\n\f\r /](?:[^<>"']|"[^"]*"|'[^']*')*+)?>)""")
+
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
@@ -54,14 +59,52 @@ def _rendered_markup(value: str) -> str:
     """`value`, when it holds markup, with its attribute values as the page description writes them
     (`render_attribute_value`): a protected snippet of markup is matched whole in the description."""
     return _TAG.sub(
-        lambda tag: _ATTRIBUTE.sub(lambda found: f'{found[1]}="{render_attribute_value(found[2])}"', tag[0]), value
+        lambda tag: _ATTRIBUTE.sub(
+            lambda found: f'{found[0][: found.start(1) - found.start()]}{found[1]}="{render_attribute_value(found[2])}"',
+            tag[0],
+        ),
+        value,
     )
+
+
+def _render_raw_tag_name(found: re.Match[str]) -> str:
+    return found[1] + render_tag_name(found[2]) + found[3]
 
 
 def _rendered_tag_names(value: str) -> str:
     """`value`, when it holds markup, with its tag names as the page description writes them (`render_tag_name`:
-    `<x,y>` as `<x&#44;y>`)."""
-    return _RAW_TAG.sub(lambda found: found[1] + render_tag_name(found[2]) + found[3], value)
+    `<x,y>` as `<x&#44;y>`). A tag is read as the HTML parser reads one: its name starts with an ASCII letter and runs
+    to ASCII whitespace, `/` or `>` (a quote or a `<` in it is part of it), and its attributes run to a `>` outside a
+    quoted value. Read in one pass: where each name ends and where the attributes from each position end are found
+    from the right first, so every `<` costs the same, however many unfinished tags a long value holds."""
+    if "<" not in value:
+        return value
+    size = len(value)
+    # the end of a tag name at or after each position, and the `>` the attributes from each position reach (-1: none)
+    name_end = [size] * (size + 1)
+    tag_end = [-1] * (size + 1)
+    next_quote = {'"': size, "'": size}
+    for index in range(size - 1, -1, -1):
+        char = value[index]
+        name_end[index] = index if char in _TAG_NAME_END else name_end[index + 1]
+        if char == ">":
+            tag_end[index] = index
+        elif char in next_quote:
+            closing = next_quote[char]
+            tag_end[index] = tag_end[closing + 1] if closing < size else -1
+            next_quote[char] = index
+        else:
+            tag_end[index] = tag_end[index + 1]
+    parts: list[str] = []
+    written = start = 0
+    while (start := value.find("<", start)) >= 0:
+        name = start + 2 if value.startswith("/", start + 1) else start + 1
+        if name < size and value[name] in _ASCII_LETTERS and tag_end[name_end[name]] >= 0:
+            parts += [value[written:name], render_tag_name(value[name : name_end[name]])]
+            written, start = name_end[name], tag_end[name_end[name]] + 1
+        else:
+            start += 1
+    return "".join([*parts, value[written:]])
 
 
 def _reached(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -150,7 +193,8 @@ class ActPrivacy:
         # attribute values as the description writes them (attribute values are masked decoded, `_attribute_values`)
         spellings = (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value))
         # (the tag names escaped too: their only spelling `_TAG` reads as a tag)
-        for literal in (*spellings, _rendered_markup(value), _rendered_markup(_rendered_tag_names(value))):
+        tag_names = (_rendered_tag_names(value), _PLAIN_RAW_TAG.sub(_render_raw_tag_name, value))
+        for literal in (*spellings, _rendered_markup(value), *(_rendered_markup(names) for names in tag_names)):
             self.replacements[literal] = placeholder
             # observe() caps field values at 200 UTF-16 code units. A protected
             # long value must not disclose its prefix through the capped state.
