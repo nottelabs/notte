@@ -1789,7 +1789,7 @@ class SessionResponse(SdkResponse):
         Field(description="Session duration", json_schema_extra=_drop_duration_format),
     ] = Field(default_factory=lambda: dt.timedelta(0))
     status: Annotated[
-        Literal["active", "authenticating", "closed", "error", "timed_out"],
+        Literal["active", "authenticating", "closed", "error", "timed_out", "paused"],
         Field(description="Session status"),
     ]
     close_reason: Annotated[
