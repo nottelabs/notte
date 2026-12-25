@@ -340,7 +340,11 @@ _COMPOUND_PARTS = (
     | {"on", "date", "value"}
 )
 _LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
+# Word pairs whose order matters, added to an attribute's words when one word directly precedes the other
 _ID_CARD = "id card"
+_FULL_NAME = "full name"
+# Words that name no field: an element-kind suffix (`card-code-input`)
+_NEUTRAL_WORDS = frozenset({"input", "field", "box", "text", "txt", "control", "entry", "element"})
 # Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card, unless the same
 # attribute says it is a credit or debit card ("Business credit card number")
 _OTHER_CARD_WORDS = frozenset(
@@ -424,8 +428,12 @@ def _field_words(value: str) -> frozenset[str]:
     """The words of an attribute value, whatever its case, width and separators (`card_number`, `CardNumber`)."""
     text = _CAMEL_CASE_BOUNDARY.sub(" ", unicodedata.normalize("NFKC", value))
     parts = [part for word in _NON_WORD.split(text.casefold()) if word for part in _split_compound(word)]
-    if any(word == "id" and following == "card" for word, following in zip(parts, parts[1:])):
+    pairs = list(zip(parts, parts[1:]))
+    if ("id", "card") in pairs:
         parts.append(_ID_CARD)
+    # "full name including middle name" asks for the whole name, "full middle name" for a part of it
+    if any(word in _FULL_NAME_WORDS and following == "name" for word, following in pairs):
+        parts.append(_FULL_NAME)
     return frozenset(parts)
 
 
@@ -478,7 +486,7 @@ class CardHolderField(CardCredentialField, frozen=True):
 
     @override
     def names_part_of_field(self, words: frozenset[str]) -> bool:
-        full_name = bool(words & _FULL_NAME_WORDS or (words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS))
+        full_name = _FULL_NAME in words or bool(words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS)
         return super().names_part_of_field(words) and not full_name
 
 
@@ -512,7 +520,9 @@ class CardCVVField(CardCredentialField, frozen=True):
         # beside a card word: `csc`, a security or verification code, or a bare card code (`cardCode`), not any code
         # or any security word (`card_zip_code`, "Card security password")
         security_code = bool(words & {"security", "verification"} and words & {"code", "value", "number"})
-        card_code = not words - _CARD_WORDS - {"code"}
+        card_code = "code" in words and not {
+            word for word in words - _CARD_WORDS - _NEUTRAL_WORDS - {"code"} if not word.isdigit()
+        }
         return "csc" in words or security_code or card_code
 
 
