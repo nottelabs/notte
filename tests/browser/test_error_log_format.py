@@ -79,9 +79,6 @@ def server_url() -> Iterator[str]:
             self.end_headers()
             _ = self.wfile.write(PAGE)
 
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-            pass
-
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
