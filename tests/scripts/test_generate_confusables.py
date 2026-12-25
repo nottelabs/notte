@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from notte_core.credentials.confusables import LETTERS, SYMBOLS
+from notte_core.credentials.confusables import LETTERS
 
 from scripts.generate_confusables import generate
 
@@ -29,14 +29,12 @@ def test_the_generator_reads_each_prototype_as_ascii(tmp_path: Path) -> None:
     assert namespace["UNICODE_VERSION"] == "99.0.0"
     # `rn` is read as `m`; an uppercase source's `l` as `I`, case-folded
     assert namespace["LETTERS"] == {"\u0406": "i", "\u0430": "a", "\u04cf": "l", "\u217f": "m"}
-    # a symbol is kept apart; ASCII, decimal digits, marks and prototypes that are no letters are left out
-    assert namespace["SYMBOLS"] == {"\u222a": "u"}
+    # symbols, ASCII, decimal digits, marks and prototypes that are no letters are left out
+    assert "SYMBOLS" not in namespace
 
 
 def test_the_table_holds_only_ascii_readings_of_characters_outside_ascii() -> None:
-    for table in (LETTERS, SYMBOLS):
-        assert table
-        for source, reading in table.items():
-            assert len(source) == 1 and not source.isascii(), source
-            assert reading.isascii() and reading.isalnum() and reading == reading.casefold(), (source, reading)
-    assert not LETTERS.keys() & SYMBOLS.keys()
+    assert LETTERS
+    for source, reading in LETTERS.items():
+        assert len(source) == 1 and not source.isascii(), source
+        assert reading.isascii() and reading.isalnum() and reading == reading.casefold(), (source, reading)

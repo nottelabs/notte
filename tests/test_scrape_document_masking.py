@@ -44,9 +44,6 @@ SECRETS = {
         "４１１１ １１１１ １１１１ １１１１",
         "4111\u200b1111\u200b1111\u200b1111",
         "REAL_USER@EXAMPLE.COM",
-        # lookalike letters from another script (Cyrillic а, Greek Ε and Χ)
-        "re\u0430l_user@ex\u0430mple.com",
-        "REAL_USER@\u0395\u03a7AMPLE.COM",
         # wrapped onto the next line (html2text wraps at 78 characters)
         "4111 1111\n1111 1111",
     ],
@@ -58,6 +55,20 @@ def test_every_spelling_of_a_secret_is_masked(shown: str) -> None:
 
     assert shown not in masked
     assert masked.startswith("Review\n\n[profile](/u?e=")
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        # lookalike letters from another script (Cyrillic а, Greek Ε and Χ)
+        "re\u0430l_user@ex\u0430mple.com",
+        "REAL_USER@\u0395\u03a7AMPLE.COM",
+    ],
+)
+def test_a_secret_shown_with_lookalike_letters_is_masked_whole(shown: str) -> None:
+    document = f"Review\n\n[profile](/u?e={shown}) and: {shown}.\n"
+
+    assert mask_document(document, SECRETS) == document.replace(shown, SECRETS[EMAIL])
 
 
 def test_placeholder_replaces_the_escaped_secret_with_its_backslashes() -> None:

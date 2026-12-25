@@ -951,18 +951,33 @@ def test_a_secret_stored_with_lookalike_letters_matches_its_latin_spelling() -> 
     assert matcher.replace(stored, {stored: "[S]"}) == "[S]"
 
 
-def test_a_lookalike_symbol_is_read_both_as_its_letter_and_as_a_separator() -> None:
-    """A box-drawing bar looks like l, and a union sign like U, but a page also writes a bar between the groups of a
-    card number: either reading masks the secret."""
-    matcher = SecretMatcher(["Lantern7342", "Ursula7342", CARD])
-    replacements = {"Lantern7342": "[L]", "Ursula7342": "[U]", CARD: CARD_PLACEHOLDER}
-    assert matcher.replace("name \u2502antern7342!", replacements) == "name [L]!"
-    assert matcher.replace("name \u222arsula7342!", replacements) == "name [U]!"
-    assert matcher.replace("4111\u25021111\u25021111\u25021111", replacements) == CARD_PLACEHOLDER
-    assert (
-        matcher.replace("\u2502antern7342 4111\u25021111\u25021111\u25021111", replacements)
-        == f"[L] {CARD_PLACEHOLDER}"
-    )
+def test_a_lookalike_symbol_stays_a_separator() -> None:
+    """A box-drawing bar looks like l, but a page also writes one between the groups of a card number: it is read as
+    a separator, not a letter."""
+    matcher = SecretMatcher([CARD])
+    assert matcher.replace("4111\u25021111\u25021111\u25021111", {CARD: CARD_PLACEHOLDER}) == CARD_PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        # a secret holding Greek or Cyrillic capitals that look like Latin ones, shown with the Latin letters
+        ("\u0397ello2024", "Hello2024"),
+        ("\u041d\u0415LL\u041e2024", "HELLO2024"),
+        ("\u0412\u039a\u041c\u03a4\u0425" + "2024", "BKMTX2024"),
+    ],
+)
+def test_a_secret_stored_with_capital_lookalikes_matches_its_latin_spelling(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.replace(shown, {secret: "[S]"}) == "[S]"
+    assert matcher.replace(secret.lower(), {secret: "[S]"}) == "[S]"
+    state = ElementState(value="x" * 194 + shown[:-2], value_truncated=True)
+    assert state.masked({secret: "[S]"}).value == "x" * 194 + "[S]"
+
+
+def test_a_long_separator_secret_stored_with_capital_lookalikes_matches_its_latin_spelling() -> None:
+    secret = "\u0397ELLO----2024"  # pragma: allowlist secret
+    assert SecretMatcher([secret]).replace("hello----2024", {secret: "[S]"}) == "[S]"
 
 
 @pytest.mark.parametrize("shown", ["Password9999", "P\u0430ssword9999", "P\u0430sswrd1234", "Pa\u0436sword1234"])
