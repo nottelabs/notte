@@ -16,6 +16,9 @@ class MaskedDocument(BaseModel):
     links: dict[str, str]
     images: dict[str, str]
 
+    def with_content(self, content: str) -> "MaskedDocument":
+        return MaskedDocument(content=content, links=self.links, images=self.images)
+
 
 def compose(*functions: Callable[[T], T]) -> Callable[[T], T]:
     """Compose multiple functions from left to right."""
