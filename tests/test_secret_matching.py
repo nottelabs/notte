@@ -47,6 +47,113 @@ def test_invisible_characters_between_the_characters_of_a_secret_are_ignored(inv
     assert matcher.contains_secret((invisible + " - " + invisible).join(["4111", "1111", "1111", "1111"]))
 
 
+# Unicode's default-ignorable code points (`Default_Ignorable_Code_Point` in DerivedCoreProperties.txt), the first
+# and last of each range, and control characters: they render as nothing (the Hangul fillers as blank space),
+# whatever their general category: a letter (`Lo`), a mark, a format character or a code point not yet assigned
+DEFAULT_IGNORABLE = [
+    "\u00ad",
+    "\u034f",
+    "\u061c",
+    "\u115f",
+    "\u1160",
+    "\u17b4",
+    "\u17b5",
+    "\u180b",
+    "\u180e",
+    "\u180f",
+    "\u200b",
+    "\u200f",
+    "\u202a",
+    "\u202e",
+    "\u2060",
+    "\u2064",
+    "\u2065",
+    "\u2066",
+    "\u206f",
+    "\u3164",
+    "\ufe00",
+    "\ufe0f",
+    "\ufeff",
+    "\uffa0",
+    "\ufff0",
+    "\ufff8",
+    "\U0001bca0",
+    "\U0001bca3",
+    "\U0001d173",
+    "\U0001d17a",
+    "\U000e0000",
+    "\U000e0001",
+    "\U000e0002",
+    "\U000e001f",
+    "\U000e0020",
+    "\U000e007f",
+    "\U000e0080",
+    "\U000e00ff",
+    "\U000e0100",
+    "\U000e01ef",
+    "\U000e01f0",
+    "\U000e0fff",
+    # control characters other than whitespace (C0, DEL, C1)
+    "\x01",
+    "\x1b",
+    "\x7f",
+    "\x9b",
+]
+FILLED = "QuokkaLantern7342"
+
+
+@pytest.mark.parametrize("invisible", DEFAULT_IGNORABLE, ids=lambda char: f"U+{ord(char):04X}")
+def test_default_ignorable_characters_in_a_secret_are_ignored(invisible: str) -> None:
+    """A character that renders as nothing is no character of the secret, whatever its Unicode category: the Hangul
+    fillers are letters, the variation selectors marks, the tags format characters, some not even assigned yet."""
+    matcher = SecretMatcher([FILLED])
+    replacements = {FILLED: "[SecretPlaceholder]"}
+    for shown in (
+        invisible.join(FILLED),
+        invisible.join(["Quokka", "Lantern", "7342"]),
+        (invisible * 5).join(["Quokka", "Lantern", "7342"]),
+        (invisible + " - " + invisible).join(["Quokka", "Lantern", "7342"]),
+    ):
+        assert matcher.contains_secret(shown)
+        assert matcher.replace(f"value: {shown} end", replacements) == "value: [SecretPlaceholder] end"
+    # a secret short enough to keep its symbols in its skeleton (an invisible character is no symbol either)
+    short = SecretMatcher(["ab!@"])
+    assert short.contains_secret(invisible.join("ab!@"))
+    assert short.replace(f"pw {invisible.join('ab!@')}.", {"ab!@": "[pw]"}) == "pw [pw]."
+
+
+@pytest.mark.parametrize("invisible", DEFAULT_IGNORABLE, ids=lambda char: f"U+{ord(char):04X}")
+def test_a_default_ignorable_character_next_to_a_secret_the_page_shows_is_no_letter(invisible: str) -> None:
+    """Text the page shows on its own is masked as a whole word: an invisible character before or after the secret
+    is no letter that would make it part of a longer word, and neither is it at the edge of a field holding part of
+    a split secret."""
+    matcher = SecretMatcher([FILLED])
+    replacements = {FILLED: "[SecretPlaceholder]"}
+    for shown in (FILLED, "Quokka Lantern 7342"):
+        masked = matcher.replace_shown(f"Hello {invisible}{shown}{invisible} there", replacements)
+        # (a combining mark after the secret belongs to its last character, and is masked with it)
+        assert masked.startswith(f"Hello {invisible}[SecretPlaceholder]")
+        assert masked.endswith(" there")
+        assert "Quokka" not in masked and "7342" not in masked
+    card = SecretMatcher([CARD])
+    assert all(card.split_spans([f"{invisible}4111", "1111", "1111", f"1111{invisible}"]))
+    spans = card.split_spans(["4111", "1111", "x", f"{invisible}1111", f"1111{invisible}"])
+    assert [bool(found) for found in spans] == [True, True, False, True, True]
+
+
+def test_a_blank_braille_pattern_is_a_space() -> None:
+    """U+2800 BRAILLE PATTERN BLANK renders as blank space: a separator, a run of them counting once, and no letter
+    next to a secret."""
+    blank = "\u2800"
+    matcher = SecretMatcher([FILLED])
+    replacements = {FILLED: "[SecretPlaceholder]"}
+    for shown in (blank.join(FILLED), (blank * 5).join(["Quokka", "Lantern", "7342"])):
+        assert matcher.contains_secret(shown)
+        assert matcher.replace(f"value: {shown} end", replacements) == "value: [SecretPlaceholder] end"
+    assert SecretMatcher(["ab!@"]).contains_secret(blank.join("ab!@"))
+    assert matcher.replace_shown(f"Hi{blank}{FILLED}{blank}x", replacements) == f"Hi{blank}[SecretPlaceholder]{blank}x"
+
+
 def test_a_card_expiry_matches_with_or_without_its_slash() -> None:
     matcher = SecretMatcher(["12/28"])
     assert matcher.contains_secret("1228")

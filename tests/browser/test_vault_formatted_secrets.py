@@ -468,3 +468,58 @@ async def test_observation_masks_a_secret_shown_in_another_letter_case(session: 
     assert states.count("{{note}}") == 2
     # other letters are not the secret, whatever their case
     assert OTHER_UPPER in states
+
+
+# The page shows the card with characters that render as nothing or as blank space between its digits: Hangul
+# fillers (letters, `Lo`) and a variation selector (a mark), and repeats it in its own text after a filler.
+FILLER_CARD = "\u3164".join(CARD)
+GROUP_FILLER_CARD = "\u115f".join(["4111", "1111", "1111", "1111"])
+SELECTOR_CARD = "\ufe0f".join(CARD)
+OTHER_FILLER_CARD = "\u3164".join("4111111111111112")
+FILLER_TEXT = "Paid with \uffa04111 1111 1111 1111\uffa0 today"
+FILLER_PAGE = f"""<html><head><meta charset="utf-8"></head><body style="margin:0;background:#ffffff">
+<input id="filler" style="{_BOX}">
+<input id="group-filler" style="{_BOX}">
+<input id="selector" style="{_BOX}">
+<input id="other-card" style="{_KEEP}">
+<p id="review">{FILLER_TEXT}</p>
+<script>
+  document.getElementById("filler").value = "{FILLER_CARD}";
+  document.getElementById("group-filler").value = "{GROUP_FILLER_CARD}";
+  document.getElementById("selector").value = "{SELECTOR_CARD}";
+  document.getElementById("other-card").value = "{OTHER_FILLER_CARD}";
+</script>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_a_card_shown_with_characters_that_render_as_nothing(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(FILLER_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == ["filler", "group-filler", "selector"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 3 * 200 * 25
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_card_shown_with_characters_that_render_as_nothing(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-filler.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=FILLER_PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    for shown in (FILLER_CARD, GROUP_FILLER_CARD, SELECTOR_CARD):
+        assert shown not in states
+        assert shown not in obs.space.description
+    assert states.count(CARD_PLACEHOLDER) == 3
+    # the page's own text repeating it after a filler, which is no letter before it
+    assert "4111 1111 1111 1111" not in obs.space.description
+    # an unrelated card is kept
+    assert OTHER_FILLER_CARD in states
