@@ -39,6 +39,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/notte"]
 
+[tool.hatch.build.targets.sdist]
+only-include = ["src/notte", "pyproject.toml", "README.md", "LICENSE", "COPYRIGHT.md"]
+
 
 [dependency-groups]
 
