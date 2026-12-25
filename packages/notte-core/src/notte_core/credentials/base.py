@@ -5,8 +5,10 @@ import ipaddress
 import json
 import os
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Coroutine, Sequence
+from html.parser import HTMLParser
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
 from urllib.parse import urlparse, urlsplit
 
@@ -299,54 +301,248 @@ class PasswordField(CredentialField, frozen=True):
         return attrs.type == "password"
 
 
-class RegexCredentialField(CredentialField, ABC, frozen=True):
+# The attributes that say which field an element is, besides its `autocomplete` token: what the page submits it as and
+# what it shows the user. Not its classes, data attributes, current value or the markup inside it.
+_IDENTIFYING_ATTRIBUTES = ("name", "id", "aria-label", "placeholder")
+# An element's opening tag in its `outerHTML` (quoted attribute values may hold `>`)
+_OPENING_TAG_REGEX = re.compile(r"""\s*<[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_NON_WORD = re.compile(r"[^0-9a-z]+")
+# Words that mark a payment card, and the words that make a payment card field of it
+_CARD_WORDS = frozenset({"card", "cc", "credit", "debit"})
+_PAYMENT_CARD_WORDS = frozenset({"credit", "debit"})
+_HOLDER_WORDS = frozenset({"name", "holder"})
+_NUMBER_WORDS = frozenset({"number", "num", "no", "nr"})
+_CVV_WORDS = frozenset({"cvv", "cvc", "csc", "cvv2", "cvc2", "cvn", "code", "security", "verification"})
+# Card codes that are no CVV: a billing ZIP code, a card PIN or a 3-D Secure password
+_OTHER_CODE_WORDS = frozenset({"zip", "postal", "postcode", "post", "pin", "password", "passcode", "otp"})
+_EXPIRATION_WORDS = frozenset({"exp", "expiry", "expiration", "expire", "expires"})
+# The words of a field that holds only part of the holder name (`card_first_name`), unless it asks for the first and
+# the last name together ("Cardholder name (first and last)") or for the full name
+_FIRST_NAME_WORDS = frozenset({"first", "given"})
+_LAST_NAME_WORDS = frozenset({"last", "family", "surname"})
+_PARTIAL_NAME_WORDS = _FIRST_NAME_WORDS | _LAST_NAME_WORDS | {"middle"}
+_FULL_NAME_WORDS = frozenset({"full", "complete", "whole", "entire"})
+_MONTH_WORDS = frozenset({"month", "mm"})
+# `aa`/`aaaa`: the year in Spanish, French and Portuguese date hints (`MM/AA`)
+_YEAR_WORDS = frozenset({"year", "yy", "yyyy", "aa", "aaaa"})
+# What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`, `ccmmyy`)
+_COMPOUND_PARTS = (
+    _CARD_WORDS
+    | _HOLDER_WORDS
+    | _NUMBER_WORDS
+    | _CVV_WORDS
+    | _EXPIRATION_WORDS
+    | _PARTIAL_NAME_WORDS
+    | _FULL_NAME_WORDS
+    | _MONTH_WORDS
+    | _YEAR_WORDS
+    | {"on", "date", "value"}
+)
+_LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
+# Word pairs whose order matters, added to an attribute's words when one word directly precedes the other
+_ID_CARD = "id card"
+_FULL_NAME = "full name"
+# Words that name no field: an element-kind suffix (`card-code-input`)
+_NEUTRAL_WORDS = frozenset({"input", "field", "box", "text", "txt", "control", "entry", "element"})
+# Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card, unless the same
+# attribute says it is a credit or debit card ("Business credit card number")
+_OTHER_CARD_WORDS = frozenset(
+    {
+        "gift",
+        "loyalty",
+        "member",
+        "membership",
+        "reward",
+        "rewards",
+        "bonus",
+        "club",
+        "library",
+        "student",
+        # `id` directly before `card` (`id_card_number`, "ID card"): a plain `id` is an identifier (`cvv-id`)
+        _ID_CARD,
+        "identity",
+        "national",
+        "passport",
+        "insurance",
+        "health",
+        "sim",
+        "business",
+        "voucher",
+        "coupon",
+        "discount",
+        "promo",
+    }
+)
+
+
+class _OpeningTagAttributes(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.attributes: dict[str, str] | None = None
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.attributes is None:
+            self.attributes = {}
+            for name, value in attrs:
+                _ = self.attributes.setdefault(name, value or "")
+
+
+def _opening_tag_attributes(attrs: LocatorAttributes) -> dict[str, str]:
+    """The attributes of the element's own opening tag in its `outerHTML`."""
+    opening_tag = _OPENING_TAG_REGEX.match(attrs.outerHTML or "")
+    if opening_tag is None:
+        return {}
+    parser = _OpeningTagAttributes()
+    parser.feed(opening_tag.group(0))
+    parser.close()
+    return parser.attributes or {}
+
+
+def _split_compound(word: str) -> list[str]:
+    """`word` split into the payment field words it is glued from (`cardholdername`), or `word` itself."""
+    # starts[i]: where the last part of word[:i] begins when word[:i] is made only of `_COMPOUND_PARTS`, else -1
+    starts = [-1] * (len(word) + 1)
+    starts[0] = 0
+    for end in range(1, len(word) + 1):
+        for begin in range(max(0, end - _LONGEST_COMPOUND_PART), end):
+            if starts[begin] >= 0 and word[begin:end] in _COMPOUND_PARTS:
+                starts[end] = begin
+                break
+    if starts[-1] < 0:
+        return [word]
+    parts: list[str] = []
+    end = len(word)
+    while end > 0:
+        parts.append(word[starts[end] : end])
+        end = starts[end]
+    return parts[::-1]
+
+
+def _names_other_card(words: frozenset[str]) -> bool:
+    return bool(words & _OTHER_CARD_WORDS) and not words & _PAYMENT_CARD_WORDS
+
+
+def _field_words(value: str) -> frozenset[str]:
+    """The words of an attribute value, whatever its case, width and separators (`card_number`, `CardNumber`)."""
+    text = _CAMEL_CASE_BOUNDARY.sub(" ", unicodedata.normalize("NFKC", value))
+    parts = [part for word in _NON_WORD.split(text.casefold()) if word for part in _split_compound(word)]
+    pairs = list(zip(parts, parts[1:]))
+    if ("id", "card") in pairs:
+        parts.append(_ID_CARD)
+    # "full name including middle name" asks for the whole name, "full middle name" for a part of it
+    if any(word in _FULL_NAME_WORDS and following == "name" for word, following in pairs):
+        parts.append(_FULL_NAME)
+    return frozenset(parts)
+
+
+class CardCredentialField(CredentialField, ABC, frozen=True):
+    """A payment card field: it accepts an element whose own attributes name it as this field.
+
+    That is its `autocomplete` token, or one identifying attribute (`_IDENTIFYING_ATTRIBUTES`) whose words name a
+    payment card and this field (`card_number`, `aria-label="Card number"`), or this field alone (`cvc`). A word
+    elsewhere in the element's markup, or spread over two of its attributes, does not count: the vault's card is
+    never typed into a phone number or a contact name field.
+    """
+
     placeholder_value: ClassVar[str]
     field_autocomplete: ClassVar[str]
-    field_regex: ClassVar[re.Pattern[str]]
+    # words that, beside a card word (`_CARD_WORDS`), name this field
+    field_words: ClassVar[frozenset[str]]
+    # words that name this field on their own
+    standalone_words: ClassVar[frozenset[str]] = frozenset()
+    # words that name a field holding only part of this one's value (`card_first_name`)
+    partial_words: ClassVar[frozenset[str]] = frozenset()
+
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.partial_words)
+
+    def names_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.standalone_words or (words & _CARD_WORDS and words & self.field_words))
 
     @override
     def validate_element(self, attrs: LocatorAttributes) -> bool:
-        outerHTML = attrs.outerHTML or ""
-        match = re.search(self.field_regex, outerHTML)
-        return attrs.autocomplete == self.field_autocomplete or match is not None
+        found = _opening_tag_attributes(attrs)
+        # An `autocomplete` value names the field by its exact token only: its other tokens are a section name or
+        # another field's (`section-card name`, `cc-given-name`), whatever words they hold.
+        autocomplete = f"{attrs.autocomplete or ''} {found.get('autocomplete', '')}".casefold().split()
+        if self.field_autocomplete in autocomplete:
+            return True
+        values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
+        # One attribute naming another kind of card or only part of this field is enough to refuse the element,
+        # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
+        if any(_names_other_card(words) or self.names_part_of_field(words) for words in values):
+            return False
+        return any(self.names_field(words) for words in values)
 
 
-class CardHolderField(RegexCredentialField, frozen=True):
+class CardHolderField(CardCredentialField, frozen=True):
     alias: ClassVar[str] = "card_holder_name"
     placeholder_value: ClassVar[str] = "John Doe"
     field_autocomplete: ClassVar[str] = "cc-name"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r'(cc|card).*-name|(cardholder)(?:name)?|autocomplete="name"', re.IGNORECASE
-    )
+    field_words: ClassVar[frozenset[str]] = _HOLDER_WORDS
+    partial_words: ClassVar[frozenset[str]] = _PARTIAL_NAME_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        full_name = _FULL_NAME in words or bool(words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS)
+        return super().names_part_of_field(words) and not full_name
 
 
-class CardNumberField(RegexCredentialField, frozen=True):
+class CardNumberField(CardCredentialField, frozen=True):
     alias: ClassVar[str] = "card_number"
     placeholder_value: ClassVar[str] = "4242 4242 4242 4242"
     field_autocomplete: ClassVar[str] = "cc-number"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(r"(cc|card).*-?(num|number|no)|number|card-no", re.IGNORECASE)
+    field_words: ClassVar[frozenset[str]] = _NUMBER_WORDS
+    # other card numbers: a verification number, a billing ZIP code or a PIN
+    partial_words: ClassVar[frozenset[str]] = frozenset({"security", "verification", "cvv", "cvc", "csc"}) | (
+        _OTHER_CODE_WORDS
+    )
 
 
-class CardCVVField(RegexCredentialField, frozen=True):
+class CardCVVField(CardCredentialField, frozen=True):
     secret: ClassVar[bool] = True
     alias: ClassVar[str] = "card_cvv"
     placeholder_value: ClassVar[str] = "[CardCVVPlaceholder]"
     field_autocomplete: ClassVar[str] = "cc-csc"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r"(cc|card|security|verification).*-(code|cvv|cvc|csc)|cvv|cvc|csc",
-        re.IGNORECASE,
-    )
+    field_words: ClassVar[frozenset[str]] = _CVV_WORDS
+    # `csc` and `code` alone also name other things (a service center, a sign-in code)
+    standalone_words: ClassVar[frozenset[str]] = frozenset({"cvv", "cvc", "cvv2", "cvc2", "cvn"})
+    partial_words: ClassVar[frozenset[str]] = _OTHER_CODE_WORDS
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        if words & self.standalone_words:
+            return True
+        if not words & _CARD_WORDS:
+            return False
+        # beside a card word: `csc`, a security or verification code, or a bare card code (`cardCode`), not any code
+        # or any security word (`card_zip_code`, "Card security password")
+        security_code = bool(words & {"security", "verification"} and words & {"code", "value", "number"})
+        card_code = "code" in words and not {
+            word for word in words - _CARD_WORDS - _NEUTRAL_WORDS - {"code"} if not word.isdigit()
+        }
+        return "csc" in words or security_code or card_code
 
 
-class CardFullExpirationField(RegexCredentialField, frozen=True):
+class CardFullExpirationField(CardCredentialField, frozen=True):
     secret: ClassVar[bool] = True
     alias: ClassVar[str] = "card_full_expiration"
     placeholder_value: ClassVar[str] = "[CardExpirationPlaceholder]"
     field_autocomplete: ClassVar[str] = "cc-exp"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r"(cc|card).*-(exp|expiry|mm-yy|mm-yyyy)|expiration-date",
-        re.IGNORECASE,
-    )
+    field_words: ClassVar[frozenset[str]] = _EXPIRATION_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        # a month field or a year field, not both (`card_exp_month`, `cc-yy`)
+        return bool(words & _MONTH_WORDS) != bool(words & _YEAR_WORDS)
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        # `card-mm-yy`, `card-mm-yyyy`: the month and the year make a full expiration
+        full_date = bool(words & _MONTH_WORDS and words & _YEAR_WORDS)
+        return super().names_field(words) or bool(words & _CARD_WORDS and full_date)
 
 
 # Placeholders that are also ordinary text: filled as typed into an element that
