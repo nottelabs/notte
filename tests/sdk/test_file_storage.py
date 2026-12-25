@@ -315,6 +315,8 @@ REFUSED_SERVER_NAMES = [
     "report\x00.txt", "report\n.txt", "report\x1b[31m.txt", "report\x85.txt",
     "report\u202egnp.exe", "report\u200b.txt", "report:stream.txt",
     "a<b.txt", "a|b.txt", "a?b.txt", "a*b.txt", 'a"b.txt',
+    # A leading dash: `tar cf out.tar *` reads it as an option (fullwidth too).
+    "--checkpoint=1", "--checkpoint-action=exec=sh x.sh", "-rf", "\uff0d-help.txt",
     # The last element of a path is what is checked.
     "dir/sub/.zshrc", "..\\..\\Makefile",
 ]  # fmt: skip

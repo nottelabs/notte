@@ -99,6 +99,9 @@ export function refusedFilenameReason(name: string): string | undefined {
   if (name.startsWith('.') || folded.startsWith('.')) {
     return 'it is a hidden file, which shells and tools read as configuration';
   }
+  if (name.startsWith('-') || folded.startsWith('-')) {
+    return 'it starts with a dash, which a command given * reads as an option';
+  }
   if (PROJECT_FILE_NAMES.has(folded)) {
     return 'build tools and project loaders read a file of that name';
   }

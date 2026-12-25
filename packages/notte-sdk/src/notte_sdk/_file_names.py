@@ -102,6 +102,8 @@ def refused_name_reason(name: str) -> str | None:
         return "it ends with a dot or a space, which Windows removes"
     if name.startswith(".") or folded.startswith("."):
         return "it is a hidden file, which shells and tools read as configuration"
+    if name.startswith("-") or folded.startswith("-"):
+        return "it starts with a dash, which a command given * reads as an option"
     if folded in _PROJECT_FILE_NAMES:
         return "build tools and project loaders read a file of that name"
     dot = folded.rfind(".")
