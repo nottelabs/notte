@@ -445,12 +445,28 @@ const REFUSED_SERVER_NAMES = [
   '--checkpoint=1', '--checkpoint-action=exec=sh x.sh', '-rf', '\uff0d-help.txt',
   // The last element of a path is what is checked.
   'dir/sub/.zshrc', '..\\..\\Makefile',
+  // Code and configuration that tools load from the folder by its name: config files
+  // (eslint, vite, next, tailwind, playwright, jest), Go and shell sources, Terraform,
+  // Compose overrides, Ansible, Homebrew and CocoaPods.
+  'eslint.config.mjs', 'next.config.mjs', 'vite.config.ts', 'tailwind.config.cjs',
+  'playwright.config.js', 'jest.config.json', 'babel.config.json', 'x_test.go', 'main.go', 'run.sh',
+  'setup.bash', 'install.zsh', 'prod.tfvars', 'main_override.tf', 'x.auto.tfvars.json', 'main.tf.json',
+  'compose.override.yml', 'docker-compose.override.yaml', 'ansible.cfg', 'Brewfile', 'Podfile',
+  'Fastfile', 'Dangerfile', 'Guardfile', 'Snakefile', 'Jenkinsfile', 'configure', 'BUILD', 'WORKSPACE',
+  'index.ts', 'x.mts', 'x.rb', 'x.pl', 'x.php', 'x.lua', 'x.toml', 'x.ini', 'x.cfg', 'x.yaml', 'x.xsh',
+  'x.fish', 'x.nu',
+  // Names with a document or data extension that tools still read on their own.
+  'PACKAGE.JSON', 'composer.json', 'deno.json', 'nodemon.json', 'vercel.json', 'requirements.txt',
+  'pom.xml', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'opencode.json', 'mcp.json', 'dprint.json',
+  // An extension written with a fullwidth dot is no extension.
+  'report\uff0epdf',
 ];
 
 const ACCEPTED_SERVER_NAMES = [
   'report.csv', 'export_2026-12-24.json', 'rapport-\u00e9t\u00e9.pdf', '\u5831\u544a.xlsx', 'page.html',
   'screenshot.png', 'Makefile.txt', 'notes.md', 'makefile-notes.pdf', 'data.tar.gz', 'console.log',
-  'nullable.txt', 'con-fig.txt', 'COM10.txt', 'make file.txt',
+  'nullable.txt', 'con-fig.txt', 'COM10.txt', 'make file.txt', 'REPORT.PDF', 'photo.JPEG',
+  'vite.config.ts.download', 'export.jsonl', 'trace.har',
   // Not device names: a non-ASCII digit, and a space Windows keeps.
   'com\u0663.txt', 'nul\u1680.log',
 ];

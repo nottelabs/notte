@@ -332,9 +332,9 @@ export class RemoteFileStorage {
   /**
    * Download a file to `<localDir>/<filename>` and return the local path. Without
    * `options.filename` the file keeps the name the server returned, reduced to its
-   * last element; a name a shell, build tool, project loader or file manager would
-   * act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-   * program or shortcut, Python source) rejects with `NotteError`: pass
+   * last element; a name that is not a document, data, media or archive file, or that a tool
+   * reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+   * `run.sh`, `package.json`, `AGENTS.md`) rejects with `NotteError`: pass
    * `options.filename` to choose one. The file is written atomically (temporary
    * file + rename). Rejects with
    * `FileExistsError` when the destination exists unless `force` is set.
