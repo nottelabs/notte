@@ -314,8 +314,11 @@ _HOLDER_WORDS = frozenset({"name", "holder"})
 _NUMBER_WORDS = frozenset({"number", "num", "no", "nr"})
 _CVV_WORDS = frozenset({"cvv", "cvc", "csc", "cvv2", "cvc2", "cvn", "code", "security", "verification"})
 _EXPIRATION_WORDS = frozenset({"exp", "expiry", "expiration", "expire", "expires"})
-# The words of a field that holds only part of the holder name (`card_first_name`)
-_PARTIAL_NAME_WORDS = frozenset({"first", "given", "middle", "last", "family", "surname"})
+# The words of a field that holds only part of the holder name (`card_first_name`), unless it asks for the first and
+# the last name together ("Cardholder name (first and last)")
+_FIRST_NAME_WORDS = frozenset({"first", "given"})
+_LAST_NAME_WORDS = frozenset({"last", "family", "surname"})
+_PARTIAL_NAME_WORDS = _FIRST_NAME_WORDS | _LAST_NAME_WORDS | {"middle"}
 _MONTH_WORDS = frozenset({"month", "mm"})
 _YEAR_WORDS = frozenset({"year", "yy", "yyyy"})
 # What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`, `ccmmyy`)
@@ -442,13 +445,12 @@ class CardCredentialField(CredentialField, ABC, frozen=True):
         autocomplete = f"{attrs.autocomplete or ''} {found.get('autocomplete', '')}".casefold().split()
         if self.field_autocomplete in autocomplete:
             return True
-        for name in _IDENTIFYING_ATTRIBUTES:
-            words = _field_words(found.get(name, ""))
-            if words & _OTHER_CARD_WORDS or self.names_part_of_field(words):
-                continue
-            if self.names_field(words):
-                return True
-        return False
+        values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
+        # One attribute naming another kind of card or only part of this field is enough to refuse the element,
+        # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
+        if any(words & _OTHER_CARD_WORDS or self.names_part_of_field(words) for words in values):
+            return False
+        return any(self.names_field(words) for words in values)
 
 
 class CardHolderField(CardCredentialField, frozen=True):
@@ -457,6 +459,11 @@ class CardHolderField(CardCredentialField, frozen=True):
     field_autocomplete: ClassVar[str] = "cc-name"
     field_words: ClassVar[frozenset[str]] = _HOLDER_WORDS
     partial_words: ClassVar[frozenset[str]] = _PARTIAL_NAME_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        full_name = bool(words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS)
+        return super().names_part_of_field(words) and not full_name
 
 
 class CardNumberField(CardCredentialField, frozen=True):
