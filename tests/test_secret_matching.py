@@ -4,7 +4,7 @@ import math
 import unicodedata
 
 import pytest
-from notte_core.credentials.matching import MAX_SPLIT_PATHS, MAX_SPLIT_STEPS, SecretMatcher
+from notte_core.credentials.matching import MAX_SPLIT_PATHS, MAX_SPLIT_STEPS, SecretMatcher, formatted_keeps_symbols
 from notte_core.element_state import ElementState
 
 CARD = "4111111111111111"
@@ -1009,3 +1009,12 @@ def test_a_cut_value_ending_inside_a_secret_with_lookalikes_is_masked() -> None:
 
 def test_a_secret_split_over_fields_with_lookalikes_is_found_in_each() -> None:
     assert SecretMatcher([FILLED]).split_indices(["Qu\u043ekk\u0430", "L\u0430ntern", "7342"]) == {0, 1, 2}
+
+
+def test_a_lookalike_letter_this_python_may_not_know_counts_as_a_letter_of_the_secret() -> None:
+    """A letter of the lookalike table that this Python's Unicode data does not know yet (U+16EAA, assigned in Unicode
+    17, unknown to Python 3.11 and 3.12) is a letter of the secret, also where its letters are counted unfolded: the
+    secret is matched with symbols as separators, as its ASCII spelling is."""
+    secret = "a\U00016eaa12"  # pragma: allowlist secret
+    assert formatted_keeps_symbols(secret) is False
+    assert SecretMatcher([secret]).replace("a/i/1/2", {secret: "[S]"}) == "[S]"

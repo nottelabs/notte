@@ -247,8 +247,9 @@ def _normalize_char(char: str, keep_symbols: bool, fold: bool = True, shape: boo
             continue
         if _is_blank(part):
             mapped = _SPACE
-        elif part.isalnum() or (fold and part in LETTERS):
-            # (a lookalike letter this Python's Unicode data does not know yet is read too)
+        elif part.isalnum() or part in LETTERS:
+            # (a lookalike letter this Python's Unicode data does not know yet is a letter too, also unfolded, where a
+            # secret's letters are counted)
             digit = unicodedata.decimal(part, None)
             mapped = str(digit) if digit is not None else _read_letter(part, shape) if fold else part
         elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
