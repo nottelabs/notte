@@ -186,7 +186,7 @@ def get_root_domain(url: str) -> str:
 
     host = url_host(url)
     # no host part (`about:blank`, `mailto:...`): read the string as before
-    target = url if host is None else host
+    target = url if host is None else _browser_mapped_host(host)
     extracted = _domain_extractor()(target)
     if len(extracted.domain) == 0:
         # A private suffix is also a host of its own (github.io): keep it whole, distinct from its tenants.
@@ -196,6 +196,23 @@ def get_root_domain(url: str) -> str:
     if len(extracted.suffix) == 0 and len(extracted.subdomain) > 0:
         return _unlisted_root_domain(extracted.subdomain, extracted.domain, lenient_netloc(target))
     return ".".join((extracted.domain, extracted.suffix)).rstrip(".").lower()
+
+
+def _browser_mapped_host(host: str) -> str:
+    """`host` with the UTS #46 mapping a browser applies before it reads the name (nontransitional, STD3 rules off):
+    full-width and other compatibility forms become their plain letters and dots (`alice.github.ｉｏ` is
+    `alice.github.io`, `。company.internal` starts with a dot), so the public suffix is chosen from the name the
+    browser loads. Non-ASCII letters stay Unicode (`bücher.de`), as stored keys spell them. A mapping that yields a
+    character no host can hold (`℀` is `a/c`) leaves no host; a code point UTS #46 disallows leaves `host` as it is."""
+    if host.isascii():
+        return host
+    import idna
+
+    try:
+        mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
+    except idna.IDNAError:
+        return host
+    return "" if _FORBIDDEN_DOMAIN_CHARS.search(mapped) is not None else mapped
 
 
 # The WHATWG URL standard's "ends in a number": such a host is an IPv4 address in some spelling, or invalid.
