@@ -1,16 +1,15 @@
 """Keep caller-provided variable literals and vault secrets out of later model requests in the same session."""
 
-import html
 import re
 import string
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
-from notte_core.credentials.matching import SecretMatcher, replace_spans
+from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
@@ -35,6 +34,15 @@ _ASCII_LETTERS = frozenset(string.ascii_letters)
 _PLAIN_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r <>/"']*+)((?:[\t\n\f\r /](?:[^<>"']|"[^"]*"|'[^']*')*+)?>)""")
 
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
+# a markdown backslash escape: CommonMark lets any ASCII punctuation be escaped, and converters escape some of it
+# (markdownify `*` and `_`, html2text more at the start of a line)
+_MARKDOWN_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# a percent escape in a URL (`%2f`, `%2F`)
+_PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+# a markdown link's or image's destination, without its title: `[label](destination "title")`
+# (an angle-bracket destination ends at the next `<` too: each `](<` that never closes scans only to it, not to the
+# end of the line, which the page could repeat)
+_LINK_DESTINATION = re.compile(r"\]\((<[^<>\n]*>|[^)\s]*)")
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
 
@@ -191,7 +199,7 @@ class ActPrivacy:
             return
         # also as the page description writes it in a tag name of the page, and a value holding markup with its
         # attribute values as the description writes them (attribute values are masked decoded, `_attribute_values`)
-        spellings = (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value))
+        spellings = (value, *encoded_spellings(value), render_tag_name(value))
         # (the tag names escaped too: their only spelling `_TAG` reads as a tag)
         tag_names = (_rendered_tag_names(value), _PLAIN_RAW_TAG.sub(_render_raw_tag_name, value))
         for literal in (*spellings, _rendered_markup(value), *(_rendered_markup(names) for names in tag_names)):
@@ -255,10 +263,68 @@ class ActPrivacy:
         vault placeholders in it."""
         if not self.replacements or not value:
             return value
-        compiled = self._compiled()
         if description:
             value = self._attribute_values(value, self.shown_masked, description=True)
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
+        spans = self._shown_spans(value, description=description, masked=masked)
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
+
+    def document(self, value: str) -> str:
+        """`shown` for a page read as markdown (a scrape's markdown). A secret is also found where the converter
+        escaped its punctuation with a backslash (`real\\_user@x.org`, `a\\*b`), whichever characters it escaped,
+        and masked with the backslashes; in a percent escape of any letter case (`%2f` as `%2F`); and where it overlaps
+        another secret. Text that only looks like a placeholder (`{{name}}`) protects nothing in it. A placeholder put
+        in a link's destination is URL-quoted, so the link stays one (`[Order](/orders?name=John%20Doe)`)."""
+        if not self.replacements or not value:
+            return value
+        # where the converter left out a backslash: positions in the text without them (`_unescaped_spans`)
+        escaped = [match.start() - number for number, match in enumerate(_MARKDOWN_ESCAPE.finditer(value))]
+        # the text as written, and with its percent escapes in upper case, as `encoded_spellings` writes them: of the
+        # same length, so a position in one is the same in the other
+        upper = _PERCENT_ESCAPE.sub(lambda match: match[0].upper(), value)
+        spans: list[tuple[int, int, str]] = []
+        for view in dict.fromkeys((value, upper)):
+            spans += self._document_spans(view)
+            if escaped:
+                unescaped = _MARKDOWN_ESCAPE.sub(r"\1", view)
+                # a position in `unescaped` is that position in the text plus the backslashes left out before it; a
+                # span starting on an escaped character starts on its backslash
+                spans += [
+                    (start + bisect_left(escaped, start), end + bisect_right(escaped, end - 1), placeholder)
+                    for start, end, placeholder in self._document_spans(unescaped)
+                ]
+        # in document order and apart: the one a span can reach is the last starting before its end
+        destinations = [(match.start(1), match.end(1)) for match in _LINK_DESTINATION.finditer(value)]
+        starts = [start for start, _end in destinations]
+
+        def in_destination(start: int, end: int) -> bool:
+            index = bisect_right(starts, end - 1) - 1
+            return index >= 0 and destinations[index][1] > start
+
+        # the same span is found in several views and passes: classified once
+        spans = [
+            (start, end, quote(placeholder, safe="@") if in_destination(start, end) else placeholder)
+            for start, end, placeholder in dict.fromkeys(spans)
+        ]
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
+
+    def _document_spans(self, value: str) -> list[tuple[int, int, str]]:
+        """`_shown_spans` for a scraped page, with every occurrence of each protected literal, overlapping ones too
+        (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`), and without the spans that keep text as it is: page text
+        shaped like a placeholder is no placeholder the browser wrote, and must not hide a secret inside it."""
+        spans = [span for span in self._shown_spans(value) if span[2] != value[span[0] : span[1]]]
+        for literal, placeholder in self._compiled().lookup.items():
+            start = value.find(literal)
+            while start >= 0:
+                spans.append((start, start + len(literal), placeholder))
+                start = value.find(literal, start + 1)
+        return spans
+
+    def _shown_spans(
+        self, value: str, *, description: bool = False, masked: bool = False
+    ) -> list[tuple[int, int, str]]:
+        """Where `shown` masks `value`: `(start, end, placeholder)`, overlapping ones included."""
+        compiled = self._compiled()
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
         # a placeholder already there is kept whole. A reformatted match in the line's structure is left out; an
@@ -282,7 +348,7 @@ class ActPrivacy:
             for start, end in _around(m.start(), m.end(), _reached(m.start(), m.end(), kept))
         ]
         spans += self._vault_spans(value, structure, ids, description or masked)
-        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
+        return spans
 
     def _vault_spans(
         self, value: str, structure: list[tuple[int, int]], ids: list[tuple[int, int]], placeholders: bool
@@ -440,3 +506,15 @@ class ActPrivacy:
             description=description,
             contexts=contexts,
         )
+
+
+def mask_document(document: str, secrets: Mapping[str, str]) -> str:
+    """`document`, a page read as text or markdown (a scrape's markdown, before it is returned, logged or sent to a
+    model), with each vault secret of `secrets` (a value -> placeholder map, the vault's `get_replacement_map()`)
+    replaced by its placeholder, as observe masks the page: as typed, HTML-escaped or URL-quoted anywhere, and as the
+    page reformatted it (a card number in groups, full-width digits) as a whole word (`ActPrivacy.document`)."""
+    if not secrets or not document:
+        return document
+    privacy = ActPrivacy()
+    privacy.remember_secrets(secrets)
+    return privacy.document(document)

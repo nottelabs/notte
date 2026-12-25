@@ -4,7 +4,7 @@ from functools import lru_cache
 from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
-from notte_core.credentials.matching import SecretMatcher, replace_spans, shown_formatted
+from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans, shown_formatted
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
@@ -283,10 +283,22 @@ def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
 
 def _mask_shown(text: str, secrets: Mapping[str, str] | None) -> str:
     """`text`, which the page shows on its own (its text, an attribute), with every secret of `secrets` replaced by
-    its placeholder as a whole word, as typed or as the page reformatted it (`SecretMatcher.replace_shown`)."""
+    its placeholder as a whole word, as typed, as the page reformatted it (`SecretMatcher.replace_shown`) or as it
+    encoded it (a link holding the email URL-quoted, `encoded_spellings`)."""
     if not secrets or not text:
         return text
-    return _shown_matcher(tuple(secrets)).replace_shown(text, secrets)
+    shown = _shown_secrets(tuple(secrets.items()))
+    return _shown_matcher(tuple(shown)).replace_shown(text, shown)
+
+
+@lru_cache(maxsize=16)
+def _shown_secrets(secrets: tuple[tuple[str, str], ...]) -> Mapping[str, str]:
+    """`secrets` (value, placeholder) as a map, with the encoded spellings of each value (`encoded_spellings`)."""
+    shown = dict(secrets)
+    for value, placeholder in secrets:
+        for spelling in encoded_spellings(value):
+            _ = shown.setdefault(spelling, placeholder)
+    return shown
 
 
 @lru_cache(maxsize=16)
@@ -390,7 +402,9 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
             runs.append([])
         if index >= 0:
             runs[-1].append(index)
-    split, whole = _shown_split_matcher(tuple(secrets)), _shown_matcher(tuple(secrets))
+    # whole lines are matched with the encoded spellings too (`_mask_shown`); split ones on the secrets as typed
+    shown = _shown_secrets(tuple(secrets.items()))
+    split, whole = _shown_split_matcher(tuple(secrets)), _shown_matcher(tuple(shown))
     prefix = len("_[:]")
     for run in runs:
         values = [lines[index][prefix:] for index in run]
@@ -398,7 +412,7 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
-            lines[index] = "_[:]" + replace_spans(value, [*found, *whole.shown_spans(value)], secrets)
+            lines[index] = "_[:]" + replace_spans(value, [*found, *whole.shown_spans(value)], shown)
 
 
 @lru_cache(maxsize=16)

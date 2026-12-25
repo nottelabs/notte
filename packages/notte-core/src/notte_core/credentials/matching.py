@@ -24,6 +24,7 @@ characters become exactly one character, so a position in the normalized text is
 text; only a text with a character that expands (a ligature, a Hangul syllable, `ß`) keeps a map back to its positions.
 """
 
+import html
 import re
 import unicodedata
 from array import array
@@ -31,6 +32,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple, TypeAlias
+from urllib.parse import quote, quote_plus
 
 # the most visible separators allowed between two characters of a secret (e.g. " - " between card number groups)
 MAX_SEPARATOR_GAP = 3
@@ -118,6 +120,22 @@ def holds_content(text: str, keep_symbols: bool = True) -> bool:
     """Whether `text` has a character a secret can hold, not only separators, whitespace or invisible characters
     (symbols are separators without `keep_symbols`)."""
     return any(_is_content(char, keep_symbols) for char in text)
+
+
+def encoded_spellings(secret: str) -> tuple[str, ...]:
+    """The spellings of `secret`, other than its own, that a page or a converter writes it in without reformatting it:
+    HTML-escaped, and URL-quoted in a link (`real_user%40x.org`), as Python's `quote` and `quote_plus`, JavaScript's
+    `encodeURIComponent` and `encodeURI` (they leave more characters as they are) and a browser's form encoding
+    (`URLSearchParams`, a submitted form: `~` quoted too) write it."""
+    spellings = (
+        html.escape(secret),
+        quote(secret, safe=""),
+        quote_plus(secret),
+        quote(secret, safe="!'()*"),
+        quote(secret, safe=";/?:@&=+$,#!'()*"),
+        quote_plus(secret, safe="*").replace("~", "%7E"),
+    )
+    return tuple(dict.fromkeys(spelling for spelling in spellings if spelling != secret))
 
 
 def formatted_prefix(secret: str) -> str:
