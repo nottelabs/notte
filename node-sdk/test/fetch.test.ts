@@ -24,11 +24,15 @@ vi.mock('@/lib/client/client', () => {
   return { createClient: () => client, createConfig: (config: unknown) => config };
 });
 
-function getResponseInterceptor() {
-  // NotteClient registers the response interceptor via client.interceptors.response.use(fn)
+type ResponseInterceptor = (response: Response, request: Request, opts: any) => Promise<Response>;
+
+function getResponseInterceptor(): ResponseInterceptor {
+  // NotteClient registers, in order, the redirect interceptor (installRedirectPolicy) and the
+  // Content-Type interceptor via client.interceptors.response.use(fn): run them in that order.
   const calls = (client.interceptors.response.use as ReturnType<typeof vi.fn>).mock.calls;
-  expect(calls.length).toBeGreaterThan(0);
-  return calls[0][0] as (response: Response, request: Request, opts: any) => Promise<Response>;
+  expect(calls.length).toBeGreaterThan(1);
+  const [redirects, contentType] = [calls[0][0], calls[1][0]] as ResponseInterceptor[];
+  return async (response, request, opts) => contentType!(await redirects!(response, request, opts), request, opts);
 }
 
 describe('redirect & Content-Type response interceptor', () => {

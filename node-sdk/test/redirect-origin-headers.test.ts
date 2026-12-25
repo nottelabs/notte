@@ -1,0 +1,194 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { once } from 'node:events';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NotteClient } from '@/client';
+import { handleProxyRequest } from '@/proxy/core';
+import { client as generatedClient, createClient } from '@/index';
+
+// Every entry point of the Node SDK follows redirects under one policy: a hop to another
+// origin carries none of the headers bound to the API's origin, whatever the caller's
+// spelling of their names, and the legacy generated clients refuse the hops NotteClient refuses.
+const ORIGIN_BOUND = {
+  authorization: 'Bearer secret-token',
+  cookie: 'session=secret',
+  'x-db-preview': 'preview-branch',
+  'x-notte-auth-capability': 'capability-secret',
+  'x-notte-api-key': 'key-secret', // pragma: allowlist secret
+  'proxy-authorization': 'Basic secret',
+};
+// Spelled as a caller might: the strip must not depend on case.
+const CALLER_HEADERS = {
+  Cookie: ORIGIN_BOUND.cookie,
+  'X-Notte-Auth-Capability': ORIGIN_BOUND['x-notte-auth-capability'],
+  'X-Notte-Api-Key': ORIGIN_BOUND['x-notte-api-key'],
+  'Proxy-Authorization': ORIGIN_BOUND['proxy-authorization'],
+};
+
+function expectNoOriginBoundHeaders(headers: IncomingMessage['headers']): void {
+  const leaked = Object.keys(ORIGIN_BOUND).filter(name => headers[name] !== undefined);
+  expect(leaked).toEqual([]);
+}
+
+describe('cross-origin redirects at every entry point', () => {
+  let apiUrl = '';
+  let otherUrl = '';
+  const received: { path: string; method: string; headers: IncomingMessage['headers']; body: string }[] = [];
+  let apiHandler: (path: string) => { status: number; location?: string };
+
+  const api = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    received.push({ path: req.url ?? '', method: req.method ?? '', headers: req.headers, body: Buffer.concat(chunks).toString() });
+    const { status, location } = apiHandler(req.url ?? '');
+    res.writeHead(status, location ? { location } : { 'content-type': 'application/json' });
+    res.end(location ? '' : '{"ok":true}');
+  });
+  const other = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    received.push({ path: `other:${req.url}`, method: req.method ?? '', headers: req.headers, body: Buffer.concat(chunks).toString() });
+    if (req.url === '/back') {
+      res.writeHead(307, { location: `${apiUrl}/final` });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"ok":true}');
+  });
+
+  async function listen(server: Server): Promise<string> {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  }
+
+  beforeAll(async () => {
+    vi.stubEnv('NOTTE_SDK_DISABLE_VERSION_CHECK', '1');
+    apiUrl = await listen(api);
+    otherUrl = await listen(other);
+  });
+  afterEach(() => {
+    received.length = 0;
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    for (const server of [api, other]) {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  const hop = (location: string) => () => ({ status: 307, location });
+
+  it('NotteClient strips the preview, capability and cookie headers', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    const notte = new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', dbPreview: 'preview-branch', maxRetries: 0 }); // pragma: allowlist secret
+    await notte.getClient().post({ url: '/sessions', body: { a: 1 }, headers: CALLER_HEADERS });
+    expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing']);
+    expect(received[0]!.headers['x-db-preview']).toBe('preview-branch');
+    expectNoOriginBoundHeaders(received[1]!.headers);
+    expect(received[1]!.body).toBe('{"a":1}');
+  });
+
+  it('NotteClient keeps them stripped when the chain comes back to the API', async () => {
+    apiHandler = path => (path === '/final' ? { status: 200 } : { status: 307, location: `${otherUrl}/back` });
+    const notte = new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', dbPreview: 'preview-branch', maxRetries: 0 }); // pragma: allowlist secret
+    await notte.getClient().get({ url: '/sessions', headers: CALLER_HEADERS });
+    expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/back', '/final']);
+    expectNoOriginBoundHeaders(received[2]!.headers);
+  });
+
+  it('the proxy strips the preview and capability headers it was told to forward', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    const response = await handleProxyRequest(
+      new Request('http://app.local/api/notte/sessions', { headers: { ...CALLER_HEADERS, 'X-DB-Preview': 'preview-branch' } }),
+      ['sessions'],
+      {
+        apiUrl,
+        apiKey: 'key-secret', // pragma: allowlist secret
+        authenticate: async () => undefined,
+        forwardHeaders: ['x-db-preview', 'x-notte-auth-capability', 'cookie'],
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing']);
+    expect(received[0]!.headers['x-db-preview']).toBe('preview-branch');
+    expectNoOriginBoundHeaders(received[1]!.headers);
+  });
+
+  it.each([
+    ['createClient', () => createClient({ baseUrl: apiUrl, token: 'secret-token' })], // pragma: allowlist secret
+    ['the generated client singleton', () => {
+      generatedClient.setConfig({ baseUrl: apiUrl, headers: { Authorization: 'Bearer secret-token' } });
+      return generatedClient;
+    }],
+  ])('%s strips every origin-bound header and replays the body', async (_name, make) => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    try {
+      await make().post({ url: '/functions/f/runs/r/create', body: { a: 1 }, headers: { ...CALLER_HEADERS, 'x-db-preview': 'preview-branch' } });
+    } finally {
+      generatedClient.setConfig({ baseUrl: 'https://api.notte.cc', headers: { Authorization: null } });
+    }
+    expect(received.map(r => r.path)).toEqual(['/functions/f/runs/r/create', 'other:/landing']);
+    expect(received[0]!.headers.authorization).toBe('Bearer secret-token');
+    expectNoOriginBoundHeaders(received[1]!.headers);
+    expect(received[1]!.method).toBe('POST');
+    expect(received[1]!.body).toBe('{"a":1}');
+  });
+
+  it('createClient keeps the runtime key on the function-run handoff only', async () => {
+    apiHandler = hop(`${otherUrl}/execute`);
+    await createClient({ baseUrl: apiUrl, token: 'secret-token' }) // pragma: allowlist secret
+      .post({ url: '/functions/f/runs/r', body: { a: 1 }, headers: { 'x-notte-api-key': 'key-secret' } }); // pragma: allowlist secret
+    expect(received[1]!.headers['x-notte-api-key']).toBe('key-secret'); // pragma: allowlist secret
+    expect(received[1]!.headers.authorization).toBeUndefined();
+  });
+
+  it.each([301, 302, 303])('createClient still follows a %s, as a GET without the body', async status => {
+    apiHandler = () => ({ status, location: `${otherUrl}/landing` });
+    const result = await createClient({ baseUrl: apiUrl, token: 'secret-token' }) // pragma: allowlist secret
+      .post({ url: '/sessions', body: { a: 1 }, headers: CALLER_HEADERS });
+    expect(result.response?.status).toBe(200);
+    expect(received[1]!.method).toBe('GET');
+    expect(received[1]!.body).toBe('');
+    expectNoOriginBoundHeaders(received[1]!.headers);
+  });
+});
+
+describe('legacy generated clients refuse the hops NotteClient refuses', () => {
+  const redirectTo = (location: string) =>
+    vi.fn<typeof fetch>(async () => new Response(null, { status: 307, headers: { location } }));
+
+  it.each([
+    ['an HTTPS-to-HTTP downgrade', 'http://127.0.0.1:2375/containers', 'insecure URL'],
+    ['URL credentials', 'https://user:pass@runtime.example/x', 'credentials'], // pragma: allowlist secret
+  ])('createClient refuses %s', async (_name, location, message) => {
+    const fetch = redirectTo(location);
+    const legacy = createClient({ baseUrl: 'https://api.notte.cc', token: 'secret-token' }); // pragma: allowlist secret
+    const result = await legacy.post({ url: '/sessions', body: { a: 1 }, fetch, throwOnError: false });
+    expect((result.error as Error).message).toContain(message);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((fetch.mock.calls[0]![0] as Request).redirect).toBe('manual');
+  });
+
+  it('the generated client singleton refuses an HTTPS-to-HTTP downgrade', async () => {
+    const fetch = redirectTo('http://127.0.0.1:2375/containers');
+    await expect(generatedClient.post({ url: '/sessions', body: { a: 1 }, fetch, throwOnError: true })).rejects.toThrow('insecure URL');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('createClient caps redirect chains', async () => {
+    const fetch = redirectTo('https://api.notte.cc/again');
+    const legacy = createClient({ token: 'secret-token' }); // pragma: allowlist secret
+    await expect(legacy.get({ url: '/sessions', fetch, throwOnError: true })).rejects.toThrow('Too many API redirects');
+    expect(fetch).toHaveBeenCalledTimes(11);
+  });
+
+  it.each(['http://api.example.com', 'ftp://api.example.com'])('createClient refuses the base URL %s', baseUrl => {
+    expect(() => createClient({ baseUrl, token: 'secret-token' })).toThrow('HTTPS'); // pragma: allowlist secret
+  });
+
+  it.each(['http://localhost:8000', 'https://us-staging.notte.cc', '/api/notte'])('createClient accepts the base URL %s', baseUrl => {
+    expect(() => createClient({ baseUrl })).not.toThrow();
+  });
+});

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { redirectRefusal } from '@/redirect-policy';
+import { nextRedirectHop, ORIGIN_BOUND_HEADERS, redirectRefusal } from '@/redirect-policy';
 
 const SRC = join(__dirname, '..', 'src');
 
@@ -48,29 +48,135 @@ describe('redirectRefusal', () => {
   });
 });
 
+describe('nextRedirectHop', () => {
+  const API_HEADERS = {
+    Authorization: 'Bearer k',
+    'Proxy-Authorization': 'Basic p',
+    Cookie: 'session=s',
+    'X-DB-Preview': 'branch',
+    'X-Notte-Auth-Capability': 'capability',
+    'X-Notte-Api-Key': 'k', // pragma: allowlist secret
+  };
+  const hop = (from: string, location: string, extra: Partial<Parameters<typeof nextRedirectHop>[0]> = {}) =>
+    nextRedirectHop({
+      hop: 0, status: 307, initialUrl: new URL(from), from: new URL(from), location,
+      runtimeHandoff: false, headers: new Headers(API_HEADERS), ...extra,
+    });
+  const kept = (result: ReturnType<typeof nextRedirectHop>) => {
+    if ('refusal' in result) throw new Error(result.refusal);
+    return ORIGIN_BOUND_HEADERS.filter(name => result.headers.has(name));
+  };
+
+  it('matches the Python SDK header list', () => {
+    expect(ORIGIN_BOUND_HEADERS).toEqual(expect.arrayContaining(
+      ['authorization', 'cookie', 'x-db-preview', 'x-notte-auth-capability', 'x-notte-api-key'],
+    ));
+  });
+
+  it.each([
+    ['another host', 'https://api.notte.cc/a', 'https://evil.example/b'],
+    ['another port', 'https://api.notte.cc/a', 'https://api.notte.cc:8443/b'],
+    ['an upgrade to HTTPS', 'http://localhost:8000/a', 'https://localhost:8000/b'],
+    ['another loopback port', 'http://localhost:8000/a', 'http://localhost:9000/b'],
+    ['a subdomain', 'https://api.notte.cc/a', 'https://x.api.notte.cc/b'],
+    ['a protocol-relative URL', 'https://api.notte.cc/a', '//evil.example/b'],
+  ])('drops every origin-bound header on a hop to %s', (_name, from, location) => {
+    expect(kept(hop(from, location))).toEqual([]);
+  });
+
+  it.each([
+    ['a relative path', 'https://api.notte.cc/a', '/b'],
+    ['an explicit default port', 'https://api.notte.cc/a', 'https://api.notte.cc:443/b'],
+    ['an upper-case host', 'https://api.notte.cc/a', 'https://API.NOTTE.CC/b'],
+  ])('keeps them on a hop to %s (same origin)', (_name, from, location) => {
+    expect(kept(hop(from, location))).toEqual(ORIGIN_BOUND_HEADERS.filter(name => name !== 'host'));
+  });
+
+  it('keeps only the runtime key on the first hop of the runtime handoff', () => {
+    expect(kept(hop('https://api.notte.cc/functions/f/runs/r', 'https://runtime.example/x', { runtimeHandoff: true })))
+      .toEqual(['x-notte-api-key']);
+  });
+
+  it.each([
+    ['a later hop', { hop: 1 }],
+    ['a 302', { status: 302 }],
+    ['a request that is not the handoff', { runtimeHandoff: false }],
+  ])('drops the runtime key on %s', (_name, extra) => {
+    expect(kept(hop('https://api.notte.cc/functions/f/runs/r', 'https://runtime.example/x', { runtimeHandoff: true, ...extra })))
+      .toEqual([]);
+  });
+
+  it.each([
+    ['a downgrade', 'http://api.notte.cc/b', 'insecure URL'],
+    ['a downgrade to loopback', 'http://127.0.0.1:2375/b', 'insecure URL'],
+    ['URL credentials', 'https://u:p@api.notte.cc/b', 'credentials'], // pragma: allowlist secret
+  ])('refuses %s', (_name, location, message) => {
+    const result = hop('https://api.notte.cc/a', location);
+    expect('refusal' in result && result.refusal).toContain(message);
+  });
+
+  it('refuses the eleventh hop', () => {
+    expect(hop('https://api.notte.cc/a', '/b', { hop: 10 })).toEqual({ refusal: 'Too many API redirects' });
+  });
+
+  it('leaves the previous hop headers as they are', () => {
+    const headers = new Headers(API_HEADERS);
+    hop('https://api.notte.cc/a', 'https://evil.example/b', { headers });
+    expect(headers.get('cookie')).toBe('session=s');
+  });
+});
+
 describe('redirect call sites', () => {
   // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so each
-  // such site must check every hop with the shared policy. The list pins every site: a new
+  // such site must plan every hop with the shared policy. The list pins every site: a new
   // one (a new file, or another loop in a listed file) fails here until it is checked and
-  // added. Each loop has two sites, its first request and its hop request; client.ts's first
-  // is `setConfig`, whose redirects the response interceptor follows.
+  // added. Each loop has two sites, its first request and its hop request; api-redirects.ts's
+  // first is `setConfig`, whose redirects its response interceptor follows.
   const MANUAL_REDIRECT_SITES: Record<string, number> = {
-    'client.ts': 2,
+    'api-redirects.ts': 2,
     'proxy/core.ts': 2,
   };
   const MANUAL = /redirect:\s*(['"`])manual\1/g;
-  const found = Object.fromEntries(
+  const count = (pattern: RegExp) => Object.fromEntries(
     sourceFiles(SRC)
-      .map(path => [relative(SRC, path).split(sep).join('/'), (code(path).match(MANUAL) ?? []).length] as const)
+      .map(path => [relative(SRC, path).split(sep).join('/'), (code(path).match(pattern) ?? []).length] as const)
       .filter(([, sites]) => sites > 0),
   );
 
   it('lists every manual-redirect site', () => {
-    expect(found).toEqual(MANUAL_REDIRECT_SITES);
+    expect(count(MANUAL)).toEqual(MANUAL_REDIRECT_SITES);
   });
 
-  it.each(Object.keys(MANUAL_REDIRECT_SITES))('%s checks every hop with redirectRefusal', name => {
-    const calls = (code(join(SRC, name)).match(/redirectRefusal\(/g) ?? []).length;
+  it.each(Object.keys(MANUAL_REDIRECT_SITES))('%s plans every hop with nextRedirectHop', name => {
+    const calls = (code(join(SRC, name)).match(/nextRedirectHop\(/g) ?? []).length;
     expect(calls).toBe(MANUAL_REDIRECT_SITES[name] / 2);
+  });
+
+  it('installs the redirect policy on every generated client', () => {
+    // NotteClient's client, the legacy createClient() and, in index.ts, the exported singleton.
+    expect(count(/(?<![\w.])(createClient|createGeneratedClient)\(\s*(\{|\))/g)).toEqual({ 'client.ts': 1, 'index.ts': 1 });
+    expect(count(/(?<![\w.]|function\s)installRedirectPolicy\(/g)).toEqual({ 'client.ts': 1, 'index.ts': 2 });
+  });
+
+  it('lists every direct fetch', () => {
+    // Every other request goes through a generated client. A direct fetch follows redirects
+    // the way it is told to, so each one is checked and pinned here with the reason it is safe.
+    expect(count(/(?<![\w.]|async\s)fetch\s*\(/g)).toEqual({
+      // Its manual redirects are planned by nextRedirectHop (above).
+      'proxy/core.ts': 2,
+      // Presigned run payload upload and download: `redirect: 'error'`, no API headers.
+      'run-payloads.ts': 2,
+      // Presigned function archive download: no headers to carry.
+      'functions.ts': 1,
+      // Presigned replay MP4 download: no headers to carry.
+      'session.ts': 1,
+      // Script text run inside the browser page, not a request from the SDK.
+      'page-fetch.ts': 1,
+    });
+  });
+
+  it('sets the exported generated client to manual redirects', async () => {
+    const { client } = await import('@/index');
+    expect(client.getConfig().redirect).toBe('manual');
   });
 });

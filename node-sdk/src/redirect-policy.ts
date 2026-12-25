@@ -27,3 +27,83 @@ export function redirectRefusal(from: URL, to: URL): string | undefined {
   }
   return undefined;
 }
+
+/** The caller's API key for the function runtime, the one header a redirect may hand to another origin. */
+export const RUNTIME_KEY_HEADER = 'x-notte-api-key';
+
+/**
+ * Headers bound to the API's origin, as the Python SDK's `_ORIGIN_BOUND_HEADERS`. A hop to
+ * another origin drops all of them, and once dropped they stay dropped for the rest of the
+ * chain, even on a hop back to the API.
+ */
+export const ORIGIN_BOUND_HEADERS: readonly string[] = [
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'host',
+  'x-db-preview',
+  'x-notte-auth-capability',
+  RUNTIME_KEY_HEADER,
+];
+
+/** At most this many redirects per request, as in the Python SDK. */
+export const MAX_REDIRECTS = 10;
+
+/** Statuses that keep the method and body on the next hop. */
+export function preservesMethod(status: number): boolean {
+  return status === 307 || status === 308;
+}
+
+/**
+ * Whether `url` is a function-run POST (`functions/{id}/runs/{run_id}`, not `/create`) to the
+ * API at `apiUrl`: the request whose first redirect is the runtime handoff.
+ */
+export function isRuntimeHandoff(method: string, url: URL, apiUrl: URL): boolean {
+  if (method !== 'POST' || url.origin !== apiUrl.origin) return false;
+  const prefix = `${apiUrl.pathname.replace(/\/$/, '')}/functions/`;
+  if (!url.pathname.startsWith(prefix)) return false;
+  const path = url.pathname.slice(prefix.length);
+  return /^[^/]+\/runs\/[^/]+$/.test(path) && !path.endsWith('/create');
+}
+
+export interface RedirectHop {
+  /** Number of redirects already followed in this chain (0 for the first). */
+  hop: number;
+  /** Redirect status of the response. */
+  status: number;
+  /** The chain's first URL. */
+  initialUrl: URL;
+  /** The URL that answered with the redirect. */
+  from: URL;
+  /** The response's `Location` header. */
+  location: string;
+  /** Whether the chain's first request is the runtime handoff (`isRuntimeHandoff`). */
+  runtimeHandoff: boolean;
+  /** Headers of the previous hop; not modified. */
+  headers: Headers;
+}
+
+/**
+ * The URL and headers of the next hop of a redirect chain, or the reason it must not be
+ * followed. Every Node SDK request that follows a redirect goes through here.
+ */
+export function nextRedirectHop(hop: RedirectHop): { url: URL; headers: Headers } | { refusal: string } {
+  if (hop.hop >= MAX_REDIRECTS) return { refusal: 'Too many API redirects' };
+  const url = new URL(hop.location, hop.from);
+  // Checked against the URL that answered, so a chain cannot downgrade at any hop.
+  const refusal = redirectRefusal(hop.from, url);
+  if (refusal) return { refusal };
+  const headers = new Headers(hop.headers);
+  if (url.origin !== hop.from.origin) {
+    // The runtime handoff keeps the key, only on its first hop and only to HTTPS, or between
+    // loopback HTTP servers for local development.
+    const secure = url.protocol === 'https:' || (isLoopbackHttp(url) && isLoopbackHttp(hop.initialUrl));
+    const handoff = hop.hop === 0 && preservesMethod(hop.status) && hop.runtimeHandoff && secure;
+    for (const name of ORIGIN_BOUND_HEADERS) {
+      if (!(handoff && name === RUNTIME_KEY_HEADER)) headers.delete(name);
+    }
+  }
+  // A runtime cannot hand the key on, even to another path of its own origin.
+  if (hop.hop > 0) headers.delete(RUNTIME_KEY_HEADER);
+  return { url, headers };
+}
