@@ -2676,12 +2676,12 @@ class AsyncRemoteSession:
     async def _refresh(self) -> SessionResponse | None:
         """The session's response, read again when it may be out of date: it is stale or paused (another
         client may have resumed it), or the page lost its connection, which also drops the page."""
-        if self.response is None:
-            return await self._loaded()
         browser = self._async_playwright_browser
         if self._async_playwright_page is not None and browser is not None and not browser.is_connected():
             await _disconnect_async_page(self)
-        if self.response is not None and (self._response_stale or self.response.status == "paused"):
+        if self.response is None:
+            return await self._loaded()
+        if self._response_stale or self.response.status == "paused":
             _ = await self.status()
         return self.response
 
