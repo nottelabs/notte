@@ -313,6 +313,74 @@ async def test_a_pause_that_fails_while_a_resume_closes_the_page_is_noticed() ->
         _ = await session.cdp_url()
 
 
+def test_a_pause_that_fails_while_a_sync_resume_closes_the_page_is_noticed() -> None:
+    session = _sync_session(browser := _browser(), resume=_response(RESUMED), status=_response(PAUSED))
+    session.client.pause = MagicMock(side_effect=NotteReadTimeoutError("timed out"))
+
+    def close() -> None:
+        with pytest.raises(NotteReadTimeoutError):
+            session.pause()
+
+    browser.close = close
+    session.resume()
+    with pytest.raises(RuntimeError, match="is paused: call resume"):
+        _ = session.cdp_url()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [RESUMED, None])
+async def test_a_late_resume_answer_does_not_undo_a_reset(answer: SessionFields | None) -> None:
+    replacement: SessionFields = {**ACTIVE, "session_id": "s-2"}
+    session = _async_session(_browser(), stop=_response({**SESSION, "status": "closed"}), start=_response(replacement))
+    session.request.wait_for_authentication = False
+    release = asyncio.Event()
+
+    async def late_resume(session_id: str) -> SessionResponse:
+        _ = await release.wait()
+        if answer is None:
+            raise NotteReadTimeoutError("timed out")
+        return _response(answer)
+
+    session.client.resume = late_resume
+    resumed = asyncio.create_task(session.resume())
+    await asyncio.sleep(0)
+    await session.reset()
+    session._async_playwright_browser, session._async_playwright_page = browser, page = _browser(), MagicMock()
+    release.set()
+    _ = await asyncio.gather(resumed, return_exceptions=True)
+    assert session.session_id == "s-2"
+    assert await session.page is page
+    browser.close.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_late_auth_answer_does_not_replace_a_pause() -> None:
+    session = _async_session(_browser(), pause=_response(PAUSED))
+    session.response = _response({**SESSION, "status": "authenticating"})
+    session.client.auth_readiness = AsyncMock(return_value=MagicMock(status="active"))
+    session.client.status = slow = SlowStatus(ACTIVE, then=PAUSED)
+    ready = asyncio.create_task(session.wait_for_auth())
+    await asyncio.sleep(0.01)
+    await session.pause()
+    slow.release.set()
+    await ready
+    with pytest.raises(RuntimeError, match="is paused: call resume"):
+        _ = await session.cdp_url()
+
+
+@pytest.mark.asyncio
+async def test_a_slow_attach_read_does_not_reopen_a_session_already_stopped() -> None:
+    gone = NotteAPIError("sessions/s-1/stop", httpx.Response(400, json={"detail": "Session already stopped"}))
+    session = _attached(_async_session(_browser(), stop=gone))
+    session.client.status = slow = SlowStatus(ACTIVE, then={**SESSION, "status": "closed"})
+    read = asyncio.create_task(session.cdp_url())
+    await asyncio.sleep(0)
+    await session.stop()
+    slow.release.set()
+    _ = await asyncio.gather(read, return_exceptions=True)
+    assert session.response is not None and session.response.status == "closed"
+
+
 def test_a_disconnected_page_is_noticed_by_cdp_url_and_reports_a_closed_session() -> None:
     session = _sync_session(_browser(connected=False), status=_response(RESUMED))
     assert session.cdp_url() == SECOND

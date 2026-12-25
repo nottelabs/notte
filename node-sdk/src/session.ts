@@ -509,7 +509,8 @@ export class Session {
       return;
     }
     const sessionId = this.lastSessionId();
-    this.response = await pollAuth(async signal => {
+    const known = { response: this.response, stale: this.stale };
+    const ready = await pollAuth(async signal => {
       const response = await sessionAuthReadiness({
         client: this.client.getClient(), path: { session_id: sessionId },
         headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
@@ -527,6 +528,11 @@ export class Session {
       if (result.status !== 'authenticating') throw new ManagedAuthError(result.error || 'Session authentication failed');
       return undefined;
     }, options);
+    if (!this.keepStatus(known, ready) && this.isActive) {
+      // Paused or read by another call meanwhile.
+      this.stale = Symbol();
+      await this.refresh();
+    }
     await this.loadInitialCookies();
   }
 
@@ -658,15 +664,20 @@ export class Session {
   /** Send a pause or resume. Both end the CDP connection of the page, if one is open. */
   private async transition(send: typeof sessionPause | typeof sessionResume): Promise<void> {
     const sessionId = this.requireSessionId();
+    // A `stop()` can finish, and a new session start, before the answer.
+    const isCurrent = () => this.isActive && this.sessionId === sessionId;
     let response: SessionResponse;
     try {
       response = (await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true })).data;
     } catch (error) {
-      if (!leftUnchanged(error)) this.stale = Symbol();
-      // The API already marked the session paused.
-      if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
+      if (isCurrent()) {
+        if (!leftUnchanged(error)) this.stale = Symbol();
+        // The API already marked the session paused.
+        if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
+      }
       throw error;
     }
+    if (!isCurrent()) return;
     // No await between the answer and its state: a later invalidation must not be cleared.
     const closed = this.closePlaywright();
     this.response = response;
@@ -713,18 +724,26 @@ export class Session {
    * console.log(status.status); // 'active'
    */
   async status(): Promise<SessionResponse> {
-    const { response: known, stale } = this;
+    const known = { response: this.response, stale: this.stale };
     const response = await sessionStatus({
       client: this.client.getClient(),
       path: { session_id: this.lastSessionId() },
       throwOnError: true,
     });
-    // Not after a stop, whose record can close later than it answered, nor over a newer response.
-    if (this.isActive && this.response === known && this.stale === stale) {
-      this.response = response.data;
-      this.stale = undefined;
-    }
+    this.keepStatus(known, response.data);
     return response.data;
+  }
+
+  /**
+   * Make a status response the session's latest, and return whether it was kept: not after a stop,
+   * whose record can close later than it answered, nor when the session got another response or
+   * invalidation since the read began (`known`).
+   */
+  private keepStatus(known: { response: SessionResponse | null; stale: symbol | undefined }, response: SessionResponse): boolean {
+    if (!this.isActive || this.response !== known.response || this.stale !== known.stale) return false;
+    this.response = response;
+    this.stale = undefined;
+    return true;
   }
 
   /** Session ID while the session is active, `null` otherwise. */

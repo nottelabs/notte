@@ -152,6 +152,28 @@ describe('session.pause() and session.resume()', () => {
     await expect(session.page()).rejects.toBeInstanceOf(SessionClosedError);
   });
 
+  it.each(['answers', 'fails'])('ignores a resume that %s after the session was replaced', async outcome => {
+    let settle: () => void = () => {};
+    vi.mocked(sessionResume).mockReturnValue(new Promise((resolve, reject) => {
+      settle = () => outcome === 'answers'
+        ? resolve({ data: sessionResponse({ cdp_url: SECOND }) } as never)
+        : reject(new NotteTimeoutError('timed out'));
+    }) as never);
+    const resumed = session.resume().catch(() => {});
+    await session.stop();
+    answer(sessionStart, { session_id: 'session-456', cdp_url: FIRST });
+    await session.start();
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const page = await session.page();
+    settle();
+    await resumed;
+    expect(session.getResponse()?.session_id).toBe('session-456');
+    expect(await session.page()).toBe(page);
+    expect(sessionStatus).not.toHaveBeenCalled();
+    expect(connected.close).not.toHaveBeenCalled();
+  });
+
   it('keeps the page after a pause that timed out and did not happen', async () => {
     const connected = browser();
     vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
