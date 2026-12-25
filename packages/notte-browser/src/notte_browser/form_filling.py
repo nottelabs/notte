@@ -3,7 +3,7 @@ import random
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from contextlib import suppress
 
-from notte_core.errors import CrossOriginCredentialError
+from notte_core.errors import CrossOriginCredentialError, InsecurePageCredentialError
 from notte_core.logging import logger
 
 from notte_browser.action_hooks import notify_pointer_moved
@@ -499,7 +499,7 @@ class FormFiller:
         self,
         data: dict[str, str],
         *,
-        field_verifiers: Mapping[str, Callable[[Locator], Awaitable[ElementHandle]]] | None = None,
+        field_verifiers: Mapping[str, Callable[[Locator], Awaitable[ElementHandle | None]]] | None = None,
         verified_input_writer: Callable[[ElementHandle, str, str], Awaitable[None]] | None = None,
         protected_fields: Collection[str] | None = None,
     ) -> dict[str, Locator | str]:
@@ -545,8 +545,9 @@ class FormFiller:
 
             try:
                 verifier = field_verifiers.get(field_type) if field_verifiers is not None else None
-                if verifier is not None:
-                    verified_handle = await verifier(field)
+                # a card value's verifier only checks its page and returns no handle: typed like any other field
+                verified_handle = await verifier(field) if verifier is not None else None
+                if verified_handle is not None:
                     try:
                         tag_name: str = await verified_handle.evaluate("el => el.tagName.toLowerCase()")
                         if tag_name == "select":
@@ -592,7 +593,7 @@ class FormFiller:
                             failed_fields.append(field_type)
                             result[field_type] = "input_fill_failed"
 
-            except CrossOriginCredentialError:
+            except (CrossOriginCredentialError, InsecurePageCredentialError):
                 raise
             except Exception as e:
                 logger.warning(f"Failed to fill {field_type} field: {str(e)}")

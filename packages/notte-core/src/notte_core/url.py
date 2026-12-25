@@ -80,6 +80,13 @@ _TAB_OR_NEWLINE = re.compile(r"[\t\n\r]")
 _FORBIDDEN_DOMAIN_CHARS = re.compile(r"[\x00-\x20\x7f#%/:<>?@\[\\\]^|]")
 
 
+def url_scheme(url: str) -> str | None:
+    """The scheme of `url` as a browser parses it, lowercase (`HTTP://`, ` http://`, `ht\\ttp://` are all `http`),
+    or None for a URL with no scheme."""
+    match = _SCHEME.match(_TAB_OR_NEWLINE.sub("", url.strip(_C0_OR_SPACE)))
+    return match.group(1).lower() if match is not None else None
+
+
 def url_host(url: str) -> str | None:
     """The host of `url` as a browser parses it, lowercase, or None for a URL with no host part (`about:blank`,
     `data:...`, `mailto:...`). A URL without a scheme (`example.com/path`) is read as an `https://` URL.

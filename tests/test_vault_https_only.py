@@ -1,7 +1,8 @@
 """Login credentials are only filled on https pages, except on localhost, loopback and literal IP hosts.
 
 Vault backends match login credentials on the site's root domain whatever the scheme, so the check runs in the
-shared `BaseVault.replace_credentials` path that every backend goes through. Card fields are not affected.
+shared `BaseVault.replace_credentials` path that every backend goes through. Card fields follow the same rule
+(`tests/test_vault_card_transport.py`).
 """
 
 import asyncio
@@ -115,13 +116,11 @@ def test_login_credentials_filled_on_http_local_or_ip_host(url: str) -> None:
 
 
 @pytest.mark.parametrize("placeholder", [CARD_NUMBER, CARD_CVV])
-def test_card_fields_unaffected_on_http(placeholder: str) -> None:
+def test_card_fields_refused_on_http_too(placeholder: str) -> None:
     vault = CountingVault()
     attrs = LocatorAttributes(
         type="text", autocomplete="cc-number" if placeholder == CARD_NUMBER else "cc-csc", outerHTML=None
     )
-    replaced = _fill(vault, placeholder, "http://shop.example.com/checkout", attrs)
-    card = asyncio.run(vault.get_credit_card_async())
-    expected = card["card_number"] if placeholder == CARD_NUMBER else card["card_cvv"]
-    assert replaced.value.get_secret_value() == expected
+    with pytest.raises(InsecurePageCredentialError):
+        _ = _fill(vault, placeholder, "http://shop.example.com/checkout", attrs)
     assert vault.lookups == 0
