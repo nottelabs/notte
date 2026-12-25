@@ -531,20 +531,6 @@ def test_unmask_pydantic_fallback_still_unmasks_whole_values_in_every_container(
     )
 
 
-class _RawBytes(BaseModel):
-    raw: bytes
-    link: str
-
-
-def test_unmask_pydantic_model_that_does_not_round_trip_through_json() -> None:
-    """Bytes that are not UTF-8 cannot be dumped as JSON: whole placeholder values are still unmasked."""
-    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
-
-    result = unmask_pydantic(masked, _RawBytes(raw=b"\xff\xfe", link="link1"))
-
-    assert result == _RawBytes(raw=b"\xff\xfe", link="https://shop.example/a")
-
-
 class _PythonOnly(BaseModel):
     when: datetime.date
     pair: tuple[str, ...]
@@ -562,9 +548,9 @@ class _PythonOnly(BaseModel):
 
 # not UTF-8 (the JSON dump fails), then UTF-8 (the dump works and the validator raises AttributeError on the JSON text)
 @pytest.mark.parametrize("raw", [b"\xff", b"ok"])
-def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_container(raw: bytes) -> None:
-    url = "https://shop.example/a"
-    masked = MaskedDocument(content="", links={"link1": url}, images={})
+def test_unmask_pydantic_model_that_does_not_round_trip_through_json_keeps_its_placeholders(raw: bytes) -> None:
+    """Extraction never builds such a model (it validates the model's JSON answer): it is returned as it is."""
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
     data = _PythonOnly(
         when=datetime.date(2026, 12, 25),
         pair=("link1",),
@@ -574,14 +560,4 @@ def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_cont
         raw=raw,
     )
 
-    result = unmask_pydantic(masked, data)
-
-    assert result == _PythonOnly(
-        when=datetime.date(2026, 12, 25),
-        pair=(url,),
-        tags={url},
-        labels=frozenset({url}),
-        queue=deque([url], maxlen=3),
-        raw=raw,
-    )
-    assert result.queue.maxlen == 3
+    assert unmask_pydantic(masked, data) is data

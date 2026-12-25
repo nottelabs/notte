@@ -1,10 +1,9 @@
 import functools
 import re
-from collections import deque
-from typing import Any, Callable, TypeVar, cast
+from typing import Callable, TypeVar
 
 import pydantic_core
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from notte_core.logging import logger
 
@@ -128,17 +127,16 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
     """
     Unmask the links and images of `data`, a model extracted from `document`'s masked content.
 
-    Works on the parsed values, never on serialized text: each string that is exactly a placeholder becomes its URL,
-    and the markdown links and images inside any other string are unmasked within that string alone. The values are
-    then encoded as JSON again and validated from it, as `data` was, so every field type that round trips through
-    JSON keeps working. The URLs come from the page: encoded, a URL holding quotes or escapes stays text in its own
-    field; it cannot add or replace fields. When the unmasked text does not fit the model (a URL longer than a field
-    allows), only whole placeholder values are unmasked, as before; a model that does not round trip through JSON
-    gets its whole placeholder values unmasked on its Python dump.
+    Works on the parsed values, never on serialized text: `data` is dumped as JSON values, each string that is exactly
+    a placeholder becomes its URL, and the markdown links and images inside any other string are unmasked within that
+    string alone. The values are then encoded as JSON again and validated from it, as `data` was (extraction validates
+    the model's JSON answer), so every field type keeps working. The URLs come from the page: encoded, a URL holding
+    quotes or escapes stays text in its own field; it cannot add or replace fields. When the unmasked text does not
+    fit the model (a URL longer than a field allows), only whole placeholder values are unmasked, as before.
     """
     links, images = document.links, document.images
 
-    def unmask_value(value: Any, *, in_text: bool) -> Any:
+    def unmask_value(value: JsonValue, *, in_text: bool) -> JsonValue:
         if isinstance(value, str):
             if value in links:
                 return links[value]
@@ -146,38 +144,29 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
                 return images[value]
             return _unmask_text(value, links, images) if in_text else value
         if isinstance(value, dict):
-            items = [(key, unmask_value(item, in_text=in_text)) for key, item in cast(dict[Any, Any], value).items()]
+            items = [(key, unmask_value(item, in_text=in_text)) for key, item in value.items()]
             # keys are text too (a `dict[str, ...]` field), but never a whole placeholder value
-            keys = [_unmask_text(key, links, images) if in_text and isinstance(key, str) else key for key, _ in items]
+            keys = [_unmask_text(key, links, images) if in_text else key for key, _ in items]
             if len(set(keys)) < len(keys):
                 # two keys unmask to the same text: keep them masked rather than drop an entry
                 keys = [key for key, _ in items]
             return {key: item for key, (_, item) in zip(keys, items)}
         if isinstance(value, list):
-            return [unmask_value(item, in_text=in_text) for item in cast(list[Any], value)]
-        # the other containers a Python dump keeps (the last resort below), each rebuilt as its own type
-        if isinstance(value, tuple):
-            return tuple(unmask_value(item, in_text=in_text) for item in cast(tuple[Any, ...], value))
-        if isinstance(value, frozenset):
-            return frozenset(unmask_value(item, in_text=in_text) for item in cast(frozenset[Any], value))
-        if isinstance(value, set):
-            return {unmask_value(item, in_text=in_text) for item in cast(set[Any], value)}
-        if isinstance(value, deque):
-            items = cast(deque[Any], value)
-            return deque((unmask_value(item, in_text=in_text) for item in items), maxlen=items.maxlen)
+            return [unmask_value(item, in_text=in_text) for item in value]
         return value
 
     def unmask_through_json(*, in_text: bool) -> TBaseModel:
         # a JSON dump holds only dicts, lists and scalars; `to_json` encodes each unmasked string
-        unmasked = unmask_value(data.model_dump(mode="json", by_alias=True), in_text=in_text)
+        dumped: JsonValue = data.model_dump(mode="json", by_alias=True)
+        unmasked = unmask_value(dumped, in_text=in_text)
         return data.__class__.model_validate_json(pydantic_core.to_json(unmasked, inf_nan_mode="constants"))
 
     for in_text in (True, False):
         try:
             return unmask_through_json(in_text=in_text)
         except Exception as e:
-            # a model that does not round trip through JSON: bytes that are not UTF-8, a custom validator that
-            # expects the Python value (any exception it raises, as the JSON text pass caught any too)
+            # any exception, as the JSON text pass caught any: a custom validator can raise its own
             logger.debug(f"Failed to unmask links and images through JSON ({in_text=}): {e}")
-    # as before: whole placeholder values only, on the Python dump
-    return data.__class__.model_validate(unmask_value(data.model_dump(by_alias=True), in_text=False))
+    # a model that does not round trip through JSON (bytes that are not UTF-8, a validator that expects a Python
+    # value) keeps its placeholders: extraction never builds one, since it validates the model's JSON answer
+    return data
