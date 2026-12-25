@@ -506,3 +506,40 @@ def test_unmask_pydantic_unmasks_every_type_that_round_trips_through_json() -> N
         score=float("inf"),
         when=datetime.date(2026, 12, 25),
     )
+
+
+class _ShortWithContainers(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    description: str = Field(max_length=20)
+    pair: tuple[str, ...]
+    tags: set[str]
+    labels: frozenset[str]
+
+
+def test_unmask_pydantic_fallback_still_unmasks_whole_values_in_every_container() -> None:
+    long_url = "https://shop.example/" + "a" * 40
+    masked = MaskedDocument(content="", links={"link1": long_url}, images={})
+    data = _ShortWithContainers(
+        description="[buy](link1)", pair=("link1",), tags={"link1"}, labels=frozenset({"link1"})
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == _ShortWithContainers(
+        description="[buy](link1)", pair=(long_url,), tags={long_url}, labels=frozenset({long_url})
+    )
+
+
+class _RawBytes(BaseModel):
+    raw: bytes
+    link: str
+
+
+def test_unmask_pydantic_model_that_does_not_round_trip_through_json() -> None:
+    """Bytes that are not UTF-8 cannot be dumped as JSON: whole placeholder values are still unmasked."""
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+
+    result = unmask_pydantic(masked, _RawBytes(raw=b"\xff\xfe", link="link1"))
+
+    assert result == _RawBytes(raw=b"\xff\xfe", link="https://shop.example/a")

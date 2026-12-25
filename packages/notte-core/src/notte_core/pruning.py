@@ -132,7 +132,8 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
     then encoded as JSON again and validated from it, as `data` was, so every field type that round trips through
     JSON keeps working. The URLs come from the page: encoded, a URL holding quotes or escapes stays text in its own
     field; it cannot add or replace fields. When the unmasked text does not fit the model (a URL longer than a field
-    allows), only whole placeholder values are unmasked, as before.
+    allows), only whole placeholder values are unmasked, as before; a model that does not round trip through JSON
+    gets its whole placeholder values unmasked on its Python dump.
     """
     links, images = document.links, document.images
 
@@ -155,10 +156,17 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
             return [unmask_value(item, in_text=in_text) for item in cast(list[Any], value)]
         return value
 
-    try:
+    def unmask_through_json(*, in_text: bool) -> TBaseModel:
         # a JSON dump holds only dicts, lists and scalars; `to_json` encodes each unmasked string
-        unmasked = unmask_value(data.model_dump(mode="json", by_alias=True), in_text=True)
+        unmasked = unmask_value(data.model_dump(mode="json", by_alias=True), in_text=in_text)
         return data.__class__.model_validate_json(pydantic_core.to_json(unmasked, inf_nan_mode="constants"))
-    except ValidationError as e:
-        logger.debug(f"Failed to unmask links and images inside text fields: {e}")
+
+    # a model that does not round trip through JSON (bytes that are not UTF-8, ...) raises one of these
+    errors = (ValidationError, pydantic_core.PydanticSerializationError, UnicodeDecodeError)
+    for in_text in (True, False):
+        try:
+            return unmask_through_json(in_text=in_text)
+        except errors as e:
+            logger.debug(f"Failed to unmask links and images through JSON ({in_text=}): {e}")
+    # as before: whole placeholder values only, on the Python dump
     return data.__class__.model_validate(unmask_value(data.model_dump(by_alias=True), in_text=False))
