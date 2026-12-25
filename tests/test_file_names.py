@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 from notte_core.file_names import (
+    _PROJECT_FILE_SUFFIXES,  # pyright: ignore[reportPrivateUsage]
+    _WINDOWS_DEVICE_NAMES,  # pyright: ignore[reportPrivateUsage]
     INERT_EXTENSIONS,
     PROJECT_FILE_NAMES,
     QUARANTINE_SUFFIX,
@@ -87,11 +89,25 @@ def test_separator_and_invisible_variants_are_refused(name: str) -> None:
         ("x.pdf.", "x.pdf.download"),
         ("...", "download.download"),
         ("\u200b", "_.download"),
+        # Configuration a tool reads keeps its name under the suffix.
+        ("nuget.config", "nuget.config.download"),
+        ("web.config", "web.config.download"),
+        ("jest.config.json", "jest.config.json.download"),
     ],
 )
 def test_inert_file_name_renames_refused_names(name: str, saved: str) -> None:
     assert inert_file_name(name) == saved
     assert refused_name_reason(saved) is None
+
+
+def test_inert_file_name_cuts_an_accepted_name_over_the_limit() -> None:
+    # A file system refuses a name over 255 bytes, so even a pdf is cut to fit.
+    long_pdf = "a" * 300 + ".pdf"
+    saved = inert_file_name(long_pdf)
+    assert len(saved.encode()) <= 255
+    assert saved.endswith(QUARANTINE_SUFFIX)
+    exact = "a" * 251 + ".pdf"
+    assert inert_file_name(exact) == exact
 
 
 def test_inert_file_name_fits_the_name_limit() -> None:
@@ -115,3 +131,10 @@ def test_node_sdk_uses_the_same_lists() -> None:
     source = (Path(__file__).parents[1] / "node-sdk" / "src" / "file-names.ts").read_text()
     assert _ts_set(source, "INERT_EXTENSIONS") == set(INERT_EXTENSIONS)
     assert _ts_set(source, "PROJECT_FILE_NAMES") == set(PROJECT_FILE_NAMES)
+    assert _ts_set(source, "PROJECT_FILE_SUFFIXES") == set(_PROJECT_FILE_SUFFIXES)
+    assert _ts_set(source, "WINDOWS_DEVICE_NAMES") == set(_WINDOWS_DEVICE_NAMES)
+
+
+def test_sharp_s_folds_to_ss() -> None:
+    # Python's casefold maps ß to ss; node-sdk/test/files.test.ts checks the same name.
+    assert refused_name_reason("serverle\u00df.json") is not None

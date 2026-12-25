@@ -75,7 +75,8 @@ const WINDOWS_SPECIAL = /[<>:"|?*\\/]/;
  * file systems ignore case with Unicode folding, so a Kelvin sign K matches k.
  */
 function fold(name: string): string {
-  return name.normalize('NFKC').toLowerCase();
+  // Python's casefold also turns ß into ss; toLowerCase keeps it.
+  return name.normalize('NFKC').toLowerCase().replace(/ß/g, 'ss');
 }
 
 /** COM0-9 and LPT0-9 (NFKC has already turned superscript digits into digits). */
@@ -124,8 +125,9 @@ export function refusedFilenameReason(name: string): string | undefined {
     );
   }
   // x.config.json: Jest, Babel, Capacitor and others read <tool>.config.<ext>.
+  // A quarantined name such as nuget.config.download is read by none of them.
   const parts = folded.split('.');
-  if (parts.length >= 3 && parts[parts.length - 2] === 'config') {
+  if (parts.length >= 3 && parts[parts.length - 2] === 'config' && parts[parts.length - 1] !== 'download') {
     return 'build tools and project loaders read a file of that name';
   }
   const stem = parts[0].replace(/ +$/, '');

@@ -460,6 +460,8 @@ const REFUSED_SERVER_NAMES = [
   'pom.xml', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'opencode.json', 'mcp.json', 'dprint.json',
   // An extension written with a fullwidth dot is no extension.
   'report\uff0epdf',
+  // ß folds to ss, as in the Python SDK.
+  'serverle\u00df.json',
 ];
 
 const ACCEPTED_SERVER_NAMES = [

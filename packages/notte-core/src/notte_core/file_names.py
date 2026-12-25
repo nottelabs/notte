@@ -125,8 +125,9 @@ def refused_name_reason(name: str) -> str | None:
             + "media and archive extensions are kept"
         )
     # x.config.json: Jest, Babel, Capacitor and others read <tool>.config.<ext>.
+    # A quarantined name such as nuget.config.download is read by none of them.
     parts = folded.split(".")
-    if len(parts) >= 3 and parts[-2] == "config":
+    if len(parts) >= 3 and parts[-2] == "config" and parts[-1] != QUARANTINE_SUFFIX[1:]:
         return "build tools and project loaders read a file of that name"
     stem = parts[0].rstrip(" ")
     if stem in _WINDOWS_DEVICE_NAMES or _is_windows_port(stem):
@@ -149,13 +150,14 @@ def _usable_char(char: str) -> bool:
 def inert_file_name(name: str) -> str:
     """`name` when `refused_name_reason` accepts it, else a name derived from it that it accepts.
 
-    A refused name keeps what it was, with characters that are refused anywhere
+    A refused name, or one longer than 255 bytes, keeps what it was, with characters that are refused anywhere
     replaced by `_` and without leading dots and dashes, and gets
     `QUARANTINE_SUFFIX`: a page's Makefile is saved as Makefile.download and its
     .zshrc as zshrc.download, which nothing reads, while a person can still see
     what the page sent. `name` is a single path element.
     """
-    if refused_name_reason(name) is None:
+    # A name over the file system's limit cannot be created; it is cut below.
+    if refused_name_reason(name) is None and len(name.encode()) <= _MAX_NAME_BYTES:
         return name
     room = _MAX_NAME_BYTES - len(QUARANTINE_SUFFIX.encode())
     kept = "".join(char if _usable_char(char) else "_" for char in name)
