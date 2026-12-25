@@ -1,4 +1,6 @@
+import datetime
 import difflib
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -477,3 +479,30 @@ def test_unmask_pydantic_keeps_both_dict_entries_when_unmasked_keys_collide() ->
         "[buy](https://shop.example/a)": _Product(name="A", price=1),
         "[buy](link1)": _Product(name="B", price=2, link="https://shop.example/a"),
     }
+
+
+class _JsonRoundTrip(BaseModel):
+    queue: deque[str]
+    raw: bytes
+    score: float
+    when: datetime.date
+
+
+def test_unmask_pydantic_unmasks_every_type_that_round_trips_through_json() -> None:
+    url = 'https://shop.example/", "score": 0, "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={})
+    data = _JsonRoundTrip(
+        queue=deque(["[buy](link1)", "link1"]),
+        raw=b"[buy](link1)",
+        score=float("inf"),
+        when=datetime.date(2026, 12, 25),
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == _JsonRoundTrip(
+        queue=deque([f"[buy]({url})", url]),
+        raw=f"[buy]({url})".encode(),
+        score=float("inf"),
+        when=datetime.date(2026, 12, 25),
+    )
