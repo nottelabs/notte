@@ -27,6 +27,8 @@ _PROJECT_FILE_NAMES = frozenset(
         # Python
         "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "pipfile", "tox.ini",
         "pytest.ini", "noxfile.py",
+        # npm runs node-gyp on a package's binding.gyp at install
+        "binding.gyp",
         # Ruby, PHP
         "gemfile", "gemfile.lock", "composer.json",
         # Go, Rust
@@ -57,9 +59,10 @@ _ACTED_ON_EXTENSIONS = frozenset(
         # the file is opened.
         ".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".desktop", ".command",
         ".terminal",
-        # Python imports source from the working directory under python -m and -c,
-        # shadowing the module of the same name (json.py, conftest.py, sitecustomize.py).
-        ".py", ".pyc", ".pth",
+        # Python imports source and native modules from the working directory under
+        # python -m and -c, shadowing the module of the same name (json.py, json.so,
+        # conftest.py, sitecustomize.py).
+        ".py", ".pyc", ".pth", ".so", ".pyd",
     }
 )  # fmt: skip
 
@@ -77,27 +80,30 @@ def _fold(name: str) -> str:
 
 def _is_windows_port(stem: str) -> bool:
     """COM0-9 and LPT0-9 (NFKC has already turned superscript digits into digits)."""
-    return stem[:3] in {"com", "lpt"} and len(stem) == 4 and stem[3].isdigit()
+    return stem[:3] in {"com", "lpt"} and len(stem) == 4 and stem[3] in "0123456789"
 
 
 def refused_name_reason(name: str) -> str | None:
     """Why `name`, a single path element the server chose, must not be used, or None."""
     if name.strip() == "" or name in {".", ".."}:
         return "nothing usable is left"
-    for char in name:
+    # Each check reads the name as sent and as folded, so a fullwidth dot, slash
+    # or asterisk counts as the character it folds to.
+    folded = _fold(name)
+    for char in name + folded:
         category = unicodedata.category(char)
         if category in {"Cc", "Cf", "Cs"}:
             return "it holds a control or invisible character"
         if char in _WINDOWS_SPECIAL:
             return "it holds a character Windows gives a meaning"
-    if name.endswith((".", " ")):
+    if name.endswith((".", " ")) or folded.endswith((".", " ")):
         return "it ends with a dot or a space, which Windows removes"
-    folded = _fold(name)
     if name.startswith(".") or folded.startswith("."):
         return "it is a hidden file, which shells and tools read as configuration"
     if folded in _PROJECT_FILE_NAMES:
         return "build tools and project loaders read a file of that name"
-    if Path(folded).suffix in _ACTED_ON_EXTENSIONS:
+    dot = folded.rfind(".")
+    if dot > 0 and folded[dot:] in _ACTED_ON_EXTENSIONS:
         return "programs run or load a file with that extension from the folder"
     stem = folded.split(".", 1)[0].rstrip(" ")
     if stem in _WINDOWS_DEVICE_NAMES or _is_windows_port(stem):

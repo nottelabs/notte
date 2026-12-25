@@ -21,6 +21,8 @@ const PROJECT_FILE_NAMES = new Set([
   // Python
   'pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'pipfile', 'tox.ini', 'pytest.ini',
   'noxfile.py',
+  // npm runs node-gyp on a package's binding.gyp at install
+  'binding.gyp',
   // Ruby, PHP
   'gemfile', 'gemfile.lock', 'composer.json',
   // Go, Rust
@@ -49,9 +51,10 @@ const ACTED_ON_EXTENSIONS = new Set([
   // Explorer, Finder and Linux desktops act on these when the folder is shown or
   // the file is opened.
   '.lnk', '.url', '.scf', '.library-ms', '.searchconnector-ms', '.desktop', '.command', '.terminal',
-  // Python imports source from the working directory under python -m and -c,
-  // shadowing the module of the same name (json.py, conftest.py, sitecustomize.py).
-  '.py', '.pyc', '.pth',
+  // Python imports source and native modules from the working directory under
+  // python -m and -c, shadowing the module of the same name (json.py, json.so,
+  // conftest.py, sitecustomize.py).
+  '.py', '.pyc', '.pth', '.so', '.pyd',
 ]);
 
 /** Names Windows maps to a device whatever their extension, folded. */
@@ -70,7 +73,7 @@ function fold(name: string): string {
 
 /** COM0-9 and LPT0-9 (NFKC has already turned superscript digits into digits). */
 function isWindowsPort(stem: string): boolean {
-  return /^(com|lpt)\p{Nd}$/u.test(stem);
+  return /^(com|lpt)[0-9]$/.test(stem);
 }
 
 /** Why `name`, a single path element the server chose, must not be used, or undefined. */
@@ -78,16 +81,19 @@ export function refusedFilenameReason(name: string): string | undefined {
   if (name.trim() === '' || name === '.' || name === '..') {
     return 'nothing usable is left';
   }
-  if (CONTROL_OR_INVISIBLE.test(name)) {
+  // Each check reads the name as sent and as folded, so a fullwidth dot, slash
+  // or asterisk counts as the character it folds to.
+  const folded = fold(name);
+  const forms = [name, folded];
+  if (forms.some(form => CONTROL_OR_INVISIBLE.test(form))) {
     return 'it holds a control or invisible character';
   }
-  if (WINDOWS_SPECIAL.test(name)) {
+  if (forms.some(form => WINDOWS_SPECIAL.test(form))) {
     return 'it holds a character Windows gives a meaning';
   }
-  if (name.endsWith('.') || name.endsWith(' ')) {
+  if (forms.some(form => form.endsWith('.') || form.endsWith(' '))) {
     return 'it ends with a dot or a space, which Windows removes';
   }
-  const folded = fold(name);
   if (name.startsWith('.') || folded.startsWith('.')) {
     return 'it is a hidden file, which shells and tools read as configuration';
   }
@@ -98,7 +104,7 @@ export function refusedFilenameReason(name: string): string | undefined {
   if (dot > 0 && ACTED_ON_EXTENSIONS.has(folded.slice(dot))) {
     return 'programs run or load a file with that extension from the folder';
   }
-  const stem = folded.split('.', 1)[0].trimEnd();
+  const stem = folded.split('.', 1)[0].replace(/ +$/, '');
   if (WINDOWS_DEVICE_NAMES.has(stem) || isWindowsPort(stem)) {
     return 'Windows reserves it for a device';
   }

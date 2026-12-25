@@ -131,7 +131,8 @@ def _partial_file(destination: Path) -> IO[bytes]:
     return tempfile.NamedTemporaryFile(
         mode="wb",
         dir=destination.parent,
-        prefix=f".{destination.name}.",
+        # Not named after the destination: a long chosen name must still fit.
+        prefix=".notte-download-",
         suffix=".part",
         delete=False,
     )

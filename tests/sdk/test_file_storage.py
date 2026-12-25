@@ -296,9 +296,9 @@ REFUSED_SERVER_NAMES = [
     "Makefile", "makefile", "GNUmakefile", "MAKEFILE", "justfile", "Rakefile", "Gemfile",
     "package.json", "pyproject.toml", "setup.py", "conftest.py", "sitecustomize.py", "go.mod",
     "Cargo.toml", "build.rs", "build.gradle", "gradlew", "pom.xml", "CMakeLists.txt", "flake.nix",
-    "mise.toml", "Taskfile.yml", "desktop.ini", "autorun.inf",
-    # Python source shadows a module of the same name under python -m/-c.
-    "json.py", "requests.py",
+    "mise.toml", "Taskfile.yml", "desktop.ini", "autorun.inf", "binding.gyp",
+    # Python source and native modules shadow a module of the same name under python -m/-c.
+    "json.py", "requests.py", "json.so", "json.pyd",
     # Files Windows runs from the working directory or acts on when the folder is opened.
     "git.exe", "git.bat", "python.cmd", "npm.com", "notte.ps1", "run.vbs", "tool.js",
     "Report.LNK", "page.url", "@x.scf", "dll.dll", "x.command", "x.desktop", "x.library-ms",
@@ -309,6 +309,8 @@ REFUSED_SERVER_NAMES = [
     # Lookalikes a case-insensitive file system or a Unicode-folding lookup treats as a
     # refused name: Kelvin sign K, long s, fullwidth letters and a one-dot leader.
     "Ma\u212aefile", "\u017fetup.py", "\uff2dakefile", "\u2024zshrc",
+    # Fullwidth forms of a trailing dot, an asterisk and a slash before an extension.
+    "Makefile\uff0e", "a\uff0ab.txt", "report\uff0f.exe",
     # Control and invisible characters, and characters Windows gives a meaning.
     "report\x00.txt", "report\n.txt", "report\x1b[31m.txt", "report\x85.txt",
     "report\u202egnp.exe", "report\u200b.txt", "report:stream.txt",
@@ -321,6 +323,8 @@ ACCEPTED_SERVER_NAMES = [
     "report.csv", "export_2026-12-24.json", "rapport-\u00e9t\u00e9.pdf", "\u5831\u544a.xlsx",
     "page.html", "screenshot.png", "Makefile.txt", "notes.md", "makefile-notes.pdf",
     "data.tar.gz", "console.log", "nullable.txt", "con-fig.txt", "COM10.txt", "make file.txt",
+    # Not device names: a non-ASCII digit, and a space Windows keeps.
+    "com\u0663.txt", "nul\u1680.log",
 ]  # fmt: skip
 
 
@@ -362,6 +366,20 @@ def test_download_saves_under_a_name_the_caller_chose(
 
     assert Path(destination) == tmp_path / "Makefile"
     assert Path(destination).read_bytes() == b"all:"
+
+
+def test_download_saves_under_a_long_chosen_name(
+    files_client: FileStorageClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The temporary file is not named after the destination, so a name near the
+    # 255-byte limit still fits.
+    _ = fake(monkeypatch, b"hello")
+    filename = "a" * 246 + ".txt"
+    with patch.object(files_client, "metadata", return_value=file_metadata()):
+        destination = files_client.download("session-id", "file-id", str(tmp_path), filename=filename)
+
+    assert Path(destination) == tmp_path / filename
+    assert [p.name for p in tmp_path.iterdir()] == [filename]
 
 
 def test_get_file_keeps_the_upload_name_in_the_cache(
