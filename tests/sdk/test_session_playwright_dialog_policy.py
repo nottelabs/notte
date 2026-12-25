@@ -20,6 +20,7 @@ def _sdk_headers() -> dict[str, str]:
 
 def _bare_session() -> RemoteSession:
     session = object.__new__(RemoteSession)
+    session.response = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._playwright_browser = None
@@ -63,6 +64,7 @@ def test_sync_page_makes_backend_the_native_dialog_owner(monkeypatch: pytest.Mon
 @pytest.mark.asyncio
 async def test_async_page_makes_backend_the_native_dialog_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     session = object.__new__(AsyncRemoteSession)
+    session.response = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._async_playwright_browser = None

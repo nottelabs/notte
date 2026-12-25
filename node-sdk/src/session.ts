@@ -174,12 +174,22 @@ async function connectOverCdpWithRetry(connect: () => Promise<Browser>): Promise
   return connect();
 }
 
+/**
+ * Whether the API refused a pause or resume and left the session as it was. After any other
+ * failure, a timeout included, the pause or resume may have happened.
+ */
+function leftUnchanged(error: unknown): boolean {
+  if (!(error instanceof NotteAPIError) || error.statusCode >= 500) return false;
+  // These two closed the session.
+  return error.errorClass !== 'SessionPauseExpiredError' && error.errorClass !== 'SessionNotResumableError';
+}
+
 function pausedMessage(sessionId: string): string {
   return `Session ${sessionId} is paused: call resume() to use its browser.`;
 }
 
 /** The error for a page connection that failed because the session closed or is paused; null otherwise. */
-function unavailableSessionError(response: SessionResponse, cause: unknown): Error | null {
+function unavailableSessionError(response: SessionResponse, cause?: unknown): Error | null {
   if (response.status === 'paused') {
     return new Error(pausedMessage(response.session_id), { cause });
   }
@@ -559,7 +569,7 @@ export class Session {
 
     if (this.cookieFile !== undefined) {
       try {
-        if (await this.stillPaused()) {
+        if ((await this.refresh())?.status === 'paused') {
           terminal.warn(`🍪 Cookies not saved to ${this.cookieFile}: the session is paused. Resume it before stopping.`);
         } else if (this.authenticationReady || this.response?.status === 'active') {
           const cookies = await this.getCookies();
@@ -651,9 +661,7 @@ export class Session {
       const response = await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true });
       this.response = response.data;
     } catch (error) {
-      // Below 500 the API refused and the session is as it was. After any other failure, a timeout
-      // included, the pause or resume may have happened.
-      if (!(error instanceof NotteAPIError && error.statusCode < 500)) this.responseStale = true;
+      if (!leftUnchanged(error)) this.responseStale = true;
       // The API already marked the session paused.
       if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
       throw error;
@@ -662,10 +670,17 @@ export class Session {
     await this.closePlaywright();
   }
 
-  /** Whether the session is paused, after reading a stale response again, or a paused one: another client may have resumed it. */
-  private async stillPaused(): Promise<boolean> {
-    if (this.responseStale || this.response?.status === 'paused') await this.status();
-    return this.response?.status === 'paused';
+  /**
+   * The session's response, read again when it may be out of date: it is stale or paused (another
+   * client may have resumed it), or the page lost its connection, which also drops the page.
+   */
+  private async refresh(): Promise<SessionResponse | null> {
+    if (this.playwrightPage && !this.playwrightBrowser?.isConnected()) {
+      this.responseStale = true;
+      await this.closePlaywright();
+    }
+    if (this.isActive && (this.responseStale || this.response?.status === 'paused')) await this.status();
+    return this.response;
   }
 
   private async closePlaywright(): Promise<void> {
@@ -693,13 +708,14 @@ export class Session {
    * console.log(status.status); // 'active'
    */
   async status(): Promise<SessionResponse> {
+    const { response: known, responseStale: wasStale } = this;
     const response = await sessionStatus({
       client: this.client.getClient(),
       path: { session_id: this.lastSessionId() },
       throwOnError: true,
     });
-    // After a stop, the session's record can close later than the stop answered.
-    if (this.isActive) {
+    // Not after a stop, whose record can close later than it answered, nor over a newer response.
+    if (this.isActive && this.response === known && this.responseStale === wasStale) {
       this.response = response.data;
       this.responseStale = false;
     }
@@ -1003,7 +1019,7 @@ export class Session {
     if (!this.response) {
       throw new Error('Session not started');
     }
-    if (await this.stillPaused()) throw new Error(pausedMessage(this.response.session_id));
+    if ((await this.refresh())?.status === 'paused') throw new Error(pausedMessage(this.response.session_id));
     // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.
@@ -1030,10 +1046,11 @@ export class Session {
    * await page.screenshot({ path: 'screenshot.png' });
    */
   async page(): Promise<Page> {
+    const response = await this.refresh();
+    const unavailableSession = response && unavailableSessionError(response);
+    if (unavailableSession) throw unavailableSession;
     if (this.playwrightPage) {
-      if (this.playwrightBrowser?.isConnected()) return this.playwrightPage;
-      this.responseStale = true;
-      await this.closePlaywright();
+      return this.playwrightPage;
     }
     let playwright: typeof import('playwright-core');
     try {

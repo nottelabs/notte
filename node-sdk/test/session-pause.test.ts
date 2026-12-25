@@ -1,7 +1,7 @@
 /** `session.pause()` and `session.resume()`. Mirrors `tests/sdk/test_session_pause.py`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chromium } from 'playwright-core';
-import { NotteAPIError, NotteTimeoutError } from '@/errors';
+import { NotteAPIError, NotteTimeoutError, SessionClosedError } from '@/errors';
 import { Session } from '@/session';
 import {
   sessionCookiesGet,
@@ -114,8 +114,42 @@ describe('session.pause() and session.resume()', () => {
 
   it('reads the session again after a pause that timed out', async () => {
     vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(browser() as never);
+    await session.page();
     await expect(session.pause()).rejects.toThrow('timed out');
-    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+    // Even while Playwright still reports the connection open.
+    await expect(session.page()).rejects.toThrow('call resume()');
+  });
+
+  it('does not replace a newer response with a slow status read', async () => {
+    let answerStatus: (value: never) => void = () => {};
+    vi.mocked(sessionStatus).mockReturnValueOnce(new Promise(resolve => { answerStatus = resolve; }) as never);
+    const read = session.status();
+    await session.pause();
+    await session.resume();
+    answerStatus({ data: sessionResponse({ status: 'paused' }) } as never);
+    await read;
+    expect(await session.cdpUrl()).toBe(SECOND);
+  });
+
+  it('reports a session that closed while its page was open', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    await session.page();
+    connected.isConnected.mockReturnValue(false);
+    vi.mocked(sessionStatus)
+      .mockResolvedValueOnce({ data: sessionResponse({ status: 'timed_out' }) } as never)
+      .mockRejectedValue(new Error('status unavailable'));
+    await expect(session.page()).rejects.toBeInstanceOf(SessionClosedError);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['SessionPauseExpiredError', 'SessionNotResumableError'])('notices that a resume closed the session (%s)', async errorClass => {
+    const response = new Response(null, { status: 409, headers: { 'x-error-class': errorClass } });
+    vi.mocked(sessionResume).mockRejectedValue(new NotteAPIError('sessions/session-123/resume', 409, {}, response));
+    answer(sessionStatus, { status: 'closed' });
+    await expect(session.resume()).rejects.toMatchObject({ errorClass });
+    await expect(session.page()).rejects.toBeInstanceOf(SessionClosedError);
   });
 
   it('uses the CDP URL a status read answers, until the session is stopped', async () => {

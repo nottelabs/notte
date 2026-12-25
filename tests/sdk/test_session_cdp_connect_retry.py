@@ -64,6 +64,7 @@ def no_delay(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 def _sync_session(monkeypatch: pytest.MonkeyPatch, connect: MagicMock) -> RemoteSession:
     session = object.__new__(RemoteSession)
+    session.response = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._playwright_browser = None
@@ -82,6 +83,7 @@ def _sync_session(monkeypatch: pytest.MonkeyPatch, connect: MagicMock) -> Remote
 
 def _async_session(monkeypatch: pytest.MonkeyPatch, connect: AsyncMock) -> AsyncRemoteSession:
     session = object.__new__(AsyncRemoteSession)
+    session.response = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._async_playwright_browser = None

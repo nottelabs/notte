@@ -57,6 +57,7 @@ def _session(
     cls: type[RemoteSession] | type[AsyncRemoteSession], port: int, cdp_url: str | None
 ) -> RemoteSession | AsyncRemoteSession:
     session = object.__new__(cls)
+    session.response = None
     session.request = SimpleNamespace(cdp_url=cdp_url)
     session.client = SimpleNamespace(server_url=f"http://127.0.0.1:{port}", REQUEST_ORIGIN="sdk-python")
     session._playwright_browser = None
