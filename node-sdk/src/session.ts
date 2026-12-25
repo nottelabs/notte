@@ -327,10 +327,11 @@ export class Session {
   private isActive = false;
   private response: SessionResponse | null = null;
   /**
-   * The cached `response` may no longer describe the session: a pause or resume failed without a
-   * refusal, or the page's connection dropped. It is read again before its next use.
+   * Set when the cached `response` may no longer describe the session: a pause or resume failed
+   * without a refusal, or the page's connection dropped. It is read again before its next use.
+   * Each invalidation has its own symbol, so a status read clears only those before it began.
    */
-  private responseStale = false;
+  private stale: symbol | undefined;
   private playwrightBrowser: Browser | null = null;
   private playwrightPage: Page | null = null;
 
@@ -468,7 +469,7 @@ export class Session {
     this.sessionId = sessionData.session_id;
     this.isActive = true;
     this.response = sessionData;
-    this.responseStale = false;
+    this.stale = undefined;
     this.cookiesLoaded = false;
     this.cookieLoadPromise = undefined;
     this.authenticationReady = false;
@@ -657,17 +658,20 @@ export class Session {
   /** Send a pause or resume. Both end the CDP connection of the page, if one is open. */
   private async transition(send: typeof sessionPause | typeof sessionResume): Promise<void> {
     const sessionId = this.requireSessionId();
+    let response: SessionResponse;
     try {
-      const response = await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true });
-      this.response = response.data;
+      response = (await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true })).data;
     } catch (error) {
-      if (!leftUnchanged(error)) this.responseStale = true;
+      if (!leftUnchanged(error)) this.stale = Symbol();
       // The API already marked the session paused.
       if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
       throw error;
     }
-    await this.closePlaywright();
-    this.responseStale = false;
+    // No await between the answer and its state: a later invalidation must not be cleared.
+    const closed = this.closePlaywright();
+    this.response = response;
+    this.stale = undefined;
+    await closed;
   }
 
   /**
@@ -676,14 +680,16 @@ export class Session {
    */
   private async refresh(): Promise<SessionResponse | null> {
     if (this.playwrightPage && !this.playwrightBrowser?.isConnected()) await this.closePlaywright();
-    if (this.isActive && (this.responseStale || this.response?.status === 'paused')) await this.status();
+    if (this.response?.status === 'paused') this.stale ??= Symbol();
+    // Once, unless the session was invalidated again meanwhile.
+    while (this.isActive && this.stale) await this.status();
     return this.response;
   }
 
   /** Close the Playwright connection, if any. One that already ended makes the response stale. */
   private async closePlaywright(): Promise<void> {
     const browser = this.playwrightBrowser;
-    if (this.playwrightPage && !browser?.isConnected()) this.responseStale = true;
+    if (this.playwrightPage && !browser?.isConnected()) this.stale = Symbol();
     this.playwrightBrowser = null;
     this.playwrightPage = null;
     if (browser) {
@@ -707,16 +713,16 @@ export class Session {
    * console.log(status.status); // 'active'
    */
   async status(): Promise<SessionResponse> {
-    const { response: known, responseStale: wasStale } = this;
+    const { response: known, stale } = this;
     const response = await sessionStatus({
       client: this.client.getClient(),
       path: { session_id: this.lastSessionId() },
       throwOnError: true,
     });
     // Not after a stop, whose record can close later than it answered, nor over a newer response.
-    if (this.isActive && this.response === known && this.responseStale === wasStale) {
+    if (this.isActive && this.response === known && this.stale === stale) {
       this.response = response.data;
-      this.responseStale = false;
+      this.stale = undefined;
     }
     return response.data;
   }

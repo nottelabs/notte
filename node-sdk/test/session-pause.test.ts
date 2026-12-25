@@ -152,6 +152,17 @@ describe('session.pause() and session.resume()', () => {
     await expect(session.page()).rejects.toBeInstanceOf(SessionClosedError);
   });
 
+  it('keeps the page after a pause that timed out and did not happen', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const page = await session.page();
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    answer(sessionStatus, { status: 'active' });
+    await expect(session.pause()).rejects.toThrow('timed out');
+    expect(await session.page()).toBe(page);
+    expect(connected.close).not.toHaveBeenCalled();
+  });
+
   it('uses the CDP URL a status read answers, until the session is stopped', async () => {
     answer(sessionStatus, { cdp_url: SECOND });
     await session.status();
@@ -176,6 +187,28 @@ describe('session.pause() and session.resume()', () => {
     await session.stop();
     expect(sessionCookiesGet).not.toHaveBeenCalled();
     expect(sessionStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a status read begun before a second failed pause vouch for the session', async () => {
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    await expect(session.pause()).rejects.toThrow('timed out');
+    let answerStatus: (value: never) => void = () => {};
+    vi.mocked(sessionStatus).mockReturnValueOnce(new Promise(resolve => { answerStatus = resolve; }) as never);
+    const read = session.status();
+    await expect(session.pause()).rejects.toThrow('timed out');
+    answerStatus({ data: sessionResponse({ cdp_url: FIRST }) } as never);
+    await read;
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it('notices a pause that fails while a resume closes the page', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    await session.page();
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    connected.close.mockImplementation(async () => { await session.pause().catch(() => {}); });
+    await session.resume();
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
   });
 
   it('stops a session paused elsewhere without reading its cookies', async () => {

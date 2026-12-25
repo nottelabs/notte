@@ -14,6 +14,7 @@ def bare_session(asynchronous=False):
     session = object.__new__(AsyncRemoteSession if asynchronous else RemoteSession)
     session._attached_id = None
     session.response = None
+    session._async_playwright_browser = session._async_playwright_page = None
     session.request = SimpleNamespace(
         auth_ids=["connection"],
         wait_for_authentication=True,
