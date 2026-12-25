@@ -5,9 +5,8 @@ message, keyword arguments such as `exc_info=` included. A message built at run 
 f-string, a concatenation, a variable) then gets formatted a second time, and a `{` in the
 text it quotes (a page attribute, a URL, an exception) makes the logger itself raise.
 
-The rule: a message built at run time is passed alone; outside text goes in an argument of a
-constant template (`logger.error("... {}", text)`), and a traceback is attached with
-`logger.opt(exception=...)`. Loguru has no `exc_info` parameter.
+The rule: a message built at run time is passed alone, and outside text goes in an argument of a
+constant template (`logger.error("... {}", text)`). Loguru has no `exc_info` parameter.
 """
 
 import ast
@@ -20,11 +19,34 @@ LOGGER_MODULES = {"loguru", "notte_core.logging"}
 
 
 def _loguru_names(tree: ast.Module) -> set[str]:
-    """Names a module binds to a loguru logger: `from loguru import logger` or notte's wrapper."""
+    """Names a module binds to a loguru logger.
+
+    Imports (`from loguru import logger`, notte's wrapper and `get_logger`, `import loguru`), and
+    names assigned from one of them (`log = get_logger()`, `log = logger.bind(...)`).
+    """
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module in LOGGER_MODULES:
             names.update(alias.asname or alias.name for alias in node.names if alias.name in {"logger", "get_logger"})
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in LOGGER_MODULES:
+                    names.add(alias.asname or alias.name.split(".")[0])
+    assignments = [
+        (node.targets if isinstance(node, ast.Assign) else [node.target], node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+    ]
+    changed = True
+    while changed:
+        changed = False
+        for targets, value in assignments:
+            if not isinstance(value, (ast.Call, ast.Attribute)) or _root_name(value) not in names:
+                continue
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id not in names:
+                    names.add(target.id)
+                    changed = True
     return names
 
 
@@ -54,7 +76,7 @@ def _violations(path: Path, root: Path = ROOT) -> list[str]:
             continue
         where = f"{path.relative_to(root)}:{node.lineno}"
         if any(keyword.arg == "exc_info" for keyword in node.keywords):
-            found.append(f"{where}: loguru has no exc_info; use logger.opt(exception=...)")
+            found.append(f"{where}: loguru has no exc_info parameter, so it is a format argument")
         message_index = 1 if node.func.attr == "log" else 0
         if len(node.args) <= message_index:
             continue
@@ -89,3 +111,23 @@ def test_the_check_catches_each_form(tmp_path: Path) -> None:
     )
     lines = sorted({int(line.split(":")[1]) for line in _violations(sample, root=tmp_path)})
     assert lines == [3, 4, 5]
+
+
+def test_the_check_follows_module_imports_and_assigned_loggers(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    _ = sample.write_text(
+        "import loguru\n"
+        "import notte_core.logging as notte_logging\n"
+        "from notte_core.logging import get_logger\n"
+        "log = get_logger()\n"
+        "bound = log.bind(step=1)\n"
+        "def f(text):\n"
+        "    loguru.logger.error(f'{text}', a=1)\n"  # 7
+        "    notte_logging.logger.info(text, 1)\n"  # 8
+        "    log.error(f'{text}', a=1)\n"  # 9
+        "    bound.warning(text, exc_info=True)\n"  # 10
+        "    log.info(f'fine: {text}')\n"
+        "    print('{}'.format(text), 1)\n"
+    )
+    lines = sorted({int(line.split(":")[1]) for line in _violations(sample, root=tmp_path)})
+    assert lines == [7, 8, 9, 10]

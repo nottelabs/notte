@@ -62,8 +62,8 @@ async def test_unexpected_error_text_is_logged_as_text(
     assert text in raised.value.dev_message
     logged = "\n".join(captured)
     assert f"No tag_name found for element with attributes: {text}" in logged
-    # The traceback is attached only in verbose mode.
-    assert ("Traceback" in logged) is verbose
+    # No traceback in either mode: loguru would print frame variables, such as an action's secrets.
+    assert "Traceback" not in logged
 
 
 PAGE = b"<html><body><p>not a file</p></body></html>"
