@@ -85,7 +85,6 @@ CARD_INPUTS: list[tuple[type[CredentialField], str]] = [
     (CardHolderField, '<input name="cardHolderName">'),
     (CardHolderField, '<input id="cc-name">'),
     (CardHolderField, '<input placeholder="Name on card">'),
-    (CardHolderField, '<input autocomplete="cc-given-name">'),
     (CardCVVField, '<input name="cvv">'),
     (CardCVVField, '<input name="CVV">'),
     (CardCVVField, '<input id="cvc2">'),
@@ -98,7 +97,11 @@ CARD_INPUTS: list[tuple[type[CredentialField], str]] = [
     (CardFullExpirationField, '<input name="card_expiry">'),
     (CardFullExpirationField, '<input id="cardExpirationDate">'),
     (CardFullExpirationField, '<input name="f2" aria-label="Card expiration date (MM/YY)">'),
-    (CardFullExpirationField, '<input autocomplete="cc-exp-month">'),
+    (CardFullExpirationField, '<input name="card-mm-yy" placeholder="MM/YY">'),
+    (CardFullExpirationField, '<input name="card-mm-yyyy">'),
+    (CardFullExpirationField, '<input name="ccmmyy">'),
+    (CardFullExpirationField, '<input name="f3" aria-label="Card expiry (month/year)">'),
+    (CardHolderField, '<input name="full_name" autocomplete="section-card cc-name">'),
 ]
 
 
@@ -157,6 +160,16 @@ NON_CARD_INPUTS: list[tuple[type[CredentialField], str]] = [
     (CardFullExpirationField, '<input name="passport_expiry">'),
     (CardFullExpirationField, '<input name="id_card_expiration">'),
     (CardFullExpirationField, '<input name="expiry" class="card-exp">'),
+    (CardFullExpirationField, '<input autocomplete="cc-exp-month">'),
+    (CardFullExpirationField, '<input name="cc-exp-month">'),
+    (CardFullExpirationField, '<input name="card_exp_year">'),
+    (CardFullExpirationField, '<input name="card-mm">'),
+    (CardFullExpirationField, '<input id="cc-yy">'),
+    (CardHolderField, '<input autocomplete="cc-given-name">'),
+    (CardHolderField, '<input name="card_first_name">'),
+    (CardHolderField, '<input name="cardholder-last-name">'),
+    (CardHolderField, '<input name="full_name" autocomplete="section-card name">'),
+    (CardNumberField, '<input name="phone" autocomplete="section-cc tel">'),
 ]
 
 

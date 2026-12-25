@@ -301,9 +301,9 @@ class PasswordField(CredentialField, frozen=True):
         return attrs.type == "password"
 
 
-# The attributes that say which field an element is: what the browser autofills it with, what the page submits it as
-# and what it shows the user. Not its classes, data attributes, current value or the markup inside it.
-_IDENTIFYING_ATTRIBUTES = ("autocomplete", "name", "id", "aria-label", "placeholder")
+# The attributes that say which field an element is, besides its `autocomplete` token: what the page submits it as and
+# what it shows the user. Not its classes, data attributes, current value or the markup inside it.
+_IDENTIFYING_ATTRIBUTES = ("name", "id", "aria-label", "placeholder")
 # An element's opening tag in its `outerHTML` (quoted attribute values may hold `>`)
 _OPENING_TAG_REGEX = re.compile(r"""\s*<[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*>""")
 _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
@@ -314,8 +314,22 @@ _HOLDER_WORDS = frozenset({"name", "holder"})
 _NUMBER_WORDS = frozenset({"number", "num", "no", "nr"})
 _CVV_WORDS = frozenset({"cvv", "cvc", "csc", "cvv2", "cvc2", "cvn", "code", "security", "verification"})
 _EXPIRATION_WORDS = frozenset({"exp", "expiry", "expiration", "expire", "expires"})
-# What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`)
-_COMPOUND_PARTS = _CARD_WORDS | _HOLDER_WORDS | _NUMBER_WORDS | _CVV_WORDS | _EXPIRATION_WORDS | {"on", "date"}
+# The words of a field that holds only part of the holder name (`card_first_name`)
+_PARTIAL_NAME_WORDS = frozenset({"first", "given", "middle", "last", "family", "surname"})
+_MONTH_WORDS = frozenset({"month", "mm"})
+_YEAR_WORDS = frozenset({"year", "yy", "yyyy"})
+# What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`, `ccmmyy`)
+_COMPOUND_PARTS = (
+    _CARD_WORDS
+    | _HOLDER_WORDS
+    | _NUMBER_WORDS
+    | _CVV_WORDS
+    | _EXPIRATION_WORDS
+    | _PARTIAL_NAME_WORDS
+    | _MONTH_WORDS
+    | _YEAR_WORDS
+    | {"on", "date"}
+)
 _LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
 # Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card
 _OTHER_CARD_WORDS = frozenset(
@@ -359,17 +373,15 @@ class _OpeningTagAttributes(HTMLParser):
                 _ = self.attributes.setdefault(name, value or "")
 
 
-def _identifying_values(attrs: LocatorAttributes) -> list[str]:
-    """The values of the element's own identifying attributes (`_IDENTIFYING_ATTRIBUTES`), each on its own."""
-    values = [attrs.autocomplete] if attrs.autocomplete else []
+def _opening_tag_attributes(attrs: LocatorAttributes) -> dict[str, str]:
+    """The attributes of the element's own opening tag in its `outerHTML`."""
     opening_tag = _OPENING_TAG_REGEX.match(attrs.outerHTML or "")
-    if opening_tag is not None:
-        parser = _OpeningTagAttributes()
-        parser.feed(opening_tag.group(0))
-        parser.close()
-        found = parser.attributes or {}
-        values += [found[name] for name in _IDENTIFYING_ATTRIBUTES if found.get(name)]
-    return values
+    if opening_tag is None:
+        return {}
+    parser = _OpeningTagAttributes()
+    parser.feed(opening_tag.group(0))
+    parser.close()
+    return parser.attributes or {}
 
 
 def _split_compound(word: str) -> list[str]:
@@ -413,16 +425,28 @@ class CardCredentialField(CredentialField, ABC, frozen=True):
     field_words: ClassVar[frozenset[str]]
     # words that name this field on their own
     standalone_words: ClassVar[frozenset[str]] = frozenset()
+    # words that name a field holding only part of this one's value (`card_first_name`)
+    partial_words: ClassVar[frozenset[str]] = frozenset()
+
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.partial_words)
+
+    def names_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.standalone_words or (words & _CARD_WORDS and words & self.field_words))
 
     @override
     def validate_element(self, attrs: LocatorAttributes) -> bool:
-        if self.field_autocomplete in (attrs.autocomplete or "").casefold().split():
+        found = _opening_tag_attributes(attrs)
+        # An `autocomplete` value names the field by its exact token only: its other tokens are a section name or
+        # another field's (`section-card name`, `cc-given-name`), whatever words they hold.
+        autocomplete = f"{attrs.autocomplete or ''} {found.get('autocomplete', '')}".casefold().split()
+        if self.field_autocomplete in autocomplete:
             return True
-        for value in _identifying_values(attrs):
-            words = _field_words(value)
-            if words & _OTHER_CARD_WORDS:
+        for name in _IDENTIFYING_ATTRIBUTES:
+            words = _field_words(found.get(name, ""))
+            if words & _OTHER_CARD_WORDS or self.names_part_of_field(words):
                 continue
-            if words & self.standalone_words or (words & _CARD_WORDS and words & self.field_words):
+            if self.names_field(words):
                 return True
         return False
 
@@ -432,6 +456,7 @@ class CardHolderField(CardCredentialField, frozen=True):
     placeholder_value: ClassVar[str] = "John Doe"
     field_autocomplete: ClassVar[str] = "cc-name"
     field_words: ClassVar[frozenset[str]] = _HOLDER_WORDS
+    partial_words: ClassVar[frozenset[str]] = _PARTIAL_NAME_WORDS
 
 
 class CardNumberField(CardCredentialField, frozen=True):
@@ -457,6 +482,17 @@ class CardFullExpirationField(CardCredentialField, frozen=True):
     placeholder_value: ClassVar[str] = "[CardExpirationPlaceholder]"
     field_autocomplete: ClassVar[str] = "cc-exp"
     field_words: ClassVar[frozenset[str]] = _EXPIRATION_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        # a month field or a year field, not both (`card_exp_month`, `cc-yy`)
+        return bool(words & _MONTH_WORDS) != bool(words & _YEAR_WORDS)
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        # `card-mm-yy`, `card-mm-yyyy`: the month and the year make a full expiration
+        full_date = bool(words & _MONTH_WORDS and words & _YEAR_WORDS)
+        return super().names_field(words) or bool(words & _CARD_WORDS and full_date)
 
 
 # Placeholders that are also ordinary text: filled as typed into an element that
