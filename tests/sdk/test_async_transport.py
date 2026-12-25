@@ -26,6 +26,7 @@ import httpx
 import pytest
 import requests
 from notte_sdk import AsyncNotteClient, NotteClient
+from notte_sdk._generated import operations as api_operations
 from notte_sdk._transport import (
     AsyncSharedHttpClient,
     SharedHttpClient,
@@ -178,6 +179,7 @@ class Result:
     requests: list[tuple[str, str, bytes, Any]]
     outcome: tuple[Any, ...]
     sleeps: list[float] = field(default_factory=list)
+    error_class: str | None = None
 
 
 def summary(request: httpx.Request) -> tuple[str, str, bytes, Any]:
@@ -202,6 +204,10 @@ def failure_of(error: Exception) -> tuple[Any, ...]:
     return ("error", type(error), str(error))
 
 
+def class_of(error: Exception) -> str | None:
+    return error.error_class if isinstance(error, NotteAPIError) else None
+
+
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
@@ -222,11 +228,12 @@ def run_sync(
         use_clock(context, clock)
         random.seed(0)  # the same backoff jitter for both clients
         api = BaseClient(SimpleNamespace(max_retries=max_retries), None, server_url=SERVER, api_key=KEY)
+        error_class = None
         try:
             outcome = outcome_of(run(api))
         except Exception as error:
-            outcome = failure_of(error)
-    return Result([summary(request) for request in seen], outcome, clock.sleeps)
+            outcome, error_class = failure_of(error), class_of(error)
+    return Result([summary(request) for request in seen], outcome, clock.sleeps, error_class)
 
 
 async def run_async(
@@ -246,12 +253,13 @@ async def run_async(
         use_clock(context, clock)
         random.seed(0)  # the same backoff jitter for both clients
         api = AsyncBaseClient(SimpleNamespace(max_retries=max_retries), None, server_url=SERVER, api_key=KEY)
+        error_class = None
         try:
             outcome = outcome_of(await run(api))
         except Exception as error:
-            outcome = failure_of(error)
+            outcome, error_class = failure_of(error), class_of(error)
     await client.aclose()
-    return Result([summary(request) for request in seen], outcome, clock.sleeps)
+    return Result([summary(request) for request in seen], outcome, clock.sleeps, error_class)
 
 
 async def same(
@@ -349,6 +357,23 @@ async def test_worker_timeout_529_retries(
         max_retries=max_retries,
     )
     assert len(result.requests) == (3 if retried and max_retries else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error_class,sent", [("SessionPauseUnconfirmedError", 1), ("SessionPauseUnavailableError", 3)])
+async def test_an_unconfirmed_pause_is_sent_once(monkeypatch: pytest.MonkeyPatch, error_class: str, sent: int) -> None:
+    """The API already marked the session paused, so a second pause would only be refused. Other 503s did nothing."""
+
+    def failed() -> httpx.Response:
+        return httpx.Response(503, json={"message": "failed"}, headers={"X-Error-Class": error_class})
+
+    result = await same(
+        monkeypatch, sequence(failed), lambda api: api._request(api_operations.session_pause("s-1")), max_retries=2
+    )
+    assert [(request[0], request[1]) for request in result.requests] == [
+        ("POST", f"{SERVER}/sessions/s-1/pause")
+    ] * sent
+    assert (result.outcome[1], result.error_class) == (NotteAPIError, error_class)
 
 
 @pytest.mark.asyncio

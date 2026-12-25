@@ -38,7 +38,8 @@ def _session(*, response_cdp: str | None = None, debug_cdp: str = "") -> RemoteS
     session = object.__new__(RemoteSession)
     session.client = _client()  # pyright: ignore [reportAttributeAccessIssue]
     session.request = SessionStartRequest.model_construct()
-    session.response = SessionResponse.model_construct(cdp_url=response_cdp)
+    session.response = SessionResponse.model_construct(status="active", cdp_url=response_cdp)
+    session._playwright_browser = session._playwright_page = None
     session.debug_info = lambda: SimpleNamespace(ws=SimpleNamespace(cdp=debug_cdp))  # pyright: ignore [reportAttributeAccessIssue]
     return session
 

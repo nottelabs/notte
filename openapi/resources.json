@@ -578,7 +578,9 @@
     "telemetry": "cloud.session.offset"
   },
   "session_pause": {
-    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+    "method": "pause",
+    "resource": "sessions",
+    "telemetry": "cloud.session.pause"
   },
   "session_profile_preview": {
     "method": "profilePreview",
@@ -596,7 +598,9 @@
     "telemetry": "cloud.session.replay"
   },
   "session_resume": {
-    "exclude": "Data API is available through generated low-level operations; no high-level resource wrapper."
+    "method": "resume",
+    "resource": "sessions",
+    "telemetry": "cloud.session.resume"
   },
   "session_start": {
     "method": "start",

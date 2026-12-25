@@ -544,6 +544,11 @@ class SessionsOperations(BaseClient):
         "Session Offset (`GET /sessions/{session_id}/offset`)."
         return self.request(api.session_offset(session_id))
 
+    @track_usage("cloud.session.pause")
+    def pause(self, session_id: str) -> core.SessionResponse:
+        "Session Pause (`POST /sessions/{session_id}/pause`)."
+        return self.request(api.session_pause(session_id))
+
     def profile_preview(
         self, session_id: str, **data: Unpack[SessionProfilePreviewParametersQueryDict]
     ) -> nested_models.SessionProfilePreviewResponse:
@@ -563,6 +568,11 @@ class SessionsOperations(BaseClient):
     def replay(self, session_id: str) -> core.ReplayResponse:
         "Session Replay (`GET /sessions/{session_id}/replay`).\n\nGet presigned URLs for session replay (HLS playlist with signed segment URLs).\n\nThis endpoint:\n1. Verifies session ownership\n2. Fetches the HLS playlist from S3\n3. Rewrites segment URLs to presigned S3 URLs\n4. Returns the modified playlist and MP4 URL if available\n\nThe returned playlist_content can be used directly with any HLS player.\nAll segment URLs in the playlist are presigned and valid for 1 hour.\n\nReturns:\n    ReplayResponse with playlist content and optional MP4 URL\n\nMissing replays include `replay_status` and `retryable` in the error body:\n`unavailable` (410) confirms capture ended without frames; `failed` (404)\nreports a recorded upload/transcoding failure; `processing` (404)\npermits bounded polling; `waiting_for_session` (404) requires session close;\n`unknown` (404) means processing cannot be confirmed and permits manual retry."
         return self.request(api.session_replay(session_id))
+
+    @track_usage("cloud.session.resume")
+    def resume(self, session_id: str) -> core.SessionResponse:
+        "Session Resume (`POST /sessions/{session_id}/resume`)."
+        return self.request(api.session_resume(session_id))
 
     @track_usage("cloud.session.start")
     def start(self, **data: Unpack[SessionStartRequestDict]) -> core.SessionResponse:
@@ -767,6 +777,11 @@ class AsyncSessionsOperations(AsyncBaseClient):
         "Session Offset (`GET /sessions/{session_id}/offset`)."
         return await self.request(api.session_offset(session_id))
 
+    @track_usage("cloud.session.pause")
+    async def pause(self, session_id: str) -> core.SessionResponse:
+        "Session Pause (`POST /sessions/{session_id}/pause`)."
+        return await self.request(api.session_pause(session_id))
+
     async def profile_preview(
         self, session_id: str, **data: Unpack[SessionProfilePreviewParametersQueryDict]
     ) -> nested_models.SessionProfilePreviewResponse:
@@ -786,6 +801,11 @@ class AsyncSessionsOperations(AsyncBaseClient):
     async def replay(self, session_id: str) -> core.ReplayResponse:
         "Session Replay (`GET /sessions/{session_id}/replay`).\n\nGet presigned URLs for session replay (HLS playlist with signed segment URLs).\n\nThis endpoint:\n1. Verifies session ownership\n2. Fetches the HLS playlist from S3\n3. Rewrites segment URLs to presigned S3 URLs\n4. Returns the modified playlist and MP4 URL if available\n\nThe returned playlist_content can be used directly with any HLS player.\nAll segment URLs in the playlist are presigned and valid for 1 hour.\n\nReturns:\n    ReplayResponse with playlist content and optional MP4 URL\n\nMissing replays include `replay_status` and `retryable` in the error body:\n`unavailable` (410) confirms capture ended without frames; `failed` (404)\nreports a recorded upload/transcoding failure; `processing` (404)\npermits bounded polling; `waiting_for_session` (404) requires session close;\n`unknown` (404) means processing cannot be confirmed and permits manual retry."
         return await self.request(api.session_replay(session_id))
+
+    @track_usage("cloud.session.resume")
+    async def resume(self, session_id: str) -> core.SessionResponse:
+        "Session Resume (`POST /sessions/{session_id}/resume`)."
+        return await self.request(api.session_resume(session_id))
 
     @track_usage("cloud.session.start")
     async def start(self, **data: Unpack[SessionStartRequestDict]) -> core.SessionResponse:

@@ -85,4 +85,13 @@ apiMessage: string | undefined
 
 The API's own error message, when it sent one.
 
+### errorClass
+
+```typescript
+errorClass: string | undefined
+```
+
+The kind of error, when the API named one (its `X-Error-Class` header), for example
+`SessionNotPausableError`. Compare it rather than the message.
+
 </Accordion>

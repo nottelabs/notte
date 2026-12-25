@@ -503,6 +503,17 @@ def session_offset(
     )
 
 
+def session_pause(
+    session_id: str,
+) -> NotteEndpoint[core.SessionResponse]:
+    """Session Pause (`POST /sessions/{session_id}/pause`)."""
+    return NotteEndpoint(
+        method="POST",
+        path=f"/sessions/{_segment(session_id)}/pause",
+        response=core.SessionResponse,
+    )
+
+
 def session_profile_preview(
     session_id: str,
     *,
@@ -538,6 +549,17 @@ def session_replay(
         method="GET",
         path=f"/sessions/{_segment(session_id)}/replay",
         response=core.ReplayResponse,
+    )
+
+
+def session_resume(
+    session_id: str,
+) -> NotteEndpoint[core.SessionResponse]:
+    """Session Resume (`POST /sessions/{session_id}/resume`)."""
+    return NotteEndpoint(
+        method="POST",
+        path=f"/sessions/{_segment(session_id)}/resume",
+        response=core.SessionResponse,
     )
 
 

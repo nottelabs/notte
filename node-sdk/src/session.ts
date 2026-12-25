@@ -30,8 +30,10 @@ import {
   sessionCookiesGet,
   sessionCookiesSet,
   sessionDebugInfo,
+  sessionPause,
   sessionProfileSave,
   sessionReplay,
+  sessionResume,
   sessionStart,
   sessionAuthReadiness,
   sessionStatus,
@@ -63,6 +65,7 @@ import {
   backoffDelayMs,
   isRetryableNetworkError,
   isRetryableStatus,
+  PAUSE_UNCONFIRMED_ERROR_CLASS,
   retryDelayMs,
   WORKER_TIMEOUT_ERROR_CLASS,
 } from '@/retry';
@@ -171,8 +174,25 @@ async function connectOverCdpWithRetry(connect: () => Promise<Browser>): Promise
   return connect();
 }
 
-/** The error for a page connection that failed because the session closed; null otherwise. */
-function closedSessionError(response: SessionResponse, cause: unknown): SessionClosedError | null {
+/**
+ * Whether the API refused a pause or resume and left the session as it was. After any other
+ * failure, a timeout included, the pause or resume may have happened.
+ */
+function leftUnchanged(error: unknown): boolean {
+  if (!(error instanceof NotteAPIError) || error.statusCode >= 500) return false;
+  // These two closed the session.
+  return error.errorClass !== 'SessionPauseExpiredError' && error.errorClass !== 'SessionNotResumableError';
+}
+
+function pausedMessage(sessionId: string): string {
+  return `Session ${sessionId} is paused: call resume() to use its browser.`;
+}
+
+/** The error for a page connection that failed because the session closed or is paused; null otherwise. */
+function unavailableSessionError(response: SessionResponse, cause: unknown): Error | null {
+  if (response.status === 'paused') {
+    return new Error(pausedMessage(response.session_id), { cause });
+  }
   if (response.status !== 'closed' && response.status !== 'error' && response.status !== 'timed_out') {
     return null;
   }
@@ -306,6 +326,13 @@ export class Session {
   private sessionId: string | null = null;
   private isActive = false;
   private response: SessionResponse | null = null;
+  /**
+   * The cached `response` may be out of date: a pause or resume failed without a refusal, or the
+   * page's connection dropped. `latestResponse()` then reads the session, until one succeeds.
+   */
+  private responseStale = false;
+  /** How many pauses and resumes were sent: only the latest keeps its answer and closes the page. */
+  private transitions = 0;
   private playwrightBrowser: Browser | null = null;
   private playwrightPage: Page | null = null;
 
@@ -443,6 +470,7 @@ export class Session {
     this.sessionId = sessionData.session_id;
     this.isActive = true;
     this.response = sessionData;
+    this.responseStale = false;
     this.cookiesLoaded = false;
     this.cookieLoadPromise = undefined;
     this.authenticationReady = false;
@@ -541,7 +569,7 @@ export class Session {
     const sessionId = this.sessionId;
     await this.closePlaywright();
 
-    if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active')) {
+    if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active' || this.response?.status === 'paused')) {
       try {
         const cookies = await this.getCookies();
         await createOrAppendCookiesToFile(this.cookieFile, cookies);
@@ -571,6 +599,105 @@ export class Session {
     }
     this.isActive = false;
     this.sessionId = null;
+  }
+
+  /**
+   * Pause the session: its browser stops where it is, and `resume()` continues
+   * from there.
+   *
+   * Open tabs, page state, cookies and logins are kept. Paused time is not
+   * billed and does not count toward the session's timeouts, but a session
+   * lives at most 24 hours from its start, paused time included. Page actions
+   * and `page()` do not work until `resume()`, and Playwright pages opened
+   * before the pause are disconnected. `use()` stops a paused session too when
+   * its callback ends.
+   *
+   * Not every session can pause: `(await session.status()).pausable` tells
+   * whether this one can.
+   *
+   * Throws a `NotteAPIError` when the pause is refused, which changes
+   * nothing: `statusCode` 409 with `errorClass` `SessionNotPausableError` when
+   * this session cannot pause, 429 at the plan's limit of paused sessions. With
+   * `statusCode` 503 and `errorClass` `SessionPauseUnconfirmedError` the pause
+   * could not be confirmed: call `resume()` to continue, or `stop()`.
+   *
+   * @example
+   * if ((await session.status()).pausable) {
+   *   await session.pause();
+   *   // ... wait for a person or another system ...
+   *   await session.resume();
+   * }
+   */
+  async pause(): Promise<void> {
+    await this.transition(sessionPause);
+  }
+
+  /**
+   * Resume a paused session where it was, with the same session ID.
+   *
+   * The CDP URL changes: call `page()` again, and read `cdpUrl()` again for
+   * your own CDP client. A resumed session counts toward your concurrent
+   * sessions, like a started one.
+   *
+   * Throws a `NotteAPIError` with `statusCode` 409 when the session is not
+   * paused, or could no longer be resumed and was closed (`errorClass`
+   * `SessionPauseExpiredError` or `SessionNotResumableError`), and 429 at the
+   * limit of concurrent sessions, which leaves it paused.
+   *
+   * @example
+   * await session.resume();
+   * const page = await session.page();
+   */
+  async resume(): Promise<void> {
+    await this.transition(sessionResume);
+  }
+
+  /**
+   * Send a pause or resume. Both end the CDP connection of the page, if one is open.
+   * When the session was stopped or replaced meanwhile, the answer changes nothing here.
+   */
+  private async transition(send: typeof sessionPause | typeof sessionResume): Promise<void> {
+    const sessionId = this.requireSessionId();
+    const transition = ++this.transitions;
+    const isCurrent = () => this.isActive && this.sessionId === sessionId;
+    let response: SessionResponse;
+    try {
+      response = (await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true })).data;
+    } catch (error) {
+      if (isCurrent() && !leftUnchanged(error)) {
+        this.responseStale = true;
+        // The API already marked the session paused.
+        const unconfirmed = error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS;
+        if (unconfirmed && transition === this.transitions) await this.closePlaywright();
+      }
+      throw error;
+    }
+    if (!isCurrent()) return;
+    if (transition !== this.transitions) {
+      // Which of the two the API did last is not known here.
+      this.responseStale = true;
+      return;
+    }
+    this.response = response;
+    this.responseStale = false;
+    await this.closePlaywright();
+  }
+
+  /**
+   * The session's response, or its status when that response may be out of date: it is stale, or
+   * paused (another client may have resumed it). What is read is not kept: a slow read cannot then
+   * replace a newer response.
+   */
+  private async latestResponse(): Promise<SessionResponse | null> {
+    await this.dropDisconnectedPage();
+    return this.responseStale || this.response?.status === 'paused' ? this.status() : this.response;
+  }
+
+  /** Forget the cached page if its CDP connection ended. This sends no API request. */
+  private async dropDisconnectedPage(): Promise<void> {
+    if (!this.playwrightBrowser || this.playwrightBrowser.isConnected()) return;
+    this.responseStale = true;
+    await this.closePlaywright();
   }
 
   private async closePlaywright(): Promise<void> {
@@ -891,7 +1018,8 @@ export class Session {
    * Get the Chrome DevTools Protocol WebSocket URL for the session.
    *
    * The URL, from the start response or the debug info, carries the database
-   * preview branch when one is configured.
+   * preview branch when one is configured. If another client paused and
+   * resumed the session, `(await session.status()).cdp_url` is its new URL.
    *
    * @returns The CDP WebSocket URL for connecting a browser automation client.
    * @throws Error if no session ID or CDP URL is available.
@@ -899,14 +1027,16 @@ export class Session {
    * const browser = await chromium.connectOverCDP(await session.cdpUrl());
    */
   async cdpUrl(): Promise<string> {
-    if (!this.response) {
+    const response = await this.latestResponse();
+    if (!response) {
       throw new Error('Session not started');
     }
+    if (response.status === 'paused') throw new Error(pausedMessage(response.session_id));
     // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.
-    if (this.response.cdp_url) {
-      return this.client.withDbPreview(this.response.cdp_url);
+    if (response.cdp_url) {
+      return this.client.withDbPreview(response.cdp_url);
     }
     const debug = await this.debugInfo();
     return this.client.withDbPreview(debug.ws.cdp);
@@ -914,7 +1044,7 @@ export class Session {
 
   /**
    * Get a Playwright page connected to the session via CDP. The connection is
-   * established lazily on first access, cached, and closed by `stop()`.
+   * established lazily on first access, reused while it is connected, and closed by `stop()`.
    * The SDK never answers native dialogs itself. With `dialog_policy: 'auto'`
    * (the default) the Notte backend answers them; with `dialog_policy: 'client'`
    * register `page.on('dialog', ...)` to accept or dismiss them.
@@ -928,6 +1058,7 @@ export class Session {
    * await page.screenshot({ path: 'screenshot.png' });
    */
   async page(): Promise<Page> {
+    await this.dropDisconnectedPage();
     if (this.playwrightPage) {
       return this.playwrightPage;
     }
@@ -958,14 +1089,14 @@ export class Session {
       this.playwrightPage = page;
       return page;
     } catch (error) {
-      let closed: SessionClosedError | null = null;
+      let unavailable: Error | null = null;
       try {
-        closed = closedSessionError(await this.status(), error);
+        unavailable = unavailableSessionError(await this.status(), error);
       } catch {
         // The status is only read to explain the failure.
       }
-      if (closed) {
-        throw closed;
+      if (unavailable) {
+        throw unavailable;
       }
       throw new Error(`Failed to access the playwright page from CDP: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error,

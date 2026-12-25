@@ -194,6 +194,14 @@ pageScreenshot: /sessions/&#123;session_id&#125;/page/screenshot. Returns the AP
 client.sessions.pageScreenshot(sessionId: PageScreenshotData["path"]["session_id"], query?: PageScreenshotData["query"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<PageScreenshotData["headers"]>, "x-notte-api-key">; }): Promise<unknown>;
 ```
 
+## pause
+
+sessionPause: /sessions/&#123;session_id&#125;/pause. Returns the API response body.
+
+```typescript
+client.sessions.pause(sessionId: SessionPauseData["path"]["session_id"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<SessionPauseData["headers"]>, "x-notte-api-key">; }): Promise<SessionResponse>;
+```
+
 ## profilePreview
 
 sessionProfilePreview: /sessions/&#123;session_id&#125;/profile-preview. Returns the API response body.
@@ -208,6 +216,14 @@ sessionReplay: /sessions/&#123;session_id&#125;/replay. Returns the API response
 
 ```typescript
 client.sessions.replay(sessionId: SessionReplayData["path"]["session_id"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<SessionReplayData["headers"]>, "x-notte-api-key">; }): Promise<ReplayResponse>;
+```
+
+## resume
+
+sessionResume: /sessions/&#123;session_id&#125;/resume. Returns the API response body.
+
+```typescript
+client.sessions.resume(sessionId: SessionResumeData["path"]["session_id"], requestOptions?: ResourceRequestOptions & { headers?: Omit<NonNullable<SessionResumeData["headers"]>, "x-notte-api-key">; }): Promise<SessionResponse>;
 ```
 
 ## saveProfile

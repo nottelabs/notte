@@ -8,6 +8,8 @@ What is retried:
   method is retried. The exception is the gateway's 529 marked
   ``X-Error-Class: WorkerRequestTimeout``: an API worker did not answer in time
   and may already have processed the request, so it is treated like a 504.
+  A 503 marked ``X-Error-Class: SessionPauseUnconfirmedError`` is not retried:
+  the session is already marked paused, so a second pause would be refused.
 - 502 and 504: a gateway lost or timed out on the upstream response, which may
   already have been processed. Only idempotent methods (GET, HEAD, OPTIONS,
   PUT, DELETE) are retried, so a POST such as starting a session or an agent is
@@ -65,6 +67,8 @@ _REFUSED_STATUSES = frozenset({503, 529})
 _GATEWAY_STATUSES = frozenset({502, 504})
 WORKER_TIMEOUT_ERROR_CLASS = "WorkerRequestTimeout"
 """``X-Error-Class`` of the gateway's 529 when an API worker did not answer in time."""
+PAUSE_UNCONFIRMED_ERROR_CLASS = "SessionPauseUnconfirmedError"
+"""``X-Error-Class`` of the 503 for a pause that left the session marked paused."""
 
 
 def is_idempotent_method(method: str) -> bool:
@@ -75,6 +79,8 @@ def is_retryable_status(status: int, method: str, error_class: str | None = None
     """Whether a response with this status (and ``X-Error-Class``) is retried for this method."""
     if status == 529 and error_class == WORKER_TIMEOUT_ERROR_CLASS:
         return is_idempotent_method(method)
+    if status == 503 and error_class == PAUSE_UNCONFIRMED_ERROR_CLASS:
+        return False
     return status in _REFUSED_STATUSES or (status in _GATEWAY_STATUSES and is_idempotent_method(method))
 
 

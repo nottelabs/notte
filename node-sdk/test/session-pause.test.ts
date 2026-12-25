@@ -1,0 +1,237 @@
+/** `session.pause()` and `session.resume()`. Mirrors `tests/sdk/test_session_pause.py`. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chromium } from 'playwright-core';
+import { NotteAPIError, NotteTimeoutError } from '@/errors';
+import { Session } from '@/session';
+import {
+  sessionCookiesGet,
+  sessionPause,
+  sessionResume,
+  sessionStart,
+  sessionStatus,
+  sessionStop,
+} from '@/lib/client/sdk.gen';
+import { mockNotteClient, sessionResponse } from './helpers/session-mocks';
+
+vi.mock('@/lib/client/sdk.gen', () => ({
+  sessionCookiesGet: vi.fn(),
+  sessionPause: vi.fn(),
+  sessionResume: vi.fn(),
+  sessionStart: vi.fn(),
+  sessionStatus: vi.fn(),
+  sessionStop: vi.fn(),
+}));
+
+vi.mock('playwright-core', () => ({ chromium: { connectOverCDP: vi.fn() } }));
+
+const FIRST = 'wss://example.test/first';
+const SECOND = 'wss://example.test/second';
+
+function browser() {
+  const page = {};
+  return {
+    contexts: () => [{ on: vi.fn(), pages: () => [page] }],
+    isConnected: vi.fn(() => true),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function answer(operation: unknown, overrides: Parameters<typeof sessionResponse>[0]) {
+  vi.mocked(operation as typeof sessionStart).mockResolvedValue({ data: sessionResponse(overrides) } as never);
+}
+
+describe('session.pause() and session.resume()', () => {
+  let session: Session;
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    answer(sessionStart, { cdp_url: FIRST });
+    answer(sessionPause, { status: 'paused' });
+    answer(sessionResume, { cdp_url: SECOND });
+    answer(sessionStatus, { status: 'paused' });
+    answer(sessionStop, { status: 'closed' });
+    session = new Session(mockNotteClient());
+    await session.start();
+  });
+
+  it('reconnects to the new CDP URL after a resume', async () => {
+    const [before, after] = [browser(), browser()];
+    vi.mocked(chromium.connectOverCDP).mockResolvedValueOnce(before as never).mockResolvedValueOnce(after as never);
+    const page = await session.page();
+
+    await session.pause();
+    expect(before.close).toHaveBeenCalledTimes(1);
+    expect(session.isSessionActive()).toBe(true);
+    await session.resume();
+
+    expect(await session.page()).not.toBe(page);
+    expect(vi.mocked(chromium.connectOverCDP).mock.calls.map(call => call[0])).toEqual([FIRST, SECOND]);
+    expect(vi.mocked(sessionPause).mock.calls[0]![0].path).toEqual({ session_id: 'session-123' });
+    expect(vi.mocked(sessionResume).mock.calls[0]![0].path).toEqual({ session_id: 'session-123' });
+  });
+
+  it('keeps the page when the pause is refused', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const page = await session.page();
+    const refused = new NotteAPIError('sessions/session-123/pause', 409, {});
+    vi.mocked(sessionPause).mockRejectedValue(refused);
+
+    await expect(session.pause()).rejects.toBe(refused);
+    expect(await session.cdpUrl()).toBe(FIRST);
+    expect(sessionStatus).not.toHaveBeenCalled();
+    expect(connected.close).not.toHaveBeenCalled();
+    expect(await session.page()).toBe(page);
+  });
+
+  it('treats a pause the API could not confirm as paused', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    await session.page();
+    const headers = { 'x-error-class': 'SessionPauseUnconfirmedError' };
+    const error = new NotteAPIError('sessions/session-123/pause', 503, {}, new Response(null, { status: 503, headers }));
+    vi.mocked(sessionPause).mockRejectedValue(error);
+
+    await expect(session.pause()).rejects.toBe(error);
+    expect(connected.close).toHaveBeenCalledTimes(1);
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it('replaces a page disconnected by another client, and keeps a connected one', async () => {
+    const [before, after] = [browser(), browser()];
+    vi.mocked(chromium.connectOverCDP).mockResolvedValueOnce(before as never).mockResolvedValueOnce(after as never);
+    answer(sessionStatus, { cdp_url: SECOND });
+    const page = await session.page();
+    expect(await session.page()).toBe(page);
+    expect(sessionStatus).not.toHaveBeenCalled();
+
+    before.isConnected.mockReturnValue(false);
+    expect(await session.page()).not.toBe(page);
+    expect(vi.mocked(chromium.connectOverCDP).mock.calls.map(call => call[0])).toEqual([FIRST, SECOND]);
+    expect(sessionStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces a disconnected browser that had no open page', async () => {
+    const [empty, after] = [{ ...browser(), contexts: () => [] }, browser()];
+    vi.mocked(chromium.connectOverCDP).mockResolvedValueOnce(empty as never).mockResolvedValueOnce(after as never);
+    answer(sessionStatus, { cdp_url: SECOND });
+    await expect(session.page()).rejects.toThrow('no open page');
+    empty.isConnected.mockReturnValue(false);
+    expect(await session.page()).toBe(after.contexts()[0]!.pages()[0]);
+  });
+
+  it('reads the session again after a pause that timed out', async () => {
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    await expect(session.pause()).rejects.toThrow('timed out');
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it.each(['SessionPauseExpiredError', 'SessionNotResumableError'])('notices that a resume closed the session (%s)', async errorClass => {
+    const response = new Response(null, { status: 409, headers: { 'x-error-class': errorClass } });
+    vi.mocked(sessionResume).mockRejectedValue(new NotteAPIError('sessions/session-123/resume', 409, {}, response));
+    answer(sessionStatus, { status: 'closed' });
+    await expect(session.resume()).rejects.toMatchObject({ errorClass });
+    await session.cdpUrl().catch(() => {});
+    expect(sessionStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the page after a pause that timed out and did not happen', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const page = await session.page();
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    answer(sessionStatus, { status: 'active' });
+    await expect(session.pause()).rejects.toThrow('timed out');
+    expect(await session.page()).toBe(page);
+    expect(connected.close).not.toHaveBeenCalled();
+  });
+
+  it('says to resume a paused session, and uses one resumed elsewhere', async () => {
+    await session.pause();
+    await expect(session.cdpUrl()).rejects.toThrow('Session session-123 is paused: call resume() to use its browser.');
+    answer(sessionStatus, { cdp_url: SECOND });
+    expect(await session.cdpUrl()).toBe(SECOND);
+  });
+
+  it('notices a pause that fails while a resume closes the page', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    await session.page();
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    connected.close.mockImplementation(async () => { await session.pause().catch(() => {}); });
+    await session.resume();
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it.each(['answers', 'times out'])('does not let an older resume replace a newer pause that %s', async outcome => {
+    await session.pause();
+    let settle: () => void = () => {};
+    vi.mocked(sessionResume).mockReturnValue(new Promise(resolve => {
+      settle = () => resolve({ data: sessionResponse({ cdp_url: SECOND }) } as never);
+    }) as never);
+    const older = session.resume();
+    if (outcome === 'times out') vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    await session.pause().catch(() => {});
+    settle();
+    await older;
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it('does not let an older unconfirmed pause close a page opened since', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const headers = { 'x-error-class': 'SessionPauseUnconfirmedError' };
+    vi.mocked(sessionPause).mockImplementation((async () => {
+      await session.resume();
+      await session.page();
+      throw new NotteAPIError('sessions/session-123/pause', 503, {}, new Response(null, { status: 503, headers }));
+    }) as never);
+    await expect(session.pause()).rejects.toMatchObject({ statusCode: 503 });
+    expect(connected.close).not.toHaveBeenCalled();
+  });
+
+  // It does not stop, read, disconnect or answer for the replacement.
+  describe.each(['pause', 'resume'] as const)('a %s superseded by a new session only ends itself', action => {
+    const unconfirmed = new Response(null, { status: 503, headers: { 'x-error-class': 'SessionPauseUnconfirmedError' } });
+    it.each([
+      ['answers', { data: sessionResponse({ cdp_url: SECOND }) }],
+      ['times out', new NotteTimeoutError('timed out')],
+      ['is unconfirmed', new NotteAPIError('sessions/session-123/pause', 503, {}, unconfirmed)],
+    ])('when it %s', async (_name, outcome) => {
+      let settle: () => void = () => {};
+      vi.mocked(action === 'pause' ? sessionPause : sessionResume).mockReturnValue(new Promise((resolve, reject) => {
+        settle = () => (outcome instanceof Error ? reject(outcome) : resolve(outcome as never));
+      }) as never);
+      const superseded = session[action]().catch(() => {});
+      await session.stop();
+      answer(sessionStart, { session_id: 'session-456', cdp_url: FIRST });
+      await session.start();
+      const connected = browser();
+      vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+      const page = await session.page();
+      settle();
+      await superseded;
+      expect([session.getId(), await session.cdpUrl()]).toEqual(['session-456', FIRST]);
+      expect(await session.page()).toBe(page);
+      expect(connected.close).not.toHaveBeenCalled();
+      expect(sessionStop).toHaveBeenCalledTimes(1);
+      expect(sessionStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  it('tries to save the cookies of a paused session it stops: it may have been resumed elsewhere', async () => {
+    session = new Session(mockNotteClient(), { cookie_file: '/nonexistent/cookies.json' });
+    await session.start();
+    await session.pause();
+    await session.stop();
+    expect(sessionCookiesGet).toHaveBeenCalledTimes(1);
+    expect(sessionStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs a started session', async () => {
+    const unstarted = new Session(mockNotteClient());
+    await expect(unstarted.pause()).rejects.toThrow('Session not started');
+    await expect(unstarted.resume()).rejects.toThrow('Session not started');
+  });
+});

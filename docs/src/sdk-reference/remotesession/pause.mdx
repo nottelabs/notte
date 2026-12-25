@@ -1,0 +1,36 @@
+---
+title: "pause"
+description: "Pause the session: its browser stops where it is, and `resume()` continues from there"
+---
+
+
+
+Open tabs, page state, cookies and logins are kept. Paused time is not billed and does not count
+toward the session's timeouts, but a session lives at most 24 hours from its start, paused time
+included. Page actions and `page` do not work until `resume()`, and Playwright pages opened before
+the pause are disconnected. Leaving the `with` block stops a paused session too.
+
+Not every session can pause: `session.status().pausable` tells whether this one can. A refused pause
+raises a `NotteAPIError` and changes nothing: status 409 with `error_class`
+`SessionNotPausableError` when this session cannot pause, 429 at the plan's limit of paused sessions.
+With `error_class` `SessionPauseUnconfirmedError` (status 503) the pause could not be confirmed: call
+`resume()` to continue, or `stop()`.
+
+**Example:**
+```python
+if session.status().pausable:
+    session.pause()
+    # ... wait for a person or another system ...
+    session.resume()
+```
+
+
+
+## Returns
+
+`None`
+
+## Raises
+
+- `ValueError`: If the session hasn't been started yet (no session_id available).
+- `NotteAPIError`: If the API refuses the pause.

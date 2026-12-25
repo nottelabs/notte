@@ -34,6 +34,30 @@ describe('Session Integration Tests', () => {
       expect(session.getId()).toBeNull();
     });
 
+    // Not every session can pause: `pausable` says what to expect.
+    it('should pause and resume a session where it was', async () => {
+      await client.Session({ proxies: false, max_duration_minutes: 5 }).use(async session => {
+        await expect(session.resume()).rejects.toMatchObject({ statusCode: 409, errorClass: 'SessionNotPausedError' });
+        const page = await session.page();
+        await page.setContent('<title>kept</title>');
+        if (!(await session.status()).pausable) {
+          await expect(session.pause()).rejects.toMatchObject({ statusCode: 409, errorClass: 'SessionNotPausableError' });
+          expect(await page.title()).toBe('kept');
+          return;
+        }
+        await session.pause();
+        expect((await session.status()).status).toBe('paused');
+        await expect(session.page()).rejects.toThrow('is paused: call resume()');
+        await session.resume();
+        expect(await (await session.page()).title()).toBe('kept');
+        // By ID, as another client would: the page opened before is replaced.
+        await client.sessions.pause(session.getId()!);
+        await expect(session.page()).rejects.toThrow('is paused: call resume()');
+        await client.sessions.resume(session.getId()!);
+        expect(await (await session.page()).title()).toBe('kept');
+      });
+    });
+
     it('should create session with factory method', async () => {
       const session = client.Session({ proxies: false, headless: true });
 

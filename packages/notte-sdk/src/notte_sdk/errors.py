@@ -1,5 +1,6 @@
 import re
 import time
+from collections.abc import Mapping
 from functools import wraps
 from typing import Any, Callable, ClassVar, Literal, Protocol, TypedDict, TypeVar
 
@@ -226,10 +227,23 @@ class NotteJSONDecodeError(NotteRequestError, requests.JSONDecodeError):  # pyri
         requests.JSONDecodeError.__init__(self, msg, doc, pos)
 
 
+def _error_class(response: APIResponse) -> str | None:
+    """The response's `X-Error-Class` header. `APIResponse` does not require headers."""
+    headers: Mapping[str, str] | None = getattr(response, "headers", None)
+    return headers.get("x-error-class") if isinstance(headers, Mapping) else None
+
+
 class NotteAPIError(NotteBaseError):
+    """The API answered with an error status.
+
+    `status_code` is the HTTP status and `error` the response body. `error_class` names the kind of
+    error when the API sent one, for example `SessionNotPausableError`: compare it rather than the message.
+    """
+
     def __init__(self, path: str, response: APIResponse) -> None:
         self.error: dict[Any, Any] = {}
         self.status_code: int = response.status_code
+        self.error_class: str | None = _error_class(response)
         try:
             self.error = response.json()
         except Exception:

@@ -12,6 +12,7 @@ import {
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_DELAY_MS,
   retryDelayMs,
+  PAUSE_UNCONFIRMED_ERROR_CLASS,
   WORKER_TIMEOUT_ERROR_CLASS,
 } from '@/retry';
 
@@ -199,6 +200,18 @@ describe('NotteClient retries', () => {
     expect(hits).toBe(2);
     hits = 0;
     await expect(search(client())).rejects.toMatchObject({ statusCode: 529 });
+    expect(hits).toBe(1);
+  });
+
+  it('does not repeat a pause the API could not confirm: the session is already marked paused', async () => {
+    handler = (_req, res) => {
+      res.writeHead(503, { 'content-type': 'application/json', 'x-error-class': PAUSE_UNCONFIRMED_ERROR_CLASS });
+      res.end(JSON.stringify({ message: 'The pause of the session could not be confirmed.' }));
+    };
+    await expect(client().sessions.pause('s-1')).rejects.toMatchObject({
+      statusCode: 503,
+      errorClass: PAUSE_UNCONFIRMED_ERROR_CLASS,
+    });
     expect(hits).toBe(1);
   });
 

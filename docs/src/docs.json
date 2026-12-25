@@ -721,6 +721,8 @@
                       "typescript-sdk-reference/session/viewer",
                       "typescript-sdk-reference/session/status",
                       "typescript-sdk-reference/session/waitforauth",
+                      "typescript-sdk-reference/session/pause",
+                      "typescript-sdk-reference/session/resume",
                       "typescript-sdk-reference/session/downloadreplay",
                       "typescript-sdk-reference/session/saveprofile",
                       "typescript-sdk-reference/session/steps",

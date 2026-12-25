@@ -8,7 +8,9 @@
  *   method is retried. The exception is the gateway's 529 marked
  *   `X-Error-Class: WorkerRequestTimeout`: an API worker did not answer in
  *   time and may already have processed the request, so it is treated like a
- *   504.
+ *   504. A 503 marked `X-Error-Class: SessionPauseUnconfirmedError` is not
+ *   retried: the session is already marked paused, so a second pause would be
+ *   refused.
  * - 502 and 504: a gateway lost or timed out on the upstream response, which
  *   may already have been processed. Only idempotent methods (GET, HEAD,
  *   OPTIONS, PUT, DELETE) are retried, so a POST such as starting a session
@@ -37,6 +39,8 @@ const REFUSED_STATUSES = new Set([503, 529]);
 const GATEWAY_STATUSES = new Set([502, 504]);
 /** `X-Error-Class` of the gateway's 529 when an API worker did not answer in time. */
 export const WORKER_TIMEOUT_ERROR_CLASS = 'WorkerRequestTimeout';
+/** `X-Error-Class` of the 503 for a pause that left the session marked paused. */
+export const PAUSE_UNCONFIRMED_ERROR_CLASS = 'SessionPauseUnconfirmedError';
 /** The connection was never established, so the request was not sent. */
 const NOT_SENT_ERROR_CODES = new Set([
   'ECONNREFUSED',
@@ -61,6 +65,7 @@ export function isIdempotentMethod(method: string): boolean {
 /** Whether a response with this status (and `X-Error-Class`) is retried for this method. */
 export function isRetryableStatus(status: number, method: string, errorClass?: string | null): boolean {
   if (status === 529 && errorClass === WORKER_TIMEOUT_ERROR_CLASS) return isIdempotentMethod(method);
+  if (status === 503 && errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) return false;
   return REFUSED_STATUSES.has(status) || (GATEWAY_STATUSES.has(status) && isIdempotentMethod(method));
 }
 
