@@ -8,7 +8,7 @@ same by session ID. The CDP URL changes on resume, so `session.page()` opens a n
 session can pause: `(await session.status()).pausable` tells whether one can. A refused pause throws a
 `NotteAPIError`, whose new `errorClass` names the kind of error, for example `SessionNotPausableError`.
 `session.page()` now also reconnects when its connection dropped, for example because another client paused and
-resumed the session, and `session.status()` updates the response `cdpUrl()` and `getResponse()` use.
+resumed the session. `(await session.status()).cdp_url` is the current CDP URL.
 Python's SDK has the same methods, and `error_class` on its `NotteAPIError`.
 
 ## Unreleased: one redirect rule for every client

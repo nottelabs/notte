@@ -331,7 +331,7 @@ export class Session {
    * page's connection dropped. `latestResponse()` then reads the session, until one succeeds.
    */
   private responseStale = false;
-  /** How many pauses and resumes were sent: only the latest keeps its answer. */
+  /** How many pauses and resumes were sent: only the latest keeps its answer and closes the page. */
   private transitions = 0;
   private playwrightBrowser: Browser | null = null;
   private playwrightPage: Page | null = null;
@@ -667,7 +667,8 @@ export class Session {
       if (isCurrent() && !leftUnchanged(error)) {
         this.responseStale = true;
         // The API already marked the session paused.
-        if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
+        const unconfirmed = error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS;
+        if (unconfirmed && transition === this.transitions) await this.closePlaywright();
       }
       throw error;
     }

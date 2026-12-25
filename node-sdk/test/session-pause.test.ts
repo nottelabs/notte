@@ -169,6 +169,19 @@ describe('session.pause() and session.resume()', () => {
     await expect(session.cdpUrl()).rejects.toThrow('call resume()');
   });
 
+  it('does not let an older unconfirmed pause close a page opened since', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    const headers = { 'x-error-class': 'SessionPauseUnconfirmedError' };
+    vi.mocked(sessionPause).mockImplementation((async () => {
+      await session.resume();
+      await session.page();
+      throw new NotteAPIError('sessions/session-123/pause', 503, {}, new Response(null, { status: 503, headers }));
+    }) as never);
+    await expect(session.pause()).rejects.toMatchObject({ statusCode: 503 });
+    expect(connected.close).not.toHaveBeenCalled();
+  });
+
   // It does not stop, read, disconnect or answer for the replacement.
   describe.each(['pause', 'resume'] as const)('a %s superseded by a new session only ends itself', action => {
     const unconfirmed = new Response(null, { status: 503, headers: { 'x-error-class': 'SessionPauseUnconfirmedError' } });

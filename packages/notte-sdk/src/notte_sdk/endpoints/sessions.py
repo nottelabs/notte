@@ -950,7 +950,7 @@ class RemoteSession(SyncResource):
     # The cached `response` may be out of date: a pause or resume failed without a refusal, or the
     # page's connection dropped. `_latest_response` then reads the session, until one succeeds.
     _response_stale: bool = False
-    # How many pauses and resumes were sent: only the latest keeps its answer.
+    # How many pauses and resumes were sent: only the latest keeps its answer and closes the page.
     _transitions: int = 0
 
     @overload
@@ -1263,7 +1263,7 @@ class RemoteSession(SyncResource):
         except BaseException as error:  # a cancelled or interrupted request may have reached the API
             if _is_current(self, session_id) and not _refused(error):
                 self._response_stale = True
-                if _pause_unconfirmed(error):
+                if _pause_unconfirmed(error) and this == self._transitions:
                     self._disconnect_page()
             raise
         if not _is_current(self, session_id):
@@ -2424,7 +2424,7 @@ class AsyncRemoteSession:
     # The cached `response` may be out of date: a pause or resume failed without a refusal, or the
     # page's connection dropped. `_latest_response` then reads the session, until one succeeds.
     _response_stale: bool = False
-    # How many pauses and resumes were sent: only the latest keeps its answer.
+    # How many pauses and resumes were sent: only the latest keeps its answer and closes the page.
     _transitions: int = 0
 
     @overload
@@ -2659,7 +2659,7 @@ class AsyncRemoteSession:
         except BaseException as error:  # a cancelled or interrupted request may have reached the API
             if _is_current(self, session_id) and not _refused(error):
                 self._response_stale = True
-                if _pause_unconfirmed(error):
+                if _pause_unconfirmed(error) and this == self._transitions:
                     await _disconnect_async_page(self)
             raise
         if not _is_current(self, session_id):

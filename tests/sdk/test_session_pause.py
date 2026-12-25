@@ -312,6 +312,39 @@ async def test_an_older_async_answer_does_not_replace_a_newer_one(pause: Session
         _ = await session.cdp_url()
 
 
+def test_an_older_unconfirmed_pause_keeps_the_page_opened_since() -> None:
+    session = _sync_session(_browser(), resume=_response(RESUMED))
+    browser, page = _browser(), MagicMock()
+
+    def pause_answers_last(session_id: str) -> SessionResponse:
+        session.resume()
+        session._playwright_browser, session._playwright_page = browser, page
+        raise _unconfirmed()
+
+    session.client.pause = pause_answers_last
+    with pytest.raises(NotteAPIError):
+        session.pause()
+    assert session.page is page
+    browser.close.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_an_older_unconfirmed_async_pause_keeps_the_page_opened_since() -> None:
+    session = _async_session(_browser(), resume=_response(RESUMED))
+    browser, page = _browser(), MagicMock()
+
+    async def pause_answers_last(session_id: str) -> SessionResponse:
+        await session.resume()
+        session._async_playwright_browser, session._async_playwright_page = browser, page
+        raise _unconfirmed()
+
+    session.client.pause = pause_answers_last
+    with pytest.raises(NotteAPIError):
+        await session.pause()
+    assert await session.page is page
+    browser.close.assert_not_called()
+
+
 # A pause or resume whose session was stopped or replaced before its answer only ends itself: it does
 # not stop, read, disconnect or answer for the replacement.
 
