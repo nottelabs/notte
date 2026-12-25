@@ -1286,13 +1286,12 @@ class RemoteSession(SyncResource):
 
     def _drop_disconnected_page(self) -> None:
         """Forget the cached page if its CDP connection ended. This sends no API request."""
-        if self._playwright_browser is None or self._playwright_page is None:
-            return
         # Sync Playwright learns of a dropped connection only during a call: this one is a local
         # round trip to its driver, and fails when the page is gone.
-        with contextlib.suppress(Exception):
-            self._playwright_page.wait_for_timeout(0)
-        if not self._playwright_browser.is_connected():
+        if self._playwright_page is not None:
+            with contextlib.suppress(Exception):
+                self._playwright_page.wait_for_timeout(0)
+        if self._playwright_browser is not None and not self._playwright_browser.is_connected():
             self._response_stale = True
             self._disconnect_page()
 
@@ -2683,7 +2682,7 @@ class AsyncRemoteSession:
     async def _drop_disconnected_page(self) -> None:
         """Forget the cached page if its CDP connection ended. This sends no API request."""
         browser = self._async_playwright_browser
-        if self._async_playwright_page is not None and browser is not None and not browser.is_connected():
+        if browser is not None and not browser.is_connected():
             self._response_stale = True
             await _disconnect_async_page(self)
 

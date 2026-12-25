@@ -147,6 +147,22 @@ def test_a_page_is_kept_while_connected_and_replaced_once_disconnected() -> None
     session.client.status.assert_called_once()
 
 
+def test_a_disconnected_browser_without_a_page_is_replaced() -> None:
+    # A first connection that found no open page keeps only its browser.
+    session = _sync_session(_browser(connected=False), status=_response(RESUMED))
+    session._playwright_page = None
+    connect = session._playwright_context.chromium.connect_over_cdp
+    assert session.page is connect.return_value.contexts[0].pages[0]
+
+
+@pytest.mark.asyncio
+async def test_a_disconnected_async_browser_without_a_page_is_replaced() -> None:
+    session = _async_session(_browser(connected=False), status=_response(RESUMED))
+    session._async_playwright_page = None
+    session._async_playwright_context.chromium.connect_over_cdp.return_value = connected = _browser()
+    assert await session.page is connected.contexts[0].pages[0]
+
+
 @pytest.mark.asyncio
 async def test_an_async_page_is_kept_while_connected_and_replaced_once_disconnected() -> None:
     session = _async_session(browser := _browser(), status=_response(RESUMED))

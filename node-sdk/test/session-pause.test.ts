@@ -112,6 +112,15 @@ describe('session.pause() and session.resume()', () => {
     expect(sessionStatus).toHaveBeenCalledTimes(1);
   });
 
+  it('replaces a disconnected browser that had no open page', async () => {
+    const [empty, after] = [{ ...browser(), contexts: () => [] }, browser()];
+    vi.mocked(chromium.connectOverCDP).mockResolvedValueOnce(empty as never).mockResolvedValueOnce(after as never);
+    answer(sessionStatus, { cdp_url: SECOND });
+    await expect(session.page()).rejects.toThrow('no open page');
+    empty.isConnected.mockReturnValue(false);
+    expect(await session.page()).toBe(after.contexts()[0]!.pages()[0]);
+  });
+
   it('reads the session again after a pause that timed out', async () => {
     vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
     await expect(session.pause()).rejects.toThrow('timed out');

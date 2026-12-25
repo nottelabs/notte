@@ -695,7 +695,7 @@ export class Session {
 
   /** Forget the cached page if its CDP connection ended. This sends no API request. */
   private async dropDisconnectedPage(): Promise<void> {
-    if (!this.playwrightPage || this.playwrightBrowser?.isConnected()) return;
+    if (!this.playwrightBrowser || this.playwrightBrowser.isConnected()) return;
     this.responseStale = true;
     await this.closePlaywright();
   }
