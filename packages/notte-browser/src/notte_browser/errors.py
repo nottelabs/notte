@@ -408,9 +408,10 @@ def capture_playwright_errors():
                 ) from e
             except Exception as e:
                 # Catch-all for unexpected errors
-                logger.error(
-                    f"Unexpected error occurred. Please use the NotteBaseError class to handle this error. {str(e)}",
-                    exc_info=config.verbose,
+                # The error text can quote the page (attributes, URLs): it is an argument, never part of the
+                # format string, or a `{` in it makes the logger raise in place of this error.
+                logger.opt(exception=config.verbose).error(
+                    "Unexpected error occurred. Please use the NotteBaseError class to handle this error. {}", e
                 )
                 raise NotteBaseError(
                     dev_message=f"Unexpected error: {str(e)}",
