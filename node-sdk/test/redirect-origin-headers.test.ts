@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NotteClient } from '@/client';
 import { handleProxyRequest } from '@/proxy/core';
-import { client as generatedClient, createClient } from '@/index';
+import { client as generatedClient, createClient, uploadSessionFile } from '@/index';
 
 // Every entry point of the Node SDK follows redirects under one policy: a hop to another
 // origin carries none of the headers bound to the API's origin, whatever the caller's
@@ -153,6 +153,48 @@ describe('cross-origin redirects at every entry point', () => {
     expect(received[1]!.body).toBe('');
     expectNoOriginBoundHeaders(received[1]!.headers);
   });
+
+  it.each([
+    ['createClient', () => createClient({ baseUrl: apiUrl, token: 'secret-token' })], // pragma: allowlist secret
+    ['NotteClient', () => new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', maxRetries: 0 }).getClient()], // pragma: allowlist secret
+  ])('%s holds the policy when a call asks for redirect: follow', async (_name, make) => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    await make().post({ url: '/sessions', body: { a: 1 }, headers: CALLER_HEADERS, redirect: 'follow' });
+    expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing']);
+    expectNoOriginBoundHeaders(received[1]!.headers);
+  });
+
+  it('createClient replays a raw body (bodySerializer: null)', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    await createClient({ baseUrl: apiUrl }).post({
+      url: '/sessions', body: 'raw text', bodySerializer: null, headers: { 'content-type': 'text/plain' },
+    });
+    expect(received[1]!.body).toBe('raw text');
+  });
+
+  it('createClient replays a multipart upload with a matching boundary', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    await uploadSessionFile({
+      client: createClient({ baseUrl: apiUrl, token: 'secret-token' }), // pragma: allowlist secret
+      path: { session_id: 's1' },
+      body: { file: new Blob(['file contents']) },
+    });
+    const replay = received[1]!;
+    const boundary = /boundary=(.+)$/.exec(replay.headers['content-type'] ?? '')?.[1];
+    expect(boundary).toBeTruthy();
+    expect(replay.body).toContain(`--${boundary}`);
+    expect(replay.body).toContain('file contents');
+  });
+
+  it('createClient follows a streamed (SSE) call under the policy', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    const { stream } = await createClient({ baseUrl: apiUrl, token: 'secret-token' }) // pragma: allowlist secret
+      .sse.post({ url: '/anything/start', body: { a: 1 }, headers: CALLER_HEADERS, sseMaxRetryAttempts: 0 });
+    for await (const _event of stream) { /* drain */ }
+    expect(received.map(r => r.path)).toEqual(['/anything/start', 'other:/landing']);
+    expectNoOriginBoundHeaders(received[1]!.headers);
+    expect(received[1]!.body).toBe('{"a":1}');
+  });
 });
 
 describe('legacy generated clients refuse the hops NotteClient refuses', () => {
@@ -169,6 +211,15 @@ describe('legacy generated clients refuse the hops NotteClient refuses', () => {
     expect((result.error as Error).message).toContain(message);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect((fetch.mock.calls[0]![0] as Request).redirect).toBe('manual');
+  });
+
+  it('createClient keeps the fetch options of the first request on later hops', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 307, headers: { location: '/again' } }))
+      .mockResolvedValueOnce(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    await createClient().get({ url: '/sessions', fetch, cache: 'no-store', credentials: 'include' });
+    const init = fetch.mock.calls[1]![1]!;
+    expect(init).toMatchObject({ cache: 'no-store', credentials: 'include', redirect: 'manual' });
   });
 
   it('the generated client singleton refuses an HTTPS-to-HTTP downgrade', async () => {

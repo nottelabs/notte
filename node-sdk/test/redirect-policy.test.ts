@@ -128,13 +128,17 @@ describe('nextRedirectHop', () => {
 
 describe('redirect call sites', () => {
   // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so each
-  // such site must plan every hop with the shared policy. The list pins every site: a new
+  // such site must plan every hop with the shared policy. The lists pin every site: a new
   // one (a new file, or another loop in a listed file) fails here until it is checked and
-  // added. Each loop has two sites, its first request and its hop request; api-redirects.ts's
-  // first is `setConfig`, whose redirects its response interceptor follows.
+  // added. The proxy's loop has two sites, its first request and its hop request;
+  // api-redirects.ts adds `setConfig`, which the per-call fetch wrapper then enforces.
   const MANUAL_REDIRECT_SITES: Record<string, number> = {
-    'api-redirects.ts': 2,
+    'api-redirects.ts': 3,
     'proxy/core.ts': 2,
+  };
+  const HOP_PLANNERS: Record<string, number> = {
+    'api-redirects.ts': 1,
+    'proxy/core.ts': 1,
   };
   const MANUAL = /redirect:\s*(['"`])manual\1/g;
   const count = (pattern: RegExp) => Object.fromEntries(
@@ -147,9 +151,8 @@ describe('redirect call sites', () => {
     expect(count(MANUAL)).toEqual(MANUAL_REDIRECT_SITES);
   });
 
-  it.each(Object.keys(MANUAL_REDIRECT_SITES))('%s plans every hop with nextRedirectHop', name => {
-    const calls = (code(join(SRC, name)).match(/nextRedirectHop\(/g) ?? []).length;
-    expect(calls).toBe(MANUAL_REDIRECT_SITES[name] / 2);
+  it('plans every hop with nextRedirectHop', () => {
+    expect(count(/(?<![\w.]|function\s)nextRedirectHop\(/g)).toEqual(HOP_PLANNERS);
   });
 
   it('installs the redirect policy on every generated client', () => {

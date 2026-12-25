@@ -202,9 +202,9 @@ export class NotteClient {
       terminal.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
     }
 
-    // Redirects are followed by `installRedirectPolicy` below: Node's undici drops POST
-    // bodies on cross-origin 307 redirects (e.g. when the API gateway redirects to AWS
-    // Lambda function URLs), and would keep the API's headers on them.
+    // Redirects are followed by `installRedirectPolicy` below, in each call's fetch: Node's
+    // undici drops POST bodies on cross-origin 307 redirects (e.g. when the API gateway
+    // redirects to AWS Lambda function URLs), and would keep the API's headers on them.
     // throwOnError makes every generated call reject with the typed error
     // built by the error interceptor below, like `BaseClient.request` in Python.
     this.client.setConfig({
@@ -260,10 +260,10 @@ export class NotteClient {
       return timed;
     });
 
-    // Follow 307/308 redirects under the shared policy, replaying the original body.
+    // Follow 307/308 redirects under the shared policy, replaying the original body. After
+    // the interceptor above, so the policy wraps its retrying fetch (and its signal).
     installRedirectPolicy(this.client, {
       statuses: METHOD_PRESERVING_REDIRECTS,
-      signal: requestSignal,
       refuse: reason => new InvalidRequestError(reason),
       apiUrl: () => this.config.baseUrl,
     });

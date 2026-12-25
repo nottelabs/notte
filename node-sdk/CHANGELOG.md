@@ -12,9 +12,11 @@ on its first hop only.
 
 `createClient()` and `client` used to let `fetch` follow redirects: they now refuse a redirect from HTTPS to
 plain HTTP, a redirect with URL credentials and an eleventh hop, as `NotteClient` does, and still follow
-301, 302, 303, 307 and 308 (a 303, or a 301 or 302 after a POST, as a GET without the body). Their streamed
-calls (`anythingStart`) no longer follow a redirect, as with `NotteClient`. `createClient()` also refuses a
-base URL that is neither HTTPS, plain HTTP on loopback nor a same-origin path, with `InvalidRequestError`.
+301, 302, 303, 307 and 308 (a 303, or a 301 or 302 after a POST, as a GET without the body). The rule
+applies to streamed calls (`anythingStart`) too, which `NotteClient` used to retry on a redirect instead of
+following it, and a call's own `redirect: 'follow'` option no longer bypasses it. `createClient()` also
+refuses a base URL that is neither HTTPS, plain HTTP on loopback nor a same-origin path, with
+`InvalidRequestError`.
 
 ## Unreleased: console messages without terminal escape sequences
 
