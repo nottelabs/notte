@@ -1,9 +1,10 @@
 import functools
 import re
+from collections import deque
 from typing import Any, Callable, TypeVar, cast
 
 import pydantic_core
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from notte_core.logging import logger
 
@@ -154,6 +155,16 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
             return {key: item for key, (_, item) in zip(keys, items)}
         if isinstance(value, list):
             return [unmask_value(item, in_text=in_text) for item in cast(list[Any], value)]
+        # the other containers a Python dump keeps (the last resort below), each rebuilt as its own type
+        if isinstance(value, tuple):
+            return tuple(unmask_value(item, in_text=in_text) for item in cast(tuple[Any, ...], value))
+        if isinstance(value, frozenset):
+            return frozenset(unmask_value(item, in_text=in_text) for item in cast(frozenset[Any], value))
+        if isinstance(value, set):
+            return {unmask_value(item, in_text=in_text) for item in cast(set[Any], value)}
+        if isinstance(value, deque):
+            items = cast(deque[Any], value)
+            return deque((unmask_value(item, in_text=in_text) for item in items), maxlen=items.maxlen)
         return value
 
     def unmask_through_json(*, in_text: bool) -> TBaseModel:
@@ -161,12 +172,12 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
         unmasked = unmask_value(data.model_dump(mode="json", by_alias=True), in_text=in_text)
         return data.__class__.model_validate_json(pydantic_core.to_json(unmasked, inf_nan_mode="constants"))
 
-    # a model that does not round trip through JSON (bytes that are not UTF-8, ...) raises one of these
-    errors = (ValidationError, pydantic_core.PydanticSerializationError, UnicodeDecodeError)
     for in_text in (True, False):
         try:
             return unmask_through_json(in_text=in_text)
-        except errors as e:
+        except Exception as e:
+            # a model that does not round trip through JSON: bytes that are not UTF-8, a custom validator that
+            # expects the Python value (any exception it raises, as the JSON text pass caught any too)
             logger.debug(f"Failed to unmask links and images through JSON ({in_text=}): {e}")
     # as before: whole placeholder values only, on the Python dump
     return data.__class__.model_validate(unmask_value(data.model_dump(by_alias=True), in_text=False))

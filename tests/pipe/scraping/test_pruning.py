@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from notte_core.pruning import MaskedDocument, mask_markdown, unmask_markdown, unmask_pydantic
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def test_mask_single_link() -> None:
@@ -543,3 +543,42 @@ def test_unmask_pydantic_model_that_does_not_round_trip_through_json() -> None:
     result = unmask_pydantic(masked, _RawBytes(raw=b"\xff\xfe", link="link1"))
 
     assert result == _RawBytes(raw=b"\xff\xfe", link="https://shop.example/a")
+
+
+class _PythonOnly(BaseModel):
+    when: datetime.date
+    pair: tuple[str, ...]
+    tags: set[str]
+    labels: frozenset[str]
+    queue: deque[str]
+    raw: bytes
+
+    @field_validator("when", mode="before")
+    @classmethod
+    def _needs_a_date(cls, value: datetime.date) -> datetime.date:
+        # reads the Python value: a JSON string raises AttributeError, not a validation error
+        return datetime.date(value.year, value.month, value.day)
+
+
+def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_container() -> None:
+    url = "https://shop.example/a"
+    masked = MaskedDocument(content="", links={"link1": url}, images={})
+    data = _PythonOnly(
+        when=datetime.date(2026, 12, 25),
+        pair=("link1",),
+        tags={"link1"},
+        labels=frozenset({"link1"}),
+        queue=deque(["link1"], maxlen=3),
+        raw=b"\xff",
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == _PythonOnly(
+        when=datetime.date(2026, 12, 25),
+        pair=(url,),
+        tags={url},
+        labels=frozenset({url}),
+        queue=deque([url], maxlen=3),
+        raw=b"\xff",
+    )
