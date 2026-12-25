@@ -1,5 +1,6 @@
 """A masked screenshot shows no pixel the page draws from a secret's text, wherever its CSS draws it: text shadows,
-filters, reflections and backdrops can paint copies of a field's text outside the field's box."""
+strokes, filters, reflections, view transitions and the backdrops of elements and pseudo-elements can paint copies of
+a field's text outside the field's box."""
 
 from collections.abc import Awaitable, Callable
 from io import BytesIO
@@ -31,6 +32,11 @@ OFFSET_FILTER = (
     ' filterUnits="userSpaceOnUse"><feOffset dx="420" dy="120" result="a"/><feMerge><feMergeNode in="SourceGraphic"/>'
     '<feMergeNode in="a"/></feMerge></filter></svg>'
 )
+
+
+_FULL = "position:absolute;left:0;top:0;width:900px;height:400px;margin:0;padding:0"
+# A pseudo-element over most of the page that draws the `#o` offset of what lies behind it.
+_PSEUDO_BACKDROP = f"content:'';{_FULL};backdrop-filter:url(#o)"
 
 
 def _in(style: str, inner: str) -> str:
@@ -90,6 +96,62 @@ VARIANTS: dict[str, str] = {
     "backdrop svg filter": OFFSET_FILTER
     + INPUT.format(style="")
     + '<div style="position:absolute;left:0;top:0;width:900px;height:400px;backdrop-filter:url(#o)"></div>',
+    # pseudo-elements filtering their backdrop, drawn after the field: their boxes cannot be read
+    "before backdrop svg filter": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>#g::before{{{_PSEUDO_BACKDROP}}}</style>"
+    + '<div id="g"></div>',
+    "after backdrop svg filter": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>#g::after{{{_PSEUDO_BACKDROP}}}</style>"
+    + '<div id="g"></div>',
+    "editor's own after backdrop": OFFSET_FILTER
+    + f"<style>#f::after{{{_PSEUDO_BACKDROP}}}</style>"
+    + EDITOR.format(style=""),
+    "dialog backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + "<style>dialog::backdrop{backdrop-filter:url(#o)}</style>"
+    + '<dialog id="d" style="margin:0;left:900px;top:500px;width:10px;height:10px;padding:0"></dialog>'
+    + '<script>document.getElementById("d").showModal();</script>',
+    "popover backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + "<style>[popover]::backdrop{backdrop-filter:url(#o)}</style>"
+    + '<div id="p" popover style="margin:0;left:900px;top:500px;width:10px;height:10px;padding:0"></div>'
+    + '<script>document.getElementById("p").showPopover();</script>',
+    "picker icon backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>select{{appearance:base-select}}#s::picker-icon{{{_PSEUDO_BACKDROP}}}</style>"
+    + f'<select id="s" style="{_FULL};background:transparent;border:0"><option>a</option></select>',
+    "scroll marker backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>#m{{scroll-marker-group:after;overflow:auto;{_FULL};height:20px}}"
+    + f"#m>div::scroll-marker{{{_PSEUDO_BACKDROP};display:block}}</style>"
+    + '<div id="m"><div>a</div></div>',
+    "scroll marker group backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>#m{{scroll-marker-group:after;overflow:auto;{_FULL};height:20px}}#m>div::scroll-marker{{content:'.'}}"
+    + "#m::scroll-marker-group{backdrop-filter:url(#o);position:absolute;left:0;top:0;width:900px;height:400px}</style>"
+    + '<div id="m"><div>a</div></div>',
+    "column scroll marker backdrop": OFFSET_FILTER
+    + INPUT.format(style="")
+    + f"<style>#m{{columns:2;scroll-marker-group:after;overflow:auto;{_FULL}}}"
+    + f"#m::column::scroll-marker{{{_PSEUDO_BACKDROP}}}</style>"
+    + '<div id="m">aa bb cc</div>',
+    # a `<details>` element draws its content, the field included, in its `::details-content`
+    "details content drop-shadow": f"<style>#d::details-content{{{DROP}}}</style>"
+    + '<details open id="d" style="position:absolute;left:0;top:0;margin:0">'
+    + f'<summary style="height:0;overflow:hidden">s</summary>{INPUT.format(style="")}</details>',
+    "details content reflection": "<style>#d::details-content{-webkit-box-reflect:below 200px}</style>"
+    + '<details open id="d" style="position:absolute;left:0;top:0;margin:0">'
+    + f'<summary style="height:0;overflow:hidden">s</summary>{INPUT.format(style="")}</details>',
+    # the new snapshot of the page, moved: the field is laid out where it was
+    "view transition": "<style>::view-transition-group(*),::view-transition-old(*),::view-transition-new(*)"
+    + "{animation-duration:1000s}::view-transition-new(root){animation:none;transform:translate(420px,120px)}"
+    + "::view-transition-old(root){animation:none;opacity:0}</style>"
+    + INPUT.format(style="")
+    + '<script>document.startViewTransition(() => { document.body.dataset.state = "new"; });</script>',
+    # a miter join reaches up to twice the stroke's width past the glyph
+    "editor text stroke": EDITOR.format(style=f"-webkit-text-stroke:60px {GREEN};white-space:nowrap"),
     "iframe drop-shadow": _in(
         DROP,
         '<iframe style="position:absolute;left:20px;top:20px;width:260px;height:60px;border:0" srcdoc=\''
@@ -197,6 +259,15 @@ PLAIN_PAGES = {
         "filter:drop-shadow(0 2px 4px rgba(0,0,0,.2))", INPUT.format(style="") + f'<div style="{KEEP}"></div>'
     ),
     "dark mode": _in("filter:invert(1) hue-rotate(180deg)", INPUT.format(style="") + f'<div style="{KEEP}"></div>'),
+    # a frosted pseudo-element over the page: its spread is 3 * 2 px
+    "frosted pseudo-element": INPUT.format(style="")
+    + f'<div style="{KEEP}"></div>'
+    + "<style>#g::before{content:'';position:fixed;inset:0;backdrop-filter:blur(2px)}</style><div id=\"g\"></div>",
+    "frosted dialog backdrop": INPUT.format(style="")
+    + f'<div style="{KEEP}"></div>'
+    + "<style>dialog::backdrop{background:transparent;backdrop-filter:blur(2px)}</style>"
+    + '<dialog id="d" style="margin:0;left:900px;top:500px;width:10px;height:10px;padding:0;border:0"></dialog>'
+    + '<script>document.getElementById("d").showModal();</script>',
 }
 
 
@@ -222,15 +293,29 @@ async def test_screenshot_mask_stays_close_to_a_field_with_plain_effects(monkeyp
             await browser.close()
 
 
+_TILE = "position:absolute;left:{left}px;top:{top}px;width:20px;height:20px;backdrop-filter:blur(1px)"
+BACKDROP_TILES = {
+    "elements": "".join(
+        f'<div style="{_TILE.format(left=(i % 50) * 20, top=(i // 50) * 20)}"></div>' for i in range(1500)
+    ),
+    # each pseudo-element counts as one backdrop too
+    "pseudo-elements": "<style>.t::before{content:'';position:absolute;inset:0;backdrop-filter:blur(1px)}</style>"
+    + "".join(
+        f'<div class="t" style="position:absolute;left:{(i % 50) * 20}px;top:{(i // 50) * 20}px;width:20px;'
+        + 'height:20px"></div>'
+        for i in range(1500)
+    ),
+}
+
+
 @pytest.mark.asyncio
-async def test_screenshot_mask_covers_everything_past_the_backdrop_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("kind", list(BACKDROP_TILES))
+async def test_screenshot_mask_covers_everything_past_the_backdrop_budget(
+    monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
     # past `MAX_BACKDROPS` the read stops measuring backdrops and the mask covers the whole screenshot, so many of them
     # cannot make every read slow
-    tiles = "".join(
-        f'<div style="position:absolute;left:{(i % 50) * 20}px;top:{(i // 50) * 20}px;width:20px;height:20px;'
-        + 'backdrop-filter:blur(1px)"></div>'
-        for i in range(1500)
-    )
+    tiles = BACKDROP_TILES[kind]
     mask = VaultSecretsScreenshotMask(_vault(monkeypatch))
     async with stock_async_playwright() as p:
         browser = await p.chromium.launch(channel="chromium", headless=True)
