@@ -334,6 +334,7 @@ _COMPOUND_PARTS = (
     | {"on", "date"}
 )
 _LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
+_ID_CARD = "id card"
 # Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card
 _OTHER_CARD_WORDS = frozenset(
     {
@@ -347,7 +348,8 @@ _OTHER_CARD_WORDS = frozenset(
         "club",
         "library",
         "student",
-        "id",
+        # `id` directly before `card` (`id_card_number`, "ID card"): a plain `id` is an identifier (`cvv-id`)
+        _ID_CARD,
         "identity",
         "national",
         "passport",
@@ -410,7 +412,10 @@ def _split_compound(word: str) -> list[str]:
 def _field_words(value: str) -> frozenset[str]:
     """The words of an attribute value, whatever its case, width and separators (`card_number`, `CardNumber`)."""
     text = _CAMEL_CASE_BOUNDARY.sub(" ", unicodedata.normalize("NFKC", value))
-    return frozenset(part for word in _NON_WORD.split(text.casefold()) if word for part in _split_compound(word))
+    parts = [part for word in _NON_WORD.split(text.casefold()) if word for part in _split_compound(word)]
+    if any(word == "id" and following == "card" for word, following in zip(parts, parts[1:])):
+        parts.append(_ID_CARD)
+    return frozenset(parts)
 
 
 class CardCredentialField(CredentialField, ABC, frozen=True):

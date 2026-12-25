@@ -103,6 +103,9 @@ CARD_INPUTS: list[tuple[type[CredentialField], str]] = [
     (CardFullExpirationField, '<input name="f3" aria-label="Card expiry (month/year)">'),
     (CardHolderField, '<input name="full_name" autocomplete="section-card cc-name">'),
     (CardHolderField, '<input placeholder="Cardholder name (first and last)">'),
+    (CardCVVField, '<input name="card_cvv" id="cvv-id">'),
+    (CardNumberField, '<input name="card_number" id="card-number-id">'),
+    (CardFullExpirationField, '<input name="cc-exp" id="field_id">'),
     (CardHolderField, '<input name="cc_name" aria-label="Name on card (first and last name)">'),
 ]
 
@@ -139,6 +142,8 @@ NON_CARD_INPUTS: list[tuple[type[CredentialField], str]] = [
     (CardNumberField, '<input name="giftcardnumber">'),
     (CardNumberField, '<input name="loyalty-card-number">'),
     (CardNumberField, '<input name="id_card_number">'),
+    (CardNumberField, '<input name="f4" aria-label="ID card number">'),
+    (CardNumberField, '<input name="idCardNumber">'),
     (CardNumberField, '<input name="membership_card_no">'),
     (CardNumberField, '<input id="card-search" name="phone_number">'),
     (CardNumberField, '<input name="code" value="card number">'),
