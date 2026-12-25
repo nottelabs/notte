@@ -369,6 +369,26 @@ async def test_a_late_auth_answer_does_not_replace_a_pause() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_late_resume_answer_does_not_reopen_a_session_already_stopped() -> None:
+    gone = NotteAPIError("sessions/s-1/stop", httpx.Response(400, json={"detail": "Session already stopped"}))
+    session = _async_session(_browser(), stop=gone)
+    release = asyncio.Event()
+
+    async def late_resume(session_id: str) -> SessionResponse:
+        _ = await release.wait()
+        return _response(RESUMED)
+
+    session.client.resume = late_resume
+    resumed = asyncio.create_task(session.resume())
+    await asyncio.sleep(0)
+    await session.stop()
+    release.set()
+    await resumed
+    with pytest.raises(SessionClosedError):
+        _ = await session.page
+
+
+@pytest.mark.asyncio
 async def test_a_slow_attach_read_does_not_reopen_a_session_already_stopped() -> None:
     gone = NotteAPIError("sessions/s-1/stop", httpx.Response(400, json={"detail": "Session already stopped"}))
     session = _attached(_async_session(_browser(), stop=gone))

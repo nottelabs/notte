@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import { NotteAPIError, NotteTimeoutError, SessionClosedError } from '@/errors';
 import { Session } from '@/session';
 import {
+  sessionAuthReadiness,
   sessionCookiesGet,
   sessionPause,
   sessionResume,
@@ -14,6 +15,7 @@ import {
 import { mockNotteClient, sessionResponse } from './helpers/session-mocks';
 
 vi.mock('@/lib/client/sdk.gen', () => ({
+  sessionAuthReadiness: vi.fn(),
   sessionCookiesGet: vi.fn(),
   sessionPause: vi.fn(),
   sessionResume: vi.fn(),
@@ -172,6 +174,27 @@ describe('session.pause() and session.resume()', () => {
     expect(await session.page()).toBe(page);
     expect(sessionStatus).not.toHaveBeenCalled();
     expect(connected.close).not.toHaveBeenCalled();
+  });
+
+  it('polls again, within its deadline, when another status read overtakes the auth wait', async () => {
+    answer(sessionStart, { status: 'authenticating' });
+    session = new Session(mockNotteClient());
+    await session.start({ wait_for_authentication: false });
+    vi.mocked(sessionAuthReadiness).mockResolvedValue({ data: { status: 'active' } } as never);
+    // Each read of the wait is overtaken by one of the caller, which still sees the login running.
+    let overtaken = 0;
+    vi.mocked(sessionStatus).mockImplementation((async (options: { signal?: AbortSignal }) => {
+      if (!options.signal) return { data: sessionResponse({ status: 'authenticating' }) };
+      overtaken += 1;
+      await session.status();
+      return { data: sessionResponse({ status: 'active' }) };
+    }) as never);
+    await expect(session.waitForAuth({ timeoutMs: 100, pollIntervalMs: 10 })).rejects.toThrow('Timed out waiting');
+    expect(overtaken).toBeGreaterThan(1);
+
+    answer(sessionStatus, { status: 'active', cdp_url: SECOND });
+    await session.waitForAuth({ pollIntervalMs: 10 });
+    expect(await session.cdpUrl()).toBe(SECOND);
   });
 
   it('keeps the page after a pause that timed out and did not happen', async () => {

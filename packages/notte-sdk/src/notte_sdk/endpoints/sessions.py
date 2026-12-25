@@ -749,6 +749,15 @@ def _keep_status(
     return True
 
 
+def _mark_closed(session: "RemoteSession | AsyncRemoteSession") -> None:
+    """Record a `stop` the API answered with "already stopped", which has no session in it."""
+    if session.response is None:
+        _invalidate(session)
+    else:
+        session.response = session.response.model_copy(update={"status": "closed", "cdp_url": None})
+        session._stale = 0  # pyright: ignore [reportPrivateUsage]
+
+
 def _is_current(session: "RemoteSession | AsyncRemoteSession", session_id: str) -> bool:
     """Whether `session` still stands for `session_id` and was not stopped: a `stop` or `reset` can
     finish before the answer to an earlier pause or resume."""
@@ -1245,7 +1254,7 @@ class RemoteSession(SyncResource):
         except Exception as e:
             if _already_stopped(e):
                 logger.warning(f"Session {self.session_id} was already stopped")
-                _invalidate(self)
+                _mark_closed(self)
             else:
                 raise
 
@@ -2649,7 +2658,7 @@ class AsyncRemoteSession:
         except Exception as e:
             if _already_stopped(e):
                 logger.warning(f"Session {self.session_id} was already stopped")
-                _invalidate(self)
+                _mark_closed(self)
             else:
                 raise
 

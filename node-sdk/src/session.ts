@@ -509,8 +509,7 @@ export class Session {
       return;
     }
     const sessionId = this.lastSessionId();
-    const known = { response: this.response, stale: this.stale };
-    const ready = await pollAuth(async signal => {
+    await pollAuth(async signal => {
       const response = await sessionAuthReadiness({
         client: this.client.getClient(), path: { session_id: sessionId },
         headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
@@ -518,21 +517,21 @@ export class Session {
       let result: typeof response.data | SessionResponse = response.data;
       if (result.status === 'active') {
         this.authenticationReady = true;
+        const known = { response: this.response, stale: this.stale };
         result = (await sessionStatus({
           client: this.client.getClient(), path: { session_id: sessionId },
           headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
         })).data;
         this.authenticationReady = result.status === 'active';
-        if (this.authenticationReady) return result as SessionResponse;
+        if (this.authenticationReady) {
+          // Overtaken by a status read that began before the login ended: ask again.
+          const overtaken = !this.keepStatus(known, result as SessionResponse) && this.isActive;
+          return overtaken && this.response?.status === 'authenticating' ? undefined : true;
+        }
       }
       if (result.status !== 'authenticating') throw new ManagedAuthError(result.error || 'Session authentication failed');
       return undefined;
     }, options);
-    if (!this.keepStatus(known, ready) && this.isActive) {
-      // Paused or read by another call meanwhile.
-      this.stale = Symbol();
-      await this.refresh();
-    }
     await this.loadInitialCookies();
   }
 
