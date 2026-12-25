@@ -413,6 +413,26 @@ def test_a_secret_the_page_shows_outside_a_field_is_masked_as_the_page_formatted
     assert "4111 1111 1111 4111" in build_action_space(root, secrets={}).description
 
 
+def test_a_secret_the_page_shows_with_lookalike_letters_is_masked() -> None:
+    """A page can echo a secret with letters swapped for their lookalikes from another script (Cyrillic а and о,
+    Greek Ο): it reads as the secret on screen, so the description masks it, in the page's text, an attribute and a
+    field's value."""
+    shown = "Canary-P\u0430ssw\u043erd-91ab!"
+    root = _page(
+        {
+            "1": _text(f"Your password is {shown}"),
+            "2": _element("input", "/body/input", [], value="CANARY-PASSW\u039fRD-91AB!", highlight=0),
+            "3": _element("a", "/body/a", [], title=f"Hint {shown}", highlight=1),
+            "9": _element("body", "/body", ["1", "2", "3"]),
+        },
+        "9",
+    )
+    description = build_action_space(root, secrets=CARD).description
+    assert "Canary" not in description and "CANARY" not in description, description
+    assert "_[:]Your password is {{password}}" in description
+    assert 'title="Hint {{password}}"' in description
+
+
 def test_a_secret_the_page_shows_one_group_per_element_is_masked() -> None:
     """A checkout review can show each group of a card number in its own element: no text line holds it whole."""
     groups = ["Card", "4111", "1111", "1111", "4111", "2 for $123", "$456", "4111", "items", "1111 1111 4111"]
