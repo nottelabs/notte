@@ -150,7 +150,7 @@ async def test_download_file_raw_branch_sanitizes_traversal_filename(
         storage=cast("BaseStorage", storage),
     )
 
-    expected = download_dir / "2026_12_18_10_00_00-pwn.bat"
+    expected = download_dir / "2026_12_18_10_00_00-pwn.bat.download"
     assert expected.read_bytes() == b"payload"
     storage.set_file.assert_awaited_once_with(str(expected))
 
@@ -438,3 +438,49 @@ def test_without_hard_links_the_staged_copy_is_released_first(tmp_path: Path, mo
     assert saved.read_bytes() == b"from page"
     assert seen == [[]]
     assert staged_files() == []
+
+
+# A page chooses a download's name. One that a shell, build tool, project loader or
+# file manager would act on is saved under a name nothing reads: the page's name
+# with `.download` appended.
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("suggested", "saved"),
+    [
+        ("conftest.py", "conftest.py.download"),
+        (".bashrc", "bashrc.download"),
+        (".zshrc", "zshrc.download"),
+        ("Makefile", "Makefile.download"),
+        ("package.json", "package.json.download"),
+        ("eslint.config.mjs", "eslint.config.mjs.download"),
+        ("vite.config.ts", "vite.config.ts.download"),
+        ("x_test.go", "x_test.go.download"),
+        ("Brewfile", "Brewfile.download"),
+        ("compose.override.yml", "compose.override.yml.download"),
+        ("run.sh", "run.sh.download"),
+        ("--checkpoint=1", "checkpoint=1.download"),
+        ("CON.txt", "download-CON.txt.download"),
+        ("report\u202egnp.exe", "reportgnp.exe.download"),
+        ("report.pdf", "report.pdf"),
+        ("export.csv", "export.csv"),
+    ],
+)
+async def test_native_download_never_saves_a_name_tools_act_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suggested: str, saved: str
+) -> None:
+    download_dir = tmp_path / "downloads"
+    download_dir.mkdir()
+
+    set_file = await _native_download(monkeypatch, download_dir, suggested, b"from page")
+
+    assert [entry.name for entry in download_dir.iterdir()] == [saved]
+    assert (download_dir / saved).read_bytes() == b"from page"
+    set_file.assert_awaited_once_with(str(download_dir / saved))
+
+
+def test_resolve_download_path_renames_names_tools_act_on(tmp_path: Path) -> None:
+    # The raw-file branch names its file `<time>-<name>`: a .bat, .desktop or .sh
+    # is acted on whatever comes before its extension.
+    for name in ("2026_12_18_10_00_00-pwn.bat", "2026_12_18_10_00_00-x.desktop", "2026_12_18_10_00_00-a.sh"):
+        assert _resolve_download_path(str(tmp_path), name) == tmp_path / f"{name}.download"
+    assert _resolve_download_path(str(tmp_path), "2026_12_18_10_00_00-a.pdf") == tmp_path / "2026_12_18_10_00_00-a.pdf"

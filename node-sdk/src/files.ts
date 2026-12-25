@@ -107,11 +107,11 @@ export class SessionFiles {
    * the file is later attached to a page.
    *
    * @param file - Bytes to upload as a Blob, File, or buffer.
-   * @param filename - Stored filename, defaulting to `file`.
+   * @param filename - Stored filename, defaulting to `file.bin`, a name `download` accepts.
    * @returns Metadata for the uploaded file, including its ID, name, and size.
    * @throws NotteAPIError if the storage API request fails.
    */
-  async upload(file: Blob | Uint8Array, filename = 'file'): Promise<SessionFile> {
+  async upload(file: Blob | Uint8Array, filename = 'file.bin'): Promise<SessionFile> {
     const response = await uploadSessionFile({
       client: this.client,
       path: { session_id: this.sessionId },
@@ -299,7 +299,7 @@ export class RemoteFileStorage {
       const bytes = await readFile(file);
       return files.upload(bytes, uploadFileName ?? basename(file));
     }
-    const filename = uploadFileName ?? (file instanceof File ? file.name : 'file');
+    const filename = uploadFileName ?? (file instanceof File ? file.name : 'file.bin');
     return files.upload(file, filename);
   }
 
@@ -332,9 +332,9 @@ export class RemoteFileStorage {
   /**
    * Download a file to `<localDir>/<filename>` and return the local path. Without
    * `options.filename` the file keeps the name the server returned, reduced to its
-   * last element; a name a shell, build tool, project loader or file manager would
-   * act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-   * program or shortcut, Python source) rejects with `NotteError`: pass
+   * last element; a name that is not a document, data, media or archive file, or that a tool
+   * reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+   * `run.sh`, `package.json`, `AGENTS.md`) rejects with `NotteError`: pass
    * `options.filename` to choose one. The file is written atomically (temporary
    * file + rename). Rejects with
    * `FileExistsError` when the destination exists unless `force` is set.
