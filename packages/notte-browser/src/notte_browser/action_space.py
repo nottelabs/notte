@@ -1,10 +1,11 @@
+import re
 from collections.abc import Mapping
 from functools import lru_cache
 
 from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
-from notte_core.credentials.matching import SecretMatcher, replace_spans, shown_formatted
+from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans, shown_formatted
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
@@ -283,10 +284,46 @@ def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
 
 def _mask_shown(text: str, secrets: Mapping[str, str] | None) -> str:
     """`text`, which the page shows on its own (its text, an attribute), with every secret of `secrets` replaced by
-    its placeholder as a whole word, as typed or as the page reformatted it (`SecretMatcher.replace_shown`)."""
+    its placeholder as a whole word, as typed or as the page reformatted it (`SecretMatcher.replace_shown`), and as
+    the page encoded it (a link holding the email URL-quoted, `_alias_spans`)."""
     if not secrets or not text:
         return text
-    return _shown_matcher(tuple(secrets)).replace_shown(text, secrets)
+    aliases = _encoded_aliases(tuple(secrets.items()))
+    spans = [*_shown_matcher(tuple(secrets)).shown_spans(text), *_alias_spans(text, aliases)]
+    return replace_spans(text, spans, {**aliases, **secrets})
+
+
+@lru_cache(maxsize=16)
+def _encoded_aliases(secrets: tuple[tuple[str, str], ...]) -> Mapping[str, str]:
+    """The encoded spellings of each secret (`encoded_spellings`), by spelling, with its placeholder. They are matched
+    only exactly (`_alias_spans`): read as formatted text, an encoding's letters would count as the secret's own (an
+    expiry `12/28` as `12%2F28`, long enough to match `#122F28` on its own)."""
+    values = {value for value, _placeholder in secrets}
+    aliases: dict[str, str] = {}
+    for value, placeholder in secrets:
+        for spelling in encoded_spellings(value):
+            if spelling not in values:
+                _ = aliases.setdefault(spelling, placeholder)
+    return aliases
+
+
+# a percent escape (`%2f`, `%2F`): an encoded spelling is matched in either letter case
+_PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+
+
+def _alias_spans(text: str, aliases: Mapping[str, str]) -> list[tuple[int, int, str]]:
+    """Each exact occurrence of an encoded spelling in `text`, `(start, end, spelling)`, its percent escapes in either
+    letter case (the text with them in upper case has the same length)."""
+    if not aliases or "%" not in text and "&" not in text and "+" not in text:
+        return []
+    spans: list[tuple[int, int, str]] = []
+    for view in dict.fromkeys((text, _PERCENT_ESCAPE.sub(lambda match: match[0].upper(), text))):
+        for alias in aliases:
+            start = view.find(alias)
+            while start >= 0:
+                spans.append((start, start + len(alias), alias))
+                start = view.find(alias, start + 1)
+    return spans
 
 
 @lru_cache(maxsize=16)
@@ -390,6 +427,9 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
             runs.append([])
         if index >= 0:
             runs[-1].append(index)
+    # whole lines are matched with the encoded spellings too, exactly (`_mask_shown`)
+    aliases = _encoded_aliases(tuple(secrets.items()))
+    replacements = {**aliases, **secrets}
     split, whole = _shown_split_matcher(tuple(secrets)), _shown_matcher(tuple(secrets))
     prefix = len("_[:]")
     for run in runs:
@@ -398,7 +438,8 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
-            lines[index] = "_[:]" + replace_spans(value, [*found, *whole.shown_spans(value)], secrets)
+            spans_found = [*found, *whole.shown_spans(value), *_alias_spans(value, aliases)]
+            lines[index] = "_[:]" + replace_spans(value, spans_found, replacements)
 
 
 @lru_cache(maxsize=16)

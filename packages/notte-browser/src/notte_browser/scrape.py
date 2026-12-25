@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections.abc import Mapping
 from typing import Any, Callable, cast
 
 import html2text
@@ -9,6 +10,7 @@ from bs4 import BeautifulSoup
 from lxml import etree
 from lxml import html as lxml_html
 from markdownify import MarkdownConverter
+from notte_core.act.privacy import mask_document
 from notte_core.config import config
 from notte_core.data import DataSpace
 from notte_core.extraction import StructuredExtractor
@@ -30,9 +32,11 @@ async def scrape_page(
     params: ScrapeParams,
     *,
     get_extractor: Callable[[], StructuredExtractor],
+    secrets: Mapping[str, str],
     retries: int = 3,
     wait_time: int = 2000,
 ) -> DataSpace:
+    """The page scraped (`scrape_snapshot`), retried while it is still empty. `secrets` as `scrape_snapshot` takes it."""
     try:
         return await scrape_snapshot(
             window=window,
@@ -40,15 +44,17 @@ async def scrape_page(
             snapshot=await window.snapshot(selector=params.selector, skip_dom=True, screenshot=False),
             params=params,
             get_extractor=get_extractor,
+            secrets=secrets,
         )
-    except EmptyPageContentError as e:
+    except EmptyPageContentError:
         if retries == 0:
-            raise e
+            # the snapshot's own error names the page's URL as is (`scrape_snapshot` masks its own)
+            raise EmptyPageContentError(url=mask_document(window.page.url, secrets), nb_retries=1) from None
         logger.warning(f"Scrape failed after empty page content, retrying in {wait_time / 1000} seconds...")
         await asyncio.sleep(wait_time / 1000)
         async with profiler.profile("NotteSession._ascrape", service_name="execution"):
             return await scrape_page(
-                window, params, get_extractor=get_extractor, retries=retries - 1, wait_time=wait_time
+                window, params, get_extractor=get_extractor, secrets=secrets, retries=retries - 1, wait_time=wait_time
             )
 
 
@@ -58,8 +64,21 @@ async def scrape_snapshot(
     params: ScrapeParams,
     *,
     get_extractor: Callable[[], StructuredExtractor],
+    secrets: Mapping[str, str] | None = None,
 ) -> DataSpace:
-    markdown = await page_markdown(window, snapshot, params)
+    """The page of `snapshot` as markdown, and the data the extractor reads from it when `params` asks for some.
+
+    `secrets` is a value -> placeholder map of what must not leave the browser: the vault secrets the session typed
+    (the vault's `get_replacement_map()`, and those of a vault it no longer has). A page can show them back (a review
+    screen, a link holding the email): they are masked in the markdown before it is logged, read by the extractor or
+    returned (`mask_document`), as observe masks them. A session with a vault must pass them; `None` or `{}` without
+    one."""
+    try:
+        markdown = mask_document(await page_markdown(window, snapshot, params, secrets=secrets), secrets or {})
+    except EmptyPageContentError:
+        # its message, which the trajectory records, names the page's URL, which can hold a secret too: raised again
+        # with the URL masked, without the cause that names it as is
+        raise EmptyPageContentError(url=mask_document(snapshot.metadata.url, secrets or {}), nb_retries=1) from None
     if config.verbose:
         logger.trace(f"📀 Extracted page as markdown\n: {markdown}\n")
     structured = None
@@ -104,7 +123,8 @@ async def scrape_snapshot(
         if config.verbose:
             logger.trace("🎞️ Structuring data with schema pipe")
         structured = await get_extractor().extract(
-            url=snapshot.metadata.url,
+            # a page can hold a secret in its own URL too (a review page's query)
+            url=mask_document(snapshot.metadata.url, secrets or {}),
             document=markdown,
             response_format=params.response_format,
             instructions=params.instructions,
@@ -422,7 +442,9 @@ async def _body_not_parsed_yet(window: BrowserWindow, snapshot: BrowserSnapshot)
     return ready_state == "loading" or _has_body_content(f"<html>{live_body}</html>")
 
 
-async def page_markdown(window: BrowserWindow, snapshot: BrowserSnapshot, params: ScrapeParams) -> str:
+async def page_markdown(
+    window: BrowserWindow, snapshot: BrowserSnapshot, params: ScrapeParams, *, secrets: Mapping[str, str] | None = None
+) -> str:
     """The page as markdown: the whole page (markdownify), or only its main content (html2text) with
     `params.only_main_content`, followed by each iframe's content in document order unless `params.selector`
     scopes the scrape.
@@ -446,6 +468,8 @@ async def page_markdown(window: BrowserWindow, snapshot: BrowserSnapshot, params
                     content += f"\n\nIFRAME {iframe.url}:\n"
                     content += converter.convert(iframe_content)
                 except PlaywrightError as error:
-                    logger.warning(f"Failed to get iframe content for {iframe.url}: {error}")
+                    # `secrets` (`scrape_snapshot`): a frame's URL can hold one
+                    url = mask_document(iframe.url, secrets or {})
+                    logger.warning(f"Failed to get iframe content for {url}: {error}")
 
     return content

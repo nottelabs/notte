@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+from collections import ChainMap
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -1344,7 +1345,9 @@ class NotteSession(AsyncResource, SyncResource):
             try:
                 async with profiler.profile("NotteSession._ascrape", service_name="execution"):
                     scrape_params = ScrapeParams.model_validate(params)
-                    data = await scrape_page(self.window, scrape_params, get_extractor=self._get_extractor)
+                    data = await scrape_page(
+                        self.window, scrape_params, get_extractor=self._get_extractor, secrets=self._scrape_secrets()
+                    )
             except Exception as e:
                 exception = e
                 # Record failure to trajectory
@@ -1395,6 +1398,13 @@ class NotteSession(AsyncResource, SyncResource):
                 data.structured.data = data.structured.data.root  # type: ignore[attr-defined]
             return data.structured
         return data.markdown
+
+    def _scrape_secrets(self) -> Mapping[str, str]:
+        """The vault secrets a scrape masks (value -> placeholder): those the session typed, also with a vault it no
+        longer has (the page can still show them), and those of its vault. The typed ones are read when the scrape
+        masks, not when it starts: a fill running meanwhile records its values before typing them."""
+        vault = {} if self.vault is None else self.vault.get_replacement_map()
+        return ChainMap(self._act_history.privacy.secrets, vault)
 
     def _get_extractor(self) -> StructuredExtractor:
         # Resolved on first structured scrape so that sessions never load an LLM unless they need one.

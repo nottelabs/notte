@@ -97,7 +97,7 @@ async def test_structured_scrape_reads_the_same_markdown_as_a_plain_scrape(page_
     window, snapshot = MagicMock(), _snapshot()
     params = ScrapeParams(instructions="extract", only_main_content=True)
     _ = await scrape_snapshot(window, snapshot, params, get_extractor=RecordingExtractor)
-    page_markdown.assert_awaited_once_with(window, snapshot, params)
+    page_markdown.assert_awaited_once_with(window, snapshot, params, secrets=None)
 
 
 @pytest.mark.asyncio
@@ -139,7 +139,7 @@ async def test_scrape_retry_scope_includes_extractor_empty_content(
     failure.side_effect = [error, failure.return_value]
     sleep = AsyncMock()
     monkeypatch.setattr(notte_browser.scrape.asyncio, "sleep", sleep)
-    data = await scrape_page(window, ScrapeParams(instructions="extract"), get_extractor=lambda: extractor)
+    data = await scrape_page(window, ScrapeParams(instructions="extract"), get_extractor=lambda: extractor, secrets={})
     assert data.structured is not None and data.structured.get() == ["item"]
     assert window.snapshot.await_count == 2
     window.snapshot.assert_awaited_with(selector=None, skip_dom=True, screenshot=False)
@@ -148,7 +148,7 @@ async def test_scrape_retry_scope_includes_extractor_empty_content(
     window.snapshot.reset_mock()
     sleep.reset_mock()
     with pytest.raises(EmptyPageContentError):
-        await scrape_page(window, ScrapeParams(instructions="extract"), get_extractor=lambda: extractor)
+        await scrape_page(window, ScrapeParams(instructions="extract"), get_extractor=lambda: extractor, secrets={})
     assert window.snapshot.await_count == 4
     assert sleep.await_count == 3
 
