@@ -27,7 +27,7 @@ INERT_EXTENSIONS = frozenset(
         ".pdf", ".txt", ".md", ".rtf", ".csv", ".tsv", ".doc", ".docx", ".xls", ".xlsx", ".ppt",
         ".pptx", ".odt", ".ods", ".odp", ".epub", ".ics", ".vcf", ".eml",
         # Data and logs
-        ".json", ".jsonl", ".ndjson", ".geojson", ".xml", ".parquet", ".har", ".log",
+        ".json", ".jsonl", ".ndjson", ".geojson", ".xml", ".parquet", ".har", ".log", ".bin", ".dat",
         # Web pages, opened in a browser
         ".html", ".htm", ".mhtml", ".svg",
         # Images

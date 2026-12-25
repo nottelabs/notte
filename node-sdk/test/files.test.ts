@@ -1,3 +1,4 @@
+import { refusedFilenameReason } from '@/file-names';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -106,6 +107,17 @@ describe('SessionFiles', () => {
     expect(uploaded.name).toBe('hello.txt');
     expect(uploaded.type).toBe('text/plain');
     expect(await uploaded.text()).toBe('hello');
+  });
+
+  // An unnamed upload gets a name that download keeps, so the round trip needs no filename option.
+  it('names an unnamed upload file.bin, which download keeps', async () => {
+    mocks.uploadSessionFile.mockResolvedValue({ data: fileMetadata() });
+    await new SessionFiles(generatedClient, 'session-id').upload(Buffer.from('hello'));
+    await new RemoteFileStorage(client, 'session-id').upload(new Blob(['hello']));
+    for (const call of mocks.uploadSessionFile.mock.calls) {
+      expect((call[0].body.file as File).name).toBe('file.bin');
+    }
+    expect(refusedFilenameReason('file.bin')).toBeUndefined();
   });
 
   it('forwards source and pagination when listing files', async () => {
@@ -279,7 +291,7 @@ describe('RemoteFileStorage', () => {
     await storage.upload(Buffer.from('c'), 'buffer.bin');
 
     const names = mocks.uploadSessionFile.mock.calls.map(([options]) => (options.body.file as File).name);
-    expect(names).toEqual(['file', 'named.txt', 'buffer.bin']);
+    expect(names).toEqual(['file.bin', 'named.txt', 'buffer.bin']);
   });
 
   it('lists, reads metadata, downloads a Blob and deletes through the session client', async () => {
