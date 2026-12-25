@@ -18,8 +18,10 @@ delete(file_id: str) -> None
 ### download
 
 ```python
-download(file_id: str, local_dir: str = ., force: bool = False) -> str
+download(file_id: str, local_dir: str = ., force: bool = False, filename: str | None = None) -> str
 ```
+
+Save a session file in `local_dir` and return its path
 
 **Returns:**
 

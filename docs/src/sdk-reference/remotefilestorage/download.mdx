@@ -1,10 +1,17 @@
 ---
 title: "download"
-description: "No description available"
+description: "Save a session file in `local_dir` and return its path"
 ---
 import AgentMdNotice from '/partials/agent-md-notice.mdx';
 
 <AgentMdNotice />
+
+Without `filename` the file keeps the name the server returned, reduced to its
+last element; a name a shell, build tool, project loader or file manager would
+act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+program or shortcut, Python source) raises `ValueError`: pass `filename` to
+choose one (a single path element). An existing file is kept unless `force` is set
+
 
 ## Parameters
 
@@ -15,6 +22,9 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 </ParamField>
 
 <ParamField path="force" type="bool" default="False">
+</ParamField>
+
+<ParamField path="filename" type="str | None" default="None">
 </ParamField>
 
 ## Returns

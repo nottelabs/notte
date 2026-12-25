@@ -5,7 +5,7 @@ import os
 import shutil
 import tempfile
 from abc import ABC
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import IO, ClassVar, Generic, TypeVar, final
 
 from notte_core.cache import CacheDirectory, ensure_cache_directory
@@ -13,6 +13,7 @@ from notte_core.storage import FileInfo, StoragePaths
 from notte_core.telemetry import track_usage
 from typing_extensions import override
 
+from notte_sdk._file_names import base_name, server_file_name
 from notte_sdk._generated import operations as api
 from notte_sdk._generated.resources import AsyncFilesOperations, FilesOperations
 from notte_sdk._requests import wire_request
@@ -51,14 +52,18 @@ def _find_file(page: SessionFilesPage, session_id: str, file_id: str, offset: in
     return offset
 
 
-def _download_destination(metadata: SessionFile, file_id: str, local_dir: str, force: bool) -> Path:
-    """Where `download` writes a file: its safe name in `local_dir`, which is created if needed."""
+def _download_destination(
+    metadata: SessionFile, file_id: str, local_dir: str, force: bool, filename: str | None = None
+) -> Path:
+    """Where `download` writes a file, in `local_dir`, which is created if needed: under
+    `filename` when the caller chose one, else under the server's name when
+    `server_file_name` accepts it."""
+    if filename is not None and (filename in {"", ".", ".."} or base_name(filename, file_id) != filename):
+        raise ValueError(f"filename must be a single path element: {filename!r}")
+    name = filename if filename is not None else server_file_name(metadata.filename, file_id)
     directory = Path(local_dir)
     _ = directory.mkdir(parents=True, exist_ok=True)
-    safe_name = Path(PureWindowsPath(metadata.filename).name).name
-    if safe_name in {"", ".", ".."}:
-        raise ValueError(f"Unsafe filename returned for file {file_id}: {metadata.filename!r}")
-    destination = directory / safe_name
+    destination = directory / name
     # lexists: a symlink counts even when its target does not exist.
     if os.path.lexists(destination) and not force:
         raise _exists_error(destination)
@@ -126,7 +131,8 @@ def _partial_file(destination: Path) -> IO[bytes]:
     return tempfile.NamedTemporaryFile(
         mode="wb",
         dir=destination.parent,
-        prefix=f".{destination.name}.",
+        # Not named after the destination: a long chosen name must still fit.
+        prefix=".notte-download-",
         suffix=".part",
         delete=False,
     )
@@ -154,9 +160,19 @@ class FileStorageClient(FilesOperations):
             offset = found
 
     @track_usage("cloud.files.download")
-    def download(self, session_id: str, file_id: str, local_dir: str = ".", *, force: bool = False) -> str:
+    def download(
+        self, session_id: str, file_id: str, local_dir: str = ".", *, force: bool = False, filename: str | None = None
+    ) -> str:
+        """Save a session file in `local_dir` and return its path.
+
+        Without `filename` the file keeps the name the server returned, reduced to its
+        last element; a name a shell, build tool, project loader or file manager would
+        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        choose one (a single path element). An existing file is kept unless `force` is set.
+        """
         metadata = self.metadata(session_id, file_id)
-        destination = _download_destination(metadata, file_id, local_dir, force)
+        destination = _download_destination(metadata, file_id, local_dir, force, filename)
         temporary: Path | None = None
         try:
             with self._stream_bytes(api.download_session_file(session_id, file_id)) as chunks:
@@ -191,9 +207,19 @@ class AsyncFileStorageClient(AsyncFilesOperations):
             offset = found
 
     @track_usage("cloud.files.download")
-    async def download(self, session_id: str, file_id: str, local_dir: str = ".", *, force: bool = False) -> str:
+    async def download(
+        self, session_id: str, file_id: str, local_dir: str = ".", *, force: bool = False, filename: str | None = None
+    ) -> str:
+        """Save a session file in `local_dir` and return its path.
+
+        Without `filename` the file keeps the name the server returned, reduced to its
+        last element; a name a shell, build tool, project loader or file manager would
+        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        choose one (a single path element). An existing file is kept unless `force` is set.
+        """
         metadata = await self.metadata(session_id, file_id)
-        destination = await asyncio.to_thread(_download_destination, metadata, file_id, local_dir, force)
+        destination = await asyncio.to_thread(_download_destination, metadata, file_id, local_dir, force, filename)
         temporary: Path | None = None
         try:
             async with self._stream_bytes(api.download_session_file(session_id, file_id)) as chunks:
@@ -273,8 +299,16 @@ class RemoteFileStorage(_SessionStorage[FileStorageClient]):
     def list(self, source: FileSource | str | None = None, *, limit: int = 100, offset: int = 0) -> SessionFilesPage:
         return self.client.list(self.session_id, source=source, limit=limit, offset=offset)
 
-    def download(self, file_id: str, local_dir: str = ".", *, force: bool = False) -> str:
-        return self.client.download(self.session_id, file_id, local_dir, force=force)
+    def download(self, file_id: str, local_dir: str = ".", *, force: bool = False, filename: str | None = None) -> str:
+        """Save a session file in `local_dir` and return its path.
+
+        Without `filename` the file keeps the name the server returned, reduced to its
+        last element; a name a shell, build tool, project loader or file manager would
+        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        choose one (a single path element). An existing file is kept unless `force` is set.
+        """
+        return self.client.download(self.session_id, file_id, local_dir, force=force, filename=filename)
 
     def delete(self, file_id: str) -> None:
         self.client.delete(self.session_id, file_id)
@@ -283,7 +317,10 @@ class RemoteFileStorage(_SessionStorage[FileStorageClient]):
         """Return the local path for an uploaded file, or None if it is absent."""
         assert self.upload_dir is not None
         match = self._named(self.list(FileSource.USER_UPLOAD, limit=1000), name)
-        return None if match is None else self.download(match.id, self.upload_dir, force=True)
+        if match is None:
+            return None
+        # The SDK's own cache directory, where nothing acts on a file's name: keep the upload's name.
+        return self.download(match.id, self.upload_dir, force=True, filename=base_name(match.filename, match.id))
 
     def set_file(self, path: str) -> bool:
         """Upload a file from its local path."""
@@ -325,8 +362,18 @@ class AsyncRemoteFileStorage(_SessionStorage[AsyncFileStorageClient]):
     ) -> SessionFilesPage:
         return await self.client.list(self.session_id, source=source, limit=limit, offset=offset)
 
-    async def download(self, file_id: str, local_dir: str = ".", *, force: bool = False) -> str:
-        return await self.client.download(self.session_id, file_id, local_dir, force=force)
+    async def download(
+        self, file_id: str, local_dir: str = ".", *, force: bool = False, filename: str | None = None
+    ) -> str:
+        """Save a session file in `local_dir` and return its path.
+
+        Without `filename` the file keeps the name the server returned, reduced to its
+        last element; a name a shell, build tool, project loader or file manager would
+        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        choose one (a single path element). An existing file is kept unless `force` is set.
+        """
+        return await self.client.download(self.session_id, file_id, local_dir, force=force, filename=filename)
 
     async def delete(self, file_id: str) -> None:
         await self.client.delete(self.session_id, file_id)
@@ -334,7 +381,10 @@ class AsyncRemoteFileStorage(_SessionStorage[AsyncFileStorageClient]):
     async def get_file(self, name: str) -> str | None:
         assert self.upload_dir is not None
         match = self._named(await self.list(FileSource.USER_UPLOAD, limit=1000), name)
-        return None if match is None else await self.download(match.id, self.upload_dir, force=True)
+        if match is None:
+            return None
+        # The SDK's own cache directory, where nothing acts on a file's name: keep the upload's name.
+        return await self.download(match.id, self.upload_dir, force=True, filename=base_name(match.filename, match.id))
 
     async def set_file(self, path: str) -> bool:
         _ = await self.upload(path)
