@@ -19,7 +19,7 @@ vi.mock('playwright-core', () => ({
 function browserWithPage() {
   const page = { goto: vi.fn() };
   const context = { on: vi.fn(), pages: () => [page] };
-  const browser = { contexts: () => [context], close: vi.fn(async () => {}) };
+  const browser = { contexts: () => [context], isConnected: () => true, close: vi.fn(async () => {}) };
   return { browser, context, page };
 }
 

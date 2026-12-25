@@ -50,6 +50,11 @@ describe('Session Integration Tests', () => {
         await expect(session.page()).rejects.toThrow('is paused: call resume()');
         await session.resume();
         expect(await (await session.page()).title()).toBe('kept');
+        // By ID, as another client would: the page opened before is replaced.
+        await client.sessions.pause(session.getId()!);
+        await expect(session.page()).rejects.toThrow('is paused: call resume()');
+        await client.sessions.resume(session.getId()!);
+        expect(await (await session.page()).title()).toBe('kept');
       });
     });
 

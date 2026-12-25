@@ -1,7 +1,7 @@
 /** `session.pause()` and `session.resume()`. Mirrors `tests/sdk/test_session_pause.py`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chromium } from 'playwright-core';
-import { NotteAPIError } from '@/errors';
+import { NotteAPIError, NotteTimeoutError } from '@/errors';
 import { Session } from '@/session';
 import {
   sessionCookiesGet,
@@ -28,7 +28,12 @@ const FIRST = 'wss://example.test/first';
 const SECOND = 'wss://example.test/second';
 
 function browser() {
-  return { contexts: () => [{ on: vi.fn(), pages: () => [{}] }], close: vi.fn().mockResolvedValue(undefined) };
+  const page = {};
+  return {
+    contexts: () => [{ on: vi.fn(), pages: () => [page] }],
+    isConnected: vi.fn(() => true),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
 }
 
 function answer(operation: unknown, overrides: Parameters<typeof sessionResponse>[0]) {
@@ -70,9 +75,12 @@ describe('session.pause() and session.resume()', () => {
     const connected = browser();
     vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
     const page = await session.page();
-    vi.mocked(sessionPause).mockRejectedValue(new Error('refused'));
+    const refused = new NotteAPIError('sessions/session-123/pause', 409, {});
+    vi.mocked(sessionPause).mockRejectedValue(refused);
 
-    await expect(session.pause()).rejects.toThrow('refused');
+    await expect(session.pause()).rejects.toBe(refused);
+    expect(await session.cdpUrl()).toBe(FIRST);
+    expect(sessionStatus).not.toHaveBeenCalled();
     expect(connected.close).not.toHaveBeenCalled();
     expect(await session.page()).toBe(page);
   });
@@ -88,6 +96,36 @@ describe('session.pause() and session.resume()', () => {
     await expect(session.pause()).rejects.toBe(error);
     expect(connected.close).toHaveBeenCalledTimes(1);
     await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it('replaces a page disconnected by another client, and keeps a connected one', async () => {
+    const [before, after] = [browser(), browser()];
+    vi.mocked(chromium.connectOverCDP).mockResolvedValueOnce(before as never).mockResolvedValueOnce(after as never);
+    answer(sessionStatus, { cdp_url: SECOND });
+    const page = await session.page();
+    expect(await session.page()).toBe(page);
+    expect(sessionStatus).not.toHaveBeenCalled();
+
+    before.isConnected.mockReturnValue(false);
+    expect(await session.page()).not.toBe(page);
+    expect(vi.mocked(chromium.connectOverCDP).mock.calls.map(call => call[0])).toEqual([FIRST, SECOND]);
+    expect(sessionStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the session again after a pause that timed out', async () => {
+    vi.mocked(sessionPause).mockRejectedValue(new NotteTimeoutError('timed out'));
+    await expect(session.pause()).rejects.toThrow('timed out');
+    await expect(session.cdpUrl()).rejects.toThrow('call resume()');
+  });
+
+  it('uses the CDP URL a status read answers, until the session is stopped', async () => {
+    answer(sessionStatus, { cdp_url: SECOND });
+    await session.status();
+    expect(await session.cdpUrl()).toBe(SECOND);
+    await session.stop();
+    // The session's record can close after the stop answered.
+    await session.status();
+    expect(session.getResponse()?.status).toBe('closed');
   });
 
   it('says to resume a paused session, and uses one resumed elsewhere', async () => {

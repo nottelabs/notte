@@ -34,6 +34,12 @@ def test_pause_and_resume_keep_the_page() -> None:
         assert session.status().status == "active"
         assert session.page.evaluate("window.kept") == 41
         assert session.execute(type="goto", url="https://example.com").success
+        # By ID, as another client would: the page opened before is replaced.
+        _ = client.sessions.pause(session.session_id)
+        with pytest.raises(RuntimeError, match="is paused: call resume"):
+            _ = session.page
+        _ = client.sessions.resume(session.session_id)
+        assert session.page.url == "https://example.com/"
         # Leaving the block stops a paused session.
         session.pause()
     # The stop answers before the session's record closes.
@@ -58,4 +64,7 @@ async def test_async_pause_and_resume_keep_the_page() -> None:
             return
         await session.pause()
         await session.resume()
+        assert await (await session.page).evaluate("window.kept") == 41
+        _ = await client.sessions.pause(session.session_id)
+        _ = await client.sessions.resume(session.session_id)
         assert await (await session.page).evaluate("window.kept") == 41
