@@ -13,7 +13,7 @@ Get the Chrome DevTools Protocol WebSocket URL for the session.
 
 The URL, from the start response or the debug info, carries the database
 preview branch when one is configured. If another client paused and
-resumed the session, call `status()` first to get its new URL.
+resumed the session, `(await session.status()).cdp_url` is its new URL.
 
 ```typescript
 Session.cdpUrl(): Promise<string>;

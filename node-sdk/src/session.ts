@@ -189,7 +189,7 @@ function pausedMessage(sessionId: string): string {
 }
 
 /** The error for a page connection that failed because the session closed or is paused; null otherwise. */
-function unavailableSessionError(response: SessionResponse, cause?: unknown): Error | null {
+function unavailableSessionError(response: SessionResponse, cause: unknown): Error | null {
   if (response.status === 'paused') {
     return new Error(pausedMessage(response.session_id), { cause });
   }
@@ -327,11 +327,12 @@ export class Session {
   private isActive = false;
   private response: SessionResponse | null = null;
   /**
-   * Set when the cached `response` may no longer describe the session: a pause or resume failed
-   * without a refusal, or the page's connection dropped. It is read again before its next use.
-   * Each invalidation has its own symbol, so a status read clears only those before it began.
+   * The cached `response` may be out of date: a pause or resume failed without a refusal, or the
+   * page's connection dropped. `latestResponse()` then reads the session, until one succeeds.
    */
-  private stale: symbol | undefined;
+  private responseStale = false;
+  /** How many pauses and resumes were sent: only the latest keeps its answer. */
+  private transitions = 0;
   private playwrightBrowser: Browser | null = null;
   private playwrightPage: Page | null = null;
 
@@ -469,7 +470,7 @@ export class Session {
     this.sessionId = sessionData.session_id;
     this.isActive = true;
     this.response = sessionData;
-    this.stale = undefined;
+    this.responseStale = false;
     this.cookiesLoaded = false;
     this.cookieLoadPromise = undefined;
     this.authenticationReady = false;
@@ -509,30 +510,20 @@ export class Session {
       return;
     }
     const sessionId = this.lastSessionId();
-    const checkCurrent = () => {
-      if (!this.isCurrent(sessionId)) throw new ManagedAuthError(`Session ${sessionId} was stopped while waiting for authentication`);
-    };
-    await pollAuth(async signal => {
+    this.response = await pollAuth(async signal => {
       const response = await sessionAuthReadiness({
         client: this.client.getClient(), path: { session_id: sessionId },
         headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
       });
-      checkCurrent();
       let result: typeof response.data | SessionResponse = response.data;
       if (result.status === 'active') {
         this.authenticationReady = true;
-        const known = { response: this.response, stale: this.stale };
         result = (await sessionStatus({
           client: this.client.getClient(), path: { session_id: sessionId },
           headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
         })).data;
-        checkCurrent();
         this.authenticationReady = result.status === 'active';
-        if (this.authenticationReady) {
-          // Overtaken by a status read that began before the login ended: ask again.
-          const overtaken = !this.keepStatus(known, result as SessionResponse);
-          return overtaken && this.response?.status === 'authenticating' ? undefined : true;
-        }
+        if (this.authenticationReady) return result as SessionResponse;
       }
       if (result.status !== 'authenticating') throw new ManagedAuthError(result.error || 'Session authentication failed');
       return undefined;
@@ -578,14 +569,10 @@ export class Session {
     const sessionId = this.sessionId;
     await this.closePlaywright();
 
-    if (this.cookieFile !== undefined) {
+    if (this.cookieFile !== undefined && (this.authenticationReady || this.response?.status === 'active' || this.response?.status === 'paused')) {
       try {
-        if ((await this.refresh())?.status === 'paused') {
-          terminal.warn(`🍪 Cookies not saved to ${this.cookieFile}: the session is paused. Resume it before stopping.`);
-        } else if (this.authenticationReady || this.response?.status === 'active') {
-          const cookies = await this.getCookies();
-          await createOrAppendCookiesToFile(this.cookieFile, cookies);
-        }
+        const cookies = await this.getCookies();
+        await createOrAppendCookiesToFile(this.cookieFile, cookies);
       } catch (error) {
         terminal.error(`🍪 Error saving cookies to ${this.cookieFile}: ${String(error)}`);
       }
@@ -665,49 +652,55 @@ export class Session {
     await this.transition(sessionResume);
   }
 
-  /** Whether `sessionId` is still running here: a `stop()` can finish, and a new session start, before an answer. */
-  private isCurrent(sessionId: string): boolean {
-    return this.isActive && this.sessionId === sessionId;
-  }
-
-  /** Send a pause or resume. Both end the CDP connection of the page, if one is open. */
+  /**
+   * Send a pause or resume. Both end the CDP connection of the page, if one is open.
+   * When the session was stopped or replaced meanwhile, the answer changes nothing here.
+   */
   private async transition(send: typeof sessionPause | typeof sessionResume): Promise<void> {
     const sessionId = this.requireSessionId();
+    const transition = ++this.transitions;
+    const isCurrent = () => this.isActive && this.sessionId === sessionId;
     let response: SessionResponse;
     try {
       response = (await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true })).data;
     } catch (error) {
-      if (this.isCurrent(sessionId)) {
-        if (!leftUnchanged(error)) this.stale = Symbol();
+      if (isCurrent() && !leftUnchanged(error)) {
+        this.responseStale = true;
         // The API already marked the session paused.
         if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
       }
       throw error;
     }
-    if (!this.isCurrent(sessionId)) return;
-    // No await between the answer and its state: a later invalidation must not be cleared.
-    const closed = this.closePlaywright();
+    if (!isCurrent()) return;
+    if (transition !== this.transitions) {
+      // Which of the two the API did last is not known here.
+      this.responseStale = true;
+      return;
+    }
     this.response = response;
-    this.stale = undefined;
-    await closed;
+    this.responseStale = false;
+    await this.closePlaywright();
   }
 
   /**
-   * The session's response, read again when it may be out of date: it is stale or paused (another
-   * client may have resumed it), or the page lost its connection, which also drops the page.
+   * The session's response, or its status when that response may be out of date: it is stale, or
+   * paused (another client may have resumed it). What is read is not kept: a slow read cannot then
+   * replace a newer response.
    */
-  private async refresh(): Promise<SessionResponse | null> {
-    if (this.playwrightPage && !this.playwrightBrowser?.isConnected()) await this.closePlaywright();
-    if (this.response?.status === 'paused') this.stale ??= Symbol();
-    // Once, unless the session was invalidated again meanwhile.
-    while (this.isActive && this.stale) await this.status();
-    return this.response;
+  private async latestResponse(): Promise<SessionResponse | null> {
+    await this.dropDisconnectedPage();
+    return this.responseStale || this.response?.status === 'paused' ? this.status() : this.response;
   }
 
-  /** Close the Playwright connection, if any. One that already ended makes the response stale. */
+  /** Forget the cached page if its CDP connection ended. This sends no API request. */
+  private async dropDisconnectedPage(): Promise<void> {
+    if (!this.playwrightPage || this.playwrightBrowser?.isConnected()) return;
+    this.responseStale = true;
+    await this.closePlaywright();
+  }
+
   private async closePlaywright(): Promise<void> {
     const browser = this.playwrightBrowser;
-    if (this.playwrightPage && !browser?.isConnected()) this.stale = Symbol();
     this.playwrightBrowser = null;
     this.playwrightPage = null;
     if (browser) {
@@ -731,26 +724,12 @@ export class Session {
    * console.log(status.status); // 'active'
    */
   async status(): Promise<SessionResponse> {
-    const known = { response: this.response, stale: this.stale };
     const response = await sessionStatus({
       client: this.client.getClient(),
       path: { session_id: this.lastSessionId() },
       throwOnError: true,
     });
-    this.keepStatus(known, response.data);
     return response.data;
-  }
-
-  /**
-   * Make a status response the session's latest, and return whether it was kept: not after a stop,
-   * whose record can close later than it answered, nor when the session got another response or
-   * invalidation since the read began (`known`).
-   */
-  private keepStatus(known: { response: SessionResponse | null; stale: symbol | undefined }, response: SessionResponse): boolean {
-    if (!this.isActive || this.response !== known.response || this.stale !== known.stale) return false;
-    this.response = response;
-    this.stale = undefined;
-    return true;
   }
 
   /** Session ID while the session is active, `null` otherwise. */
@@ -1039,7 +1018,7 @@ export class Session {
    *
    * The URL, from the start response or the debug info, carries the database
    * preview branch when one is configured. If another client paused and
-   * resumed the session, call `status()` first to get its new URL.
+   * resumed the session, `(await session.status()).cdp_url` is its new URL.
    *
    * @returns The CDP WebSocket URL for connecting a browser automation client.
    * @throws Error if no session ID or CDP URL is available.
@@ -1047,15 +1026,16 @@ export class Session {
    * const browser = await chromium.connectOverCDP(await session.cdpUrl());
    */
   async cdpUrl(): Promise<string> {
-    if (!this.response) {
+    const response = await this.latestResponse();
+    if (!response) {
       throw new Error('Session not started');
     }
-    if ((await this.refresh())?.status === 'paused') throw new Error(pausedMessage(this.response.session_id));
+    if (response.status === 'paused') throw new Error(pausedMessage(response.session_id));
     // The urls are websocket endpoints on our own API, which reads
     // the preview branch from the query string. Without it the handshake is
     // served from the default database and rejects a preview-branch session.
-    if (this.response.cdp_url) {
-      return this.client.withDbPreview(this.response.cdp_url);
+    if (response.cdp_url) {
+      return this.client.withDbPreview(response.cdp_url);
     }
     const debug = await this.debugInfo();
     return this.client.withDbPreview(debug.ws.cdp);
@@ -1077,9 +1057,7 @@ export class Session {
    * await page.screenshot({ path: 'screenshot.png' });
    */
   async page(): Promise<Page> {
-    const response = await this.refresh();
-    const unavailableSession = response && unavailableSessionError(response);
-    if (unavailableSession) throw unavailableSession;
+    await this.dropDisconnectedPage();
     if (this.playwrightPage) {
       return this.playwrightPage;
     }

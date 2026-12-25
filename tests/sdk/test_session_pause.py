@@ -1,19 +1,18 @@
 """`session.pause()` and `session.resume()`, on the sync and async sessions."""
 
 import asyncio
-import json
-from pathlib import Path
+import contextlib
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk.endpoints.sessions import AsyncRemoteSession, RemoteSession
-from notte_sdk.errors import NotteAPIError, NotteReadTimeoutError, SessionClosedError
+from notte_sdk.errors import NotteAPIError, NotteReadTimeoutError
 from notte_sdk.types import SessionResponse
 
 from tests.sdk.test_async_resources import SESSION, Exchange
-from tests.sdk.test_async_sessions import COOKIE, SESSION_ROUTES, same_on_both
+from tests.sdk.test_async_sessions import SESSION_ROUTES, same_on_both
 
 SessionFields = dict[str, str | int | None]
 
@@ -66,16 +65,6 @@ def test_the_cdp_url_of_a_paused_session_says_to_resume(monkeypatch: pytest.Monk
     assert exchange.outcome == ("ok", SECOND)
 
 
-def test_status_updates_the_cdp_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def scenario(session: AsyncRemoteSession) -> str:
-        await session.start()
-        _ = await session.status()
-        return await session.cdp_url()
-
-    exchange = same_on_both(monkeypatch, {**ROUTES, STATUS: [(200, RESUMED)]}, scenario)
-    assert exchange.outcome == ("ok", SECOND)
-
-
 @pytest.mark.parametrize("status", [409, 429])
 def test_a_refused_pause_changes_nothing(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
     async def scenario(session: AsyncRemoteSession) -> str:
@@ -88,21 +77,6 @@ def test_a_refused_pause_changes_nothing(monkeypatch: pytest.MonkeyPatch, status
     exchange = same_on_both(monkeypatch, {**ROUTES, PAUSE: [(status, {"detail": "no"})]}, scenario, max_retries=3)
     assert exchange.outcome == ("ok", FIRST)
     assert _paths(exchange) == [("POST", "/start"), ("POST", "/s-1/pause")]
-
-
-def test_stopping_a_paused_session_does_not_read_its_cookies(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    cookie_file = tmp_path / "cookies.json"
-    _ = cookie_file.write_text(json.dumps([COOKIE]))
-
-    async def scenario(session: AsyncRemoteSession) -> None:
-        await session.start()
-        await session.pause()
-        await session.stop()
-
-    exchange = same_on_both(monkeypatch, ROUTES, scenario, cookie_file=cookie_file)
-    assert exchange.outcome[0] == "ok", exchange.outcome
-    assert _paths(exchange)[-3:] == [("POST", "/s-1/pause"), ("GET", "/s-1"), ("DELETE", "/s-1/stop")]
-    assert json.loads(cookie_file.read_text()) == [COOKIE]
 
 
 # Sessions with an open page. `answers` holds what the API answers to each method of the client.
@@ -199,9 +173,8 @@ def test_after_a_pause_that_may_have_happened_the_session_is_read_again(error: B
     session = _sync_session(_browser(), pause=error, status=_response(PAUSED))
     with pytest.raises(type(error)):
         session.pause()
-    # Even while Playwright still reports the connection open.
     with pytest.raises(RuntimeError, match="is paused: call resume"):
-        _ = session.page
+        _ = session.cdp_url()
 
 
 @pytest.mark.asyncio
@@ -213,7 +186,7 @@ async def test_after_an_async_pause_that_may_have_happened_the_session_is_read_a
     with pytest.raises(type(error)):
         await session.pause()
     with pytest.raises(RuntimeError, match="is paused: call resume"):
-        _ = await session.page
+        _ = await session.cdp_url()
 
 
 def test_a_pause_that_timed_out_and_did_not_happen_keeps_the_page() -> None:
@@ -240,62 +213,6 @@ async def test_a_pause_cancelled_while_it_closes_the_page_drops_it() -> None:
     with pytest.raises(asyncio.CancelledError):
         await session.pause()
     assert (session._async_playwright_browser, session._async_playwright_page) == (None, None)
-
-
-class SlowStatus:
-    """A client's `status` whose first answer waits for `release`; the next ones answer `then`."""
-
-    def __init__(self, first: SessionFields, then: SessionFields) -> None:
-        self.release, self.then = asyncio.Event(), then
-        self.first: SessionFields | None = first
-
-    async def __call__(self, session_id: str) -> SessionResponse:
-        answer, self.first = self.first, None
-        if answer is None:
-            return _response(self.then)
-        _ = await self.release.wait()
-        return _response(answer)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("attached", [False, True])
-async def test_a_slow_status_read_does_not_replace_a_newer_response(attached: bool) -> None:
-    session = _async_session(_browser(), pause=_response(PAUSED), resume=_response(RESUMED))
-    if attached:
-        session = _attached(session)
-    session.client.status = slow = SlowStatus(ACTIVE, then=RESUMED)
-    read = asyncio.create_task(session.cdp_url() if attached else session.status())
-    await asyncio.sleep(0)
-    await session.pause()
-    await session.resume()
-    slow.release.set()
-    _ = await read
-    assert await session.cdp_url() == SECOND
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("attached", [False, True])
-@pytest.mark.parametrize("failed_before", [False, True])
-async def test_a_status_read_begun_before_a_failed_pause_does_not_vouch_for_the_session(
-    attached: bool, failed_before: bool
-) -> None:
-    session = _async_session(_browser())
-    session.client.pause = AsyncMock(side_effect=NotteReadTimeoutError("timed out"))
-    session._async_playwright_browser = session._async_playwright_page = None
-    if attached:
-        session = _attached(session)
-    if failed_before:
-        with pytest.raises(NotteReadTimeoutError):
-            await session.pause()
-    session.client.status = slow = SlowStatus(ACTIVE, then=PAUSED)
-    read = asyncio.create_task(session.cdp_url() if attached else session.status())
-    await asyncio.sleep(0)
-    with pytest.raises(NotteReadTimeoutError):
-        await session.pause()
-    slow.release.set()
-    _ = await asyncio.gather(read, return_exceptions=True)
-    with pytest.raises(RuntimeError, match="is paused: call resume"):
-        _ = await session.cdp_url()
 
 
 @pytest.mark.asyncio
@@ -327,129 +244,131 @@ def test_a_pause_that_fails_while_a_sync_resume_closes_the_page_is_noticed() -> 
         _ = session.cdp_url()
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("answer", [RESUMED, None])
-async def test_a_late_resume_answer_does_not_undo_a_reset(answer: SessionFields | None) -> None:
-    replacement: SessionFields = {**ACTIVE, "session_id": "s-2"}
-    session = _async_session(_browser(), stop=_response({**SESSION, "status": "closed"}), start=_response(replacement))
-    session.request.wait_for_authentication = False
-    release = asyncio.Event()
-
-    async def late_resume(session_id: str) -> SessionResponse:
-        _ = await release.wait()
-        if answer is None:
-            raise NotteReadTimeoutError("timed out")
-        return _response(answer)
-
-    session.client.resume = late_resume
-    resumed = asyncio.create_task(session.resume())
-    await asyncio.sleep(0)
-    await session.reset()
-    session._async_playwright_browser, session._async_playwright_page = browser, page = _browser(), MagicMock()
-    release.set()
-    _ = await asyncio.gather(resumed, return_exceptions=True)
-    assert session.session_id == "s-2"
-    assert await session.page is page
-    browser.close.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_a_late_auth_answer_does_not_replace_a_pause() -> None:
-    session = _async_session(_browser(), pause=_response(PAUSED))
-    session.response = _response({**SESSION, "status": "authenticating"})
-    session.client.auth_readiness = AsyncMock(return_value=MagicMock(status="active"))
-    session.client.status = slow = SlowStatus(ACTIVE, then=PAUSED)
-    ready = asyncio.create_task(session.wait_for_auth())
-    await asyncio.sleep(0.01)
-    await session.pause()
-    slow.release.set()
-    await ready
-    with pytest.raises(RuntimeError, match="is paused: call resume"):
-        _ = await session.cdp_url()
-
-
-@pytest.mark.asyncio
-async def test_a_late_resume_answer_does_not_reopen_a_session_already_stopped() -> None:
-    gone = NotteAPIError("sessions/s-1/stop", httpx.Response(400, json={"detail": "Session already stopped"}))
-    session = _async_session(_browser(), stop=gone)
-    release = asyncio.Event()
-
-    async def late_resume(session_id: str) -> SessionResponse:
-        _ = await release.wait()
-        return _response(RESUMED)
-
-    session.client.resume = late_resume
-    resumed = asyncio.create_task(session.resume())
-    await asyncio.sleep(0)
-    await session.stop()
-    release.set()
-    await resumed
-    with pytest.raises(SessionClosedError):
-        _ = await session.page
-
-
-@pytest.mark.asyncio
-async def test_a_slow_attach_read_does_not_reopen_a_session_already_stopped() -> None:
-    gone = NotteAPIError("sessions/s-1/stop", httpx.Response(400, json={"detail": "Session already stopped"}))
-    session = _attached(_async_session(_browser(), stop=gone))
-    session.client.status = slow = SlowStatus(ACTIVE, then={**SESSION, "status": "closed"})
-    read = asyncio.create_task(session.cdp_url())
-    await asyncio.sleep(0)
-    await session.stop()
-    slow.release.set()
-    _ = await asyncio.gather(read, return_exceptions=True)
-    assert session.response is not None and session.response.status == "closed"
-
-
-def test_a_disconnected_page_is_noticed_by_cdp_url_and_reports_a_closed_session() -> None:
-    session = _sync_session(_browser(connected=False), status=_response(RESUMED))
-    assert session.cdp_url() == SECOND
-    session = _sync_session(_browser(connected=False), status=_response({**SESSION, "status": "timed_out"}))
-    # One status read is enough: the client answers no second one, and no connection is tried.
-    with pytest.raises(SessionClosedError):
-        _ = session.page
-
-
 @pytest.mark.parametrize("error_class", ["SessionPauseExpiredError", "SessionNotResumableError"])
-def test_a_resume_that_closed_the_session_is_noticed(error_class: str) -> None:
+def test_after_a_resume_that_closed_the_session_it_is_read_again(error_class: str) -> None:
     closed = NotteAPIError("sessions/s-1/resume", httpx.Response(409, json={}, headers={"X-Error-Class": error_class}))
     session = _sync_session(_browser(), resume=closed, status=_response({**SESSION, "status": "closed"}))
     with pytest.raises(NotteAPIError):
         session.resume()
-    with pytest.raises(SessionClosedError):
-        _ = session.page
-
-
-def test_a_status_read_after_a_stop_does_not_reopen_the_session() -> None:
-    # The session's record can close after the stop answered.
-    session = _sync_session(_browser(), status=_response(PAUSED))
-    session.response = _response({**SESSION, "status": "closed"})
-    assert session.status().status == "paused"
-    assert session.response.status == "closed"
-
-
-def test_leaving_the_block_of_a_session_paused_elsewhere_does_not_read_its_cookies(tmp_path: Path) -> None:
-    session = _sync_session(_browser(connected=False), status=_response(PAUSED))
-    session._cookie_file = tmp_path / "cookies.json"
-    session.__exit__(None, None, None)
-    session.client.get_cookies.assert_not_called()
-    session.client.stop.assert_called_once()
+    _ = session.cdp_url()
+    session.client.status.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_an_attached_paused_session_is_read_once() -> None:
-    session = _attached(_async_session(_browser(), status=_response(PAUSED)))
-    with pytest.raises(RuntimeError, match="is paused: call resume"):
-        _ = await session.page
-    session.client.status.assert_awaited_once()
+async def test_a_slow_first_read_of_an_attached_session_does_not_replace_a_newer_response() -> None:
+    session = _attached(_async_session(_browser(), pause=_response(PAUSED), resume=_response(RESUMED)))
+    release = asyncio.Event()
+
+    async def slow_status(session_id: str) -> SessionResponse:
+        _ = await release.wait()
+        return _response(ACTIVE)
+
+    session.client.status = slow_status
+    first = asyncio.create_task(session.cdp_url())
+    await asyncio.sleep(0)
+    await session.pause()
+    await session.resume()
+    release.set()
+    assert await first == SECOND
+    assert await session.cdp_url() == SECOND
 
 
-def test_stopping_a_session_resumed_elsewhere_saves_its_cookies(tmp_path: Path) -> None:
-    session = _sync_session(_browser(), status=_response(RESUMED))
-    session._cookie_file = tmp_path / "cookies.json"
+# When a pause and a resume overlap, their order in the API is not known here: only the latest call keeps
+# its answer, and an older one that answers after it makes the session be read again.
+
+
+def test_an_older_answer_does_not_replace_a_newer_one() -> None:
+    session = _sync_session(_browser(), pause=_response(PAUSED), status=_response(PAUSED))
     session.response = _response(PAUSED)
-    session.stop()
-    session.client.get_cookies.assert_called_once()
+
+    def resume_answers_last(session_id: str) -> SessionResponse:
+        session.pause()
+        return _response(RESUMED)
+
+    session.client.resume = resume_answers_last
+    session.resume()
+    with pytest.raises(RuntimeError, match="is paused: call resume"):
+        _ = session.cdp_url()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pause", [_response(PAUSED), NotteReadTimeoutError("timed out")], ids=["answers", "times out"])
+async def test_an_older_async_answer_does_not_replace_a_newer_one(pause: SessionResponse | Exception) -> None:
+    session = _async_session(_browser(), pause=pause, status=_response(PAUSED))
+    session.response, release = _response(PAUSED), asyncio.Event()
+
+    async def slow_resume(session_id: str) -> SessionResponse:
+        _ = await release.wait()
+        return _response(RESUMED)
+
+    session.client.resume = slow_resume
+    resumed = asyncio.create_task(session.resume())
+    await asyncio.sleep(0)
+    with contextlib.suppress(NotteReadTimeoutError):
+        await session.pause()
+    release.set()
+    await resumed
+    with pytest.raises(RuntimeError, match="is paused: call resume"):
+        _ = await session.cdp_url()
+
+
+# A pause or resume whose session was stopped or replaced before its answer only ends itself: it does
+# not stop, read, disconnect or answer for the replacement.
+
+REPLACEMENT: SessionFields = {**ACTIVE, "session_id": "s-2"}
+OUTCOMES = [_response(RESUMED), _response(PAUSED), NotteReadTimeoutError("timed out"), _unconfirmed()]
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+@pytest.mark.parametrize("outcome", OUTCOMES, ids=["resumed", "paused", "timeout", "unconfirmed"])
+def test_a_superseded_call_leaves_the_replacement_alone(action: str, outcome: SessionResponse | Exception) -> None:
+    stopped = _response({**SESSION, "status": "closed"})
+    session = _sync_session(_browser(), stop=stopped, start=_response(REPLACEMENT))
+    browser, page = _browser(), MagicMock()
+
+    def answer_after_a_reset(session_id: str) -> SessionResponse:
+        session.reset()
+        session._playwright_browser, session._playwright_page = browser, page
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    setattr(session.client, action, answer_after_a_reset)
+    with contextlib.suppress(NotteReadTimeoutError, NotteAPIError):
+        getattr(session, action)()
+    assert (session.session_id, session.cdp_url(), session.page) == ("s-2", FIRST, page)
+    browser.close.assert_not_called()
+    session.client.stop.assert_called_once()
+    session.client.status.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["pause", "resume"])
+@pytest.mark.parametrize("outcome", OUTCOMES, ids=["resumed", "paused", "timeout", "unconfirmed"])
+async def test_a_superseded_async_call_leaves_the_replacement_alone(
+    action: str, outcome: SessionResponse | Exception
+) -> None:
+    stopped = _response({**SESSION, "status": "closed"})
+    session = _async_session(_browser(), stop=stopped, start=_response(REPLACEMENT))
+    browser, page, release = _browser(), MagicMock(), asyncio.Event()
+
+    async def late_answer(session_id: str) -> SessionResponse:
+        _ = await release.wait()
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    setattr(session.client, action, late_answer)
+    superseded = asyncio.create_task(getattr(session, action)())
+    await asyncio.sleep(0)
+    await session.reset()
+    session._async_playwright_browser, session._async_playwright_page = browser, page
+    release.set()
+    _ = await asyncio.gather(superseded, return_exceptions=True)
+    assert (session.session_id, await session.cdp_url(), await session.page) == ("s-2", FIRST, page)
+    browser.close.assert_not_called()
+    session.client.stop.assert_awaited_once()
+    session.client.status.assert_not_called()
 
 
 def test_api_errors_name_their_class() -> None:
