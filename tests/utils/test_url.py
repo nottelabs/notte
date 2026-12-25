@@ -108,6 +108,36 @@ def test_get_root_domain_still_groups_subdomains_and_schemes(first: str, second:
     assert get_root_domain(first) == get_root_domain(second)
 
 
+# Hosts whose ending is not on the public suffix list: each keeps its own last two labels (the list's default
+# rule), so unrelated hosts that share only the ending, or a dotted host and the bare ending, never share a key.
+SEPARATE_UNLISTED_HOSTS = [
+    ("https://gitlab.company.internal", "https://build.other-team.internal/login"),
+    ("https://gitlab.company.internal", "https://internal/"),
+    ("https://git.acme.corp", "https://wiki.other.corp"),
+    ("https://router.lan", "https://nas.lan"),
+    ("https://printer.local", "https://camera.local"),
+    ("https://a.ns1.svc.cluster.local", "https://a.svc.other.local"),
+    ("https://intranet", "https://intranet.company.internal"),
+    ("https://localhost", "https://app.localhost.internal"),
+]
+
+
+@pytest.mark.parametrize(("stored", "page"), SEPARATE_UNLISTED_HOSTS)
+def test_get_root_domain_keeps_hosts_under_an_unlisted_ending_apart(stored: str, page: str) -> None:
+    assert get_root_domain(stored) != get_root_domain(page)
+    assert validate_url(stored) != validate_url(page)
+
+
+def test_get_root_domain_keeps_a_host_with_an_empty_label_whole() -> None:
+    assert get_root_domain("https://a..internal/") == "a..internal"
+
+
+@pytest.mark.parametrize("url", ["https://10.0.1/", "https://11.0.1/", "https://1.2.3.4.5/", "https://a.0x1f/"])
+def test_get_root_domain_keeps_a_host_ending_in_a_number_whole(url: str) -> None:
+    # a browser reads these as IPv4 addresses (10.0.0.1, 11.0.0.1) or refuses them: never names under an ending
+    assert get_root_domain(url) == url_host(url)
+
+
 @pytest.mark.parametrize(("stored", "page"), SEPARATE_TENANTS)
 def test_credential_requests_key_shared_hosting_tenants_apart(stored: str, page: str) -> None:
     assert validate_url(stored) != validate_url(page)
@@ -142,6 +172,14 @@ def test_environment_credentials_use_the_tenant_key(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("ALICE_GITHUB_IO_PASSWORD", "alice")  # pragma: allowlist secret
     assert BaseVault._credentials_from_env("https://github.io./") == {"password": "suffix-host"}  # pyright: ignore[reportPrivateUsage]  # pragma: allowlist secret
     assert BaseVault._credentials_from_env("https://Alice.GitHub.io/") == {"password": "alice"}  # pyright: ignore[reportPrivateUsage]  # pragma: allowlist secret
+
+
+def test_environment_credentials_keep_hosts_under_an_unlisted_ending_apart(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INTERNAL_PASSWORD", "every-internal-host")  # pragma: allowlist secret
+    monkeypatch.setenv("COMPANY_INTERNAL_PASSWORD", "company")  # pragma: allowlist secret
+    assert BaseVault._credentials_from_env("https://gitlab.company.internal/") == {"password": "company"}  # pyright: ignore[reportPrivateUsage]  # pragma: allowlist secret
+    with pytest.raises(ValueError, match="OTHERTEAM_INTERNAL_PASSWORD"):
+        BaseVault._credentials_from_env("https://build.otherteam.internal/")  # pyright: ignore[reportPrivateUsage]
 
 
 def _rules() -> list[str]:

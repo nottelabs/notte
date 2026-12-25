@@ -151,12 +151,55 @@ class TestBitwardenVaultGetCredentials:
     @pytest.mark.parametrize(
         ("stored", "page"),
         [
+            ("https://gitlab.company.internal", "https://build.other-team.internal/login"),
+            ("https://gitlab.company.internal", "https://internal/login"),
+            ("https://git.acme.corp/login", "https://wiki.other.corp/login"),
+            ("https://router.lan", "https://nas.lan"),
+            ("https://printer.local", "https://camera.local"),
+            ("https://intranet", "https://intranet.company.internal"),
+            ("https://10.0.0.1/login", "https://10.0.0.2/login"),
+            ("https://login.strasse_dev.internal", "https://login.straße_dev.internal"),
+            ("https://git.strasse.internal", "https://git.straße.internal"),
+        ],
+    )
+    def test_hosts_under_an_unlisted_ending_do_not_share_credentials(
+        self, client: MagicMock, stored: str, page: str
+    ) -> None:
+        value = {"url": stored, "username": "git-user", "password": "git-pass"}  # pragma: allowlist secret
+        client.secrets.return_value.get_by_ids.return_value.data.data = [_secret("Internal", json.dumps(value))]
+        with patch("bitwarden_sdk.BitwardenClient", return_value=client):
+            with BitwardenVault(access_token="test", organization_id=ORG_ID) as vault:
+                assert vault.get_credentials(page) is None
+                assert not vault.has_credential(page)
+                with pytest.raises(ValueError, match="No credentials found"):
+                    vault.delete_credentials(page)
+                client.secrets.return_value.delete.assert_not_called()
+
+    def test_each_private_host_gets_its_own_login(self, client: MagicMock) -> None:
+        gitlab = {"url": "https://gitlab.company.internal", "password": "gitlab-pass"}  # pragma: allowlist secret
+        wiki = {"url": "https://wiki.other-team.internal", "password": "wiki-pass"}  # pragma: allowlist secret
+        client.secrets.return_value.get_by_ids.return_value.data.data = [
+            _secret("GitLab", json.dumps(gitlab)),
+            _secret("Wiki", json.dumps(wiki)),
+        ]
+        with patch("bitwarden_sdk.BitwardenClient", return_value=client):
+            with BitwardenVault(access_token="test", organization_id=ORG_ID) as vault:
+                assert vault.get_credentials("https://wiki.other-team.internal/login") == {"password": wiki["password"]}
+                assert vault.get_credentials("https://ci.gitlab.company.internal") == {"password": gitlab["password"]}
+
+    @pytest.mark.parametrize(
+        ("stored", "page"),
+        [
             ("https://alice.github.io", "https://alice.github.io/repo/login"),
             ("https://myapp.vercel.app/login", "https://preview.myapp.vercel.app"),
             ("https://www.example.com", "https://login.example.com"),
             ("http://example.com/login", "https://example.com/login"),
             ("https://Alice.github.io", "https://alice.github.io/login"),
             ("https://alice.github.io./", "https://ALICE.GitHub.io/login"),
+            ("https://gitlab.company.internal", "https://sso.company.internal/login"),
+            ("https://GitLab.Company.Internal.", "https://gitlab.company.internal/login"),
+            ("https://gitlab.bücher.internal", "https://gitlab.xn--bcher-kva.internal/login"),
+            ("https://gitlab.xn--bcher-kva.internal", "https://sso.bücher.internal/login"),
         ],
     )
     def test_same_site_pages_still_share_credentials(self, client: MagicMock, stored: str, page: str) -> None:

@@ -143,6 +143,12 @@ def test_normalize_origin(raw: str, expected: str | None) -> None:
         # PSL private-domain tenants isolated
         ("https://victim.github.io/", "https://attacker.github.io", False),
         ("https://github.io/", "https://attacker.github.io", False),
+        # Endings not on the PSL: same site on the last two labels, never on the ending alone
+        ("https://gitlab.company.internal/", "https://sso.company.internal", True),
+        ("https://gitlab.company.internal/", "https://build.other-team.internal", False),
+        ("https://gitlab.company.internal/", "https://internal", False),
+        ("https://git.acme.corp/", "https://evil.corp", False),
+        ("https://intranet/", "https://evil.intranet", False),
         # Port mismatches blocked (including localhost / IP PoC and explicit port 0)
         ("http://127.0.0.1:8101/", "http://127.0.0.1:8102", False),
         ("https://127.0.0.1:8101/", "https://127.0.0.1:8102", False),
