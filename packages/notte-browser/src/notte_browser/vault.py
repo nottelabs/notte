@@ -765,9 +765,12 @@ _PAINT_REACH_JS = r"""
         }
         return out;
     };
-    // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not the element or its
-    // ancestors, whose backdrop lies behind it) are applied until none grows it further: each at most once, so a pass
-    // over at most `MAX_BACKDROPS` of them is repeated at most that many times.
+    // An element's box grown to every pixel of it the page draws. Each backdrop in front of it (not the element or its
+    // ancestors, whose backdrop lies behind it) can filter its pixels once, in paint order, and the backdrops drawn
+    // after it filter that copy again: an unbounded one moves pixels anywhere in its box, a bounded one by its spread.
+    // Whatever the order, a pixel then lies within the element's box joined with the boxes of the unbounded backdrops
+    // it reaches, grown by the spread of every bounded backdrop it reaches. The backdrops it reaches are gathered until
+    // that box reaches no other: at most `MAX_BACKDROPS` passes over at most `MAX_BACKDROPS` of them.
     // Which backdrops an element is drawn in (itself included), as a bit mask over a read's backdrops, kept per element
     // like `chainOf` so each element is visited once.
     const backdropBits = new Map();
@@ -797,17 +800,21 @@ _PAINT_REACH_JS = r"""
         if (backdrops.length === 0) return box;
         const behind = behindMaskOf(el, backdrops);
         const pending = backdrops.filter((_b, i) => !(behind & (1n << BigInt(i))));
-        const applied = pending.map(() => false);
+        let joined = box;
+        let spread = 0;
+        const reached = pending.map(() => false);
         let grew = true;
         while (grew) {
             grew = false;
             for (let i = 0; i < pending.length; i++) {
                 const b = pending[i];
-                if (applied[i] || !overlaps(b.box, box)) continue;
-                box = b.reach < Infinity ? grow(box, b.reach) : union(box, b.box);
-                applied[i] = true;
+                if (reached[i] || !overlaps(b.box, box)) continue;
+                reached[i] = true;
                 grew = true;
+                if (b.reach < Infinity) spread += b.reach;
+                else joined = union(joined, b.box);
             }
+            box = grow(joined, spread);
         }
         return box;
     };"""

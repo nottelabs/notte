@@ -11,6 +11,7 @@ import pytest
 from notte_browser.driver import Page
 from notte_browser.session import NotteSession
 from notte_browser.vault import VaultSecretsScreenshotMask
+from patchright.async_api import Page as PatchrightPage
 from PIL import Image
 from playwright.async_api import async_playwright as stock_async_playwright
 
@@ -206,6 +207,15 @@ def _page(body: str) -> str:
     return f'<html><body style="margin:0;background:#ffffff">{body}</body></html>'
 
 
+async def _drawn(page: Page) -> None:
+    """Wait until a page that starts drawing late (a view transition) says it is ready, in the page's own world:
+    Patchright evaluates in an isolated world unless told not to, and stock Playwright in the page's."""
+    if type(page).__module__.startswith("patchright."):
+        _ = await cast(PatchrightPage, page).evaluate("() => window.ready", isolated_context=False)
+    else:
+        _ = await page.evaluate("() => window.ready")
+
+
 async def _leaks(
     mask: VaultSecretsScreenshotMask, page: Page, set_content: Callable[[str], Awaitable[None]]
 ) -> dict[str, int]:
@@ -214,8 +224,7 @@ async def _leaks(
     no_copy: set[str] = set()
     for name, body in VARIANTS.items():
         await set_content(_page(body))
-        # a page that starts drawing late (a view transition) says when it is ready
-        await page.evaluate("() => window.ready")
+        await _drawn(page)
         raw = await page.screenshot(type="png")
         own = cast(tuple[int, int, int, int], tuple(await page.evaluate(FIELD_BOX_JS)))
         if _green(raw, outside=own) == 0:
@@ -300,13 +309,14 @@ async def test_screenshot_mask_stays_close_to_a_field_with_plain_effects(monkeyp
             await browser.close()
 
 
-_TILE = "position:absolute;left:{left}px;top:{top}px;width:20px;height:20px;backdrop-filter:blur(1px)"
+# A filter that moves no pixel: only the budget can make the mask cover the whole screenshot.
+_TILE = "position:absolute;left:{left}px;top:{top}px;width:20px;height:20px;backdrop-filter:brightness(1)"
 BACKDROP_TILES = {
     "elements": "".join(
         f'<div style="{_TILE.format(left=(i % 50) * 20, top=(i // 50) * 20)}"></div>' for i in range(1500)
     ),
     # each pseudo-element counts as one backdrop too
-    "pseudo-elements": "<style>.t::before{content:'';position:absolute;inset:0;backdrop-filter:blur(1px)}</style>"
+    "pseudo-elements": "<style>.t::before{content:'';position:absolute;inset:0;backdrop-filter:brightness(1)}</style>"
     + "".join(
         f'<div class="t" style="position:absolute;left:{(i % 50) * 20}px;top:{(i // 50) * 20}px;width:20px;'
         + 'height:20px"></div>'
@@ -429,6 +439,14 @@ async def test_masked_screenshots_of_two_secrets_are_identical(monkeypatch: pyte
         + f'filter:drop-shadow(200px 60px 20px {GREEN})">{{note}}</div>',
         "blurred ancestor": f'<div style="filter:blur(6px)"><div id="f" contenteditable="true" style="{_BOX};{style}">'
         + "{note}</div></div>",
+        # an offset backdrop copies the field up to its own edge (x = 520, cutting the copy), then a blurred backdrop
+        # drawn in front of it, though earlier in the document, spreads that copy past the edge
+        "blurred backdrop over an offset backdrop": OFFSET_FILTER
+        + f'<input id="f" value="{{note}}" style="{_BOX};font-family:monospace">'
+        + '<div style="position:absolute;left:0;top:0;width:900px;height:400px;z-index:2;backdrop-filter:blur(8px)">'
+        + "</div>"
+        + '<div style="position:absolute;left:0;top:0;width:520px;height:400px;z-index:1;backdrop-filter:url(#o)">'
+        + "</div>",
     }
     async with stock_async_playwright() as p:
         browser = await p.chromium.launch(channel="chromium", headless=True)
