@@ -11,6 +11,7 @@ import type { Client } from '@/lib/client/client/types.gen';
 import type { FileSource, SessionFile, SessionFilesPage } from '@/lib/client/types.gen';
 import { deleteSessionFile, downloadSessionFile, listSessionFiles, uploadSessionFile } from '@/lib/client/sdk.gen';
 import { InvalidRequestError, NotteError } from '@/errors';
+import { refusedFilenameReason } from '@/file-names';
 
 export type { FileSource, SessionFile, SessionFilesPage };
 
@@ -32,6 +33,11 @@ export interface FileListOptions {
 export interface FileDownloadOptions {
   /** Overwrite an existing local file instead of rejecting with `FileExistsError`. */
   force?: boolean;
+  /**
+   * Save under this name in `localDir` instead of the name the server returned.
+   * Needed when the server's name is refused (see `RemoteFileStorage.download`).
+   */
+  filename?: string;
 }
 
 /** Bytes accepted by `upload()`: a local path, a `Blob`/`File`, or an in-memory buffer. */
@@ -324,13 +330,19 @@ export class RemoteFileStorage {
   }
 
   /**
-   * Download a file to `<localDir>/<filename>` and return the local path. The
-   * file is written atomically (temporary file + rename). Rejects with
+   * Download a file to `<localDir>/<filename>` and return the local path. Without
+   * `options.filename` the file keeps the name the server returned, reduced to its
+   * last element; a name a shell, build tool, project loader or file manager would
+   * act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
+   * program or shortcut, Python source) rejects with `NotteError`: pass
+   * `options.filename` to choose one. The file is written atomically (temporary
+   * file + rename). Rejects with
    * `FileExistsError` when the destination exists unless `force` is set.
    *
    * @param fileId - ID of the file to download.
    * @param localDir - Destination directory, created if needed. Defaults to the current directory.
-   * @param options - Set `force` to overwrite an existing destination; defaults to false.
+   * @param options - Set `force` to overwrite an existing destination; defaults to false. Set `filename`
+   *   to choose the name in `localDir` (a single path element).
    * @returns The local file path after the download has been written successfully.
    * @throws NotteAPIError if the storage API request fails.
    * @throws InvalidRequestError if storage has not been bound to a session.
@@ -341,9 +353,22 @@ export class RemoteFileStorage {
   async download(fileId: string, localDir = '.', options: FileDownloadOptions = {}): Promise<string> {
     const files = this.files();
     const metadata = await files.metadata(fileId);
-    const safeName = sanitizeFilename(metadata.filename);
-    if (safeName === '' || safeName === '.' || safeName === '..') {
-      throw new NotteError(`Unsafe filename returned for file ${fileId}: ${JSON.stringify(metadata.filename)}`);
+    let safeName = options.filename;
+    if (safeName !== undefined && (sanitizeFilename(safeName) !== safeName || ['', '.', '..'].includes(safeName))) {
+      throw new InvalidRequestError(`filename must be a single path element: ${JSON.stringify(safeName)}`);
+    }
+    if (safeName === undefined) {
+      safeName = sanitizeFilename(metadata.filename);
+      if (safeName === '' || safeName === '.' || safeName === '..') {
+        throw new NotteError(`Unsafe filename returned for file ${fileId}: ${JSON.stringify(metadata.filename)}`);
+      }
+      const reason = refusedFilenameReason(safeName);
+      if (reason !== undefined) {
+        throw new NotteError(
+          `Refusing to save file ${fileId} under the name the server returned, ${JSON.stringify(metadata.filename)}: ` +
+            `${reason}; pass the filename option to choose one`,
+        );
+      }
     }
     await mkdir(localDir, { recursive: true });
     const destination = join(localDir, safeName);

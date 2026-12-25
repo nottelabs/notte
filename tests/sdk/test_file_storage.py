@@ -145,8 +145,10 @@ def test_download_never_replaces_a_file_created_during_the_transfer(
     # download is placed: that file is kept and the download is refused.
     checked = files_module._download_destination
 
-    def check_then_race(metadata: SessionFile, file_id: str, local_dir: str, force: bool) -> Path:
-        destination = checked(metadata, file_id, local_dir, force)
+    def check_then_race(
+        metadata: SessionFile, file_id: str, local_dir: str, force: bool, filename: str | None = None
+    ) -> Path:
+        destination = checked(metadata, file_id, local_dir, force, filename)
         _ = destination.write_text("written meanwhile")
         return destination
 
@@ -282,3 +284,103 @@ def test_remote_storage_is_cloned_when_reused_across_sessions(files_client: File
     assert second is not storage
     assert second.session_id == "session-b"
     assert second.client is storage.client
+
+
+# Names a server may return that a shell, a build tool, a project loader or the file
+# manager would act on once they sit in the directory. Without filename= none is saved.
+REFUSED_SERVER_NAMES = [
+    # Hidden files: shell startup files, direnv, dotenv, package managers, git.
+    ".zshrc", ".bashrc", ".bash_profile", ".profile", ".envrc", ".env", ".npmrc",
+    ".gitconfig", ".gitattributes", ".tool-versions", ".git", ".ZshRc",
+    # Build and project files, in any case (macOS and Windows file systems ignore case).
+    "Makefile", "makefile", "GNUmakefile", "MAKEFILE", "justfile", "Rakefile", "Gemfile",
+    "package.json", "pyproject.toml", "setup.py", "conftest.py", "sitecustomize.py", "go.mod",
+    "Cargo.toml", "build.rs", "build.gradle", "gradlew", "pom.xml", "CMakeLists.txt", "flake.nix",
+    "mise.toml", "Taskfile.yml", "desktop.ini", "autorun.inf",
+    # Python source shadows a module of the same name under python -m/-c.
+    "json.py", "requests.py",
+    # Files Windows runs from the working directory or acts on when the folder is opened.
+    "git.exe", "git.bat", "python.cmd", "npm.com", "notte.ps1", "run.vbs", "tool.js",
+    "Report.LNK", "page.url", "@x.scf", "dll.dll", "x.command", "x.desktop", "x.library-ms",
+    # Windows device names, with or without an extension.
+    "CON", "nul", "nul.txt", "COM1", "lpt9.log", "AUX.json", "CONIN$", "com\u00b9",
+    # Trailing dots and spaces, which Windows strips: "Makefile." is Makefile.
+    "Makefile.", "Makefile ", "report.txt.", "report.txt ",
+    # Lookalikes a case-insensitive file system or a Unicode-folding lookup treats as a
+    # refused name: Kelvin sign K, long s, fullwidth letters and a one-dot leader.
+    "Ma\u212aefile", "\u017fetup.py", "\uff2dakefile", "\u2024zshrc",
+    # Control and invisible characters, and characters Windows gives a meaning.
+    "report\x00.txt", "report\n.txt", "report\x1b[31m.txt", "report\x85.txt",
+    "report\u202egnp.exe", "report\u200b.txt", "report:stream.txt",
+    "a<b.txt", "a|b.txt", "a?b.txt", "a*b.txt", 'a"b.txt',
+    # The last element of a path is what is checked.
+    "dir/sub/.zshrc", "..\\..\\Makefile",
+]  # fmt: skip
+
+ACCEPTED_SERVER_NAMES = [
+    "report.csv", "export_2026-12-24.json", "rapport-\u00e9t\u00e9.pdf", "\u5831\u544a.xlsx",
+    "page.html", "screenshot.png", "Makefile.txt", "notes.md", "makefile-notes.pdf",
+    "data.tar.gz", "console.log", "nullable.txt", "con-fig.txt", "COM10.txt", "make file.txt",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("filename", REFUSED_SERVER_NAMES)
+def test_download_refuses_server_names_tools_act_on(
+    files_client: FileStorageClient, tmp_path: Path, filename: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = fake(monkeypatch, b"planted")
+    metadata = file_metadata().model_copy(update={"filename": filename})
+    for force in (False, True):
+        with patch.object(files_client, "metadata", return_value=metadata):
+            with pytest.raises(ValueError, match="pass filename= to choose one"):
+                _ = files_client.download("session-id", "file-id", str(tmp_path), force=force)
+
+    assert list(tmp_path.iterdir()) == []
+    assert api.calls == []
+
+
+@pytest.mark.parametrize("filename", ACCEPTED_SERVER_NAMES)
+def test_download_keeps_ordinary_server_names(
+    files_client: FileStorageClient, tmp_path: Path, filename: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = fake(monkeypatch, b"hello")
+    metadata = file_metadata().model_copy(update={"filename": filename})
+    with patch.object(files_client, "metadata", return_value=metadata):
+        destination = files_client.download("session-id", "file-id", str(tmp_path))
+
+    assert Path(destination) == tmp_path / filename
+    assert Path(destination).read_bytes() == b"hello"
+
+
+def test_download_saves_under_a_name_the_caller_chose(
+    files_client: FileStorageClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = fake(monkeypatch, b"all:")
+    metadata = file_metadata().model_copy(update={"filename": ".zshrc"})
+    with patch.object(files_client, "metadata", return_value=metadata):
+        destination = files_client.download("session-id", "file-id", str(tmp_path), filename="Makefile")
+
+    assert Path(destination) == tmp_path / "Makefile"
+    assert Path(destination).read_bytes() == b"all:"
+
+
+def test_get_file_keeps_the_upload_name_in_the_cache(
+    files_client: FileStorageClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The upload cache is the SDK's own directory: an upload named .env is found there.
+    _ = fake(monkeypatch, b"KEY=value")
+    metadata = file_metadata().model_copy(update={"filename": ".env"})
+    storage = RemoteFileStorage("session-id", _client=files_client)
+    storage.upload_dir = f"{tmp_path}{os.sep}"
+    page = SessionFilesPage.model_validate(
+        {"files": [metadata.model_dump(mode="json")], "total": 1, "limit": 1000, "offset": 0}
+    )
+    with (
+        patch.object(files_client, "list", return_value=page),
+        patch.object(files_client, "metadata", return_value=metadata),
+    ):
+        destination = storage.get_file(".env")
+
+    assert destination is not None
+    assert Path(destination) == tmp_path / ".env"
+    assert Path(destination).read_bytes() == b"KEY=value"
