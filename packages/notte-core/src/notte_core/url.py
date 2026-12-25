@@ -230,18 +230,15 @@ def _unlisted_root_domain(subdomain: str, last_label: str, netloc: str) -> str:
 
 
 def _browser_label(label: str) -> str | None:
-    """`label` as a browser writes it in a URL's host: lowercase ASCII, punycode for a non-ASCII label (UTS #46,
-    nontransitional, as the WHATWG URL standard), or None when it cannot be encoded. Labels IDNA 2008 refuses but
-    browsers accept (symbols such as `❤`) take the IDNA 2003 form browsers give them."""
+    """`label` as a browser writes it in a URL's host (the WHATWG URL standard's domain to ASCII): mapped by UTS #46,
+    nontransitional, so `ß` stays `ß` and never becomes `ss`, then punycode when it is not ASCII. Underscores and
+    symbols such as `❤` are kept, as browsers keep them. None when the label holds a code point UTS #46 disallows."""
     if label.isascii():
         return label.lower()
     import idna
 
     try:
-        return idna.encode(label, uts46=True, transitional=False).decode("ascii")
+        mapped = idna.uts46_remap(label, std3_rules=False, transitional=False)
     except idna.IDNAError:
-        pass
-    try:
-        return label.encode("idna").decode("ascii").lower()
-    except UnicodeError:
         return None
+    return mapped if mapped.isascii() else "xn--" + mapped.encode("punycode").decode("ascii")

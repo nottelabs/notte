@@ -158,6 +158,8 @@ class TestBitwardenVaultGetCredentials:
             ("https://printer.local", "https://camera.local"),
             ("https://intranet", "https://intranet.company.internal"),
             ("https://10.0.0.1/login", "https://10.0.0.2/login"),
+            ("https://login.strasse_dev.internal", "https://login.straße_dev.internal"),
+            ("https://git.strasse.internal", "https://git.straße.internal"),
         ],
     )
     def test_hosts_under_an_unlisted_ending_do_not_share_credentials(
