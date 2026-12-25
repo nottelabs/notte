@@ -1167,12 +1167,12 @@
 		const children = parent instanceof ShadowRoot ? parent.children : childrenOf(parent);
 		const counts = new Map();
 		for (const child of children) {
-			const tagName = nodeNameOf(child).toLowerCase();
+			const tagName = xpathTagName(child);
 			counts.set(tagName, (counts.get(tagName) ?? 0) + 1);
 		}
 		const seen = new Map();
 		for (const child of children) {
-			const tagName = nodeNameOf(child).toLowerCase();
+			const tagName = xpathTagName(child);
 			const index = (seen.get(tagName) ?? 0) + 1; // 1-based index
 			seen.set(tagName, index);
 			positionCache.set(child, counts.get(tagName) === 1 ? 0 : index); // 0: only element of its type
@@ -1180,6 +1180,29 @@
 		return positionCache.get(currentElement);
 	}
 
+
+	/**
+	 * The name test of an XPath step for an element of tag `tagName` (lowercase). A tag name is the page's: the HTML
+	 * parser takes any character but whitespace, `/` and `>` (`<x,#evil>`, `<x|id("a")>`, `<x[2]>`), which would
+	 * change what the XPath, and the CSS path built from it (`csspaths.py`), match. Such a name is given by value.
+	 */
+	function xpathTagName(element) {
+		// ASCII only, as the HTML parser lowercases: `toLowerCase` would fold distinct names (`<É-x>`, `<é-x>`)
+		return nodeNameOf(element).replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+	}
+
+	/**
+	 * @param {string} tagName - The tag name, ASCII lowercase (`xpathTagName`).
+	 * @returns {string} `tagName`, or `*[name()="..."]`.
+	 */
+	function xpathStepName(tagName) {
+		if (/^[a-z_][a-z0-9_.-]*$/.test(tagName)) return tagName;
+		let literal;
+		if (!tagName.includes('"')) literal = `"${tagName}"`;
+		else if (!tagName.includes("'")) literal = `'${tagName}'`;
+		else literal = `concat(${tagName.split('"').map((part) => `"${part}"`).join(`, '"', `)})`;
+		return `*[name()=${literal}]`;
+	}
 
 	/**
 	 * The XPath of an element in its document, or in its shadow root: the path restarts at a shadow root,
@@ -1192,9 +1215,9 @@
 		if (xpathCache.has(element)) return xpathCache.get(element);
 
 		const position = getElementPosition(element);
-		const tagName = nodeNameOf(element).toLowerCase();
+		const tagName = xpathTagName(element);
 		const xpathIndex = position > 0 ? `[${position}]` : "";
-		const segment = `${tagName}${xpathIndex}`;
+		const segment = `${xpathStepName(tagName)}${xpathIndex}`;
 		// the parent's path is cached: the tree is built from the top, so it is usually already known
 		const parent = parentNodeOf(element);
 		const parentPath = parent && nodeTypeOf(parent) === Node.ELEMENT_NODE ? getXPathTree(parent) : "";

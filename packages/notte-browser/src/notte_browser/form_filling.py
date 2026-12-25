@@ -3,32 +3,17 @@ import random
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from contextlib import suppress
 
-from notte_core.errors import CrossOriginCredentialError
+from notte_core.errors import CrossOriginCredentialError, InsecurePageCredentialError
 from notte_core.logging import logger
 
 from notte_browser.action_hooks import notify_pointer_moved
+from notte_browser.dom.csspaths import css_ident, css_string
 from notte_browser.driver import ElementHandle, Locator, Page
 from notte_browser.driver import Error as PlaywrightError
 from notte_browser.js import script
 from notte_browser.touch import is_touch_page
 
 _SELECT_OPTIONS = script("select_options.js")
-
-
-def escape_css_selector(selector: str) -> str:
-    """
-    Escape special characters in CSS selectors.
-    This is a simplified version of CSS.escape() for common cases.
-    """
-    # Handle special characters that need escaping in CSS selectors
-    special_chars = ":._-[]#()"
-    result = ""
-    for char in selector:
-        if char in special_chars:
-            result += f"\\{char}"
-        else:
-            result += char
-    return result
 
 
 class FormFiller:
@@ -422,10 +407,12 @@ class FormFiller:
                 if field_type.replace("_", " ") in label_text:
                     # Try to find the associated input or select
                     for_attr = await label.get_attribute("for")
-                    if for_attr:
+                    # a NUL reads as U+FFFD in a CSS selector, which could name another field
+                    if for_attr and "\x00" not in for_attr:
                         try:
                             # Try different strategies to find the input/select
-                            escaped_id = escape_css_selector(for_attr)
+                            # the `for` value is the page's: escaped so that each selector is the one field it names
+                            escaped_id = css_ident(for_attr)
 
                             # Try both input and select elements
                             for element_type in ["input", "select"]:
@@ -439,7 +426,7 @@ class FormFiller:
                                         return self._found_fields[field_type]
 
                                 # Try by exact attribute match
-                                field = self.page.locator(f'{element_type}[id="{for_attr}"]')
+                                field = self.page.locator(f"{element_type}[id={css_string(for_attr)}]")
                                 if await field.count() > 0:
                                     # Verify it's a valid input/select element
                                     tag_name = await field.first.evaluate("el => el.tagName.toLowerCase()")
@@ -448,7 +435,7 @@ class FormFiller:
                                         return self._found_fields[field_type]
 
                                 # Try by name attribute
-                                field = self.page.locator(f'{element_type}[name="{for_attr}"]')
+                                field = self.page.locator(f"{element_type}[name={css_string(for_attr)}]")
                                 if await field.count() > 0:
                                     # Verify it's a valid input/select element
                                     tag_name = await field.first.evaluate("el => el.tagName.toLowerCase()")
@@ -499,7 +486,7 @@ class FormFiller:
         self,
         data: dict[str, str],
         *,
-        field_verifiers: Mapping[str, Callable[[Locator], Awaitable[ElementHandle]]] | None = None,
+        field_verifiers: Mapping[str, Callable[[Locator], Awaitable[ElementHandle | None]]] | None = None,
         verified_input_writer: Callable[[ElementHandle, str, str], Awaitable[None]] | None = None,
         protected_fields: Collection[str] | None = None,
     ) -> dict[str, Locator | str]:
@@ -545,8 +532,9 @@ class FormFiller:
 
             try:
                 verifier = field_verifiers.get(field_type) if field_verifiers is not None else None
-                if verifier is not None:
-                    verified_handle = await verifier(field)
+                # a card value's verifier only checks its page and returns no handle: typed like any other field
+                verified_handle = await verifier(field) if verifier is not None else None
+                if verified_handle is not None:
                     try:
                         tag_name: str = await verified_handle.evaluate("el => el.tagName.toLowerCase()")
                         if tag_name == "select":
@@ -592,7 +580,7 @@ class FormFiller:
                             failed_fields.append(field_type)
                             result[field_type] = "input_fill_failed"
 
-            except CrossOriginCredentialError:
+            except (CrossOriginCredentialError, InsecurePageCredentialError):
                 raise
             except Exception as e:
                 logger.warning(f"Failed to fill {field_type} field: {str(e)}")

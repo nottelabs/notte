@@ -2,12 +2,14 @@
 
 import html
 import re
-from collections.abc import Mapping
+import string
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
-from notte_core.act.space import ObservedPage
+from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
@@ -15,12 +17,23 @@ from notte_core.element_state import ElementState, mask_split_secrets
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
 _LINE_BREAK = r"(?:\n[ \t]*(?:[A-Z]\d+|_)\[:\]|\s)+"
 # observe() renders attributes with a 60-character cap followed by an ellipsis.
-_CUT_ATTRIBUTE = re.compile(r'(\b[\w-]+=")([^"\n]*)\.\.\.(?=")')
+# (an attribute name is read once from the start of its run of name characters, without backtracking: a page's long
+# run of them with no `="` after it costs no quadratic work)
+_CUT_ATTRIBUTE = re.compile(r'((?<![\w-])-*+\b[\w-]++=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
-_TAG = re.compile(r'</?[A-Za-z][\w-]*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# (a tag name as the renderer writes it: `x.button`, `x&#44;y`, `render_tag_name`)
+_TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
-_ATTRIBUTE = re.compile(r'\b([\w-]+)="([^"\n]*)"')
+_ATTRIBUTE = re.compile(r'(?<![\w-])-*+\b([\w-]++)="([^"\n]*)"')
+# what ends a tag name as the HTML parser reads one (`_rendered_tag_names`), and what it starts with
+_TAG_NAME_END = frozenset("\t\n\f\r />")
+_ASCII_LETTERS = frozenset(string.ascii_letters)
+# a tag of markup read with no `<` or quote in its name and none unquoted in its attributes: the spelling of a snippet
+# whose unfinished tag (`<draft <x,y>`) the HTML reading takes the next one into. Without backtracking, every character
+# is scanned from at most one `<`
+_PLAIN_RAW_TAG = re.compile(r"""(</?)([A-Za-z][^\t\n\f\r <>/"']*+)((?:[\t\n\f\r /](?:[^<>"']|"[^"]*"|'[^']*')*+)?>)""")
+
 _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
@@ -42,8 +55,68 @@ def _structure(value: str) -> list[tuple[int, int]]:
     return ranges
 
 
+def _rendered_markup(value: str) -> str:
+    """`value`, when it holds markup, with its attribute values as the page description writes them
+    (`render_attribute_value`): a protected snippet of markup is matched whole in the description."""
+    return _TAG.sub(
+        lambda tag: _ATTRIBUTE.sub(
+            lambda found: f'{found[0][: found.start(1) - found.start()]}{found[1]}="{render_attribute_value(found[2])}"',
+            tag[0],
+        ),
+        value,
+    )
+
+
+def _render_raw_tag_name(found: re.Match[str]) -> str:
+    return found[1] + render_tag_name(found[2]) + found[3]
+
+
+def _rendered_tag_names(value: str) -> str:
+    """`value`, when it holds markup, with its tag names as the page description writes them (`render_tag_name`:
+    `<x,y>` as `<x&#44;y>`). A tag is read as the HTML parser reads one: its name starts with an ASCII letter and runs
+    to ASCII whitespace, `/` or `>` (a quote or a `<` in it is part of it), and its attributes run to a `>` outside a
+    quoted value. Read in one pass: where each name ends and where the attributes from each position end are found
+    from the right first, so every `<` costs the same, however many unfinished tags a long value holds."""
+    if "<" not in value:
+        return value
+    size = len(value)
+    # the end of a tag name at or after each position, and the `>` the attributes from each position reach (-1: none)
+    name_end = [size] * (size + 1)
+    tag_end = [-1] * (size + 1)
+    next_quote = {'"': size, "'": size}
+    for index in range(size - 1, -1, -1):
+        char = value[index]
+        name_end[index] = index if char in _TAG_NAME_END else name_end[index + 1]
+        if char == ">":
+            tag_end[index] = index
+        elif char in next_quote:
+            closing = next_quote[char]
+            tag_end[index] = tag_end[closing + 1] if closing < size else -1
+            next_quote[char] = index
+        else:
+            tag_end[index] = tag_end[index + 1]
+    parts: list[str] = []
+    written = start = 0
+    while (start := value.find("<", start)) >= 0:
+        name = start + 2 if value.startswith("/", start + 1) else start + 1
+        if name < size and value[name] in _ASCII_LETTERS and tag_end[name_end[name]] >= 0:
+            parts += [value[written:name], render_tag_name(value[name : name_end[name]])]
+            written, start = name_end[name], tag_end[name_end[name]] + 1
+        else:
+            start += 1
+    return "".join([*parts, value[written:]])
+
+
+def _reached(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The `ranges` (in page order, none overlapping another: the action ids) that overlap `[start, end)`, found by
+    bisection: a page with many lines and many matches costs no product of the two."""
+    first = bisect_right(ranges, start, key=lambda found: found[1])
+    return ranges[first : bisect_left(ranges, (end,))]
+
+
 def _overlaps(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
-    return any(start < range_end and range_start < end for range_start, range_end in ranges)
+    """`[start, end)` overlaps one of `ranges` (in page order, none overlapping another)."""
+    return bool(_reached(start, end, ranges))
 
 
 def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -116,7 +189,12 @@ class ActPrivacy:
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:
             return
-        for literal in (value, html.escape(value), quote(value, safe=""), quote_plus(value)):
+        # also as the page description writes it in a tag name of the page, and a value holding markup with its
+        # attribute values as the description writes them (attribute values are masked decoded, `_attribute_values`)
+        spellings = (value, html.escape(value), quote(value, safe=""), quote_plus(value), render_tag_name(value))
+        # (the tag names escaped too: their only spelling `_TAG` reads as a tag)
+        tag_names = (_rendered_tag_names(value), _PLAIN_RAW_TAG.sub(_render_raw_tag_name, value))
+        for literal in (*spellings, _rendered_markup(value), *(_rendered_markup(names) for names in tag_names)):
             self.replacements[literal] = placeholder
             # observe() caps field values at 200 UTF-16 code units. A protected
             # long value must not disclose its prefix through the capped state.
@@ -131,18 +209,29 @@ class ActPrivacy:
         return self._cut_suffix(self.text(value))
 
     def _cut_suffix(self, value: str) -> str:
-        for literal in sorted(self.replacements, key=len, reverse=True):
+        # the literal whose start covers most of the end of `value` (the longer literal on a tie), so that a shorter
+        # one inside it cannot leave the rest of its start visible
+        best: tuple[int, int, str] | None = None
+        for literal in self.replacements:
             # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
             length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
-            if length > 0:
-                return value[: len(value) - length] + self.replacements[literal]
-        return value
+            if length > 0 and (best is None or (length, len(literal)) > best[:2]):
+                best = (length, len(literal), literal)
+        if best is None:
+            return value
+        return value[: len(value) - best[0]] + self.replacements[best[2]]
 
     def text(self, value: str) -> str:
         if not self.replacements:
             return value
         # A rendered attribute can end partway through a protected literal, including when a URL prefix
         # precedes it. Mask that suffix before models see the already-shortened HTML or labels read from it.
+        # a decoded attribute value is masked as plain text: never parsed as markup again, however the page nests it
+        value = self._attribute_values(value, self._flat_text)
+        return self._flat_text(value)
+
+    def _flat_text(self, value: str) -> str:
+        """`text` on `value` as plain text: its attribute values are not decoded."""
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
         compiled = self._compiled()
@@ -167,6 +256,8 @@ class ActPrivacy:
         if not self.replacements or not value:
             return value
         compiled = self._compiled()
+        if description:
+            value = self._attribute_values(value, self.shown_masked, description=True)
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
@@ -175,15 +266,8 @@ class ActPrivacy:
         # only a rendered description holds markup: plain text (a title, a dialog's message) that looks like a tag is
         # the page's text
         structure = _structure(value) if description else []
-        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
-        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
-        # holds none, so a secret there is matched in full
-        placeholders = (
-            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
-            if description or masked
-            else []
-        )
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
+        kept = [(id_start - 1, id_end) for id_start, id_end in ids]
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
             for m in compiled.literals.finditer(value)
@@ -195,15 +279,101 @@ class ActPrivacy:
             (start, end, placeholder)
             for pattern, placeholder in compiled.multiline
             for m in pattern.finditer(value)
-            for start, end in _around(m.start(), m.end(), [(id_start - 1, id_end) for id_start, id_end in ids])
+            for start, end in _around(m.start(), m.end(), _reached(m.start(), m.end(), kept))
         ]
+        spans += self._vault_spans(value, structure, ids, description or masked)
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
+
+    def _vault_spans(
+        self, value: str, structure: list[tuple[int, int]], ids: list[tuple[int, int]], placeholders: bool
+    ) -> list[tuple[int, int, str]]:
+        """The vault secrets `shown` matches in `value` as the page reformatted them, with their placeholders."""
+        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
+        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
+        # holds none, so a secret there is matched in full
+        written = (
+            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
+            if placeholders
+            else []
+        )
         # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
         # shorter match next to it
-        spans += [
+        return [
             (start, end, self.secrets[secret])
-            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids, *placeholders])
+            for start, end, secret in self._compiled().matcher.shown_spans(value, outside=[*structure, *ids, *written])
         ]
-        return replace_spans(value, spans, {text: text for _start, _end, text in spans})
+
+    def _attribute_values(self, value: str, mask: Callable[[str], str], *, description: bool = False) -> str:
+        """Rendered markup (a description, an element's line) with the page's attribute values masked as the page
+        wrote them: the renderer escapes them (`render_attribute_value`: `&quot;`, a line break as a space), where a
+        protected value can start or end inside an escape. Each value is decoded, masked by `mask` (exact literals
+        only in the attributes that say what an element is, as `shown` matches them), the end of one a cut ended
+        (`...`) first, as `_CUT_ATTRIBUTE` masks it, and written again. A value a wider exact match of the markup
+        itself covers whole (a protected value that is a whole snippet of it) is left to that match. A match that
+        covers only part of a value is masked with all of that value, so that neither is left partly visible. With
+        `description` (`shown` on a rendered description), the vault secrets `shown` matches reformatted count as
+        matches too, and the action ids stay."""
+        compiled = self._compiled()
+        # the exact matches, and those with other whitespace (`_multiline`), on the markup as rendered
+        wider = [
+            (m.start(), m.end(), compiled.lookup.get(m.group(), m.group())) for m in compiled.literals.finditer(value)
+        ]
+        wider += [(m.start(), m.end(), text) for pattern, text in compiled.multiline for m in pattern.finditer(value)]
+        ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
+        if description:
+            wider += self._vault_spans(value, _structure(value), ids, True)
+        # one pass over the values and the matches in page order: a page that repeats a protected value costs work in
+        # proportion to its size, never to the number of values times the number of matches
+        wider.sort()
+        spans: list[tuple[int, int, str]] = []
+        # the values a match crosses into, each with all of that match (`replace_spans` merges those that overlap)
+        crossed: list[tuple[int, int, str]] = []
+        crossed_groups: list[tuple[int, int, str]] = []
+        # the matches that start before the current value ends and end after it starts
+        active: list[tuple[int, int, str]] = []
+        following = 0
+        for tag in _TAG.finditer(value):
+            for found in _ATTRIBUTE.finditer(value, tag.start(), tag.end()):
+                name, rendered = found[1], found[2]
+                start, end = found.start(2), found.end(2)
+                while following < len(wider) and wider[following][0] < end:
+                    active.append(wider[following])
+                    following += 1
+                active = [match for match in active if match[1] > start]
+                if any(s <= start and e >= end and (s < start or e > end) for s, e, _ in active):
+                    continue
+                # a match from outside the value into it (a value touching it is masked on its own, as is a match
+                # inside the value)
+                crossing = [(s, e, text) for s, e, text in active if s < start or e > end]
+                if crossing:
+                    crossed += [(min(s, start), max(e, end), text) for s, e, text in crossing]
+                    continue
+                cut = rendered.endswith("...")
+                decoded = decode_attribute_value(rendered[:-3] if cut else rendered)
+                masked = self._cut_suffix(decoded) if cut else decoded
+                masked = self._flat_text(masked) if name in _STRUCTURAL_ATTRIBUTES else mask(masked)
+                if masked != decoded:
+                    spans.append((start, end, render_attribute_value(masked) + ("..." if cut else "")))
+        if crossed:
+            # a match overlapping a value masked with a crossing one would no longer match once it is replaced: it
+            # is masked with it, and so on for the matches overlapping that one (a group of overlapping spans, found
+            # in one pass in page order)
+            group: list[tuple[int, int, str]] = []
+            group_end, group_crossed = -1, False
+            for span, is_crossed in sorted([(span, True) for span in crossed] + [(match, False) for match in wider]):
+                if span[0] >= group_end:
+                    if group_crossed:
+                        crossed_groups.extend(group)
+                    group, group_end, group_crossed = [], span[1], False
+                group.append(span)
+                group_end, group_crossed = max(group_end, span[1]), group_crossed or is_crossed
+            if group_crossed:
+                crossed_groups.extend(group)
+            # in a description, the action ids a match over a line break reaches stay (with the line break before)
+            kept = [(start - 1, end) for start, end in ids]
+            for start, end, text in crossed_groups:
+                spans += [(s, e, text) for s, e in _around(start, end, _reached(start, end, kept))]
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
 
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())

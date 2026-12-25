@@ -35,7 +35,8 @@ import {
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
 import { checkPathParams } from '@/path-segment';
-import { isLoopbackHttp, redirectRefusal } from '@/redirect-policy';
+import { isLoopbackHttp } from '@/redirect-policy';
+import { installRedirectPolicy, METHOD_PRESERVING_REDIRECTS } from '@/api-redirects';
 import { clientUserAgent } from '@/client-info';
 import { RemoteFileStorage, SessionFiles } from '@/files';
 import type { SearchOptions, SearchResponse, SearchResultsResponse, SearchSourcedAnswerResponse, SearchStructuredResponse } from '@/search';
@@ -201,14 +202,13 @@ export class NotteClient {
       terminal.warn(`NOTTE_API_URL is set to: ${baseUrl}`);
     }
 
-    // Use redirect:'manual' so we handle 3xx ourselves.
-    // Node's undici drops POST bodies on cross-origin 307 redirects
-    // (e.g. when the API gateway redirects to AWS Lambda function URLs).
+    // Redirects are followed by `installRedirectPolicy` below, in each call's fetch: Node's
+    // undici drops POST bodies on cross-origin 307 redirects (e.g. when the API gateway
+    // redirects to AWS Lambda function URLs), and would keep the API's headers on them.
     // throwOnError makes every generated call reject with the typed error
     // built by the error interceptor below, like `BaseClient.request` in Python.
     this.client.setConfig({
       baseUrl: this.config.baseUrl,
-      redirect: 'manual',
       throwOnError: true,
     });
 
@@ -260,52 +260,17 @@ export class NotteClient {
       return timed;
     });
 
-    // Follow 307/308 redirects manually, replaying the original body.
-    // Also normalizes Content-Type from text/plain to application/json
-    // (AWS Lambda function URLs return JSON with the wrong Content-Type).
-    this.client.interceptors.response.use(async (response: Response, request: Request, opts: any) => {
-      const initialUrl = new URL(request.url);
-      let currentUrl = initialUrl;
-      const headers = new Headers(request.headers);
-      // Only the configured API's execution endpoint can delegate runtime
-      // authentication. Its first HTTPS redirect is the runtime handoff, not
-      // a blanket trust in an AWS domain or in arbitrary API redirects.
-      const apiUrl = new URL(this.config.baseUrl, initialUrl);
-      const executionPrefix = `${apiUrl.pathname.replace(/\/$/, '')}/functions/`;
-      const executionPath = initialUrl.pathname.slice(executionPrefix.length);
-      const runtimeHandoff = request.method === 'POST' &&
-        initialUrl.origin === apiUrl.origin && initialUrl.pathname.startsWith(executionPrefix) &&
-        /^[^/]+\/runs\/[^/]+$/.test(executionPath) && !executionPath.endsWith('/create');
-      for (let hop = 0; (response.status === 307 || response.status === 308) && response.headers.get('location'); hop++) {
-        if (hop >= 10) throw new InvalidRequestError('Too many API redirects');
-        const location = new URL(response.headers.get('location')!, currentUrl);
-        // Checked against the URL that answered, so a chain cannot downgrade at any hop.
-        const refusal = redirectRefusal(currentUrl, location);
-        if (refusal) throw new InvalidRequestError(refusal);
-        if (location.origin !== currentUrl.origin) {
-          headers.delete('Authorization');
-          const localHandoff = isLoopbackHttp(location) && isLoopbackHttp(initialUrl);
-          if (!(hop === 0 && runtimeHandoff && (location.protocol === 'https:' || localHandoff))) {
-            headers.delete('x-notte-api-key');
-          }
-        }
-        // A runtime cannot delegate the key again, even to another path on
-        // its own origin. Handle every hop ourselves so fetch cannot leak it.
-        if (hop > 0) headers.delete('x-notte-api-key');
-        await response.body?.cancel();
-        const headerRecord: Record<string, string> = {};
-        headers.forEach((v, k) => { headerRecord[k] = v; });
-        response = await (opts.fetch ?? fetch)(location.toString(), {
-          method: request.method,
-          headers: headerRecord,
-          body: opts.serializedBody ?? undefined,
-          signal: requestSignal(request),
-          redirect: 'manual',
-        });
-        currentUrl = location;
-      }
+    // Follow 307/308 redirects under the shared policy, replaying the original body. After
+    // the interceptor above, so the policy wraps its retrying fetch (and its signal).
+    installRedirectPolicy(this.client, {
+      statuses: METHOD_PRESERVING_REDIRECTS,
+      refuse: reason => new InvalidRequestError(reason),
+      apiUrl: () => this.config.baseUrl,
+    });
 
-      // Normalize text/plain → application/json (Lambda function URLs)
+    // Normalize Content-Type from text/plain to application/json
+    // (AWS Lambda function URLs return JSON with the wrong Content-Type).
+    this.client.interceptors.response.use(async (response: Response, _request: Request, opts: any) => {
       const ct = response.headers.get('content-type') ?? '';
       if (opts.parseAs !== 'stream' && ct.split(';')[0]?.trim() === 'text/plain') {
         const body = await response.arrayBuffer();

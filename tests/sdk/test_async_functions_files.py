@@ -1012,3 +1012,20 @@ async def test_per_call_clients_build_their_ssl_context_off_the_event_loop(monke
         assert (status, b"".join([chunk async for chunk in chunks])) == (200, b"body")
     assert len(threads) == 3
     assert loop_thread not in threads
+
+
+@pytest.mark.asyncio
+async def test_async_download_refuses_a_server_name_tools_act_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pages = [[file_entry("file-2", "Makefile")]]
+    client = async_http_client()
+    client._transport = httpx.MockTransport(Api(file_routes(pages)))
+    monkeypatch.setattr(AsyncSharedHttpClient, "get", lambda _: client)
+    notte = AsyncNotteClient(api_key=KEY, server_url=SERVER)
+    with pytest.raises(ValueError, match="pass filename= to choose one"):
+        _ = await notte.files.download("s-1", "file-2", str(tmp_path))
+    assert list(tmp_path.iterdir()) == []
+    destination = await notte.files.download("s-1", "file-2", str(tmp_path), filename="Makefile")
+    assert Path(destination) == tmp_path / "Makefile"
+    await client.aclose()

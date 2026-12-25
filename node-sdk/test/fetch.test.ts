@@ -24,11 +24,36 @@ vi.mock('@/lib/client/client', () => {
   return { createClient: () => client, createConfig: (config: unknown) => config };
 });
 
-function getResponseInterceptor() {
-  // NotteClient registers the response interceptor via client.interceptors.response.use(fn)
-  const calls = (client.interceptors.response.use as ReturnType<typeof vi.fn>).mock.calls;
-  expect(calls.length).toBeGreaterThan(0);
-  return calls[0][0] as (response: Response, request: Request, opts: any) => Promise<Response>;
+type ResponseInterceptor = (response: Response, request: Request, opts: any) => Promise<Response>;
+
+/**
+ * One call through NotteClient's redirect handling and Content-Type interceptor: the redirect
+ * policy (the last request interceptor, `installRedirectPolicy`) wraps the call's fetch, whose
+ * first answer is `response` and whose later hops go to `globalThis.fetch`; the first response
+ * interceptor then normalizes the final response.
+ */
+function getResponseInterceptor(): ResponseInterceptor {
+  const requestCalls = (client.interceptors.request.use as ReturnType<typeof vi.fn>).mock.calls;
+  const responseCalls = (client.interceptors.response.use as ReturnType<typeof vi.fn>).mock.calls;
+  expect(requestCalls.length).toBeGreaterThan(1);
+  expect(responseCalls.length).toBeGreaterThan(0);
+  const policy = requestCalls[requestCalls.length - 1][0] as (request: Request, opts: any) => Request;
+  const contentType = responseCalls[0][0] as ResponseInterceptor;
+  return async (response, request, opts) => {
+    let answered = false;
+    const call = {
+      ...opts,
+      // The generated client's serialized JSON body, as `getValidRequestBody` reads it.
+      ...(opts.serializedBody !== undefined ? { body: opts.serializedBody, bodySerializer: JSON.stringify } : {}),
+      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+        if (answered) return globalThis.fetch(input, init);
+        answered = true;
+        return Promise.resolve(response);
+      },
+    };
+    policy(request, call);
+    return contentType(await call.fetch(request), request, opts);
+  };
 }
 
 describe('redirect & Content-Type response interceptor', () => {

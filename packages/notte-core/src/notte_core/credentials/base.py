@@ -5,8 +5,10 @@ import ipaddress
 import json
 import os
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Coroutine, Sequence
+from html.parser import HTMLParser
 from typing import Any, Callable, ClassVar, NotRequired, Unpack, cast
 from urllib.parse import urlparse, urlsplit
 
@@ -40,7 +42,7 @@ from notte_core.logging import logger
 from notte_core.profiling import profiler
 from notte_core.schema import TResponseFormat
 from notte_core.snapshot import BrowserSnapshot
-from notte_core.url import get_root_domain, url_host
+from notte_core.url import get_root_domain, url_host, url_scheme
 
 
 class Credential(BaseModel):
@@ -113,23 +115,50 @@ def _is_local_host(host: str) -> bool:
     return host == "localhost" or host.endswith(".localhost") or _is_ip_address(host)
 
 
-def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
-    """Refuse to fill a login credential on a plain `http://` page.
+def _without_blob(url: str) -> str:
+    """The URL a `blob:` URL was created by (its origin's), or `url` itself."""
+    return url.strip()[len("blob:") :] if url_scheme(url) == "blob" else url
 
-    Vaults match login credentials on the site's root domain whatever the scheme, so a credential saved for
-    `https://example.com` would otherwise be typed into `http://example.com` and sent in clear text. `http://`
-    pages on localhost, a loopback address or a literal IP address (local development, intranet appliances)
-    are still filled. Card fields are not checked here.
-    """
-    if urlsplit(page_url.strip()).scheme.lower() != "http":
-        return
+
+def _cleartext_host(url: str) -> str | None:
+    """The host of an `http://` URL (a `blob:http://` one too) that is not localhost, a loopback address or a
+    literal IP address: a document served from it reaches the browser in clear text. None for any other URL."""
+    url = _without_blob(url)
+    if url_scheme(url) != "http":
+        return None
     # the host the browser loads the page from: `http://evil.com\\@localhost/` is on `evil.com`
-    host = url_host(page_url) or ""
-    if host.startswith("[") and host.endswith("]"):
-        host = host[1:-1]
-    if _is_local_host(host):
-        return
-    raise InsecurePageCredentialError(cred_key, host)
+    host = url_host(url) or ""
+    if _is_local_host(host.removeprefix("[").removesuffix("]")):
+        return None
+    return host
+
+
+def validate_credential_transport(cred_key: str, page_url: str, frame_origins: Sequence[str] = ()) -> None:
+    """Refuse to fill a vault value (login or card) into a plain `http://` page or frame.
+
+    Vaults match login credentials on the site's root domain whatever the scheme, and card details are vault-global,
+    so either would otherwise be typed into an `http://` document and sent in clear text. `http://` documents on
+    localhost, a loopback address or a literal IP address (local development, intranet appliances) are still filled.
+
+    `frame_origins` are the origins of the element's frame and each iframe ancestor (`LocatorAttributes`): each must
+    be https or local http too. An opaque frame (`"null"`: sandboxed, `data:`, or one whose origin could not be
+    verified) has no origin to check, so it is refused on every page: mixed-content blocking is not relied on, since
+    a browser can run without it (launch flags, a browser connected over CDP).
+    """
+    host = _cleartext_host(page_url)
+    if host is not None:
+        raise InsecurePageCredentialError(cred_key, host)
+    for frame_origin in frame_origins:
+        if normalize_origin(_without_blob(frame_origin)) is None:
+            raise InsecurePageCredentialError(cred_key, None, in_iframe=True)
+        host = _cleartext_host(frame_origin)
+        if host is not None:
+            raise InsecurePageCredentialError(cred_key, host, in_iframe=True)
+
+
+def validate_login_credential_scheme(cred_key: str, page_url: str) -> None:
+    """Refuse to fill a login credential on a plain `http://` page (`validate_credential_transport` without frames)."""
+    validate_credential_transport(cred_key, page_url)
 
 
 def is_allowed_credential_frame(
@@ -299,59 +328,279 @@ class PasswordField(CredentialField, frozen=True):
         return attrs.type == "password"
 
 
-class RegexCredentialField(CredentialField, ABC, frozen=True):
+# The attributes that say which field an element is, besides its `autocomplete` token: what the page submits it as and
+# what it shows the user. Not its classes, data attributes, current value or the markup inside it.
+_IDENTIFYING_ATTRIBUTES = ("name", "id", "aria-label", "placeholder")
+# An element's opening tag in its `outerHTML` (quoted attribute values may hold `>`)
+_OPENING_TAG_REGEX = re.compile(r"""\s*<[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_NON_WORD = re.compile(r"[^0-9a-z]+")
+# Words that mark a payment card, and the words that make a payment card field of it
+_CARD_WORDS = frozenset({"card", "cc", "credit", "debit"})
+_PAYMENT_CARD_WORDS = frozenset({"credit", "debit"})
+_HOLDER_WORDS = frozenset({"name", "holder"})
+_NUMBER_WORDS = frozenset({"number", "num", "no", "nr"})
+_CVV_WORDS = frozenset({"cvv", "cvc", "csc", "cvv2", "cvc2", "cvn", "code", "security", "verification"})
+# Card codes that are no CVV: a billing ZIP code, a card PIN or a 3-D Secure password
+_OTHER_CODE_WORDS = frozenset({"zip", "postal", "postcode", "post", "pin", "password", "passcode", "otp"})
+_EXPIRATION_WORDS = frozenset({"exp", "expiry", "expiration", "expire", "expires"})
+# The words of a field that holds only part of the holder name (`card_first_name`), unless it asks for the first and
+# the last name together ("Cardholder name (first and last)") or for the full name
+_FIRST_NAME_WORDS = frozenset({"first", "given"})
+_LAST_NAME_WORDS = frozenset({"last", "family", "surname"})
+_PARTIAL_NAME_WORDS = _FIRST_NAME_WORDS | _LAST_NAME_WORDS | {"middle"}
+_FULL_NAME_WORDS = frozenset({"full", "complete", "whole", "entire"})
+_MONTH_WORDS = frozenset({"month", "mm"})
+# `aa`/`aaaa`: the year in Spanish, French and Portuguese date hints (`MM/AA`)
+_YEAR_WORDS = frozenset({"year", "yy", "yyyy", "aa", "aaaa"})
+# What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`, `ccmmyy`)
+_COMPOUND_PARTS = (
+    _CARD_WORDS
+    | _HOLDER_WORDS
+    | _NUMBER_WORDS
+    | _CVV_WORDS
+    | _EXPIRATION_WORDS
+    | _PARTIAL_NAME_WORDS
+    | _FULL_NAME_WORDS
+    | _MONTH_WORDS
+    | _YEAR_WORDS
+    | {"on", "date", "value"}
+)
+_LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
+# Word pairs whose order matters, added to an attribute's words when one word directly precedes the other
+_ID_CARD = "id card"
+_FULL_NAME = "full name"
+# Words that name no field: an element-kind suffix (`card-code-input`)
+_NEUTRAL_WORDS = frozenset({"input", "field", "box", "text", "txt", "control", "entry", "element"})
+# Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card, unless the same
+# attribute says it is a credit or debit card ("Business credit card number")
+_OTHER_CARD_WORDS = frozenset(
+    {
+        "gift",
+        "loyalty",
+        "member",
+        "membership",
+        "reward",
+        "rewards",
+        "bonus",
+        "club",
+        "library",
+        "student",
+        # `id` directly before `card` (`id_card_number`, "ID card"): a plain `id` is an identifier (`cvv-id`)
+        _ID_CARD,
+        "identity",
+        "national",
+        "passport",
+        "insurance",
+        "health",
+        "sim",
+        "business",
+        "voucher",
+        "coupon",
+        "discount",
+        "promo",
+    }
+)
+
+
+class _OpeningTagAttributes(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.attributes: dict[str, str] | None = None
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.attributes is None:
+            self.attributes = {}
+            for name, value in attrs:
+                _ = self.attributes.setdefault(name, value or "")
+
+
+def _opening_tag_attributes(attrs: LocatorAttributes) -> dict[str, str]:
+    """The attributes of the element's own opening tag in its `outerHTML`."""
+    opening_tag = _OPENING_TAG_REGEX.match(attrs.outerHTML or "")
+    if opening_tag is None:
+        return {}
+    parser = _OpeningTagAttributes()
+    parser.feed(opening_tag.group(0))
+    parser.close()
+    return parser.attributes or {}
+
+
+def _split_compound(word: str) -> list[str]:
+    """`word` split into the payment field words it is glued from (`cardholdername`), or `word` itself."""
+    # starts[i]: where the last part of word[:i] begins when word[:i] is made only of `_COMPOUND_PARTS`, else -1
+    starts = [-1] * (len(word) + 1)
+    starts[0] = 0
+    for end in range(1, len(word) + 1):
+        for begin in range(max(0, end - _LONGEST_COMPOUND_PART), end):
+            if starts[begin] >= 0 and word[begin:end] in _COMPOUND_PARTS:
+                starts[end] = begin
+                break
+    if starts[-1] < 0:
+        return [word]
+    parts: list[str] = []
+    end = len(word)
+    while end > 0:
+        parts.append(word[starts[end] : end])
+        end = starts[end]
+    return parts[::-1]
+
+
+def _names_other_card(words: frozenset[str]) -> bool:
+    return bool(words & _OTHER_CARD_WORDS) and not words & _PAYMENT_CARD_WORDS
+
+
+def _field_words(value: str) -> frozenset[str]:
+    """The words of an attribute value, whatever its case, width and separators (`card_number`, `CardNumber`)."""
+    text = _CAMEL_CASE_BOUNDARY.sub(" ", unicodedata.normalize("NFKC", value))
+    parts = [part for word in _NON_WORD.split(text.casefold()) if word for part in _split_compound(word)]
+    pairs = list(zip(parts, parts[1:]))
+    if ("id", "card") in pairs:
+        parts.append(_ID_CARD)
+    # "full name including middle name" asks for the whole name, "full middle name" for a part of it
+    if any(word in _FULL_NAME_WORDS and following == "name" for word, following in pairs):
+        parts.append(_FULL_NAME)
+    return frozenset(parts)
+
+
+class CardCredentialField(CredentialField, ABC, frozen=True):
+    """A payment card field: it accepts an element whose own attributes name it as this field.
+
+    That is its `autocomplete` token, or one identifying attribute (`_IDENTIFYING_ATTRIBUTES`) whose words name a
+    payment card and this field (`card_number`, `aria-label="Card number"`), or this field alone (`cvc`). A word
+    elsewhere in the element's markup, or spread over two of its attributes, does not count: the vault's card is
+    never typed into a phone number or a contact name field.
+    """
+
     placeholder_value: ClassVar[str]
     field_autocomplete: ClassVar[str]
-    field_regex: ClassVar[re.Pattern[str]]
+    # words that, beside a card word (`_CARD_WORDS`), name this field
+    field_words: ClassVar[frozenset[str]]
+    # words that name this field on their own
+    standalone_words: ClassVar[frozenset[str]] = frozenset()
+    # words that name a field holding only part of this one's value (`card_first_name`)
+    partial_words: ClassVar[frozenset[str]] = frozenset()
+
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.partial_words)
+
+    def names_field(self, words: frozenset[str]) -> bool:
+        return bool(words & self.standalone_words or (words & _CARD_WORDS and words & self.field_words))
 
     @override
     def validate_element(self, attrs: LocatorAttributes) -> bool:
-        outerHTML = attrs.outerHTML or ""
-        match = re.search(self.field_regex, outerHTML)
-        return attrs.autocomplete == self.field_autocomplete or match is not None
+        found = _opening_tag_attributes(attrs)
+        # An `autocomplete` value names the field by its exact token only: its other tokens are a section name or
+        # another field's (`section-card name`, `cc-given-name`), whatever words they hold.
+        autocomplete = f"{attrs.autocomplete or ''} {found.get('autocomplete', '')}".casefold().split()
+        if self.field_autocomplete in autocomplete:
+            return True
+        values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
+        # One attribute naming another kind of card or only part of this field is enough to refuse the element,
+        # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
+        if any(_names_other_card(words) or self.names_part_of_field(words) for words in values):
+            return False
+        return any(self.names_field(words) for words in values)
 
 
-class CardHolderField(RegexCredentialField, frozen=True):
+class CardHolderField(CardCredentialField, frozen=True):
     alias: ClassVar[str] = "card_holder_name"
     placeholder_value: ClassVar[str] = "John Doe"
     field_autocomplete: ClassVar[str] = "cc-name"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r'(cc|card).*-name|(cardholder)(?:name)?|autocomplete="name"', re.IGNORECASE
-    )
+    field_words: ClassVar[frozenset[str]] = _HOLDER_WORDS
+    partial_words: ClassVar[frozenset[str]] = _PARTIAL_NAME_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        full_name = _FULL_NAME in words or bool(words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS)
+        return super().names_part_of_field(words) and not full_name
 
 
-class CardNumberField(RegexCredentialField, frozen=True):
+class CardNumberField(CardCredentialField, frozen=True):
     alias: ClassVar[str] = "card_number"
     placeholder_value: ClassVar[str] = "4242 4242 4242 4242"
     field_autocomplete: ClassVar[str] = "cc-number"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(r"(cc|card).*-?(num|number|no)|number|card-no", re.IGNORECASE)
+    field_words: ClassVar[frozenset[str]] = _NUMBER_WORDS
+    # other card numbers: a verification number, a billing ZIP code or a PIN
+    partial_words: ClassVar[frozenset[str]] = frozenset({"security", "verification", "cvv", "cvc", "csc"}) | (
+        _OTHER_CODE_WORDS
+    )
 
 
-class CardCVVField(RegexCredentialField, frozen=True):
+class CardCVVField(CardCredentialField, frozen=True):
     secret: ClassVar[bool] = True
     alias: ClassVar[str] = "card_cvv"
     placeholder_value: ClassVar[str] = "[CardCVVPlaceholder]"
     field_autocomplete: ClassVar[str] = "cc-csc"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r"(cc|card|security|verification).*-(code|cvv|cvc|csc)|cvv|cvc|csc",
-        re.IGNORECASE,
-    )
+    field_words: ClassVar[frozenset[str]] = _CVV_WORDS
+    # `csc` and `code` alone also name other things (a service center, a sign-in code)
+    standalone_words: ClassVar[frozenset[str]] = frozenset({"cvv", "cvc", "cvv2", "cvc2", "cvn"})
+    partial_words: ClassVar[frozenset[str]] = _OTHER_CODE_WORDS
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        if words & self.standalone_words:
+            return True
+        if not words & _CARD_WORDS:
+            return False
+        # beside a card word: `csc`, a security or verification code, or a bare card code (`cardCode`), not any code
+        # or any security word (`card_zip_code`, "Card security password")
+        security_code = bool(words & {"security", "verification"} and words & {"code", "value", "number"})
+        card_code = "code" in words and not {
+            word for word in words - _CARD_WORDS - _NEUTRAL_WORDS - {"code"} if not word.isdigit()
+        }
+        return "csc" in words or security_code or card_code
 
 
-class CardFullExpirationField(RegexCredentialField, frozen=True):
+class CardFullExpirationField(CardCredentialField, frozen=True):
     secret: ClassVar[bool] = True
     alias: ClassVar[str] = "card_full_expiration"
     placeholder_value: ClassVar[str] = "[CardExpirationPlaceholder]"
     field_autocomplete: ClassVar[str] = "cc-exp"
-    field_regex: ClassVar[re.Pattern[str]] = re.compile(
-        r"(cc|card).*-(exp|expiry|mm-yy|mm-yyyy)|expiration-date",
-        re.IGNORECASE,
-    )
+    field_words: ClassVar[frozenset[str]] = _EXPIRATION_WORDS
+
+    @override
+    def names_part_of_field(self, words: frozenset[str]) -> bool:
+        # a month field or a year field, not both (`card_exp_month`, `cc-yy`)
+        return bool(words & _MONTH_WORDS) != bool(words & _YEAR_WORDS)
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        # `card-mm-yy`, `card-mm-yyyy`: the month and the year make a full expiration
+        full_date = bool(words & _MONTH_WORDS and words & _YEAR_WORDS)
+        return super().names_field(words) or bool(words & _CARD_WORDS and full_date)
 
 
 # Placeholders that are also ordinary text: filled as typed into an element that
 # does not look like their payment field, instead of failing the action.
 PLAIN_TEXT_PLACEHOLDER_FIELDS: tuple[type[CredentialField], ...] = (CardHolderField, CardNumberField)
+
+
+# `FormFillAction` keys of payment fields (`cc_name`, `cc_number`, ...)
+_FORM_FILL_CARD_KEY_PREFIX = "cc_"
+# What marks an element as a payment input, unlike the wider `CardHolderField` and `CardNumberField` matches
+# (`autocomplete="name"`, a bare `number`): a `cc-*` autocomplete, `card` or a standalone `cc` in its attributes
+_PAYMENT_ELEMENT_REGEX = re.compile(r"card|(?<![a-z])cc(?![a-z])|cc[-_]?(?:name|num|number|no)\b", re.IGNORECASE)
+# the element's opening tag (quoted attribute values may hold `>`), and its `value` attribute
+_OPENING_TAG_REGEX = re.compile(r"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_VALUE_ATTRIBUTE_REGEX = re.compile(r"""\svalue\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
+
+
+def _is_payment_target(action: BaseAction, action_key: str, attrs: LocatorAttributes) -> bool:
+    """Whether a fill targets a payment input (a form fill's `cc_*` key, an element with payment attributes).
+
+    Only the element's own attributes count, without its current `value` or any text inside it: a name field
+    already holding 'Riccardo' or 'Card' is still a name field.
+    """
+    if isinstance(action, FormFillAction):
+        return action_key.startswith(_FORM_FILL_CARD_KEY_PREFIX)
+    if (attrs.autocomplete or "").lower().startswith("cc-"):
+        return True
+    opening_tag = _OPENING_TAG_REGEX.search(attrs.outerHTML or "")
+    if opening_tag is None:
+        return False
+    return _PAYMENT_ELEMENT_REGEX.search(_VALUE_ATTRIBUTE_REGEX.sub("", opening_tag.group(0))) is not None
 
 
 # Card details are stored once per vault, not per site
@@ -948,9 +1197,18 @@ class BaseVault(VaultState, ABC):
                     allowed_iframe_origins=self._allowed_iframe_origins,
                 )
 
-            if cred_class not in CARD_FIELDS:
-                # Refuse plain-http pages before querying the vault so no login secret is fetched or typed.
-                validate_login_credential_scheme(cred_key, snapshot.metadata.url)
+            # Refuse plain-http pages and frames, for login and card fields alike, before querying the vault so no
+            # secret is fetched or typed (form fill only fills the top-level document, whose URL this checks).
+            try:
+                validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
+            except InsecurePageCredentialError:
+                if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS and not _is_payment_target(
+                    action, str(action_key), attrs
+                ):
+                    # 'John Doe' in a name field, not a payment field: the ordinary text, never the card
+                    logger.info(f"[Vault] Page isn't https: {cred_key!r} in a non-payment field is filled as-is")
+                    continue
+                raise
 
             try:
                 cred_value = await self._resolve_credential(cred_class, snapshot.metadata.url)

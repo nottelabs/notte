@@ -554,7 +554,7 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 #### File Storage
 
 - [FileStorage](https://docs.notte.cc/sdk-reference/manual/file_storage.md): Upload and download files for your automations
-- [download](https://docs.notte.cc/sdk-reference/remotefilestorage/download.md): No description available
+- [download](https://docs.notte.cc/sdk-reference/remotefilestorage/download.md): Save a session file in `local_dir` and return its path
 - [upload](https://docs.notte.cc/sdk-reference/remotefilestorage/upload.md): No description available
 - [list_downloaded_files](https://docs.notte.cc/sdk-reference/remotefilestorage/list_downloaded_files.md): List browser downloads
 - [list_uploaded_files](https://docs.notte.cc/sdk-reference/remotefilestorage/list_uploaded_files.md): List uploaded files

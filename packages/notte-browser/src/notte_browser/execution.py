@@ -2134,7 +2134,7 @@ async def execute_interaction_action(
     after_click: Callable[[bool], Awaitable[None]] | None = None,
     idle: IdleCheck | None = None,
     secrets: Collection[str] = (),
-    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle | None]] | None = None,
 ) -> bool:
     """Interact with an element within `action.timeout`.
 
@@ -2414,7 +2414,7 @@ async def _interact(
     before_click: Callable[[Locator], Awaitable[Callable[[ElementHandle], Awaitable[None]] | None]] | None = None,
     idle: IdleCheck | None = None,
     located: list[Locator] | None = None,
-    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle | None]] | None = None,
 ) -> None:
     assert action.selectors is not None
     # locate element (possibly in iframe)
@@ -2740,7 +2740,7 @@ async def execute(
     verbose: bool = False,
     secrets: Collection[str] = (),
     dismissed: list[str] | None = None,
-    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle | None]] | None = None,
 ) -> bool:
     """Execute `action` (`_execute_once`).
 
@@ -2807,7 +2807,7 @@ async def _execute_once(
     storage: BaseStorage | None,
     verbose: bool,
     secrets: Collection[str],
-    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle | None]] | None = None,
 ) -> bool:
     if not isinstance(action, ClickAction):
         return await _execute(
@@ -2867,7 +2867,7 @@ async def _execute(
     storage: BaseStorage | None,
     verbose: bool,
     secrets: Collection[str] = (),
-    verify_locator: Callable[[Locator], Awaitable[ElementHandle]] | None = None,
+    verify_locator: Callable[[Locator], Awaitable[ElementHandle | None]] | None = None,
 ) -> bool:
     """Execute `action`, then wait until the page has reacted to it (`notte_browser.settle`): a navigation it started
     has rendered or loaded, a new tab it opened (after a click, a goto or a key press) is switched to and waited for.

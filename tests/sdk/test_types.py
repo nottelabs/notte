@@ -9,6 +9,7 @@ from notte_core.config import PlaywrightProxySettings
 from notte_core.observation import Observation, Screenshot
 from notte_core.snapshot import SnapshotMetadata, ViewportData
 from notte_core.space import ActionSpace, SpaceCategory
+from notte_sdk._generated import models as generated
 from notte_sdk.types import (
     ObserveResponse,
     ReplayResponse,
@@ -373,3 +374,9 @@ def assert_start_api_validation(monkeypatch, data):
         NotteClient(api_key="test").sessions.start(**data)  # pragma: allowlist secret
     assert error.value.status_code == 422
     assert len(api.calls) == 1
+
+
+def test_session_statuses_match_the_api_schema() -> None:
+    """A status the hand-written type lacks makes every read of such a session fail, for example a paused one."""
+    statuses = get_args(SessionResponse.model_fields["status"].annotation)
+    assert set(statuses) == set(get_args(generated.SessionResponse.model_fields["status"].annotation))

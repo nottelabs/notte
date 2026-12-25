@@ -507,7 +507,7 @@ async def async_vault_flow(c: AsyncNotteClient) -> list[Any]:
 
 @pytest.mark.asyncio
 async def test_vault_methods_send_the_same_requests(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TEST_EMAIL", "env@x.test")
+    monkeypatch.setenv("X_TEST_EMAIL", "env@x.test")
     exchange = await assert_same(monkeypatch, VAULT_ROUTES, sync_vault_flow, async_vault_flow)
     assert exchange.outcome[0] == "ok", exchange.outcome
     replacement_map = exchange.outcome[1][-3]

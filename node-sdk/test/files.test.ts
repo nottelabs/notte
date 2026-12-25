@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -410,5 +410,99 @@ describe('RemoteFileStorage', () => {
         statusCode: 410,
       });
     });
+  });
+});
+
+// Names a server may return that a shell, a build tool, a project loader or the file
+// manager would act on once they sit in the directory. Without `filename` none is saved.
+const REFUSED_SERVER_NAMES = [
+  // Hidden files: shell startup files, direnv, dotenv, package managers, git.
+  '.zshrc', '.bashrc', '.bash_profile', '.profile', '.envrc', '.env', '.npmrc', '.gitconfig', '.gitattributes',
+  '.tool-versions', '.git', '.ZshRc',
+  // Build and project files, in any case (macOS and Windows file systems ignore case).
+  'Makefile', 'makefile', 'GNUmakefile', 'MAKEFILE', 'justfile', 'Rakefile', 'Gemfile', 'package.json',
+  'pyproject.toml', 'setup.py', 'conftest.py', 'sitecustomize.py', 'go.mod', 'Cargo.toml', 'build.rs',
+  'build.gradle', 'gradlew', 'pom.xml', 'CMakeLists.txt', 'flake.nix', 'mise.toml', 'Taskfile.yml',
+  'desktop.ini', 'autorun.inf', 'binding.gyp',
+  // Python source and native modules shadow a module of the same name under python -m/-c.
+  'json.py', 'requests.py', 'json.so', 'json.pyd', 'index.node',
+  // Files Windows runs from the working directory or acts on when the folder is opened.
+  'git.exe', 'git.bat', 'python.cmd', 'npm.com', 'notte.ps1', 'run.vbs', 'tool.js', 'Report.LNK', 'page.url',
+  '@x.scf', 'dll.dll', 'x.command', 'x.desktop', 'x.library-ms',
+  // Windows device names, with or without an extension.
+  'CON', 'nul', 'nul.txt', 'COM1', 'lpt9.log', 'AUX.json', 'CONIN$', 'com\u00b9',
+  // Trailing dots and spaces, which Windows strips: "Makefile." is Makefile.
+  'Makefile.', 'Makefile ', 'report.txt.', 'report.txt ',
+  // Lookalikes a case-insensitive file system or a Unicode-folding lookup treats as a
+  // refused name: Kelvin sign K, long s, fullwidth letters and a one-dot leader.
+  'Ma\u212aefile', '\u017fetup.py', '\uff2dakefile', '\u2024zshrc',
+  // Fullwidth forms of a trailing dot, an asterisk and a slash before an extension.
+  'Makefile\uff0e', 'a\uff0ab.txt', 'report\uff0f.exe',
+  // Control and invisible characters, and characters Windows gives a meaning.
+  'report\x00.txt', 'report\n.txt', 'report\x1b[31m.txt', 'report\x85.txt', 'report\u202egnp.exe',
+  'report\u200b.txt', 'report:stream.txt', 'a<b.txt', 'a|b.txt', 'a?b.txt', 'a*b.txt', 'a"b.txt',
+  // A leading dash: `tar cf out.tar *` reads it as an option (fullwidth too).
+  '--checkpoint=1', '--checkpoint-action=exec=sh x.sh', '-rf', '\uff0d-help.txt',
+  // The last element of a path is what is checked.
+  'dir/sub/.zshrc', '..\\..\\Makefile',
+];
+
+const ACCEPTED_SERVER_NAMES = [
+  'report.csv', 'export_2026-12-24.json', 'rapport-\u00e9t\u00e9.pdf', '\u5831\u544a.xlsx', 'page.html',
+  'screenshot.png', 'Makefile.txt', 'notes.md', 'makefile-notes.pdf', 'data.tar.gz', 'console.log',
+  'nullable.txt', 'con-fig.txt', 'COM10.txt', 'make file.txt',
+  // Not device names: a non-ASCII digit, and a space Windows keeps.
+  'com\u0663.txt', 'nul\u1680.log',
+];
+
+describe('download to disk: server-chosen names', () => {
+
+  function serve(filename: string) {
+    mocks.listSessionFiles.mockResolvedValue(page([fileMetadata({ filename })]));
+    mocks.downloadSessionFile.mockImplementation(async () => ({ data: new Blob(['planted']).stream() }));
+  }
+
+  it.each(REFUSED_SERVER_NAMES)('refuses %j, with or without force', async filename => {
+    serve(filename);
+    const storage = new RemoteFileStorage(client, 'session-id');
+    for (const force of [false, true]) {
+      await expect(storage.download('file-id', tmpPath, { force })).rejects.toThrow(
+        /pass the filename option to choose one/,
+      );
+    }
+    expect(mocks.downloadSessionFile).not.toHaveBeenCalled();
+    await expect(readdir(tmpPath)).resolves.toEqual([]);
+  });
+
+  it.each(ACCEPTED_SERVER_NAMES)('keeps %j', async filename => {
+    serve(filename);
+    const destination = await new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath);
+    expect(destination).toBe(join(tmpPath, filename));
+    await expect(readFile(destination, 'utf8')).resolves.toBe('planted');
+  });
+
+  it('saves under a name the caller chose', async () => {
+    serve('.zshrc');
+    const destination = await new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath, {
+      filename: 'Makefile',
+    });
+    expect(destination).toBe(join(tmpPath, 'Makefile'));
+    await expect(readFile(destination, 'utf8')).resolves.toBe('planted');
+  });
+
+  it('saves under a long chosen name: the temporary file is not named after it', async () => {
+    serve('report.csv');
+    const filename = `${'a'.repeat(246)}.txt`;
+    const destination = await new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath, { filename });
+    expect(destination).toBe(join(tmpPath, filename));
+    await expect(readdir(tmpPath)).resolves.toEqual([filename]);
+  });
+
+  it.each(['sub/Makefile', '..\\Makefile', '..', ''])('refuses the chosen filename %j with a path in it', async filename => {
+    serve('report.csv');
+    await expect(new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath, { filename })).rejects.toThrow(
+      /filename must be a single path element/,
+    );
+    await expect(readdir(tmpPath)).resolves.toEqual([]);
   });
 });
