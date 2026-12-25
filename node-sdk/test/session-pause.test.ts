@@ -197,6 +197,27 @@ describe('session.pause() and session.resume()', () => {
     expect(await session.cdpUrl()).toBe(SECOND);
   });
 
+  it.each(['readiness', 'status'])('ends an auth wait whose session was replaced during its %s read', async read => {
+    answer(sessionStart, { status: 'authenticating' });
+    session = new Session(mockNotteClient());
+    await session.start({ wait_for_authentication: false });
+    const replace = async () => {
+      await session.stop();
+      answer(sessionStart, { session_id: 'session-456', status: 'authenticating' });
+      await session.start({ wait_for_authentication: false });
+    };
+    vi.mocked(sessionAuthReadiness).mockImplementation((async () => {
+      if (read === 'readiness') await replace();
+      return { data: { status: 'active' } };
+    }) as never);
+    vi.mocked(sessionStatus).mockImplementation((async () => {
+      if (read === 'status') await replace();
+      return { data: sessionResponse({ status: 'active' }) };
+    }) as never);
+    await expect(session.waitForAuth()).rejects.toThrow('session-123 was stopped');
+    expect(session.getResponse()).toMatchObject({ session_id: 'session-456', status: 'authenticating' });
+  });
+
   it('keeps the page after a pause that timed out and did not happen', async () => {
     const connected = browser();
     vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);

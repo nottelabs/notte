@@ -509,11 +509,15 @@ export class Session {
       return;
     }
     const sessionId = this.lastSessionId();
+    const checkCurrent = () => {
+      if (!this.isCurrent(sessionId)) throw new ManagedAuthError(`Session ${sessionId} was stopped while waiting for authentication`);
+    };
     await pollAuth(async signal => {
       const response = await sessionAuthReadiness({
         client: this.client.getClient(), path: { session_id: sessionId },
         headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
       });
+      checkCurrent();
       let result: typeof response.data | SessionResponse = response.data;
       if (result.status === 'active') {
         this.authenticationReady = true;
@@ -522,10 +526,11 @@ export class Session {
           client: this.client.getClient(), path: { session_id: sessionId },
           headers: { [TIMEOUT_HEADER]: '10000' }, signal, throwOnError: true,
         })).data;
+        checkCurrent();
         this.authenticationReady = result.status === 'active';
         if (this.authenticationReady) {
           // Overtaken by a status read that began before the login ended: ask again.
-          const overtaken = !this.keepStatus(known, result as SessionResponse) && this.isActive;
+          const overtaken = !this.keepStatus(known, result as SessionResponse);
           return overtaken && this.response?.status === 'authenticating' ? undefined : true;
         }
       }
@@ -660,23 +665,26 @@ export class Session {
     await this.transition(sessionResume);
   }
 
+  /** Whether `sessionId` is still running here: a `stop()` can finish, and a new session start, before an answer. */
+  private isCurrent(sessionId: string): boolean {
+    return this.isActive && this.sessionId === sessionId;
+  }
+
   /** Send a pause or resume. Both end the CDP connection of the page, if one is open. */
   private async transition(send: typeof sessionPause | typeof sessionResume): Promise<void> {
     const sessionId = this.requireSessionId();
-    // A `stop()` can finish, and a new session start, before the answer.
-    const isCurrent = () => this.isActive && this.sessionId === sessionId;
     let response: SessionResponse;
     try {
       response = (await send({ client: this.client.getClient(), path: { session_id: sessionId }, throwOnError: true })).data;
     } catch (error) {
-      if (isCurrent()) {
+      if (this.isCurrent(sessionId)) {
         if (!leftUnchanged(error)) this.stale = Symbol();
         // The API already marked the session paused.
         if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
       }
       throw error;
     }
-    if (!isCurrent()) return;
+    if (!this.isCurrent(sessionId)) return;
     // No await between the answer and its state: a later invalidation must not be cleared.
     const closed = this.closePlaywright();
     this.response = response;
