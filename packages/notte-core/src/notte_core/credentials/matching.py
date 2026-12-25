@@ -5,19 +5,24 @@ Pages often reformat what was typed into a field: a card number `411111111111111
 pages convert digits to full width or insert invisible characters. Screenshot masking and the masking of element
 states both use `SecretMatcher`, so a secret is hidden the same way in both.
 
-A secret matches its exact text, and every text with the same letters and digits in the same order (its
-skeleton), compared after Unicode compatibility normalization (full-width `４` is `4`, any decimal digit is its
-ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped) and case folding (`ABC` is `abc`, `ß` is
-`ss`: pages change the case of what was typed too, an uppercased name or `text-transform`). Between two of those
-characters the text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once),
-and any number of characters that render as nothing: every Unicode default-ignorable code point, whatever its
-category (zero-width spaces, joiners, soft hyphens, direction marks, the Hangul fillers, variation selectors, tags),
-and control characters other than whitespace.
-The blank braille pattern, which renders as blank space, is whitespace. Neither is a letter at the edge of a word. A secret
-with fewer than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only
-whitespace, dots and dashes are separators then), and one still shorter than that matches only exactly, in its own
-letter case: a short run of characters matches ordinary text too often. A secret with a longer run of separators
-than the text may hold (`alpha----omega`) matches its exact text in any letter case.
+A secret matches its exact text, and every text with the same letters and digits in the same order (its skeleton),
+compared after Unicode compatibility normalization (full-width `４` is `4`, any decimal digit is its ASCII digit, `ﬃ`
+is `ffi`, accents and other combining marks are dropped) and case folding (`ABC` is `abc`, `ß` is `ss`: pages change
+the case of what was typed too, an uppercased name or `text-transform`), with every lookalike of a Latin letter or
+digit read as that letter (Unicode's confusables, UTS #39: Cyrillic `а` and Greek `ο` are `a` and `o`, see
+`confusables.py`; ASCII letters and digits are never read as one another, `0` as `O` or `1` as `l`: secrets are made
+of them, and most fonts tell them apart). Where a letter's two cases look like different Latin letters (Greek `Η` is
+`H`, `η` is `n`), the text is read both by each letter's own shape and with its letters case-folded first (a Greek
+secret in capitals), and a lookalike symbol (`∪`, `│`) both as its letter and as a separator, since a page can use
+it as either. Between two of those characters the text can hold up to `MAX_SEPARATOR_GAP` other visible characters
+(a run of whitespace counts once), and any number of characters that render as nothing: every Unicode
+default-ignorable code point, whatever its category (zero-width spaces, joiners, soft hyphens, direction marks, the
+Hangul fillers, variation selectors, tags), and control characters other than whitespace. The blank braille pattern,
+which renders as blank space, is whitespace. Neither is a letter at the edge of a word. A secret with fewer than
+`MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only whitespace, dots and
+dashes are separators then), and one still shorter than that matches only exactly, in its own letter case: a short
+run of characters matches ordinary text too often. A secret with a longer run of separators than the text may hold
+(`alpha----omega`) matches its exact text in any letter case.
 
 The text is normalized with `str.translate`, and secrets are found with regular expressions over it. Most
 characters become exactly one character, so a position in the normalized text is the same position in the page's
@@ -33,6 +38,8 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple, TypeAlias
 from urllib.parse import quote, quote_plus
+
+from notte_core.credentials.confusables import LETTERS, SYMBOLS
 
 # the most visible separators allowed between two characters of a secret (e.g. " - " between card number groups)
 MAX_SEPARATOR_GAP = 3
@@ -205,6 +212,17 @@ def _is_mark(char: str) -> bool:
     return unicodedata.category(char).startswith("M")
 
 
+def _read_letter(char: str, shape: bool = False) -> str:
+    """`char`, a letter or digit, case-folded (`_fold_case`) and read as the Latin letters a reader takes it for
+    (`confusables.LETTERS`: Cyrillic `а` is `a`). Without `shape` it is folded first (Greek `Η` is `η`, read `n`, as
+    a Greek secret shown in capitals is the same text); with `shape` it is read by its own shape (`Η` is `h`)."""
+    if shape:
+        # by the shape of each character its compatibility decomposition leaves (`Ή` is `Η` with an accent)
+        parts = [part for part in unicodedata.normalize("NFKD", char) if not _is_invisible(part)] or [char]
+        return "".join(LETTERS[part] if part in LETTERS else _read_letter(part) for part in parts)
+    return "".join(LETTERS.get(part, part) for part in _fold_case(char))
+
+
 def _fold_case(char: str) -> str:
     """`char`, a letter, case-folded (`A` is `a`, `ß` and `ẞ` are `ss`, `Σ` and `ς` are `σ`), with the combining
     marks folding can add dropped as the normalized text drops them: at least one character."""
@@ -212,12 +230,16 @@ def _fold_case(char: str) -> str:
     return folded or char
 
 
-@lru_cache(maxsize=4096)
-def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
+@lru_cache(maxsize=16384)
+def _normalize_char(
+    char: str, keep_symbols: bool, fold: bool = True, shape: bool = False, symbols_as_letters: bool = False
+) -> str:
     """What `char` becomes in the normalized text: at least one character. With `fold`, each letter its compatibility
-    decomposition leaves is case-folded (`㎒` is `mhz`). Folding comes after the decomposition drops the marks, and
-    changes only letters: a text that matches unfolded still matches (a combining iota subscript stays dropped; were
-    `char` folded first, it would become the letter `ι`)."""
+    decomposition leaves is case-folded (`㎒` is `mhz`) and read as the Latin letters it looks like (`_read_letter`,
+    by its own shape with `shape`), and with `symbols_as_letters` a symbol that looks like a letter is read as that
+    letter (`∪` is `u`). Folding comes after the decomposition drops the marks, and changes only letters: a text that
+    matches unfolded still matches (a combining iota subscript stays dropped; were `char` folded first, it would
+    become the letter `ι`)."""
     if _is_blank(char):
         return _SPACE
     if _is_invisible(char):
@@ -228,9 +250,12 @@ def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
             continue
         if _is_blank(part):
             mapped = _SPACE
-        elif part.isalnum():
+        elif fold and symbols_as_letters and part in SYMBOLS:
+            mapped = SYMBOLS[part]
+        elif part.isalnum() or (fold and part in LETTERS):
+            # (a lookalike letter this Python's Unicode data does not know yet is read too)
             digit = unicodedata.decimal(part, None)
-            mapped = str(digit) if digit is not None else _fold_case(part) if fold else part
+            mapped = str(digit) if digit is not None else _read_letter(part, shape) if fold else part
         elif keep_symbols and part not in _SYMBOL_SEPARATORS and part not in _NOT_CONTENT:
             mapped = part
         else:
@@ -241,12 +266,39 @@ def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
     return "".join(out) or _IGNORED
 
 
+@lru_cache(maxsize=16384)
+def _reads_otherwise(char: str) -> tuple[bool, bool]:
+    """Whether `char` is read otherwise by its shape, and with symbols as letters, than case-folded with symbols as
+    separators (`_normalize_char`)."""
+    base = _normalize_char(char, False)
+    return (
+        _normalize_char(char, False, shape=True) != base,
+        _normalize_char(char, False, symbols_as_letters=True) != base,
+    )
+
+
+def _readings(chars: Iterable[str]) -> list[tuple[bool, bool]]:
+    """The ways a text with the characters `chars` is read, as `(shape, symbols_as_letters)` of `_normalize_char`:
+    case-folded with symbols as separators, and also by shape and with symbols as letters when it holds a character
+    those read otherwise (a text without one is read once)."""
+    by_shape = by_symbols = False
+    for char in chars:
+        shape, symbols = _reads_otherwise(char)
+        by_shape, by_symbols = by_shape or shape, by_symbols or symbols
+    shapes = (False, True) if by_shape else (False,)
+    symbol_readings = (False, True) if by_symbols else (False,)
+    return [(shape, symbols) for shape in shapes for symbols in symbol_readings]
+
+
 class _Normalized:
     """A text normalized for matching, and where each of its characters comes from."""
 
-    def __init__(self, original: str, normalize_char: Callable[[str], str]) -> None:
+    def __init__(self, original: str, normalize_char: Callable[[str], str], chars: Iterable[str] | None = None) -> None:
+        """`chars`: the distinct characters of `original`, when the caller has them already."""
         self._original: str = original
-        self._table: dict[int, str] = {ord(char): normalize_char(char) for char in set(original)}
+        self._table: dict[int, str] = {
+            ord(char): normalize_char(char) for char in (set(original) if chars is None else chars)
+        }
         self.text: str = original.translate(self._table)
         self.original_length: int = len(original)
 
@@ -276,20 +328,27 @@ class _Normalized:
         return origins[index - 1] + 1 if index > 0 else 0
 
 
-def _normalize(text: str, keep_symbols: bool, fold: bool = True) -> _Normalized:
-    return _Normalized(text, lambda char: _normalize_char(char, keep_symbols, fold))
+def _normalize(
+    text: str,
+    keep_symbols: bool,
+    fold: bool = True,
+    shape: bool = False,
+    symbols_as_letters: bool = False,
+    chars: Iterable[str] | None = None,
+) -> _Normalized:
+    return _Normalized(text, lambda char: _normalize_char(char, keep_symbols, fold, shape, symbols_as_letters), chars)
 
 
 @lru_cache(maxsize=4096)
-def _fold_exact_char(char: str) -> str:
-    """What `char` becomes in an exact spelling compared in any letter case: a letter case-folded (as `_fold_case`
-    folds it), any other character as it is."""
-    return _fold_case(char) if char.isalpha() else char
+def _fold_exact_char(char: str, shape: bool = False) -> str:
+    """What `char` becomes in an exact spelling compared in any letter case: a letter case-folded and read as the Latin
+    letters it looks like (as `_read_letter` reads it), any other character as it is."""
+    return _read_letter(char, shape) if char.isalpha() or char in LETTERS else char
 
 
-def _fold_exact(text: str) -> _Normalized:
+def _fold_exact(text: str, shape: bool = False) -> _Normalized:
     """`text` with its letters case-folded and every other character kept: an exact spelling in any letter case."""
-    return _Normalized(text, _fold_exact_char)
+    return _Normalized(text, lambda char: _fold_exact_char(char, shape))
 
 
 def _content(normalized: str) -> list[int]:
@@ -358,7 +417,21 @@ def formatted_start(text: str, secret: str, min_length: int) -> tuple[int, bool]
     formatted = _formatted(secret)
     if formatted is None:
         return 0, False
-    shown = _normalize(text, formatted.keep_symbols)
+    # the longest over the ways the text is read (`_readings`)
+    chars = set(text)
+    return max(
+        _formatted_start(
+            text,
+            formatted,
+            min_length,
+            _normalize(text, formatted.keep_symbols, shape=shape, symbols_as_letters=symbols, chars=chars),
+        )
+        for shape, symbols in _readings(chars)
+    )
+
+
+def _formatted_start(text: str, formatted: _Formatted, min_length: int, shown: _Normalized) -> tuple[int, bool]:
+    """`formatted_start` over one reading of `text` (`shown`)."""
     normalized, skeleton = shown.text, formatted.skeleton
     end = len(normalized)
     # A scan rather than a pattern per start length: skeleton characters are never separators or invisible, so
@@ -608,28 +681,39 @@ class SecretMatcher:
 
     def _formatted_matches(self, text: str) -> Iterator[tuple[str, _Formatted, _Normalized, re.Match[str]]]:
         """Each formatted match, overlapping ones included, as `(secret, how it is found, normalized text, match)`,
-        longer secrets first."""
-        normalized: dict[bool, _Normalized] = {}
+        longer secrets first. The text is read in each of its `_readings`: a symbol that looks like a letter as a
+        separator (`4111│1111`) and as its letter (`│antern` is `lantern`), a letter whose cases look like different
+        Latin letters by its shape (`Ηello`) and case-folded (`ΗΘΟΣ` is `ηθος`)."""
+        chars = set(text)
+        readings = _readings(chars)
+        normalized: dict[tuple[bool, bool, bool], _Normalized] = {}
         for secret, formatted in zip(self.secrets, self._formatted):
             if formatted is None:
                 continue
-            if formatted.keep_symbols not in normalized:
-                normalized[formatted.keep_symbols] = _normalize(text, formatted.keep_symbols)
-            shown = normalized[formatted.keep_symbols]
-            match = formatted.pattern.search(shown.text)
-            while match is not None:
-                yield secret, formatted, shown, match
-                match = formatted.pattern.search(shown.text, match.start() + 1)
+            for shape, symbols_as_letters in readings:
+                key = (formatted.keep_symbols, shape, symbols_as_letters)
+                if key not in normalized:
+                    normalized[key] = _normalize(
+                        text, formatted.keep_symbols, shape=shape, symbols_as_letters=symbols_as_letters, chars=chars
+                    )
+                shown = normalized[key]
+                match = formatted.pattern.search(shown.text)
+                while match is not None:
+                    yield secret, formatted, shown, match
+                    match = formatted.pattern.search(shown.text, match.start() + 1)
 
     def _folded_exact_matches(self, text: str) -> Iterator[tuple[str, int, int]]:
         """Each exact spelling in another letter case of a secret only an exact match finds (see `_folded_exact`), as
         `(secret, start, end)` in `text`, overlapping ones included."""
         if not self._folded_exact:
             return
-        shown = _fold_exact(text)
-        for secret, folded in self._folded_exact:
-            for start in _occurrences(shown.text, folded):
-                yield secret, shown.start(start), shown.end(start + len(folded))
+        chars = set(text)
+        by_shape = any(_fold_exact_char(char, True) != _fold_exact_char(char) for char in chars)
+        for shape in (False, True) if by_shape else (False,):
+            shown = _fold_exact(text, shape)
+            for secret, folded in self._folded_exact:
+                for start in _occurrences(shown.text, folded):
+                    yield secret, shown.start(start), shown.end(start + len(folded))
 
     def contains_secret(self, text: str) -> bool:
         """Whether `text` holds a secret, as typed or formatted."""

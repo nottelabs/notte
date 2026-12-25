@@ -44,6 +44,9 @@ SECRETS = {
         "４１１１ １１１１ １１１１ １１１１",
         "4111\u200b1111\u200b1111\u200b1111",
         "REAL_USER@EXAMPLE.COM",
+        # lookalike letters from another script (Cyrillic а, Greek Ε and Χ)
+        "re\u0430l_user@ex\u0430mple.com",
+        "REAL_USER@\u0395\u03a7AMPLE.COM",
         # wrapped onto the next line (html2text wraps at 78 characters)
         "4111 1111\n1111 1111",
     ],
