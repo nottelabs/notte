@@ -195,6 +195,29 @@ describe('cross-origin redirects at every entry point', () => {
     expectNoOriginBoundHeaders(received[1]!.headers);
     expect(received[1]!.body).toBe('{"a":1}');
   });
+
+  it('createClient returns the redirect itself when the call asks for redirect: manual', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    const result = await createClient({ baseUrl: apiUrl }).post({ url: '/sessions', body: { a: 1 }, redirect: 'manual' });
+    expect(result.response?.status).toBe(307);
+    expect(received.map(r => r.path)).toEqual(['/sessions']);
+  });
+
+  it('createClient rejects a redirect when the call asks for redirect: error', async () => {
+    apiHandler = hop(`${otherUrl}/landing`);
+    const result = await createClient({ baseUrl: apiUrl }).post({ url: '/sessions', body: { a: 1 }, redirect: 'error' });
+    expect((result.error as Error).message).toContain('redirect mode is set to error');
+    expect(received.map(r => r.path)).toEqual(['/sessions']);
+  });
+
+  it('the generated client keeps the runtime key on the handoff of a call with its own base URL', async () => {
+    apiHandler = hop(`${otherUrl}/execute`);
+    await generatedClient.post({
+      baseUrl: apiUrl, url: '/functions/f/runs/r', body: { a: 1 }, headers: { 'x-notte-api-key': 'key-secret' }, // pragma: allowlist secret
+    });
+    expect(received.map(r => r.path)).toEqual(['/functions/f/runs/r', 'other:/execute']);
+    expect(received[1]!.headers['x-notte-api-key']).toBe('key-secret'); // pragma: allowlist secret
+  });
 });
 
 describe('legacy generated clients refuse the hops NotteClient refuses', () => {
@@ -210,7 +233,7 @@ describe('legacy generated clients refuse the hops NotteClient refuses', () => {
     const result = await legacy.post({ url: '/sessions', body: { a: 1 }, fetch, throwOnError: false });
     expect((result.error as Error).message).toContain(message);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect((fetch.mock.calls[0]![0] as Request).redirect).toBe('manual');
+    expect(fetch.mock.calls[0]![1]?.redirect).toBe('manual');
   });
 
   it('createClient keeps the fetch options of the first request on later hops', async () => {
@@ -220,6 +243,23 @@ describe('legacy generated clients refuse the hops NotteClient refuses', () => {
     await createClient().get({ url: '/sessions', fetch, cache: 'no-store', credentials: 'include' });
     const init = fetch.mock.calls[1]![1]!;
     expect(init).toMatchObject({ cache: 'no-store', credentials: 'include', redirect: 'manual' });
+  });
+
+  it('a refused redirect ends a streamed call instead of retrying it', async () => {
+    const fetch = redirectTo('http://127.0.0.1:2375/containers');
+    const { stream } = await createClient({ token: 'secret-token' }) // pragma: allowlist secret
+      .sse.post({ url: '/anything/start', body: { a: 1 }, fetch, sseDefaultRetryDelay: 1 });
+    await expect((async () => { for await (const _event of stream) { /* drain */ } })()).rejects.toThrow('insecure URL');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('createClient cancels the body of a redirect with a malformed Location', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ pull() { /* never ends */ }, cancel });
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(body, { status: 307, headers: { location: 'https://[' } }));
+    const result = await createClient().get({ url: '/sessions', fetch });
+    expect((result.error as Error).message).toContain('invalid URL');
+    expect(cancel).toHaveBeenCalled();
   });
 
   it('the generated client singleton refuses an HTTPS-to-HTTP downgrade', async () => {

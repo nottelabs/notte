@@ -37,7 +37,6 @@ describe('NotteClient', () => {
       expect(client.setConfig).toHaveBeenCalledWith(
         expect.objectContaining({ baseUrl: process.env.NOTTE_API_URL || 'https://api.notte.cc' })
       );
-      expect(client.setConfig).toHaveBeenCalledWith({ redirect: 'manual' });
     });
 
     it('should create client with custom baseUrl', () => {
@@ -51,7 +50,6 @@ describe('NotteClient', () => {
       expect(client.setConfig).toHaveBeenCalledWith(
         expect.objectContaining({ baseUrl: 'https://custom.api.com' })
       );
-      expect(client.setConfig).toHaveBeenCalledWith({ redirect: 'manual' });
       expect(client.interceptors.request.use).toHaveBeenCalled();
     });
 
@@ -66,7 +64,6 @@ describe('NotteClient', () => {
         expect(client.setConfig).toHaveBeenCalledWith(
           expect.objectContaining({ baseUrl: 'https://us-staging.notte.cc' })
         );
-        expect(client.setConfig).toHaveBeenCalledWith({ redirect: 'manual' });
       } finally {
         if (original === undefined) {
           delete process.env.NOTTE_API_URL;
@@ -87,7 +84,6 @@ describe('NotteClient', () => {
         expect(client.setConfig).toHaveBeenCalledWith(
           expect.objectContaining({ baseUrl: 'https://custom.api.com' })
         );
-        expect(client.setConfig).toHaveBeenCalledWith({ redirect: 'manual' });
       } finally {
         if (original === undefined) {
           delete process.env.NOTTE_API_URL;
@@ -108,7 +104,6 @@ describe('NotteClient', () => {
         expect(client.setConfig).toHaveBeenCalledWith(
           expect.objectContaining({ baseUrl: 'https://api.notte.cc' })
         );
-        expect(client.setConfig).toHaveBeenCalledWith({ redirect: 'manual' });
       } finally {
         if (original === undefined) {
           delete process.env.NOTTE_API_URL;

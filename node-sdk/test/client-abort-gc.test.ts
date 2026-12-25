@@ -243,7 +243,9 @@ describe('cancellation survives garbage collection', () => {
     expect(received).toBe('firstsecond');
     const [request, init] = transport.mock.calls[0];
     expect(request).toBeInstanceOf(Request);
-    expect(request).toMatchObject({ method: 'POST', duplex: 'half', cache: 'no-store', credentials: 'omit', redirect: 'manual' });
+    expect(request).toMatchObject({ method: 'POST', duplex: 'half', cache: 'no-store', credentials: 'omit' });
+    // The redirect policy sends with manual redirects and follows them itself.
+    expect(init?.redirect).toBe('manual');
     expect((request as Request).headers.get('x-upload')).toBe('stream');
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });

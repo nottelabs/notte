@@ -130,10 +130,9 @@ describe('redirect call sites', () => {
   // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so each
   // such site must plan every hop with the shared policy. The lists pin every site: a new
   // one (a new file, or another loop in a listed file) fails here until it is checked and
-  // added. The proxy's loop has two sites, its first request and its hop request;
-  // api-redirects.ts adds `setConfig`, which the per-call fetch wrapper then enforces.
+  // added. Each loop has two sites, its first request and its hop request.
   const MANUAL_REDIRECT_SITES: Record<string, number> = {
-    'api-redirects.ts': 3,
+    'api-redirects.ts': 2,
     'proxy/core.ts': 2,
   };
   const HOP_PLANNERS: Record<string, number> = {
@@ -176,10 +175,5 @@ describe('redirect call sites', () => {
       // Script text run inside the browser page, not a request from the SDK.
       'page-fetch.ts': 1,
     });
-  });
-
-  it('sets the exported generated client to manual redirects', async () => {
-    const { client } = await import('@/index');
-    expect(client.getConfig().redirect).toBe('manual');
   });
 });

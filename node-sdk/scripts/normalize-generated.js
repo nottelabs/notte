@@ -15,6 +15,7 @@ const GENERATED_FILES = [
 	'index.ts',
 	'client.gen.ts',
 	'client/client.gen.ts',
+	'core/serverSentEvents.gen.ts',
 	'sdk.gen.ts',
 	'types.gen.ts',
 ];
@@ -50,6 +51,17 @@ function normalizeFile(filePath) {
 		if (!content.includes(adapter)) {
 			if (!content.includes(marker)) throw new Error(`SSE client structure changed in ${filePath}`);
 			content = content.replace(marker, `${marker}\n${adapter}`);
+		}
+	}
+
+	// A redirect the SDK's policy refuses (`src/api-redirects.ts`) is final: end the stream
+	// with it instead of resending the request forever.
+	if (filePath === path.join(GENERATED_DIR, 'core/serverSentEvents.gen.ts')) {
+		const marker = '        // connection failed or aborted; retry after delay\n        onSseError?.(error);\n';
+		const terminal = "        if ((error as Record<symbol, unknown> | null)?.[Symbol.for('notte-sdk.terminal')] === true) throw error;\n";
+		if (!content.includes(terminal)) {
+			if (!content.includes(marker)) throw new Error(`SSE retry loop structure changed in ${filePath}`);
+			content = content.replace(marker, `${marker}${terminal}`);
 		}
 	}
 
