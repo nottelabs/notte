@@ -142,14 +142,22 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
                 return document.images[value]
             return unmask_text(value) if in_text else value
         if isinstance(value, dict):
-            items = cast(dict[Any, Any], value).items()
+            items = [(key, unmask_value(item, in_text=in_text)) for key, item in cast(dict[Any, Any], value).items()]
             # keys are text too (a `dict[str, ...]` field), but never a whole placeholder value
-            return {
-                (unmask_text(key) if in_text and isinstance(key, str) else key): unmask_value(item, in_text=in_text)
-                for key, item in items
-            }
-        if isinstance(value, (list, tuple)):
-            return [unmask_value(item, in_text=in_text) for item in cast(list[Any] | tuple[Any, ...], value)]
+            keys = [unmask_text(key) if in_text and isinstance(key, str) else key for key, _ in items]
+            if len(set(keys)) < len(keys):
+                # two keys unmask to the same text: keep them masked rather than drop an entry
+                keys = [key for key, _ in items]
+            return {key: item for key, (_, item) in zip(keys, items)}
+        # the container types `model_dump` keeps: a strict model accepts only its own
+        if isinstance(value, list):
+            return [unmask_value(item, in_text=in_text) for item in cast(list[Any], value)]
+        if isinstance(value, tuple):
+            return tuple(unmask_value(item, in_text=in_text) for item in cast(tuple[Any, ...], value))
+        if isinstance(value, frozenset):
+            return frozenset(unmask_value(item, in_text=in_text) for item in cast(frozenset[Any], value))
+        if isinstance(value, set):
+            return {unmask_value(item, in_text=in_text) for item in cast(set[Any], value)}
         return value
 
     dumped = data.model_dump(by_alias=True)

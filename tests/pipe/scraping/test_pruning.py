@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from notte_core.pruning import MaskedDocument, mask_markdown, unmask_markdown, unmask_pydantic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 def test_mask_single_link() -> None:
@@ -435,3 +435,45 @@ def test_unmask_pydantic_keeps_text_placeholders_when_the_urls_break_a_constrain
 
     assert result.link == long_url
     assert result.description == "[buy](link1)"
+
+
+class _StrictContainers(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    pair: tuple[str, str]
+    tags: set[str]
+    labels: frozenset[str]
+    items: list[str]
+
+
+def test_unmask_pydantic_keeps_container_types_for_strict_models() -> None:
+    url = 'https://shop.example/", "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={})
+    data = _StrictContainers(
+        pair=("[buy](link1)", "link1"), tags={"[buy](link1)"}, labels=frozenset({"link1"}), items=["link1"]
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.pair == (f"[buy]({url})", url)
+    assert result.tags == {f"[buy]({url})"}
+    assert result.labels == frozenset({url})
+    assert result.items == [url]
+
+
+def test_unmask_pydantic_keeps_both_dict_entries_when_unmasked_keys_collide() -> None:
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+    data = _Catalog(
+        products=[],
+        by_name={
+            "[buy](https://shop.example/a)": _Product(name="A", price=1),
+            "[buy](link1)": _Product(name="B", price=2, link="link1"),
+        },
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.by_name == {
+        "[buy](https://shop.example/a)": _Product(name="A", price=1),
+        "[buy](link1)": _Product(name="B", price=2, link="https://shop.example/a"),
+    }
