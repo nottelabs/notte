@@ -16,11 +16,21 @@
         if (parent instanceof DocumentFragment) return fragmentChildren.call(parent);
         return elementChildren.call(parent);
     };
+    // the tag names of `buildDomNode.js` (`xpathTagName`): lowercased in ASCII only
+    const tagOf = (child) => nodeNameOf.call(child).replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+    // a tag that is not a plain name is given by value (`xpathStepName`): `*[name()="x,y"]`, or a `concat()`
+    const literal = `(?:"[^"]*"|'[^']*')`;
+    const named = new RegExp(`^\\*\\[name\\(\\)=(${literal}|concat\\(${literal}(?:,\\s*${literal})*\\))\\](?:\\[(\\d+)\\])?$`);
     // a step of a generated XPath: a tag, with its 1-based position among its siblings of that tag when it has some
     const childAt = (parent, segment) => {
-        const [, tagName, position] = /^([^[\]]+)(?:\[(\d+)\])?$/.exec(segment) ?? [];
-        if (tagName === undefined) return null;
-        const sameTag = Array.from(childrenOf(parent)).filter((child) => nodeNameOf.call(child).toLowerCase() === tagName);
+        let [, tagName, position] = /^([^[\]]+)(?:\[(\d+)\])?$/.exec(segment) ?? [];
+        if (tagName === undefined) {
+            const match = named.exec(segment);
+            if (match === null) return null;
+            tagName = match[1].match(new RegExp(literal, "g")).map((part) => part.slice(1, -1)).join("");
+            position = match[2];
+        }
+        const sameTag = Array.from(childrenOf(parent)).filter((child) => tagOf(child) === tagName);
         return sameTag[Number(position ?? 1) - 1] ?? null;
     };
     const walk = (path, context) => {
