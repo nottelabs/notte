@@ -310,17 +310,22 @@ _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 # Words that mark a payment card, and the words that make a payment card field of it
 _CARD_WORDS = frozenset({"card", "cc", "credit", "debit"})
+_PAYMENT_CARD_WORDS = frozenset({"credit", "debit"})
 _HOLDER_WORDS = frozenset({"name", "holder"})
 _NUMBER_WORDS = frozenset({"number", "num", "no", "nr"})
 _CVV_WORDS = frozenset({"cvv", "cvc", "csc", "cvv2", "cvc2", "cvn", "code", "security", "verification"})
+# Card codes that are no CVV: a billing ZIP code, a card PIN or a 3-D Secure password
+_OTHER_CODE_WORDS = frozenset({"zip", "postal", "postcode", "post", "pin", "password", "passcode", "otp"})
 _EXPIRATION_WORDS = frozenset({"exp", "expiry", "expiration", "expire", "expires"})
 # The words of a field that holds only part of the holder name (`card_first_name`), unless it asks for the first and
-# the last name together ("Cardholder name (first and last)")
+# the last name together ("Cardholder name (first and last)") or for the full name
 _FIRST_NAME_WORDS = frozenset({"first", "given"})
 _LAST_NAME_WORDS = frozenset({"last", "family", "surname"})
 _PARTIAL_NAME_WORDS = _FIRST_NAME_WORDS | _LAST_NAME_WORDS | {"middle"}
+_FULL_NAME_WORDS = frozenset({"full", "complete", "whole", "entire"})
 _MONTH_WORDS = frozenset({"month", "mm"})
-_YEAR_WORDS = frozenset({"year", "yy", "yyyy"})
+# `aa`/`aaaa`: the year in Spanish, French and Portuguese date hints (`MM/AA`)
+_YEAR_WORDS = frozenset({"year", "yy", "yyyy", "aa", "aaaa"})
 # What a payment card field name is glued from (`cardnumber`, `ccexp`, `nameoncard`, `ccmmyy`)
 _COMPOUND_PARTS = (
     _CARD_WORDS
@@ -329,13 +334,15 @@ _COMPOUND_PARTS = (
     | _CVV_WORDS
     | _EXPIRATION_WORDS
     | _PARTIAL_NAME_WORDS
+    | _FULL_NAME_WORDS
     | _MONTH_WORDS
     | _YEAR_WORDS
-    | {"on", "date"}
+    | {"on", "date", "value"}
 )
 _LONGEST_COMPOUND_PART = max(len(part) for part in _COMPOUND_PARTS)
 _ID_CARD = "id card"
-# Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card
+# Cards that are no payment card: a gift card's number or an ID card's expiry is not the vault's card, unless the same
+# attribute says it is a credit or debit card ("Business credit card number")
 _OTHER_CARD_WORDS = frozenset(
     {
         "gift",
@@ -409,6 +416,10 @@ def _split_compound(word: str) -> list[str]:
     return parts[::-1]
 
 
+def _names_other_card(words: frozenset[str]) -> bool:
+    return bool(words & _OTHER_CARD_WORDS) and not words & _PAYMENT_CARD_WORDS
+
+
 def _field_words(value: str) -> frozenset[str]:
     """The words of an attribute value, whatever its case, width and separators (`card_number`, `CardNumber`)."""
     text = _CAMEL_CASE_BOUNDARY.sub(" ", unicodedata.normalize("NFKC", value))
@@ -453,7 +464,7 @@ class CardCredentialField(CredentialField, ABC, frozen=True):
         values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
         # One attribute naming another kind of card or only part of this field is enough to refuse the element,
         # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
-        if any(words & _OTHER_CARD_WORDS or self.names_part_of_field(words) for words in values):
+        if any(_names_other_card(words) or self.names_part_of_field(words) for words in values):
             return False
         return any(self.names_field(words) for words in values)
 
@@ -467,7 +478,7 @@ class CardHolderField(CardCredentialField, frozen=True):
 
     @override
     def names_part_of_field(self, words: frozenset[str]) -> bool:
-        full_name = bool(words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS)
+        full_name = bool(words & _FULL_NAME_WORDS or (words & _FIRST_NAME_WORDS and words & _LAST_NAME_WORDS))
         return super().names_part_of_field(words) and not full_name
 
 
@@ -476,6 +487,10 @@ class CardNumberField(CardCredentialField, frozen=True):
     placeholder_value: ClassVar[str] = "4242 4242 4242 4242"
     field_autocomplete: ClassVar[str] = "cc-number"
     field_words: ClassVar[frozenset[str]] = _NUMBER_WORDS
+    # other card numbers: a verification number, a billing ZIP code or a PIN
+    partial_words: ClassVar[frozenset[str]] = frozenset({"security", "verification", "cvv", "cvc", "csc"}) | (
+        _OTHER_CODE_WORDS
+    )
 
 
 class CardCVVField(CardCredentialField, frozen=True):
@@ -486,6 +501,19 @@ class CardCVVField(CardCredentialField, frozen=True):
     field_words: ClassVar[frozenset[str]] = _CVV_WORDS
     # `csc` and `code` alone also name other things (a service center, a sign-in code)
     standalone_words: ClassVar[frozenset[str]] = frozenset({"cvv", "cvc", "cvv2", "cvc2", "cvn"})
+    partial_words: ClassVar[frozenset[str]] = _OTHER_CODE_WORDS
+
+    @override
+    def names_field(self, words: frozenset[str]) -> bool:
+        if words & self.standalone_words:
+            return True
+        if not words & _CARD_WORDS:
+            return False
+        # beside a card word: `csc`, a security or verification code, or a bare card code (`cardCode`), not any code
+        # or any security word (`card_zip_code`, "Card security password")
+        security_code = bool(words & {"security", "verification"} and words & {"code", "value", "number"})
+        card_code = not words - _CARD_WORDS - {"code"}
+        return "csc" in words or security_code or card_code
 
 
 class CardFullExpirationField(CardCredentialField, frozen=True):
