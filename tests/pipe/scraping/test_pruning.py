@@ -385,6 +385,17 @@ def test_backslashes_of_the_page_stay_in_urls(to_markdown: Callable[[str], str])
     assert masked.images == {"img1.png": image}
 
 
+def test_url_with_parentheses_keeps_a_title_with_escaped_quotes() -> None:
+    page = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    markdown = markdownify(f'<a href="{page}" title="A &quot;planet&quot;">Mercury</a>')
+
+    masked = mask_markdown(markdown)
+
+    assert masked.content == "[Mercury](link1)"
+    assert masked.links == {"link1": f'{page} "A \\"planet\\""'}
+    assert unmask_markdown(masked) == markdown
+
+
 def test_url_with_unpaired_parenthesis_ends_at_the_first_closing_one() -> None:
     masked = mask_markdown("[a](https://example.com/(a) and [b](https://example.com/b) (c))")
 

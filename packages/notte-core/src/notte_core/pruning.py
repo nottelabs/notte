@@ -26,8 +26,8 @@ def compose(*functions: Callable[[T], T]) -> Callable[[T], T]:
 
 
 # A URL, with an optional title, can hold pairs of parentheses (`/wiki/Mercury_(planet)`); anything else ends at the
-# first `)`
-_URL_PATTERN: str = r'([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?|[^)]*?)'
+# first `)`. markdownify escapes the quotes of a title (`"A \"quote\""`)
+_URL_PATTERN: str = r'([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"(?:[^"\\]|\\.)*")?|[^)]*?)'
 
 # TODO: think about using markdown-it to handle nested images
 # First handle images - using non-greedy match for content between parentheses
