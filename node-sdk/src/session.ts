@@ -666,8 +666,8 @@ export class Session {
       if (error instanceof NotteAPIError && error.errorClass === PAUSE_UNCONFIRMED_ERROR_CLASS) await this.closePlaywright();
       throw error;
     }
-    this.responseStale = false;
     await this.closePlaywright();
+    this.responseStale = false;
   }
 
   /**
@@ -675,16 +675,15 @@ export class Session {
    * client may have resumed it), or the page lost its connection, which also drops the page.
    */
   private async refresh(): Promise<SessionResponse | null> {
-    if (this.playwrightPage && !this.playwrightBrowser?.isConnected()) {
-      this.responseStale = true;
-      await this.closePlaywright();
-    }
+    if (this.playwrightPage && !this.playwrightBrowser?.isConnected()) await this.closePlaywright();
     if (this.isActive && (this.responseStale || this.response?.status === 'paused')) await this.status();
     return this.response;
   }
 
+  /** Close the Playwright connection, if any. One that already ended makes the response stale. */
   private async closePlaywright(): Promise<void> {
     const browser = this.playwrightBrowser;
+    if (this.playwrightPage && !browser?.isConnected()) this.responseStale = true;
     this.playwrightBrowser = null;
     this.playwrightPage = null;
     if (browser) {

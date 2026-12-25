@@ -178,6 +178,18 @@ describe('session.pause() and session.resume()', () => {
     expect(sessionStop).toHaveBeenCalledTimes(1);
   });
 
+  it('stops a session paused elsewhere without reading its cookies', async () => {
+    const connected = browser();
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(connected as never);
+    session = new Session(mockNotteClient(), { cookie_file: '/nonexistent/cookies.json' });
+    await session.start();
+    await session.page();
+    connected.isConnected.mockReturnValue(false);
+    await session.stop();
+    expect(sessionCookiesGet).not.toHaveBeenCalled();
+    expect(sessionStop).toHaveBeenCalledTimes(1);
+  });
+
   it('needs a started session', async () => {
     const unstarted = new Session(mockNotteClient());
     await expect(unstarted.pause()).rejects.toThrow('Session not started');

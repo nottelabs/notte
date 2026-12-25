@@ -84,6 +84,7 @@ def _sync_session(monkeypatch: pytest.MonkeyPatch, connect: MagicMock) -> Remote
 def _async_session(monkeypatch: pytest.MonkeyPatch, connect: AsyncMock) -> AsyncRemoteSession:
     session = object.__new__(AsyncRemoteSession)
     session.response = None
+    session._attached_id = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._async_playwright_browser = None

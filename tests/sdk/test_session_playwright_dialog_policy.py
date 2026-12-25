@@ -65,6 +65,7 @@ def test_sync_page_makes_backend_the_native_dialog_owner(monkeypatch: pytest.Mon
 async def test_async_page_makes_backend_the_native_dialog_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     session = object.__new__(AsyncRemoteSession)
     session.response = None
+    session._attached_id = None
     session.request = SimpleNamespace(cdp_url=None)
     session.client = SimpleNamespace(server_url="https://notte.example", REQUEST_ORIGIN="sdk-python")
     session._async_playwright_browser = None

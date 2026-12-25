@@ -291,6 +291,24 @@ def test_a_status_read_after_a_stop_does_not_reopen_the_session() -> None:
     assert session.response.status == "closed"
 
 
+def test_leaving_the_block_of_a_session_paused_elsewhere_does_not_read_its_cookies(tmp_path: Path) -> None:
+    session = _sync_session(_browser(connected=False), status=_response(PAUSED))
+    session._cookie_file = tmp_path / "cookies.json"
+    session.__exit__(None, None, None)
+    session.client.get_cookies.assert_not_called()
+    session.client.stop.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_an_attached_paused_session_is_read_once() -> None:
+    session = _async_session(_browser(), status=_response(PAUSED))
+    session.response, session._attached_id = None, "s-1"
+    session._async_playwright_browser = session._async_playwright_page = None
+    with pytest.raises(RuntimeError, match="is paused: call resume"):
+        _ = await session.page
+    session.client.status.assert_awaited_once()
+
+
 def test_stopping_a_session_resumed_elsewhere_saves_its_cookies(tmp_path: Path) -> None:
     session = _sync_session(_browser(), status=_response(RESUMED))
     session._cookie_file = tmp_path / "cookies.json"

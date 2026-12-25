@@ -610,8 +610,11 @@ async def _guarded_entry(
 async def _disconnect_async_page(session: "AsyncRemoteSession") -> None:
     """Close the async Playwright connection, if any. The driver stays for the next `page`.
 
-    The handles are dropped first: a cancelled close must not leave a page that no longer works."""
+    The handles are dropped first: a cancelled close must not leave a page that no longer works.
+    A connection that already ended makes the response stale."""
     browser = session._async_playwright_browser  # pyright: ignore [reportPrivateUsage]
+    if browser is not None and not browser.is_connected():
+        session._response_stale = True  # pyright: ignore [reportPrivateUsage]
     session._async_playwright_browser = None  # pyright: ignore [reportPrivateUsage]
     session._async_playwright_page = None  # pyright: ignore [reportPrivateUsage]
     if browser is not None:
@@ -1276,14 +1279,13 @@ class RemoteSession(SyncResource):
             if _pause_unconfirmed(error):
                 self._disconnect_page()
             raise
-        self._response_stale = False
         self._disconnect_page()
+        self._response_stale = False
 
     def _refresh(self) -> SessionResponse | None:
         """The session's response, read again when it may be out of date: it is stale or paused (another
         client may have resumed it), or the page lost its connection, which also drops the page."""
         if self._playwright_page is not None and not self._page_connected():
-            self._response_stale = True
             self._disconnect_page()
         if self.response is not None and (self._response_stale or self.response.status == "paused"):
             _ = self.status()
@@ -1300,7 +1302,11 @@ class RemoteSession(SyncResource):
         return self._playwright_browser.is_connected()
 
     def _disconnect_page(self) -> None:
-        """Close the Playwright connection, if any. The driver stays for the next `page`."""
+        """Close the Playwright connection, if any. The driver stays for the next `page`.
+
+        A connection that already ended makes the response stale."""
+        if self._playwright_page is not None and not self._page_connected():
+            self._response_stale = True
         browser, self._playwright_browser, self._playwright_page = self._playwright_browser, None, None
         if browser is not None:
             try:
@@ -2664,17 +2670,18 @@ class AsyncRemoteSession:
             if _pause_unconfirmed(error):
                 await _disconnect_async_page(self)
             raise
-        self._response_stale = False
         await _disconnect_async_page(self)
+        self._response_stale = False
 
     async def _refresh(self) -> SessionResponse | None:
         """The session's response, read again when it may be out of date: it is stale or paused (another
         client may have resumed it), or the page lost its connection, which also drops the page."""
+        if self.response is None:
+            return await self._loaded()
         browser = self._async_playwright_browser
         if self._async_playwright_page is not None and browser is not None and not browser.is_connected():
-            self._response_stale = True
             await _disconnect_async_page(self)
-        if self.response is not None and (self._response_stale or self.response.status == "paused"):
+        if self._response_stale or self.response.status == "paused":
             _ = await self.status()
         return self.response
 
@@ -2828,7 +2835,6 @@ class AsyncRemoteSession:
         Raises:
             ValueError: If the session hasn't been started yet (no session_id available).
         """
-        _ = await self._loaded()
         if (known := _known_cdp_url(self.client, await self._refresh())) is not None:
             return known
         # cdp url from the session provider
