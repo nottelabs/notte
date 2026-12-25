@@ -39,10 +39,13 @@ _HEADER = re.compile(r"^### Content of '[^'\n]*' component", re.MULTILINE)
 _MARKDOWN_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 # a percent escape in a URL (`%2f`, `%2F`)
 _PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
-# a markdown link's or image's destination, without its title: `[label](destination "title")`
-# (an angle-bracket destination ends at the next `<` too: each `](<` that never closes scans only to it, not to the
-# end of the line, which the page could repeat)
-_LINK_DESTINATION = re.compile(r"\]\((<[^<>\n]*>|[^)\s]*)")
+# a markdown link's or image's destination, without its title (`[label](destination "title")`), with parentheses
+# in pairs and backslash escapes in it (`/orders/(archived)?q=1`), or an autolink (`<https://x.org/?q=1>`). Every
+# form stops at what cannot be part of it (an angle-bracket one at the next `<` too), possessively: each `](<` or `<`
+# that never closes scans only to that point, never to the end of the line, which the page could repeat
+_LINK_DESTINATION = re.compile(
+    r"\]\((<[^<>\n]*+>|(?:[^()\s\\]|\\[^\s]|\([^()\s]*+\))*+)|<([A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*+)>"
+)
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
 
@@ -294,7 +297,10 @@ class ActPrivacy:
                     for start, end, placeholder in self._document_spans(unescaped)
                 ]
         # in document order and apart: the one a span can reach is the last starting before its end
-        destinations = [(match.start(1), match.end(1)) for match in _LINK_DESTINATION.finditer(value)]
+        destinations = [
+            match.span(1) if match.group(1) is not None else match.span(2)
+            for match in _LINK_DESTINATION.finditer(value)
+        ]
         starts = [start for start, _end in destinations]
 
         def in_destination(start: int, end: int) -> bool:

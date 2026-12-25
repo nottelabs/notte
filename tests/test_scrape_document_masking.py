@@ -155,3 +155,26 @@ def test_a_secret_html_escaped_then_url_quoted_is_masked(shown: str) -> None:
     masked = mask_document(f"[next](/u?p={shown})", {secret: "mycoolpassword"})  # pragma: allowlist secret
 
     assert masked == "[next](/u?p=mycoolpassword)"
+
+
+@pytest.mark.parametrize(
+    ("document", "expected"),
+    [
+        ("<https://example.test/u?name=Jane%20Roe>", "<https://example.test/u?name=John%20Doe>"),
+        ("[Order](/orders/(archived)?name=Jane%20Roe)", "[Order](/orders/(archived)?name=John%20Doe)"),
+        ("[Order](/orders\\)x?name=Jane%20Roe)", "[Order](/orders\\)x?name=John%20Doe)"),
+    ],
+)
+def test_a_placeholder_in_an_autolink_or_a_destination_with_parentheses_keeps_the_link(
+    document: str, expected: str
+) -> None:
+    assert mask_document(document, {"Jane Roe": "John Doe"}) == expected
+
+
+def test_an_encoded_short_secret_matches_only_exactly_in_observe() -> None:
+    from notte_browser.action_space import _mask_shown  # pyright: ignore[reportPrivateUsage]
+
+    secrets = {"12/28": "[expiry]"}
+    # the expiry URL-quoted is masked as written; page text that only reads like it, letters included, is not
+    assert _mask_shown("/card?exp=12%2F28 and 12%2f28", secrets) == "/card?exp=[expiry] and [expiry]"
+    assert _mask_shown("Color: #122F28", secrets) == "Color: #122F28"
