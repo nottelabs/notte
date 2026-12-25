@@ -2681,7 +2681,7 @@ class AsyncRemoteSession:
         browser = self._async_playwright_browser
         if self._async_playwright_page is not None and browser is not None and not browser.is_connected():
             await _disconnect_async_page(self)
-        if self._response_stale or self.response.status == "paused":
+        if self.response is not None and (self._response_stale or self.response.status == "paused"):
             _ = await self.status()
         return self.response
 
