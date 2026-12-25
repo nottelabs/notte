@@ -464,7 +464,12 @@ _VISIBLE_TEXT_EXTENT_JS = (
 # Lengths come from computed styles, in px. A reach it cannot bound (an SVG `url()` filter, a 3D transform, content
 # drawn in SVG user space) is Infinity: the mask then covers the whole screenshot. An element filtering what lies
 # behind it (`backdrop-filter`) can draw a field's pixels under it elsewhere in its own box, so a mask it overlaps grows
-# by its spread, or to its box when it cannot bound it. Over-estimates are fine: they only mask more.
+# by its spread, or to its box when it cannot bound it. A pseudo-element can filter its backdrop too (`::before`,
+# `::after`, the `::backdrop` of a top-layer element, a form control's or a scroller's parts): its box cannot be read,
+# so every mask grows by its spread, or covers the whole screenshot when it cannot bound it. `::details-content` draws
+# a `<details>` element's content, so its filters, reflection and transform apply to the fields in it. What the page
+# cannot let it read (a column's scroll markers) or draws from snapshots of the page (an active view transition) covers
+# the whole screenshot. Over-estimates are fine: they only mask more.
 _PAINT_REACH_JS = r"""
     // An element's children in its light DOM, then in its open shadow root.
     const elementChildrenOf = (node) => {
@@ -532,10 +537,18 @@ _PAINT_REACH_JS = r"""
     } catch (_e) {
         tooManyHighlights = true;
     }
+    // A text stroke is centered on the glyph outline, and a miter join reaches half its width times the miter limit
+    // past it (4 by default, never less), plus a pixel of antialiasing.
+    const strokeReach = (style) => {
+        const width = pxSum(style.webkitTextStrokeWidth);
+        if (!(width > 0)) return 0;
+        const limit = parseFloat(style.strokeMiterlimit);
+        return (width / 2) * Math.max(4, limit > 0 ? limit : 4) + 1;
+    };
     const textReach = (el, style) => {
         if (tooManyHighlights) return Infinity;
         // a blurred shadow's rasterized tail reaches past its blur radius: every length is counted twice
-        let reach = 2 * pxSum(style.textShadow) + pxSum(style.webkitTextStrokeWidth);
+        let reach = 2 * pxSum(style.textShadow) + strokeReach(style);
         for (const pseudo of TEXT_PSEUDOS) {
             let s;
             try {
@@ -543,7 +556,7 @@ _PAINT_REACH_JS = r"""
             } catch (_e) {
                 return Infinity;
             }
-            reach = Math.max(reach, 2 * pxSum(s.textShadow) + pxSum(s.webkitTextStrokeWidth));
+            reach = Math.max(reach, 2 * pxSum(s.textShadow) + strokeReach(s));
         }
         return reach;
     };
@@ -588,6 +601,18 @@ _PAINT_REACH_JS = r"""
         return k < Infinity ? k : Infinity;
     };
     const stretch = (reach, k) => (reach > 0 ? reach * k : 0);
+    // What an element adds to the pixels of what it draws, as `[scale, reach]`: `scale` stretches its children's
+    // coordinates to its parent's, and `reach` is in its parent's px. A `<details>` element draws its content in its
+    // `::details-content` (its `<summary>` too, which only masks more): that pseudo-element's filters and reflection
+    // copy, and its transform stretches, what the element's children draw. It never shrinks them.
+    const contentEffects = (el, style) => {
+        const scale = transformScale(el, style);
+        const reach = stretch(paintReach(el, style), scale);
+        if (!(el instanceof HTMLDetailsElement)) return [scale, reach];
+        const dc = getComputedStyle(el, '::details-content');
+        const inner = scale * Math.max(1, transformScale(null, dc));
+        return [inner, reach + stretch(paintReach(null, dc), inner)];
+    };
     // How far, in viewport px, the pixels of `el` can be drawn from its layout box, `inner` being a reach in its own px.
     // Each element it is drawn in (itself included) adds its own reach and stretches everything below it by its
     // transform. Per element, `scale` is the stretch from its coordinates to the viewport and `reach` what it and the
@@ -602,9 +627,8 @@ _PAINT_REACH_JS = r"""
         }
         let above = node ? chains.get(node) : { scale: 1, reach: 0 };
         for (let i = path.length - 1; i >= 0; i--) {
-            const style = getComputedStyle(path[i]);
-            const scale = transformScale(path[i], style) * above.scale;
-            above = { scale, reach: stretch(paintReach(path[i], style), scale) + above.reach };
+            const [scale, reach] = contentEffects(path[i], getComputedStyle(path[i]));
+            above = { scale: scale * above.scale, reach: stretch(reach, above.scale) + above.reach };
             chains.set(path[i], above);
         }
         return above;
@@ -630,8 +654,9 @@ _PAINT_REACH_JS = r"""
             for (const c of elementChildrenOf(node)) {
                 if (++editorNodesRead > MAX_EDITOR_NODES) return Infinity;
                 const s = getComputedStyle(c);
-                const kc = k * transformScale(c, s);
-                reach += stretch(textReach(c, s) + paintReach(c, s), kc);
+                const [scale, effects] = contentEffects(c, s);
+                const kc = k * scale;
+                reach += stretch(textReach(c, s), kc) + stretch(effects, k);
                 if (!(reach < Infinity)) return Infinity;
                 stack.push([c, kc]);
             }
@@ -655,31 +680,107 @@ _PAINT_REACH_JS = r"""
         const top = Math.min(a[1], b[1]);
         return [left, top, Math.max(a[0] + a[2], b[0] + b[2]) - left, Math.max(a[1] + a[3], b[1] + b[3]) - top];
     };
-    // The backdrops of a read, or null past `MAX_BACKDROPS`: every mask then covers the whole screenshot, so a page
-    // cannot make the read slow with many of them.
-    const MAX_BACKDROPS = 64;
-    const backdropsIn = (elements) => {
-        const out = [];
-        for (const el of elements) {
-            const style = getComputedStyle(el);
-            const value = style.backdropFilter || style.webkitBackdropFilter;
-            if (!value || value === 'none') continue;
-            if (out.length >= MAX_BACKDROPS) return null;
-            const r = rectOf(el);
-            const box = grow([r.left, r.top, r.width, r.height], reachInViewport(el, 0));
-            out.push({ el, box, reach: reachInViewport(el, filterReach(value)) });
+    const backdropOf = (style) => {
+        const value = style.backdropFilter || style.webkitBackdropFilter;
+        return value && value !== 'none' ? value : null;
+    };
+    // The pseudo-elements of an element that can filter their backdrop: `::before` and `::after` of every element,
+    // the others only where they can be drawn (a top-layer element's `::backdrop`, form controls' parts, a scroller's
+    // buttons and marker group, and every element's scroll marker once the page has a marker group).
+    const SCROLL_BUTTONS = ['up', 'down', 'left', 'right', 'block-start', 'block-end', 'inline-start', 'inline-end'];
+    // Only a dialog, a popover or, while the document shows one, a fullscreen element can be in the top layer.
+    const TOP_LAYER = [':modal', ':popover-open', ':fullscreen'];
+    const hasAttribute = (el, name) => Element.prototype.hasAttribute.call(el, name);
+    const inTopLayer = (el, fullscreen) => {
+        if (!fullscreen && !(el instanceof HTMLDialogElement) && !hasAttribute(el, 'popover')) return false;
+        for (const selector of TOP_LAYER) {
+            try {
+                if (matches(el, selector)) return true;
+            } catch (_e) {}
+        }
+        return false;
+    };
+    const scrolls = (overflow) => overflow !== 'visible' && overflow !== 'clip';
+    const backdropPseudosOf = (el, style, markers, fullscreen) => {
+        const out = ['::before', '::after'];
+        if (markers) out.push('::scroll-marker');
+        if (inTopLayer(el, fullscreen)) out.push('::backdrop');
+        if (el instanceof HTMLSelectElement) out.push('::picker-icon');
+        else if (el instanceof HTMLOptionElement) out.push('::checkmark');
+        else if (el instanceof HTMLInputElement) out.push('::file-selector-button');
+        else if (el instanceof HTMLDetailsElement) out.push('::details-content');
+        if (scrolls(style.overflowX) || scrolls(style.overflowY)) {
+            for (const direction of SCROLL_BUTTONS) out.push(`::scroll-button(${direction})`);
+            if (style.scrollMarkerGroup && style.scrollMarkerGroup !== 'none') out.push('::scroll-marker-group');
         }
         return out;
     };
-    // An element's box grown to every pixel of it the page draws. Backdrops in front of it (not the element or its
-    // ancestors, whose backdrop lies behind it) are applied until none grows it further: each at most once, so a pass
-    // over at most `MAX_BACKDROPS` of them is repeated at most that many times.
+    // The backdrops of a read, real elements and pseudo-elements alike, or null past `MAX_BACKDROPS`: every mask then
+    // covers the whole screenshot, so a page cannot make the read slow with many of them. It is null too when the page
+    // draws what the read cannot measure: an active view transition draws snapshots of the page wherever its
+    // pseudo-elements put them, and a column's scroll markers (`::column::scroll-marker`) have no style to read.
+    const MAX_BACKDROPS = 64;
+    const backdropsIn = (elements) => {
+        let transition;
+        try {
+            transition = matches(documentElementOf(document), ':active-view-transition');
+        } catch (_e) {
+            transition = typeof document.startViewTransition === 'function';
+        }
+        if (transition) return null;
+        const styles = elements.map((el) => getComputedStyle(el));
+        let markers = false;
+        for (const style of styles) {
+            if (!style.scrollMarkerGroup || style.scrollMarkerGroup === 'none') continue;
+            markers = true;
+            if (style.columnCount !== 'auto' || style.columnWidth !== 'auto') return null;
+        }
+        const fullscreen = Boolean(document.fullscreenElement);
+        const out = [];
+        for (let i = 0; i < elements.length; i++) {
+            const el = elements[i];
+            const value = backdropOf(styles[i]);
+            if (value) {
+                if (out.length >= MAX_BACKDROPS) return null;
+                const r = rectOf(el);
+                const box = grow([r.left, r.top, r.width, r.height], reachInViewport(el, 0));
+                out.push({ el, box, reach: reachInViewport(el, filterReach(value)) });
+            }
+            for (const pseudo of backdropPseudosOf(el, styles[i], markers, fullscreen)) {
+                let s;
+                try {
+                    s = getComputedStyle(el, pseudo);
+                } catch (_e) {
+                    return null;
+                }
+                const v = backdropOf(s);
+                if (!v) continue;
+                if (out.length >= MAX_BACKDROPS) return null;
+                // its box cannot be read: it is taken to overlap every mask, and to lie in front of every field (a
+                // pseudo-element of a field's ancestor is drawn among the field and its siblings, `::backdrop` above
+                // the whole document)
+                const inner = stretch(filterReach(v) + paintReach(null, s), transformScale(null, s));
+                out.push({ el: null, box: EVERYWHERE.slice(), reach: reachInViewport(el, inner) });
+            }
+        }
+        return out;
+    };
+    // An element's box grown to every pixel of it the page draws. Each backdrop in front of it (not the element or its
+    // ancestors, whose backdrop lies behind it) can filter its pixels once, in paint order, and the backdrops drawn
+    // after it filter that copy again: an unbounded one moves pixels anywhere in its box, a bounded one by its spread.
+    // Whatever the order, a pixel then lies within the element's box joined with the boxes of the unbounded backdrops
+    // it reaches, grown by the spread of every bounded backdrop it reaches. The backdrops it reaches are gathered until
+    // that box reaches no other: at most `MAX_BACKDROPS` passes over at most `MAX_BACKDROPS` of them.
     // Which backdrops an element is drawn in (itself included), as a bit mask over a read's backdrops, kept per element
     // like `chainOf` so each element is visited once.
     const backdropBits = new Map();
+    let backdropBitsRead = false;
     const behindMasks = new Map();
     const behindMaskOf = (el, backdrops) => {
-        if (backdropBits.size === 0) backdrops.forEach((b, i) => backdropBits.set(b.el, 1n << BigInt(i)));
+        if (!backdropBitsRead) {
+            backdropBitsRead = true;
+            backdrops.forEach((b, i) => b.el && backdropBits.set(b.el, 1n << BigInt(i)));
+        }
         const path = [];
         let node = el;
         while (node && !behindMasks.has(node)) {
@@ -699,17 +800,21 @@ _PAINT_REACH_JS = r"""
         if (backdrops.length === 0) return box;
         const behind = behindMaskOf(el, backdrops);
         const pending = backdrops.filter((_b, i) => !(behind & (1n << BigInt(i))));
-        const applied = pending.map(() => false);
+        let joined = box;
+        let spread = 0;
+        const reached = pending.map(() => false);
         let grew = true;
         while (grew) {
             grew = false;
             for (let i = 0; i < pending.length; i++) {
                 const b = pending[i];
-                if (applied[i] || !overlaps(b.box, box)) continue;
-                box = b.reach < Infinity ? grow(box, b.reach) : union(box, b.box);
-                applied[i] = true;
+                if (reached[i] || !overlaps(b.box, box)) continue;
+                reached[i] = true;
                 grew = true;
+                if (b.reach < Infinity) spread += b.reach;
+                else joined = union(joined, b.box);
             }
+            box = grow(joined, spread);
         }
         return box;
     };"""
