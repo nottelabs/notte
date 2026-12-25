@@ -196,6 +196,8 @@ class TestBitwardenVaultGetCredentials:
             ("https://alice.github.io./", "https://ALICE.GitHub.io/login"),
             ("https://gitlab.company.internal", "https://sso.company.internal/login"),
             ("https://GitLab.Company.Internal.", "https://gitlab.company.internal/login"),
+            ("https://gitlab.bücher.internal", "https://gitlab.xn--bcher-kva.internal/login"),
+            ("https://gitlab.xn--bcher-kva.internal", "https://sso.bücher.internal/login"),
         ],
     )
     def test_same_site_pages_still_share_credentials(self, client: MagicMock, stored: str, page: str) -> None:

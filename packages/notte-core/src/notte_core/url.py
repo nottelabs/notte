@@ -213,11 +213,35 @@ def _unlisted_root_domain(subdomain: str, last_label: str, netloc: str) -> str:
     (`intranet`, `localhost`) and IP literals never reach here, and a host with an empty label (`a..internal`)
     is returned whole, as is a host whose last label is a number (`10.0.1`): a browser reads that as an IPv4
     address (`10.0.0.1`), never as a name under an ending. A leading dot (`.company.internal`) names no host,
-    as for private suffixes.
+    as for private suffixes. Internationalized labels take the ASCII form a browser gives them
+    (`gitlab.bücher.internal` is on `xn--bcher-kva.internal`, the Node SDK's key), so a login saved with either
+    spelling matches the page; a label no browser can encode keeps the whole host.
     """
     if netloc.startswith("."):
         return ""
+    whole = f"{subdomain}.{last_label}".lower()
     parent = subdomain.rsplit(".", 1)[-1]
     if len(parent) == 0 or _ENDS_IN_A_NUMBER.fullmatch(last_label) is not None:
-        return f"{subdomain}.{last_label}".lower()
-    return f"{parent}.{last_label}".lower()
+        return whole
+    labels = (_browser_label(parent), _browser_label(last_label))
+    if labels[0] is None or labels[1] is None:
+        return whole
+    return f"{labels[0]}.{labels[1]}"
+
+
+def _browser_label(label: str) -> str | None:
+    """`label` as a browser writes it in a URL's host: lowercase ASCII, punycode for a non-ASCII label (UTS #46,
+    nontransitional, as the WHATWG URL standard), or None when it cannot be encoded. Labels IDNA 2008 refuses but
+    browsers accept (symbols such as `❤`) take the IDNA 2003 form browsers give them."""
+    if label.isascii():
+        return label.lower()
+    import idna
+
+    try:
+        return idna.encode(label, uts46=True, transitional=False).decode("ascii")
+    except idna.IDNAError:
+        pass
+    try:
+        return label.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None

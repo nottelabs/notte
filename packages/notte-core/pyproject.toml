@@ -19,6 +19,7 @@ dependencies = [
     "pyotp>=2.10.0,<2.11",
     "requests>=2.32.3",
     "tldextract>=5.3.0",
+    "idna>=3.7",
     "scarf-sdk>=0.1.2",
     "packaging>=25.0",
 ]
