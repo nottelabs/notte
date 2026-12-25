@@ -126,16 +126,21 @@ def encoded_spellings(secret: str) -> tuple[str, ...]:
     """The spellings of `secret`, other than its own, that a page or a converter writes it in without reformatting it:
     HTML-escaped, and URL-quoted in a link (`real_user%40x.org`), as Python's `quote` and `quote_plus`, JavaScript's
     `encodeURIComponent` and `encodeURI` (they leave more characters as they are) and a browser's form encoding
-    (`URLSearchParams`, a submitted form: `~` quoted too) write it."""
-    spellings = (
-        html.escape(secret),
-        quote(secret, safe=""),
-        quote_plus(secret),
-        quote(secret, safe="!'()*"),
-        quote(secret, safe=";/?:@&=+$,#!'()*"),
-        quote_plus(secret, safe="*").replace("~", "%7E"),
-    )
+    (`URLSearchParams`, a submitted form: `~` quoted too) write it, also once HTML-escaped (`alpha%26amp%3Bbeta`)."""
+    escaped = html.escape(secret)
+    spellings = (escaped, *_url_quoted(secret), *_url_quoted(escaped))
     return tuple(dict.fromkeys(spelling for spelling in spellings if spelling != secret))
+
+
+def _url_quoted(value: str) -> tuple[str, ...]:
+    """`value` URL-quoted in each way `encoded_spellings` names."""
+    return (
+        quote(value, safe=""),
+        quote_plus(value),
+        quote(value, safe="!'()*"),
+        quote(value, safe=";/?:@&=+$,#!'()*"),
+        quote_plus(value, safe="*").replace("~", "%7E"),
+    )
 
 
 def formatted_prefix(secret: str) -> str:

@@ -147,3 +147,11 @@ def test_unclosed_angle_destinations_cost_linear_time() -> None:
     assert masked.endswith(" John Doe")
     # quadratic scanning took about 15 s here; linear takes milliseconds
     assert time.perf_counter() - started < 2
+
+
+@pytest.mark.parametrize("shown", ["alpha%26amp%3Bbeta", "alpha+%26amp%3B+beta"])
+def test_a_secret_html_escaped_then_url_quoted_is_masked(shown: str) -> None:
+    secret = "alpha&beta" if "+" not in shown else "alpha & beta"
+    masked = mask_document(f"[next](/u?p={shown})", {secret: "mycoolpassword"})  # pragma: allowlist secret
+
+    assert masked == "[next](/u?p=mycoolpassword)"
