@@ -582,8 +582,7 @@ _FORM_FILL_CARD_KEY_PREFIX = "cc_"
 # What marks an element as a payment input, unlike the wider `CardHolderField` and `CardNumberField` matches
 # (`autocomplete="name"`, a bare `number`): a `cc-*` autocomplete, `card` or a standalone `cc` in its attributes
 _PAYMENT_ELEMENT_REGEX = re.compile(r"card|(?<![a-z])cc(?![a-z])|cc[-_]?(?:name|num|number|no)\b", re.IGNORECASE)
-# the element's opening tag (quoted attribute values may hold `>`), and its `value` attribute
-_OPENING_TAG_REGEX = re.compile(r"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
+# the `value` attribute in the element's opening tag (`_OPENING_TAG_REGEX`)
 _VALUE_ATTRIBUTE_REGEX = re.compile(r"""\svalue\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
 
 
