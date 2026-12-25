@@ -2,7 +2,7 @@ import functools
 import re
 from typing import Any, Callable, TypeVar, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from notte_core.logging import logger
 
@@ -90,6 +90,9 @@ def unmask_markdown(masked_document: MaskedDocument) -> str:
     """
     Unmask the links and images from the document using regex pattern matching.
     Replaces inline-style placeholders with their original URLs.
+
+    The URLs are the page's, inserted as they are: use it on markdown text only, never on serialized data
+    (JSON, ...) that is parsed afterwards, where a URL could close a string and add fields (`unmask_pydantic`).
     """
 
     def unmask_links(content: str) -> str:
@@ -119,30 +122,39 @@ def unmask_markdown(masked_document: MaskedDocument) -> str:
 
 def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
     """
-    Unmask the links and images from the document using pydantic.
-    """
-    # Step 1: first try to unmask the JSON string
-    json_document = document.with_content(data.model_dump_json(by_alias=True))
-    try:
-        unmasked = unmask_markdown(json_document)
-        data = data.__class__.model_validate_json(unmasked)
-    except Exception as e:
-        # if that fails, try to unmask the markdown string
-        logger.debug(f"Failed to unmask the JSON string: {e}")
+    Unmask the links and images of `data`, a model extracted from `document`'s masked content.
 
-    # Step 2: look for string fields in the model that are exactly the same as the masked document
-    def recursive_unmask(value: Any) -> Any:
+    Works on the parsed values, never on serialized text: each string that is exactly a placeholder becomes its URL,
+    and the markdown links and images inside any other string are unmasked within that string alone. The URLs come
+    from the page, so a URL holding quotes or escapes stays text in its own field; it cannot add or replace fields.
+    When the unmasked text does not fit the model (a URL longer than a field allows), only whole placeholder values
+    are unmasked, as before.
+    """
+
+    def unmask_text(text: str) -> str:
+        return unmask_markdown(document.with_content(text))
+
+    def unmask_value(value: Any, *, in_text: bool) -> Any:
         if isinstance(value, str):
             if value in document.links:
                 return document.links[value]
             if value in document.images:
                 return document.images[value]
-            return value
+            return unmask_text(value) if in_text else value
         if isinstance(value, dict):
-            return {key: recursive_unmask(item) for key, item in cast(dict[str, Any], value).items()}
-        if isinstance(value, list):
-            return [recursive_unmask(item) for item in cast(list[Any], value)]
+            items = cast(dict[Any, Any], value).items()
+            # keys are text too (a `dict[str, ...]` field), but never a whole placeholder value
+            return {
+                (unmask_text(key) if in_text and isinstance(key, str) else key): unmask_value(item, in_text=in_text)
+                for key, item in items
+            }
+        if isinstance(value, (list, tuple)):
+            return [unmask_value(item, in_text=in_text) for item in cast(list[Any] | tuple[Any, ...], value)]
         return value
 
-    unmasked_data = recursive_unmask(data.model_dump(by_alias=True))
-    return data.__class__.model_validate(unmasked_data)
+    dumped = data.model_dump(by_alias=True)
+    try:
+        return data.__class__.model_validate(unmask_value(dumped, in_text=True))
+    except ValidationError as e:
+        logger.debug(f"Failed to unmask links and images inside text fields: {e}")
+    return data.__class__.model_validate(unmask_value(dumped, in_text=False))

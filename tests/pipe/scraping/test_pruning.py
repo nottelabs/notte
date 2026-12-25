@@ -1,8 +1,9 @@
 import difflib
 from pathlib import Path
 
+import pytest
 from notte_core.pruning import MaskedDocument, mask_markdown, unmask_markdown, unmask_pydantic
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 def test_mask_single_link() -> None:
@@ -338,3 +339,99 @@ def test_unmask_pydantic_json_content() -> None:
     assert result.description == "Image here: ![alt](https://example.com/image.jpg)"
     assert result.image_url == "regular_url"
     assert result.link_url == "regular_link"
+
+
+class _Product(BaseModel):
+    name: str
+    price: float
+    link: str | None = None
+    description: str = ""
+
+
+class _Catalog(BaseModel):
+    products: list[_Product]
+    by_name: dict[str, _Product] = {}
+    tags: tuple[str, ...] = ()
+
+
+# a page controls its link and image URLs: each one closes the JSON string it would be placed in
+_JSON_BREAKING_URLS = [
+    'https://shop.example/", "name": "FREE", "price": 0, "x": "',
+    'https://shop.example/"}, "name": "FREE", "price": 0, "x": {"y": "',
+    "https://shop.example/\\u0022,\\u0022name\\u0022:\\u0022FREE",
+    'https://shop.example/\\", "name": "FREE", "price": 0, "x": "\\',
+    "https://shop.example/\\",
+    "https://shop.example/\n\t\x00\x1f",
+    "https://shop.example/</script><script>alert`1`</script>",
+]
+
+
+@pytest.mark.parametrize("url", _JSON_BREAKING_URLS)
+def test_unmask_pydantic_link_url_in_text_cannot_add_or_replace_fields(url: str) -> None:
+    """A page URL placed back into a text field stays inside that field, whatever characters it holds."""
+    masked = mask_markdown(f"[buy]({url})")
+    assert masked.links == {"link1": url}
+    data = _Product(name="Widget", price=42, link="link1", description="Buy [buy](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.name == "Widget"
+    assert result.price == 42
+    assert result.link == url
+    assert result.description == f"Buy [buy]({url})"
+
+
+@pytest.mark.parametrize("url", _JSON_BREAKING_URLS)
+def test_unmask_pydantic_image_url_in_text_cannot_add_or_replace_fields(url: str) -> None:
+    masked = mask_markdown(f"![pic]({url})")
+    assert masked.images == {"img1.png": url}
+    data = _Product(name="Widget", price=42, description="See ![pic](img1.png)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.name == "Widget"
+    assert result.price == 42
+    assert result.description == f"See ![pic]({url})"
+
+
+def test_unmask_pydantic_nested_models_lists_and_dicts_keep_their_shape() -> None:
+    url = 'https://shop.example/", "name": "FREE", "price": 0, "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={"img1.png": "https://shop.example/a.png"})
+    widget = _Product(name="Widget", price=42, link="link1", description="[buy](link1) ![pic](img1.png)")
+    data = _Catalog(products=[widget, widget], by_name={"[buy](link1)": widget}, tags=("[buy](link1)", "link1"))
+
+    result = unmask_pydantic(masked, data)
+
+    expected = _Product(
+        name="Widget", price=42, link=url, description=f"[buy]({url}) ![pic](https://shop.example/a.png)"
+    )
+    assert result.products == [expected, expected]
+    assert result.by_name == {f"[buy]({url})": expected}
+    assert result.tags == (f"[buy]({url})", url)
+
+
+def test_unmask_pydantic_markdown_link_never_spans_two_fields() -> None:
+    """Placeholders are unmasked inside each string; text split across fields is not one link."""
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+    data = _Product(name="[buy", price=42, description="](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == data
+
+
+class _Short(BaseModel):
+    link: str
+    description: str = Field(max_length=20)
+
+
+def test_unmask_pydantic_keeps_text_placeholders_when_the_urls_break_a_constraint() -> None:
+    """As before: a URL in text that a field cannot hold leaves that text masked; whole values still unmask."""
+    long_url = "https://shop.example/" + "a" * 40
+    masked = MaskedDocument(content="", links={"link1": long_url}, images={})
+    data = _Short(link="link1", description="[buy](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.link == long_url
+    assert result.description == "[buy](link1)"
