@@ -13,6 +13,11 @@ import AgentMdNotice from '/partials/agent-md-notice.mdx';
 export interface FileDownloadOptions {
   /** Overwrite an existing local file instead of rejecting with `FileExistsError`. */
   force?: boolean;
+  /**
+   * Save under this name in `localDir` instead of the name the server returned.
+   * Needed when the server's name is refused (see `RemoteFileStorage.download`).
+   */
+  filename?: string;
 }
 ```
 
@@ -20,4 +25,9 @@ export interface FileDownloadOptions {
 
 <ParamField body="force" type={"boolean | undefined"}>
 Overwrite an existing local file instead of rejecting with `FileExistsError`.
+</ParamField>
+
+<ParamField body="filename" type={"string | undefined"}>
+Save under this name in `localDir` instead of the name the server returned.
+Needed when the server's name is refused (see `RemoteFileStorage.download`).
 </ParamField>
