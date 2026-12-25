@@ -13,9 +13,6 @@ import { deleteSessionFile, downloadSessionFile, listSessionFiles, uploadSession
 import { InvalidRequestError, NotteError } from '@/errors';
 import { refusedFilenameReason } from '@/file-names';
 
-/** The name an unnamed Blob or buffer is uploaded under: `download` saves it under this name. */
-const DEFAULT_UPLOAD_NAME = 'file.bin';
-
 export type { FileSource, SessionFile, SessionFilesPage };
 
 /** A file ID was not found in the session, the counterpart of Python's `FileNotFoundError`. */
@@ -114,7 +111,7 @@ export class SessionFiles {
    * @returns Metadata for the uploaded file, including its ID, name, and size.
    * @throws NotteAPIError if the storage API request fails.
    */
-  async upload(file: Blob | Uint8Array, filename = DEFAULT_UPLOAD_NAME): Promise<SessionFile> {
+  async upload(file: Blob | Uint8Array, filename = 'file.bin'): Promise<SessionFile> {
     const response = await uploadSessionFile({
       client: this.client,
       path: { session_id: this.sessionId },
@@ -302,7 +299,7 @@ export class RemoteFileStorage {
       const bytes = await readFile(file);
       return files.upload(bytes, uploadFileName ?? basename(file));
     }
-    const filename = uploadFileName ?? (file instanceof File ? file.name : DEFAULT_UPLOAD_NAME);
+    const filename = uploadFileName ?? (file instanceof File ? file.name : 'file.bin');
     return files.upload(file, filename);
   }
 
