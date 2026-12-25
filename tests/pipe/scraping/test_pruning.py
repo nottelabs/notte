@@ -560,7 +560,9 @@ class _PythonOnly(BaseModel):
         return datetime.date(value.year, value.month, value.day)
 
 
-def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_container() -> None:
+# not UTF-8 (the JSON dump fails), then UTF-8 (the dump works and the validator raises AttributeError on the JSON text)
+@pytest.mark.parametrize("raw", [b"\xff", b"ok"])
+def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_container(raw: bytes) -> None:
     url = "https://shop.example/a"
     masked = MaskedDocument(content="", links={"link1": url}, images={})
     data = _PythonOnly(
@@ -569,7 +571,7 @@ def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_cont
         tags={"link1"},
         labels=frozenset({"link1"}),
         queue=deque(["link1"], maxlen=3),
-        raw=b"\xff",
+        raw=raw,
     )
 
     result = unmask_pydantic(masked, data)
@@ -580,5 +582,6 @@ def test_unmask_pydantic_python_dump_fallback_unmasks_whole_values_in_every_cont
         tags={url},
         labels=frozenset({url}),
         queue=deque([url], maxlen=3),
-        raw=b"\xff",
+        raw=raw,
     )
+    assert result.queue.maxlen == 3
