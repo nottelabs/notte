@@ -10,7 +10,10 @@ skeleton), compared after Unicode compatibility normalization (full-width `４` 
 ASCII digit, `ﬃ` is `ffi`, accents and other combining marks are dropped) and case folding (`ABC` is `abc`, `ß` is
 `ss`: pages change the case of what was typed too, an uppercased name or `text-transform`). Between two of those
 characters the text can hold up to `MAX_SEPARATOR_GAP` other visible characters (a run of whitespace counts once),
-and any number of invisible format characters (zero-width spaces, joiners, soft hyphens, direction marks). A secret
+and any number of characters that render as nothing: every Unicode default-ignorable code point, whatever its
+category (zero-width spaces, joiners, soft hyphens, direction marks, the Hangul fillers, variation selectors, tags),
+and control characters other than whitespace.
+The blank braille pattern, which renders as blank space, is whitespace. Neither is a letter at the edge of a word. A secret
 with fewer than `MIN_FORMATTED_SECRET_LENGTH` letters and digits keeps its other symbols in its skeleton (only
 whitespace, dots and dashes are separators then), and one still shorter than that matches only exactly, in its own
 letter case: a short run of characters matches ordinary text too often. A secret with a longer run of separators
@@ -24,7 +27,7 @@ text; only a text with a character that expands (a ligature, a Hangul syllable, 
 import re
 import unicodedata
 from array import array
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple, TypeAlias
@@ -53,6 +56,56 @@ _NOT_CONTENT = frozenset((_IGNORED, _SEPARATOR, _SPACE))
 _SYMBOL_SEPARATORS = frozenset(".-")
 # between two characters of a secret: invisible characters, and up to MAX_SEPARATOR_GAP separators or whitespace runs
 _GAP = rf"\x00*+(?:(?> [ \x00]*+|\x01\x00*+)){{0,{MAX_SEPARATOR_GAP}}}"
+
+# Unicode's default-ignorable code points (`Default_Ignorable_Code_Point` in DerivedCoreProperties.txt), as inclusive
+# ranges: they render as nothing (the Hangul fillers as blank space), whatever their general category. The Hangul
+# fillers are letters (`Lo`), the variation selectors marks, some of these code points are not assigned yet: a page
+# can put any of them between the characters of a secret.
+_DEFAULT_IGNORABLE = (
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+_DEFAULT_IGNORABLE_STARTS = tuple(start for start, _end in _DEFAULT_IGNORABLE)
+# characters that render as blank space though they are not whitespace (`str.isspace`)
+_BLANK = frozenset("\u2800")  # BRAILLE PATTERN BLANK
+
+
+def _is_default_ignorable(char: str) -> bool:
+    code = ord(char)
+    index = bisect_left(_DEFAULT_IGNORABLE_STARTS, code + 1) - 1
+    return index >= 0 and code <= _DEFAULT_IGNORABLE[index][1]
+
+
+def _is_invisible(char: str) -> bool:
+    """Whether `char` renders as nothing of its own: a format or control character (whitespace aside, which
+    `_is_blank` reads first), a combining mark or a default-ignorable code point (see `_DEFAULT_IGNORABLE`)."""
+    return unicodedata.category(char) in ("Cf", "Cc") or _is_mark(char) or _is_default_ignorable(char)
+
+
+def _is_blank(char: str) -> bool:
+    """Whether `char` renders as blank space: whitespace, or a character drawn as a blank (`_BLANK`)."""
+    return char.isspace() or char in _BLANK
+
+
+def _is_word_char(char: str) -> bool:
+    """Whether `char` is a letter or digit that joins a word: not one that renders as nothing or as blank space (a
+    Hangul filler is a letter, `Lo`)."""
+    return char.isalnum() and not _is_default_ignorable(char)
 
 
 def _is_content(char: str, keep_symbols: bool = True) -> bool:
@@ -132,11 +185,7 @@ def _is_mark(char: str) -> bool:
 def _fold_case(char: str) -> str:
     """`char`, a letter, case-folded (`A` is `a`, `ß` and `ẞ` are `ss`, `Σ` and `ς` are `σ`), with the combining
     marks folding can add dropped as the normalized text drops them: at least one character."""
-    folded = "".join(
-        part
-        for part in unicodedata.normalize("NFKD", char.casefold())
-        if unicodedata.category(part) != "Cf" and not _is_mark(part)
-    )
+    folded = "".join(part for part in unicodedata.normalize("NFKD", char.casefold()) if not _is_invisible(part))
     return folded or char
 
 
@@ -146,13 +195,15 @@ def _normalize_char(char: str, keep_symbols: bool, fold: bool = True) -> str:
     decomposition leaves is case-folded (`㎒` is `mhz`). Folding comes after the decomposition drops the marks, and
     changes only letters: a text that matches unfolded still matches (a combining iota subscript stays dropped; were
     `char` folded first, it would become the letter `ι`)."""
-    if char.isspace():
+    if _is_blank(char):
         return _SPACE
+    if _is_invisible(char):
+        return _IGNORED
     out: list[str] = []
     for part in unicodedata.normalize("NFKD", char):
-        if unicodedata.category(part) == "Cf" or _is_mark(part):
+        if _is_invisible(part):
             continue
-        if part.isspace():
+        if _is_blank(part):
             mapped = _SPACE
         elif part.isalnum():
             digit = unicodedata.decimal(part, None)
@@ -367,11 +418,11 @@ def _field_chars(value: str, keep_symbols: bool) -> _FieldChars:
         if char in _NOT_CONTENT:
             continue
         start = shown.start(position)
-        word_starts.append(start == 0 or not value[start - 1].isalnum())
+        word_starts.append(start == 0 or not _is_word_char(value[start - 1]))
         end = shown.end(position + 1)
         while end < len(value) and _is_mark(value[end]):
             end += 1
-        word_ends.append(end == len(value) or not value[end].isalnum())
+        word_ends.append(end == len(value) or not _is_word_char(value[end]))
         content.append(char)
     return _FieldChars("".join(content), bytes(word_starts), bytes(word_ends))
 
@@ -737,8 +788,8 @@ class SecretMatcher:
                 return True
             return (
                 secret in long_enough
-                and (start in edges or not joined[start - 1].isalnum())
-                and (end in edges or not joined[end].isalnum())
+                and (start in edges or not _is_word_char(joined[start - 1]))
+                and (end in edges or not _is_word_char(joined[end]))
             )
 
         # A range over several values holds a split match kept above (matches inside one value never reach another):
@@ -813,8 +864,8 @@ class SecretMatcher:
             return (
                 secret in shown
                 and (shown[secret] or text[start:end] == secret)
-                and (start == 0 or not text[start - 1].isalnum())
-                and (end == len(text) or not text[end].isalnum())
+                and (start == 0 or not _is_word_char(text[start - 1]))
+                and (end == len(text) or not _is_word_char(text[end]))
                 and not reaches_outside(start, end)
             )
 
