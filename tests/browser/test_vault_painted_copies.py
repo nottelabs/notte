@@ -149,7 +149,12 @@ VARIANTS: dict[str, str] = {
     + "{animation-duration:1000s}::view-transition-new(root){animation:none;transform:translate(420px,120px)}"
     + "::view-transition-old(root){animation:none;opacity:0}</style>"
     + INPUT.format(style="")
-    + '<script>document.startViewTransition(() => { document.body.dataset.state = "new"; });</script>',
+    # started once the page has drawn a frame, so the browser does not skip it; `_leaks` waits until its
+    # pseudo-elements draw
+    + "<script>window.ready = new Promise((done) => requestAnimationFrame(() => {"
+    + ' const t = document.startViewTransition(() => { document.body.dataset.state = "new"; });'
+    + " t.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(done)), done);"
+    + " }));</script>",
     # a miter join reaches up to twice the stroke's width past the glyph
     "editor text stroke": EDITOR.format(style=f"-webkit-text-stroke:60px {GREEN};white-space:nowrap"),
     "iframe drop-shadow": _in(
@@ -209,6 +214,8 @@ async def _leaks(
     no_copy: set[str] = set()
     for name, body in VARIANTS.items():
         await set_content(_page(body))
+        # a page that starts drawing late (a view transition) says when it is ready
+        await page.evaluate("() => window.ready")
         raw = await page.screenshot(type="png")
         own = cast(tuple[int, int, int, int], tuple(await page.evaluate(FIELD_BOX_JS)))
         if _green(raw, outside=own) == 0:
