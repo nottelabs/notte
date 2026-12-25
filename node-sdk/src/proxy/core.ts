@@ -2,13 +2,12 @@ import { validatePath, DEFAULT_ALLOWED_PATTERNS } from './patterns';
 import type { NotteProxyConfig } from './types';
 import { NotteProxyAuthError } from './types';
 import { ACCEPT_RUN_STATUSES_HEADER } from '../run-statuses';
-import { isLoopbackHttp, redirectRefusal } from '../redirect-policy';
+import { isRuntimeHandoff, nextRedirectHop } from '../redirect-policy';
 
 const DEFAULT_API_URL = 'https://api.notte.cc';
 const DEFAULT_FORWARD_HEADERS = ['content-type', 'accept', ACCEPT_RUN_STATUSES_HEADER];
 const METHODS_WITH_BODY = ['POST', 'PUT', 'PATCH'];
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const CROSS_ORIGIN_STRIPPED_HEADERS = ['Authorization', 'Proxy-Authorization', 'Cookie', 'Host'];
 const BODY_HEADERS = [
   'content-type',
   'content-length',
@@ -16,7 +15,6 @@ const BODY_HEADERS = [
   'content-language',
   'content-location',
 ];
-const MAX_REDIRECTS = 10;
 const MAX_HANDOFF_BODY_BYTES = 5 * 1024 * 1024;
 const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(
   Object.getPrototypeOf(Uint8Array.prototype),
@@ -256,20 +254,11 @@ export async function handleProxyRequest(
 
     let response: globalThis.Response;
     try {
-      const parsedApiUrl = new URL(apiUrl);
       const initialUrl = new URL(targetUrl);
       // Only the configured API's execution endpoint can delegate runtime
       // authentication. Its first HTTPS redirect is the runtime handoff, not
       // a blanket trust in arbitrary API redirects.
-      const executionPrefix = `${parsedApiUrl.pathname.replace(/\/$/, '')}/functions/`;
-      const executionPath = initialUrl.pathname.startsWith(executionPrefix)
-        ? initialUrl.pathname.slice(executionPrefix.length)
-        : '';
-      const runtimeHandoff =
-        request.method === 'POST' &&
-        initialUrl.origin === parsedApiUrl.origin &&
-        /^[^/]+\/runs\/[^/]+$/.test(executionPath) &&
-        !executionPath.endsWith('/create');
+      const runtimeHandoff = isRuntimeHandoff(request.method, initialUrl, new URL(apiUrl));
 
       const bufferedBody =
         runtimeHandoff && hasBody
@@ -303,33 +292,22 @@ export async function handleProxyRequest(
           break;
         }
         await response.body?.cancel();
-        if (hop >= MAX_REDIRECTS) {
-          throw new Error('Too many API redirects');
+        // The shared policy: no downgrade, no URL credentials, at most 10 hops, and none of
+        // the API's headers (`ORIGIN_BOUND_HEADERS`) on a hop to another origin.
+        const next = nextRedirectHop({
+          hop,
+          status: response.status,
+          initialUrl,
+          from: currentUrl,
+          location: locationHeader,
+          runtimeHandoff,
+          headers: currentHeaders,
+        });
+        if ('refusal' in next) {
+          throw new Error(next.refusal);
         }
-
-        const location = new URL(locationHeader, currentUrl);
-        // Checked against the URL that answered, so a chain cannot downgrade at any hop.
-        const refusal = redirectRefusal(currentUrl, location);
-        if (refusal) {
-          throw new Error(refusal);
-        }
-
-        const preservesMethod = response.status === 307 || response.status === 308;
-        const nextHeaders = new Headers(currentHeaders);
-        if (location.origin !== currentUrl.origin) {
-          for (const header of CROSS_ORIGIN_STRIPPED_HEADERS) {
-            nextHeaders.delete(header);
-          }
-          const localHandoff = isLoopbackHttp(location) && isLoopbackHttp(initialUrl);
-          if (!(hop === 0 && preservesMethod && runtimeHandoff && (location.protocol === 'https:' || localHandoff))) {
-            nextHeaders.delete('x-notte-api-key');
-          }
-        }
-        // A runtime cannot delegate the key again, even to another path on
-        // its own origin. Handle every hop ourselves so fetch cannot leak it.
-        if (hop > 0) {
-          nextHeaders.delete('x-notte-api-key');
-        }
+        const location = next.url;
+        const nextHeaders = next.headers;
 
         if (
           (response.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||

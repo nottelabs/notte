@@ -224,6 +224,7 @@ export function createSseClient<TData = unknown>({
       } catch (error) {
         // connection failed or aborted; retry after delay
         onSseError?.(error);
+        if ((error as Record<symbol, unknown> | null)?.[Symbol.for('notte-sdk.terminal')] === true) throw error;
 
         if (sseMaxRetryAttempts !== undefined && attempt >= sseMaxRetryAttempts) {
           break; // stop after firing error

@@ -17,8 +17,12 @@ export type {
   FetchSpecializedDataResponses as ScrapeSpecializedDataResponses,
 } from '@/lib/client/types.gen';
 
-// Re-export client for direct access
-export { client } from '@/lib/client/client.gen';
+// Re-export client for direct access. The generated operations above send through it by
+// default, so it follows redirects under the same policy as NotteClient.
+import { client } from '@/lib/client/client.gen';
+import { ALL_REDIRECTS, installRedirectPolicy } from '@/api-redirects';
+installRedirectPolicy(client, { statuses: ALL_REDIRECTS });
+export { client };
 
 // Export main SDK classes
 export { NotteClient, DEFAULT_NOTTE_API_URL, DEFAULT_REQUEST_TIMEOUT_MS, TIMEOUT_HEADER } from '@/client';
@@ -148,12 +152,23 @@ export { NotteProxyAuthError } from '@/proxy/types';
 // Create a configured client instance (legacy support)
 import { createClient as createGeneratedClient } from '@/lib/client/client';
 import { DEFAULT_NOTTE_API_URL as DEFAULT_API_URL } from '@/client';
+import { InvalidRequestError } from '@/errors';
+import { isLoopbackHttp } from '@/redirect-policy';
 
 export const createClient = (config?: { baseUrl?: string; token?: string }) => {
-  const client = createGeneratedClient({ baseUrl: config?.baseUrl || DEFAULT_API_URL });
-  if (config?.baseUrl) {
-    client.setConfig({ baseUrl: config.baseUrl });
+  const baseUrl = config?.baseUrl || DEFAULT_API_URL;
+  // As NotteClient: HTTPS, plain HTTP only on loopback, or a same-origin proxy path ('/api/notte').
+  if (!/^\/(?!\/)/.test(baseUrl)) {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'https:' && !isLoopbackHttp(url)) {
+      throw new InvalidRequestError(
+        'API base URL must use HTTPS (HTTP is only allowed on loopback for local development)',
+      );
+    }
   }
+  const client = createGeneratedClient({ baseUrl });
+  // Before any other interceptor, so they see the response at the end of the chain.
+  installRedirectPolicy(client, { statuses: ALL_REDIRECTS });
 
   if (config?.token) {
     client.interceptors.request.use((request: any) => {

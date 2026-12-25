@@ -7,6 +7,7 @@ const client = createClient();
 vi.mock('@/lib/client/client', () => {
   const client = {
     setConfig: vi.fn(),
+    getConfig: vi.fn(() => ({})),
     interceptors: {
       request: {
         use: vi.fn()
@@ -34,7 +35,7 @@ describe('NotteClient', () => {
       notteClient = new NotteClient({ apiKey: 'test-key' }) // pragma: allowlist secret
 
       expect(client.setConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ baseUrl: process.env.NOTTE_API_URL || 'https://api.notte.cc', redirect: 'manual' })
+        expect.objectContaining({ baseUrl: process.env.NOTTE_API_URL || 'https://api.notte.cc' })
       );
     });
 
@@ -47,7 +48,7 @@ describe('NotteClient', () => {
       notteClient = new NotteClient(config);
 
       expect(client.setConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ baseUrl: 'https://custom.api.com', redirect: 'manual' })
+        expect.objectContaining({ baseUrl: 'https://custom.api.com' })
       );
       expect(client.interceptors.request.use).toHaveBeenCalled();
     });
@@ -61,7 +62,7 @@ describe('NotteClient', () => {
         notteClient = new NotteClient({ apiKey: 'test-key' }); // pragma: allowlist secret
 
         expect(client.setConfig).toHaveBeenCalledWith(
-          expect.objectContaining({ baseUrl: 'https://us-staging.notte.cc', redirect: 'manual' })
+          expect.objectContaining({ baseUrl: 'https://us-staging.notte.cc' })
         );
       } finally {
         if (original === undefined) {
@@ -81,7 +82,7 @@ describe('NotteClient', () => {
         notteClient = new NotteClient({ apiKey: 'test-key', baseUrl: 'https://custom.api.com' }); // pragma: allowlist secret
 
         expect(client.setConfig).toHaveBeenCalledWith(
-          expect.objectContaining({ baseUrl: 'https://custom.api.com', redirect: 'manual' })
+          expect.objectContaining({ baseUrl: 'https://custom.api.com' })
         );
       } finally {
         if (original === undefined) {
@@ -101,7 +102,7 @@ describe('NotteClient', () => {
         notteClient = new NotteClient({ apiKey: 'test-key' }); // pragma: allowlist secret
 
         expect(client.setConfig).toHaveBeenCalledWith(
-          expect.objectContaining({ baseUrl: 'https://api.notte.cc', redirect: 'manual' })
+          expect.objectContaining({ baseUrl: 'https://api.notte.cc' })
         );
       } finally {
         if (original === undefined) {
