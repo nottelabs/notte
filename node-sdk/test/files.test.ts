@@ -425,7 +425,7 @@ const REFUSED_SERVER_NAMES = [
   'build.gradle', 'gradlew', 'pom.xml', 'CMakeLists.txt', 'flake.nix', 'mise.toml', 'Taskfile.yml',
   'desktop.ini', 'autorun.inf', 'binding.gyp',
   // Python source and native modules shadow a module of the same name under python -m/-c.
-  'json.py', 'requests.py', 'json.so', 'json.pyd',
+  'json.py', 'requests.py', 'json.so', 'json.pyd', 'index.node',
   // Files Windows runs from the working directory or acts on when the folder is opened.
   'git.exe', 'git.bat', 'python.cmd', 'npm.com', 'notte.ps1', 'run.vbs', 'tool.js', 'Report.LNK', 'page.url',
   '@x.scf', 'dll.dll', 'x.command', 'x.desktop', 'x.library-ms',

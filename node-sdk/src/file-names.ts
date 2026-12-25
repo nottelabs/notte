@@ -55,6 +55,8 @@ const ACTED_ON_EXTENSIONS = new Set([
   // python -m and -c, shadowing the module of the same name (json.py, json.so,
   // conftest.py, sitecustomize.py).
   '.py', '.pyc', '.pth', '.so', '.pyd',
+  // Node's require loads index.node from a directory as native code.
+  '.node',
 ]);
 
 /** Names Windows maps to a device whatever their extension, folded. */
