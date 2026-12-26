@@ -454,8 +454,11 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
         # and over the lines with their escapes taken off (`%31%32` `%33%34`), at every layer (a line with fewer
         # layers keeps its last one), also with `+` read as a space when one shows, each part masked with its escapes
-        plain = [decoded_layers(value) for value in values] if split and len(run) > 1 else []
-        plus = any("+" in value for value in values) or any("+" in view.text for line in plain for view in line)
+        matched = bool(split) and len(run) > 1
+        plain = [decoded_layers(value) for value in values] if matched else []
+        plus = matched and (
+            any("+" in value for value in values) or any("+" in view.text for line in plain for view in line)
+        )
         for layers in [plain, [decoded_layers(value, form=True) for value in values]] if plus else [plain]:
             for depth in range(max((len(line) for line in layers), default=0)):
                 views = [line[min(depth, len(line) - 1)] if line else None for line in layers]
