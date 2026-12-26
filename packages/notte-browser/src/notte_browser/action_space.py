@@ -5,7 +5,15 @@ from functools import lru_cache
 from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
 from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.config import config
-from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans, shown_formatted
+from notte_core.credentials.matching import (
+    DecodedView,
+    SecretMatcher,
+    decoded_layers,
+    decoded_spans,
+    encoded_spellings,
+    replace_spans,
+    shown_formatted,
+)
 from notte_core.dom_tree import DomAttributes, DomNode
 from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
@@ -285,12 +293,22 @@ def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
 def _mask_shown(text: str, secrets: Mapping[str, str] | None) -> str:
     """`text`, which the page shows on its own (its text, an attribute), with every secret of `secrets` replaced by
     its placeholder as a whole word, as typed or as the page reformatted it (`SecretMatcher.replace_shown`), and as
-    the page encoded it (a link holding the email URL-quoted, `_alias_spans`)."""
+    the page encoded it (a link holding the email URL-quoted, `_alias_spans`, in as many layers as it took)."""
     if not secrets or not text:
         return text
+    return replace_spans(text, _shown_spans(text, secrets), {**_encoded_aliases(tuple(secrets.items())), **secrets})
+
+
+def _shown_spans(text: str, secrets: Mapping[str, str]) -> list[tuple[int, int, str]]:
+    """Where `_mask_shown` masks `text`: `(start, end, secret or encoded spelling)`, overlapping ones included. Also
+    behind layers of escapes (`real_user%2540x.org`, `&#x40;`, `\\u0040`), masked with them (`decoded_spans`)."""
     aliases = _encoded_aliases(tuple(secrets.items()))
-    spans = [*_shown_matcher(tuple(secrets)).shown_spans(text), *_alias_spans(text, aliases)]
-    return replace_spans(text, spans, {**aliases, **secrets})
+    matcher = _shown_matcher(tuple(secrets))
+
+    def find(view: str) -> list[tuple[int, int, str]]:
+        return [*matcher.shown_spans(view), *_alias_spans(view, aliases)]
+
+    return [*find(text), *decoded_spans(text, find)]
 
 
 @lru_cache(maxsize=16)
@@ -427,19 +445,50 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
             runs.append([])
         if index >= 0:
             runs[-1].append(index)
-    # whole lines are matched with the encoded spellings too, exactly (`_mask_shown`)
-    aliases = _encoded_aliases(tuple(secrets.items()))
-    replacements = {**aliases, **secrets}
-    split, whole = _shown_split_matcher(tuple(secrets)), _shown_matcher(tuple(secrets))
+    # whole lines are matched as `_mask_shown` matches them, with the encoded spellings too
+    replacements = {**_encoded_aliases(tuple(secrets.items())), **secrets}
+    split = _shown_split_matcher(tuple(secrets))
     prefix = len("_[:]")
     for run in runs:
         values = [lines[index][prefix:] for index in run]
         no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
+        # and over the lines with their escapes taken off (`%31%32` `%33%34`), at every layer (a line with fewer
+        # layers keeps its last one), also with `+` read as a space when one shows, each part masked with its escapes
+        if split and len(run) > 1:
+            plus = _match_split_layers(split, values, spans, form=False) or any("+" in value for value in values)
+            if plus:
+                _ = _match_split_layers(split, values, spans, form=True)
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
-            spans_found = [*found, *whole.shown_spans(value), *_alias_spans(value, aliases)]
+            spans_found = [*found, *_shown_spans(value, secrets)]
             lines[index] = "_[:]" + replace_spans(value, spans_found, replacements)
+
+
+def _match_split_layers(
+    split: SecretMatcher, values: list[str], spans: list[list[tuple[int, int, str]]], *, form: bool
+) -> bool:
+    """Add to `spans` the secrets `split` matches over `values`, lines in a row, read layer by layer with their
+    escapes taken off (`decoded_layers`), each line's layers built in step: only the current one of each is kept. A line
+    with fewer layers keeps its last one. Whether a `+` showed in any layer (a form reads it as a space)."""
+    layers = [decoded_layers(value, form=form) for value in values]
+    current: list[DecodedView | None] = [None] * len(values)
+    plus = False
+    while True:
+        advanced = False
+        for index, line in enumerate(layers):
+            view = next(line, None)
+            if view is not None:
+                current[index], advanced = view, True
+                plus = plus or "+" in view.text
+        if not advanced:
+            return plus
+        texts = [value if view is None else view.text for view, value in zip(current, values)]
+        for found, view, decoded_found in zip(spans, current, split.split_spans(texts, skip=False)):
+            found.extend(
+                (*((start, end) if view is None else view.original(start, end)), secret)
+                for start, end, secret in decoded_found
+            )
 
 
 @lru_cache(maxsize=16)
