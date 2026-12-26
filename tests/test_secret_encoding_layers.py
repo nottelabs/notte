@@ -364,3 +364,12 @@ def test_a_long_run_of_underscores_costs_linear_time() -> None:
     assert mask_document(document, SECRETS) == document
     # every underscore rescanned took seconds here
     assert time.perf_counter() - started < 2
+
+
+def test_a_split_secret_is_matched_with_form_encoding_over_its_lines() -> None:
+    from notte_browser.action_space import _mask_text_lines  # pyright: ignore[reportPrivateUsage]
+
+    lines = ["_[:]%31%32%33%34%2B%2B%2B%2B", "_[:]%35%36%37%38"]
+    _mask_text_lines(lines, [0, 1], {"12345678": "[redacted]"})  # pragma: allowlist secret
+
+    assert lines == ["_[:][redacted]", "_[:][redacted]"]

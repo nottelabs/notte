@@ -452,18 +452,19 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         values = [lines[index][prefix:] for index in run]
         no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
-        # and over the lines with their escapes taken off (`%31%32` `%33%34`), each part masked with its escapes
         # and over the lines with their escapes taken off (`%31%32` `%33%34`), at every layer (a line with fewer
-        # layers keeps its last one), each part masked with its escapes
-        layers = [decoded_layers(value) for value in values] if split and len(run) > 1 else []
-        for depth in range(max((len(line) for line in layers), default=0)):
-            views = [line[min(depth, len(line) - 1)] if line else None for line in layers]
-            texts = [value if view is None else view.text for view, value in zip(views, values)]
-            for found, view, decoded_found in zip(spans, views, split.split_spans(texts, skip=False)):
-                found.extend(
-                    (*((start, end) if view is None else view.original(start, end)), secret)
-                    for start, end, secret in decoded_found
-                )
+        # layers keeps its last one), also with `+` read as a space when one shows, each part masked with its escapes
+        plain = [decoded_layers(value) for value in values] if split and len(run) > 1 else []
+        plus = any("+" in value for value in values) or any("+" in view.text for line in plain for view in line)
+        for layers in [plain, [decoded_layers(value, form=True) for value in values]] if plus else [plain]:
+            for depth in range(max((len(line) for line in layers), default=0)):
+                views = [line[min(depth, len(line) - 1)] if line else None for line in layers]
+                texts = [value if view is None else view.text for view, value in zip(views, values)]
+                for found, view, decoded_found in zip(spans, views, split.split_spans(texts, skip=False)):
+                    found.extend(
+                        (*((start, end) if view is None else view.original(start, end)), secret)
+                        for start, end, secret in decoded_found
+                    )
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
             spans_found = [*found, *_shown_spans(value, secrets)]
