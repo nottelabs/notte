@@ -411,3 +411,19 @@ def test_screenshot_mask_keeps_typed_secrets_after_the_vault_is_detached_or_repl
     mask = window.screenshot_mask
     assert isinstance(mask, VaultSecretsScreenshotMask) and mask.vault is other
     assert mask.remembered is not None and "real@example.com" in mask.remembered()
+
+
+def test_a_vault_mask_the_caller_installed_stays_through_actions_and_vault_changes() -> None:
+    vault = MockVault({"https://example.com": {"email": "real@example.com"}})
+    window = MaskableWindow("https://example.com")
+    session = _session_with_window(window, vault=vault)
+    callers = VaultSecretsScreenshotMask(MockVault({"https://example.com": {"email": "other@example.com"}}))
+    window.screenshot_mask = callers
+
+    # what `aexecute` does once it recorded the values it types
+    session._sync_screenshot_mask()  # pyright: ignore[reportPrivateUsage]
+    assert window.screenshot_mask is callers
+    session.set_vault(None)
+    assert window.screenshot_mask is callers
+    session.set_vault(vault)
+    assert window.screenshot_mask is callers

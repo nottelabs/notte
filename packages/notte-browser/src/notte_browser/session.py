@@ -517,6 +517,8 @@ class NotteSession(AsyncResource, SyncResource):
         self._decider: Decider | None = None
         self._act_history: ActHistory = ActHistory()
         self._vault: BaseVault | None = None
+        # the screenshot mask this session installed (`_sync_screenshot_mask`): the only one it replaces or removes
+        self._screenshot_mask: VaultSecretsScreenshotMask | None = None
         # Assigning through the `vault` property also masks the vault's secrets in screenshots.
         self.vault = vault
         if persona is not None:
@@ -563,20 +565,23 @@ class NotteSession(AsyncResource, SyncResource):
         """Mask in every screenshot the secrets the session's vault holds and those it typed, also after the vault is
         detached or replaced (the page can still show them), while there are any.
 
-        A custom mask set on the window by the caller is left untouched. The window's log lines mask the same secrets
-        in the URLs they show.
+        A mask set on the window by the caller (any mask this session did not install, a vault mask included) is left
+        untouched. The window's log lines mask the same secrets in the URLs they show.
         """
         if self._window is None:
             return
         self._window.log_url = self._mask_url
         current = self._window.screenshot_mask
+        if current is not None and current is not self._screenshot_mask:
+            return
         if self._vault is not None or self._typed_secrets():
-            if current is None or isinstance(current, VaultSecretsScreenshotMask):
-                self._window.screenshot_mask = VaultSecretsScreenshotMask(
-                    vault=self._vault, remembered=self._typed_secrets
-                )
-        elif isinstance(current, VaultSecretsScreenshotMask):
+            # (`current` is None or the session's own mask)
+            if current is None or self._screenshot_mask is None or self._screenshot_mask.vault is not self._vault:
+                self._screenshot_mask = VaultSecretsScreenshotMask(vault=self._vault, remembered=self._typed_secrets)
+                self._window.screenshot_mask = self._screenshot_mask
+        elif current is not None:
             self._window.screenshot_mask = None
+            self._screenshot_mask = None
 
     @track_usage("local.session.cookies.set")
     async def aset_cookies(
