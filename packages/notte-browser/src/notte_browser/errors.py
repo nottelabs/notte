@@ -408,9 +408,11 @@ def capture_playwright_errors():
                 ) from e
             except Exception as e:
                 # Catch-all for unexpected errors
+                # The error text can quote the page (attributes, URLs): it is an argument, never part of the
+                # format string, or a `{` in it makes the logger raise in place of this error. No traceback is
+                # attached: loguru renders frame variables (the action's secrets) and the escapes in it unchanged.
                 logger.error(
-                    f"Unexpected error occurred. Please use the NotteBaseError class to handle this error. {str(e)}",
-                    exc_info=config.verbose,
+                    "Unexpected error occurred. Please use the NotteBaseError class to handle this error. {}", e
                 )
                 raise NotteBaseError(
                     dev_message=f"Unexpected error: {str(e)}",
