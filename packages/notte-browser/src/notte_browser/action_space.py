@@ -9,6 +9,7 @@ from notte_core.credentials.matching import (
     SecretMatcher,
     decoded_spans,
     encoded_spellings,
+    fully_decoded,
     replace_spans,
     shown_formatted,
 )
@@ -451,6 +452,13 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         values = [lines[index][prefix:] for index in run]
         no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
+        # and over the lines with their escapes taken off (`%31%32` `%33%34`), each part masked with its escapes
+        decoded = [fully_decoded(value) for value in values]
+        if split and len(run) > 1 and any(view.text != value for view, value in zip(decoded, values)):
+            for found, view, decoded_found in zip(
+                spans, decoded, split.split_spans([v.text for v in decoded], skip=False)
+            ):
+                found.extend((*view.original(start, end), secret) for start, end, secret in decoded_found)
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
             spans_found = [*found, *_shown_spans(value, secrets)]

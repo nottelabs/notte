@@ -148,8 +148,8 @@ MAX_DECODE_LAYERS = 8
 
 # one escape a page, a browser or a serializer writes a character in: a run of URL percent escapes (UTF-8 bytes) and
 # JavaScript's `escape()` (`%u0040`), an HTML character reference (hex, decimal or named, with or without its `;`), a
-# JSON or JavaScript string escape (`\u0040`, `\u{40}`, `\x40`) and a backslash before punctuation (markdown, JSON's
-# `\/`, a string escaped twice: `\\u0040`)
+# JSON or JavaScript string escape (`\u0040`, `\u{40}`, `\x40`, `\n`) and a backslash before punctuation (markdown,
+# JSON's `\/`, a string escaped twice: `\\u0040`)
 _ESCAPE = (
     r"(?P<percent>(?:%[0-9A-Fa-f]{2})+)"
     r"|%[uU](?P<percent_u>[0-9A-Fa-f]{4})"
@@ -158,7 +158,10 @@ _ESCAPE = (
     r"|\\u(?P<unit>[0-9A-Fa-f]{4})(?:\\u(?P<low>[Dd][C-Fc-f][0-9A-Fa-f]{2}))?"
     r"|\\x(?P<byte>[0-9A-Fa-f]{2})"
     r"|\\(?P<punctuation>[!-/:-@\[-`{-~])"
+    r"|\\(?P<control>[nrtbf])"
 )
+# what a JSON or JavaScript control escape stands for
+_CONTROLS = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
 _ESCAPES = re.compile(_ESCAPE)
 # with a browser's form encoding too: `+` is a space (`URLSearchParams`, a submitted form)
 _FORM_ESCAPES = re.compile(_ESCAPE + r"|(?P<plus>\+)")
@@ -173,12 +176,11 @@ _MARKUP = re.compile(
     "|".join(
         [
             r"(?P<escape>\\[!-/:-@\[-`{-~])",
-            r"[*_~`]++",
-            r"!?\[",
-            r"\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|\([^()\s]*+\))*+)"
-            + r"(?:\s++(?:\"[^\"\n]*+\"|'[^'\n]*+'|\([^()\n]*+\)))?\s*+\)",
-            r"\]",
-            r"</?[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>",
+            r"(?P<emphasis>[*_~`]++)",
+            r"(?P<opening>!?\[|<[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
+            r"(?P<closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|\([^()\s]*+\))*+)"
+            + r"(?:\s++(?:\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|\((?:[^()\\\n]|\\.)*+\)))?\s*+\)"
+            + r"|\]|</[A-Za-z][A-Za-z0-9-]*+\s*+>)",
         ]
     )
 )
@@ -280,7 +282,18 @@ def _decode_escape(match: re.Match[str]) -> _Decoded:
         numeric = reference.startswith("&#")
         decoded = html.unescape(reference + ";" if numeric and not reference.endswith(";") else reference)
         if decoded == reference or "\ufffd" in decoded:
-            decoded = None
+            return None
+        # a named reference without its `;` decodes only its longest known start (`&copytext;` is `©text;`): the
+        # rest stays the page's own characters
+        kept = 0
+        while kept < min(len(decoded), len(reference)) - 1 and decoded[-1 - kept] == reference[-1 - kept]:
+            kept += 1
+        if kept and not numeric:
+            head = len(reference) - kept
+            return [
+                (decoded[:-kept], 0, head),
+                *((char, head + i, head + i + 1) for i, char in enumerate(reference[head:])),
+            ]
     elif (unit := match["unit"]) is not None:
         high, low = int(unit, 16), match["low"]
         if low is None:
@@ -292,6 +305,8 @@ def _decode_escape(match: re.Match[str]) -> _Decoded:
             return None if first is None or second is None else [(first, 0, 6), (second, 6, 12)]
     elif (punctuation := match["punctuation"]) is not None:
         decoded = punctuation
+    elif (control := match["control"]) is not None:
+        decoded = _CONTROLS[control]
     elif match.lastgroup == "plus":
         decoded = " "
     else:
@@ -304,10 +319,12 @@ def _strip_markup(view: DecodedView) -> DecodedView:
     return _rewrite(view, _MARKUP, lambda match: None if match["escape"] is not None else [])
 
 
-def _decoded(view: DecodedView, form: bool) -> DecodedView:
-    """`view` with up to `MAX_DECODE_LAYERS` layers of escapes taken off, each in one pass over the text the last one
-    left (`%2540` is `%40`, then `@`): as long as a pass still changes it."""
+def _layers(view: DecodedView, form: bool) -> list[DecodedView]:
+    """`view` with one more layer of escapes taken off each time, up to `MAX_DECODE_LAYERS` (`%2540` is `%40`, then
+    `@`), as long as a pass still changes it: every layer, since a secret can itself hold what looks like an escape
+    (`p%40ss` shown as `p%2540ss` in a link)."""
     pattern = _FORM_ESCAPES if form else _ESCAPES
+    layers: list[DecodedView] = []
     for _layer in range(MAX_DECODE_LAYERS):
         if not _MAY_BE_ESCAPED.intersection(view.text) and not (form and "+" in view.text):
             break
@@ -315,7 +332,15 @@ def _decoded(view: DecodedView, form: bool) -> DecodedView:
         if decoded is view:
             break
         view = decoded
-    return view
+        layers.append(view)
+    return layers
+
+
+def fully_decoded(text: str) -> DecodedView:
+    """`text` with every layer of escapes taken off (`decoded_views`, without form encoding or markup): `text` itself
+    when it holds none."""
+    layers = _layers(_identity_view(text), form=False) if _MAY_BE_ESCAPED.intersection(text) else []
+    return layers[-1] if layers else _identity_view(text)
 
 
 def decoded_views(text: str, *, markup: bool = False) -> list[DecodedView]:
@@ -325,6 +350,9 @@ def decoded_views(text: str, *, markup: bool = False) -> list[DecodedView]:
     once also with `+` read as a space (form encoding); with `markup`, `text` being markdown, also with the syntax
     that renders as nothing taken out first (`**4****1****1**`, `[4](/a)[1](/b)`). Only views that differ from `text`
     and from each other, each mapping its characters back to `text` (`DecodedView.original`)."""
+    escaped = bool(_MAY_BE_ESCAPED.intersection(text))
+    if not escaped and "+" not in text and not (markup and _MARKUP.search(text)):
+        return []
     bases = [_identity_view(text)]
     if markup:
         stripped = _strip_markup(bases[0])
@@ -333,11 +361,12 @@ def decoded_views(text: str, *, markup: bool = False) -> list[DecodedView]:
     views: dict[str, DecodedView] = {}
     for base in bases:
         _ = views.setdefault(base.text, base)
-        for form in (False, True):
-            if form and "+" not in base.text:
-                continue
-            decoded = _decoded(base, form)
-            _ = views.setdefault(decoded.text, decoded)
+        layers = _layers(base, form=False)
+        # form encoding when a `+` shows in any layer (`%2B` is a `+`, which a form decodes as a space)
+        if any("+" in view.text for view in (base, *layers)):
+            layers += _layers(base, form=True)
+        for view in layers:
+            _ = views.setdefault(view.text, view)
     _ = views.pop(text, None)
     return list(views.values())
 
@@ -348,13 +377,38 @@ def decoded_spans(
     """The spans `find` returns (`(start, end, item)`) on each of `decoded_views(text)`, as ranges of `text`: a span
     covers all the escapes and markup its characters were decoded from."""
     spans: list[tuple[int, int, _Item]] = []
-    if not markup and not _MAY_BE_ESCAPED.intersection(text) and "+" not in text:
+    views = decoded_views(text, markup=markup)
+    if not views:
         return spans
-    for view in decoded_views(text, markup=markup):
+    widen = _markup_widener(text) if markup else None
+    for view in views:
         for start, end, item in find(view.text):
             if end > start:
-                spans.append((*view.original(start, end), item))
+                original = view.original(start, end)
+                spans.append((*(widen(*original) if widen else original), item))
     return spans
+
+
+def _markup_widener(text: str) -> Callable[[int, int], tuple[int, int]]:
+    """For markdown `text`: a range widened over the markup that opens right before it and closes right after it
+    (`**`, a link's `[` and its `](/a)`), so that masking it leaves no half of a link or an emphasis behind
+    (`1234[56](/a)[78](/b)` is masked whole, not up to `](/b)`)."""
+    openings: dict[int, int] = {}
+    closings: dict[int, int] = {}
+    for match in _MARKUP.finditer(text):
+        if match["emphasis"] is not None or match["opening"] is not None:
+            openings[match.end()] = match.start()
+        if match["emphasis"] is not None or match["closing"] is not None:
+            closings[match.start()] = match.end()
+
+    def widen(start: int, end: int) -> tuple[int, int]:
+        while start in openings:
+            start = openings[start]
+        while end in closings:
+            end = closings[end]
+        return start, end
+
+    return widen
 
 
 def formatted_prefix(secret: str) -> str:

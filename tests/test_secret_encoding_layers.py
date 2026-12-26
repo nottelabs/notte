@@ -246,12 +246,15 @@ def test_a_placeholder_already_written_is_kept_as_the_page_wrote_it() -> None:
 
 def test_decoded_views_map_each_character_back() -> None:
     text = "a%2540b&#x34;c**d**"
-    (decoded, *_), markup = decoded_views(text), decoded_views(text, markup=True)
+    views = {view.text: view for view in decoded_views(text)}
+    markup = {view.text: view for view in decoded_views(text, markup=True)}
 
-    assert decoded.text == "a@b4c**d**"
-    assert decoded.original(1, 2) == (1, 6)  # `@` from `%2540`
-    assert decoded.original(3, 4) == (7, 13)  # `4` from `&#x34;`
-    assert any(view.text == "a@b4cd" and view.original(4, 6) == (13, 17) for view in markup)
+    # every layer: a secret can hold what looks like an escape (`a%40b` shown as `a%2540b`)
+    assert set(views) == {"a%40b4c**d**", "a@b4c**d**"}
+    assert views["a@b4c**d**"].original(1, 2) == (1, 6)  # `@` from `%2540`
+    assert views["a@b4c**d**"].original(3, 4) == (7, 13)  # `4` from `&#x34;`
+    assert markup["a@b4cd"].original(4, 6) == (13, 17)
+    assert decoded_views("plain text, no escapes") == []
 
 
 @pytest.mark.timing
@@ -263,3 +266,41 @@ def test_decoding_a_large_document_costs_linear_time() -> None:
 
     assert masked.endswith(" user@example.org")
     assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize(
+    ("document", "secret", "expected"),
+    [
+        # a JSON control escape of a secret holding one
+        ("x " + json.dumps("ab\ncd")[1:-1] + " y", "ab\ncd", "x MASK y"),
+        # a secret that holds what looks like an escape, found in a layer between the page's text and its last
+        ("[x](/u?p=p%2540ss)", "p%40ss", "[x](/u?p=MASK)"),
+        ("v%255Cu0061l", "v\\u0061l", "MASK"),
+        # a `+` that only an outer layer of escapes hides, read as a space by a form
+        ("1234%2B%2B%2B%2B5678", "12345678", "MASK"),
+        # an escaped quote in a link title, and links whose syntax the match would cut in half
+        ('Code: 1234[56](/a "title \\"here\\"")78', "12345678", "Code: MASK"),
+        ("Code: 1234[56](/a)[78](/b)", "12345678", "Code: MASK"),
+        # a named reference without its `;` decodes only its known start
+        ("Value: &copytext;", "text", "Value: &copyMASK;"),
+    ],
+)
+def test_escapes_and_markup_around_a_secret_are_masked_exactly(document: str, secret: str, expected: str) -> None:
+    assert mask_document(document, {secret: "MASK"}) == expected
+
+
+def test_a_longer_secret_behind_escapes_wins_over_a_shorter_one_as_written() -> None:
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"alpha": "FIRST", "alpha@beta": "WHOLE"})  # pragma: allowlist secret
+
+    assert privacy.text("alpha%2540beta") == "WHOLE"
+    assert privacy.shown("alpha%2540beta") == "WHOLE"
+
+
+def test_observe_masks_a_secret_split_over_lines_behind_escapes() -> None:
+    from notte_browser.action_space import _mask_text_lines  # pyright: ignore[reportPrivateUsage]
+
+    lines = ["_[:]%31%32%33%34", "_[:]%35%36%37%38"]
+    _mask_text_lines(lines, [0, 1], {"12345678": "[redacted]"})
+
+    assert lines == ["_[:][redacted]", "_[:][redacted]"]

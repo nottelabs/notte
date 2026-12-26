@@ -246,11 +246,18 @@ class ActPrivacy:
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
         # One pass avoids replacing parts of placeholders emitted by another replacement.
         compiled = self._compiled()
-        value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
-        value = self._multiline(value)
-        # a protected literal behind layers of escapes (`real_user%2540x.org`, `real_user&#x40;x.org`): masked with them
-        spans = decoded_spans(value, self._literal_spans)
-        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
+        # a protected literal behind layers of escapes (`real_user%2540x.org`, `real_user&#x40;x.org`), masked with
+        # them, found before the literals as written are replaced: those could cut a longer one up
+        decoded = decoded_spans(value, self._literal_spans)
+        if decoded:
+            written = [
+                (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
+                for m in compiled.literals.finditer(value)
+            ]
+            value = replace_spans(value, [*written, *decoded], {text: text for _s, _e, text in [*written, *decoded]})
+        else:
+            value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
+        return self._multiline(value)
 
     def _literal_spans(self, value: str) -> list[tuple[int, int, str]]:
         """Each protected literal in `value`, with its placeholder (not the `{{name}}` text the pattern also reads)."""
