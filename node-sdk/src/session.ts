@@ -1228,8 +1228,9 @@ export class Session {
    * an `http:` URL is refused and redirects are not followed (a redirected
    * request could be downgraded to `http:` before it can be checked), so a
    * redirect throws; fetch the final URL directly. `allowInsecure: true`
-   * allows `http:` URLs and follows redirects, with the final URL on
-   * `response.url`. A non-2xx status is
+   * allows `http:` URLs and makes `follow` the default redirect mode, with the
+   * final URL on `response.url`; an explicit `redirect: 'manual'` or
+   * `'error'` still stops at a redirect. A non-2xx status is
    * returned, not thrown; `response.raiseForStatus()` throws `PageFetchHTTPError`.
    *
    * `json` is serialised as the body with an `application/json` content type,
