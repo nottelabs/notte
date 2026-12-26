@@ -243,9 +243,15 @@ def test_retry_after_dates_and_backoff():
     assert parse_retry_after("Wed, 14 Oct 2026 12:00:04 GMT", now=1791979200) == 4
     assert parse_retry_after("invalid") is None
     assert parse_retry_after("-1") is None
+    assert parse_retry_after("nan") is None
+    assert parse_retry_after("inf") is None
+    assert parse_retry_after("-inf") is None
+    assert parse_retry_after("1e309") is None
     assert backoff_delay(0, rand=lambda: 0.5) == 0.5
     assert backoff_delay(20, rand=lambda: 1) == 10
     assert retry_delay(0, "invalid", rand=lambda: 0.5) == 0.5
+    assert retry_delay(0, "inf", rand=lambda: 0.5) == 0.5
+    assert retry_delay(0, "1e309", rand=lambda: 0.5) == 0.5
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
