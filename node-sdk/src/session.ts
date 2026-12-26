@@ -1213,8 +1213,9 @@ export class Session {
    *
    * The request runs inside the browser through `fetch()`, so it carries the
    * page's cookies, the session's proxy and the browser's own network
-   * fingerprint. A relative `url` resolves against the current page, which
-   * also makes it same-origin; a cross-origin URL is subject to CORS exactly
+   * fingerprint. A relative `url` resolves against the page's base URL, as in
+   * a browser tab: the page's own URL, unless a `<base href>` names another,
+   * possibly cross-origin, one. A cross-origin URL is subject to CORS exactly
    * as in a browser tab, so `goto` the target origin first. By default
    * (`credentials: 'include'`) the request carries the cookies the browser
    * holds for its target, cross-origin too. A cross-origin API that answers
@@ -1222,14 +1223,20 @@ export class Session {
    * its response: the browser blocks the response and the call fails with
    * `TypeError: Failed to fetch`, although a request that needs no preflight
    * may already have reached the server and taken effect. Call such public
-   * APIs with `credentials: 'omit'`. Redirects are
-   * followed and the final URL is on `response.url`. A non-2xx status is
+   * APIs with `credentials: 'omit'`. Because the request carries the page's
+   * cookies, headers and body, it never goes over plaintext HTTP by default:
+   * an `http:` URL is refused and redirects are not followed (a redirected
+   * request could be downgraded to `http:` before it can be checked), so a
+   * redirect throws; fetch the final URL directly. `allowInsecure: true`
+   * allows `http:` URLs and makes `follow` the default redirect mode, with the
+   * final URL on `response.url`; an explicit `redirect: 'manual'` or
+   * `'error'` still stops at a redirect. A non-2xx status is
    * returned, not thrown; `response.raiseForStatus()` throws `PageFetchHTTPError`.
    *
    * `json` is serialised as the body with an `application/json` content type,
    * `data` as a form body when it is an object or verbatim when it is a string.
    *
-   * @param url - Absolute URL or a path relative to the current page.
+   * @param url - Absolute URL or a path relative to the page's base URL.
    * @param options - HTTP method, headers, and request body settings.
    * @returns A response with status, headers, and body readers. Non-2xx responses are not automatically thrown.
    * @throws ActionExecutionError if browser-side execution fails.

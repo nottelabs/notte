@@ -54,17 +54,17 @@ def test_script_defaults_to_a_credentialed_get_with_no_body() -> None:
     assert script.startswith("(async () => {")
     assert '"method": "GET"' in script
     assert '"credentials": "include"' in script
-    assert 'fetch("/api", init)' in script
+    assert 'new URL("/api", baseURI)' in script
     assert '"body"' not in script
     assert "AbortController" not in script
 
 
 def test_script_appends_params_to_the_query_string() -> None:
-    assert 'fetch("/api?page=2&q=a+b", init)' in build_fetch_script("/api", params={"page": 2, "q": "a b"})
-    assert 'fetch("/api?x=1&page=2", init)' in build_fetch_script("/api?x=1", params={"page": 2})
+    assert 'new URL("/api?page=2&q=a+b", baseURI)' in build_fetch_script("/api", params={"page": 2, "q": "a b"})
+    assert 'new URL("/api?x=1&page=2", baseURI)' in build_fetch_script("/api?x=1", params={"page": 2})
     # before the fragment, which the browser strips before sending
-    assert 'fetch("/items?page=2#results", init)' in build_fetch_script("/items#results", params={"page": 2})
-    assert 'fetch("https://a.test/p?x=1&page=2#f", init)' in build_fetch_script(
+    assert 'new URL("/items?page=2#results", baseURI)' in build_fetch_script("/items#results", params={"page": 2})
+    assert 'new URL("https://a.test/p?x=1&page=2#f", baseURI)' in build_fetch_script(
         "https://a.test/p?x=1#f", params={"page": 2}
     )
 
@@ -133,6 +133,38 @@ def test_fetch_sends_the_credentials_mode_to_the_page() -> None:
     sent = session.client.page.execute.call_args.kwargs["action"]
     assert isinstance(sent, EvaluateJsAction)
     assert '"credentials": "omit"' in sent.code
+
+
+def test_script_refuses_plaintext_and_follows_no_redirect_by_default() -> None:
+    # a followed redirect is sent before the script can read its target, which could be plain HTTP
+    script = build_fetch_script("/api")
+
+    assert '"redirect": "manual"' in script
+    assert "const allowInsecure = false;" in script
+    assert "target.protocol === 'http:' && !allowInsecure" in script
+    assert "response.type === 'opaqueredirect'" in script
+    assert "new URL(response.url).protocol === 'http:'" in script
+    # the request goes to the URL the check read, not a second parse of the input
+    assert "fetch(target.toString(), init)" in script
+
+
+def test_allow_insecure_allows_plaintext_and_follows_redirects() -> None:
+    script = build_fetch_script("http://intranet.test/status", allow_insecure=True)
+
+    assert '"redirect": "follow"' in script
+    assert "const allowInsecure = true;" in script
+
+
+@pytest.mark.parametrize("allow_insecure", [False, True])
+def test_fetch_sends_allow_insecure_to_the_page(allow_insecure: bool) -> None:
+    session = remote_session(over_the_wire(eval_result(envelope())))
+
+    _ = session.fetch("/api", allow_insecure=allow_insecure)
+
+    sent = session.client.page.execute.call_args.kwargs["action"]
+    assert isinstance(sent, EvaluateJsAction)
+    assert f"const allowInsecure = {'true' if allow_insecure else 'false'};" in sent.code
+    assert f'"redirect": "{"follow" if allow_insecure else "manual"}"' in sent.code
 
 
 # --- the response ----------------------------------------------------------------

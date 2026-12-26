@@ -34,8 +34,9 @@ export interface PageFetchOptions {
   allowInsecure?: boolean;
   /**
    * Browser `fetch` redirect mode. Defaults to `manual` (a redirect throws)
-   * unless `allowInsecure` is set, in which case redirects are followed like
-   * the Python SDK does.
+   * unless `allowInsecure` is set, in which case redirects are followed.
+   * `follow` needs `allowInsecure`: the browser sends a followed request before
+   * its URL can be checked, so a redirect to `http:` would go out in cleartext.
    */
   redirect?: 'follow' | 'manual' | 'error';
   /**
@@ -109,6 +110,11 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
   if (timeoutMs !== undefined && !(timeoutMs > 0)) {
     throw new InvalidRequestError('timeout must be positive');
   }
+  if (redirect === 'follow' && !allowInsecure) {
+    throw new InvalidRequestError(
+      "redirect: 'follow' could send the request over plaintext after a redirect to http:; pass allowInsecure: true with it",
+    );
+  }
   if (!CREDENTIALS_MODES.includes(credentials)) {
     throw new InvalidRequestError(`credentials must be one of ${CREDENTIALS_MODES.join(', ')}`);
   }
@@ -161,9 +167,12 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
     '(async () => {' +
     `const init = ${JSON.stringify(init)};` +
     `${abort}` +
-    // resolve against the page so relative URLs inherit its scheme, then refuse
-    // plaintext: `credentials: 'include'` would send non-Secure cookies in clear
-    `const target = new URL(${JSON.stringify(requestUrl)}, location.href);` +
+    // resolve against the document's base URL, as fetch() does (a `<base href>`
+    // changes it), then refuse plaintext: `credentials: 'include'` would send
+    // non-Secure cookies in clear. Read it through Node.prototype: on
+    // `document` itself, an element such as `<img name="baseURI">` shadows it
+    "const baseURI = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get.call(document);" +
+    `const target = new URL(${JSON.stringify(requestUrl)}, baseURI);` +
     `const allowInsecure = ${allowInsecure ? 'true' : 'false'};` +
     "if (target.protocol !== 'https:' && !allowInsecure) {" +
     "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext; pass allowInsecure: true to override');" +

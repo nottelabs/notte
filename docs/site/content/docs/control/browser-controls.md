@@ -359,7 +359,7 @@ await session.use(async () => {
 
 ### Fetch
 
-Issue an HTTP request from the page the session is on. `session.fetch(url)` runs the browser's own `fetch()` inside the current page, so the request carries the page's cookies, the session's proxy and the browser's network fingerprint. A relative URL resolves against the current page, which also keeps it same-origin; a cross-origin URL is subject to CORS as in any browser tab, so `goto` the target origin first. The result is a standard `requests.Response`: `status_code`, `ok`, `headers`, `text`, `url`, `json()` and `raise_for_status()` work as usual.
+Issue an HTTP request from the page the session is on. `session.fetch(url)` runs the browser's own `fetch()` inside the current page, so the request carries the page's cookies, the session's proxy and the browser's network fingerprint. A relative URL resolves against the page's base URL, as in any browser tab: the page's own URL, unless a `<base href>` names another, possibly cross-origin, one. A cross-origin URL is subject to CORS as in any browser tab, so `goto` the target origin first. The result is a standard `requests.Response`: `status_code`, `ok`, `headers`, `text`, `url`, `json()` and `raise_for_status()` work as usual.
 
 ```python file=fetch.py
 from notte_sdk import NotteClient
@@ -375,13 +375,14 @@ with client.Session() as session:
 ```
 
 **Parameters:**
-- `url` (str): The URL to request, absolute or relative to the current page
+- `url` (str): The URL to request, absolute or relative to the page's base URL
 - `method` (str): HTTP method, `GET` by default
 - `headers` (dict): Extra request headers
 - `params` (dict): Query parameters appended to the URL
 - `json` (Any): Body serialised as JSON with an `application/json` content type
 - `data` (str | dict): Body sent verbatim, or form-encoded when a dict
 - `timeout` (float): Seconds before the request is aborted
+- `allow_insecure` (bool): Allow plain `http:` URLs and follow redirects. Off by default: the request carries the page's cookies, headers and body, so an `http:` URL is refused and a redirect raises instead of being followed (a followed redirect could downgrade the request to `http:` before it can be checked). Fetch the final URL directly
 
 **Use for:** Calling a site's own JSON endpoints with the session's cookies and IP, without leaving the browser
 

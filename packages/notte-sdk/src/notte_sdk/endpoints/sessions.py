@@ -2146,14 +2146,16 @@ class RemoteSession(SyncResource):
         data: FetchData | None = None,
         timeout: float | None = None,
         credentials: FetchCredentials = "include",
+        allow_insecure: bool = False,
     ) -> FetchResponse:
         """
         Issue an HTTP request from the page the session is on and return the response.
 
         The request runs inside the browser through `fetch()`, so it carries the
         page's cookies, the session's proxy and the browser's own network
-        fingerprint. A relative `url` resolves against the current page, which
-        also makes it same-origin; a cross-origin URL is subject to CORS exactly
+        fingerprint. A relative `url` resolves against the page's base URL, as in
+        a browser tab: the page's own URL, unless a `<base href>` names another,
+        possibly cross-origin, one. A cross-origin URL is subject to CORS exactly
         as in a browser tab, so `goto` the target origin first. By default
         (`credentials="include"`) the request carries the cookies the browser
         holds for its target, cross-origin too. A cross-origin API that answers
@@ -2161,8 +2163,13 @@ class RemoteSession(SyncResource):
         its response: the browser blocks the response and the call fails with
         `TypeError: Failed to fetch`, although a request that needs no preflight
         may already have reached the server and taken effect. Call such public
-        APIs with `credentials="omit"`. Redirects are
-        followed and the final URL is on `response.url`. The result is a standard
+        APIs with `credentials="omit"`. Because the request carries the page's
+        cookies, headers and body, it never goes over plaintext HTTP by default:
+        an `http:` URL is refused and redirects are not followed (a redirected
+        request could be downgraded to `http:` before it can be checked), so a
+        redirect raises; fetch the final URL directly. `allow_insecure=True`
+        allows `http:` URLs and follows redirects, with the final URL on
+        `response.url`. The result is a standard
         `requests.Response`: a non-2xx status is returned, not raised, and
         `response.raise_for_status()` raises `requests.HTTPError`. A network
         failure surfaces as the JavaScript error.
@@ -2184,6 +2191,7 @@ class RemoteSession(SyncResource):
             data=data,
             timeout=timeout,
             credentials=credentials,
+            allow_insecure=allow_insecure,
         )
         return response_from_evaluated(self.evaluate_js(script))
 
@@ -3163,6 +3171,7 @@ class AsyncRemoteSession:
         data: FetchData | None = None,
         timeout: float | None = None,
         credentials: FetchCredentials = "include",
+        allow_insecure: bool = False,
     ) -> FetchResponse:
         """Issue an HTTP request from the page the session is on and return the response."""
         script = build_fetch_script(
@@ -3174,5 +3183,6 @@ class AsyncRemoteSession:
             data=data,
             timeout=timeout,
             credentials=credentials,
+            allow_insecure=allow_insecure,
         )
         return response_from_evaluated(await self.evaluate_js(script))
