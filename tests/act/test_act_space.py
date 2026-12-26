@@ -2136,3 +2136,17 @@ def test_a_caller_value_inside_text_shaped_like_a_vault_placeholder_is_masked() 
     assert "4242" not in privacy.text("Card 4242 4242 4242 4242").replace("{{pin}}", "")
     shown = privacy.states({"I1": ElementState(value="John Doe")})["I1"]
     assert shown.value == "{{first}} Doe"
+
+
+def test_a_vault_secret_inside_its_own_placeholder_keeps_the_placeholder_whole() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"john": "cooljohnny1567"})
+    shown = privacy.states({"I1": ElementState(value="john", error="john is taken")})["I1"]
+    assert shown.value == "cooljohnny1567" and shown.error == "cooljohnny1567 is taken"
+    # the later passes on the masked text keep it as it is
+    assert privacy.text("cooljohnny1567 is taken") == "cooljohnny1567 is taken"
+    assert privacy.shown("Signed in as cooljohnny1567") == "Signed in as cooljohnny1567"
+    # the secret on its own is still masked
+    assert privacy.text("Hello john") == "Hello cooljohnny1567"

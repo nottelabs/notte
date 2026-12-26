@@ -284,18 +284,19 @@ class ActPrivacy:
         return min(found, key=lambda item: item[0]) if found else None
 
     def _placeholder_ranges(self, value: str) -> list[tuple[int, int]]:
-        """Where `value` holds a vault placeholder made of digits and separators only (`4242 4242 4242 4242`,
-        `999779`), which a short vault secret (a CVV, a PIN) can be a part of (`_kept`)."""
+        """Where `value` holds a vault placeholder (`4242 4242 4242 4242`, `cooljohnny1567`), which a short vault
+        secret (a CVV, a PIN, a username) can be a part of (`_kept`)."""
         return [
             (m.start(), m.end())
             for placeholder in set(self.secrets.values())
-            if placeholder and not any(char.isalpha() for char in placeholder)
+            if placeholder
             for m in re.finditer(re.escape(placeholder), value)
         ]
 
     def _kept(self, start: int, end: int, placeholder: str, ranges: list[tuple[int, int]]) -> bool:
         """A match of `[start, end)`, masked with `placeholder`, is left as it is: a vault secret's that is a part of a
-        vault placeholder of `ranges` (a CVV `424` in the card placeholder `4242 4242 4242 4242`). Masking it would
+        vault placeholder of `ranges` (a CVV `424` in the card placeholder `4242 4242 4242 4242`, a username `john` in
+        its own placeholder `cooljohnny1567`). Masking it would
         leave neither readable, and the placeholder is the same public text whatever the secrets. A caller value is
         always masked, and so is a match over the placeholder's edge (`_inside`)."""
         return placeholder in self.secrets.values() and _inside(start, end, ranges)
