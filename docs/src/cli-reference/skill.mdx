@@ -14,13 +14,15 @@ Skills provide AI assistants with browser automation capabilities through natura
 
 ## `notte skill add`
 
-Install the Notte browser automation skill using npx.
+Install the Notte browser automation skill with the skills tool.
 
-This command runs: npx skills add nottelabs/notte-skills
+This command runs: skills add nottelabs/notte-skills
 
-With `--upgrade` (or -f), it runs: npx skills update notte-browser to refresh an already-installed skill to the latest version.
+With `--upgrade` (or -f), it runs: skills update notte-browser to refresh an already-installed skill to the latest version.
 
-npx skills prompts interactively to pick which AI assistants to install to. Pass `--yes` (-y) to skip that prompt and install to all detected assistants — required when running non-interactively (CI, scripts).
+The skills tool is the skills npm package at a version pinned by this CLI (1.12.2), installed with npm into the CLI's cache directory and run with node (Node.js 22.20.0 or later), never a skills program of the current project.
+
+The skills tool prompts interactively to pick which AI assistants to install to. Pass `--yes` (-y) to skip that prompt and install to all detected assistants — required when running non-interactively (CI, scripts).
 
 The skill enables AI coding assistants (like Cursor, Claude Code, etc.) to control browser sessions through natural language commands.
 
@@ -30,8 +32,8 @@ The skill enables AI coding assistants (like Cursor, Claude Code, etc.) to contr
 
 ## `notte skill remove`
 
-Remove the Notte browser automation skill using npx.
+Remove the Notte browser automation skill with the skills tool.
 
-This command runs: npx skills remove `--skill` notte-browser
+This command runs: skills remove `--skill` notte-browser
 
 Aliases: `rm`
