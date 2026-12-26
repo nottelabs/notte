@@ -385,11 +385,11 @@ async def test_variables_the_page_reformats_stay_masked_in_later_model_requests(
         choices=[
             {"operation": "TYPE_TEXT", "type_text_target": ids["name"]},
             {"operation": "DONE"},
-            {"operation": "DONE"},
+            {"operation": "TYPE_TEXT", "type_text_target": ids["name"]},
             {"answer": "YES"},
             {"answer": "a"},
         ],
-        texts=["{{private}}"],
+        texts=["{{private}}", "public"],
     )
     _ = await session.aact("Type {{private}}", variables={"private": private}, decider=decider)
     assert await session.window.page.input_value("#name") == private
@@ -397,12 +397,15 @@ async def test_variables_the_page_reformats_stay_masked_in_later_model_requests(
     await session.window.page.eval_on_selector("#out", "(el, text) => el.textContent = `Saved: ${text}`", shown)
     await session.window.page.evaluate("text => document.title = `Code ${text}`", shown)
     _ = await session.aact("Read the confirmation", decider=decider, raise_on_failure=False)
-    _ = await session.aact("Read it again", variables={"private": private}, decider=decider, raise_on_failure=False)
+    _ = await session.aact("Replace the name", variables={"private": private}, decider=decider)
     _ = await session.acheck("Is the code saved?", decider=decider)
     _ = await session.achoose("Pick", {"a": "one", "b": "two"}, decider=decider)
+    assert len(decider.contexts) == 2
+    for payload in [*decider.states[1:], decider.contexts[1]]:
+        assert shown not in payload.model_dump_json()
     for state in decider.states[1:]:
-        assert shown not in state.model_dump_json(), state.page.text
         assert "Saved: {{private}}" in state.page.text
+    assert "Saved: {{private}}" in json.dumps(decider.contexts[1].page)
     for payload in [*decider.states, *decider.contexts]:
         assert private not in payload.model_dump_json()
 
