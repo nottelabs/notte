@@ -2,7 +2,7 @@ import asyncio
 import json
 import math
 import secrets
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from contextlib import suppress
 from io import BytesIO
 from typing import ClassVar, TypeAlias, TypedDict, cast
@@ -1522,9 +1522,24 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
     captures_lossless_png: ClassVar[bool] = True
     DEFAULT_MASK_TIMEOUT_S: ClassVar[float] = 5.0
 
-    def __init__(self, vault: BaseVault, *, mask_timeout_s: float = DEFAULT_MASK_TIMEOUT_S) -> None:
-        self.vault: BaseVault = vault
+    def __init__(
+        self,
+        vault: BaseVault | None,
+        *,
+        mask_timeout_s: float = DEFAULT_MASK_TIMEOUT_S,
+        remembered: Callable[[], Mapping[str, str]] | None = None,
+    ) -> None:
+        """Mask the secrets of `vault` and those `remembered` returns (value -> placeholder, read at each capture):
+        the values a session typed, which its page can still show after the vault that typed them is detached or
+        replaced."""
+        self.vault: BaseVault | None = vault
+        self.remembered: Callable[[], Mapping[str, str]] | None = remembered
         self.mask_timeout_s: float = mask_timeout_s
+
+    def _secrets(self) -> SecretMatcher:
+        vault: Mapping[str, str] = {} if self.vault is None else self.vault.get_replacement_map()
+        remembered: Mapping[str, str] = {} if self.remembered is None else self.remembered()
+        return SecretMatcher({**vault, **remembered})
 
     def _resolve_capture_viewport(self, page: Page, isolated_vp: _ViewportMetrics | None) -> _ViewportMetrics:
         """Use configured `page.viewport_size` when present (matching Playwright's mobile capture bounds),
@@ -1661,7 +1676,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
 
     @override
     async def mask(self, page: Page) -> list[Locator]:
-        secrets = SecretMatcher(self.vault.get_replacement_map())
+        secrets = self._secrets()
         if not secrets:
             return []
 
@@ -1697,7 +1712,7 @@ class VaultSecretsScreenshotMask(ScreenshotMask):
         page: Page,
         take_screenshot: Callable[[list[Locator]], Awaitable[bytes]],
     ) -> bytes:
-        secrets = SecretMatcher(self.vault.get_replacement_map())
+        secrets = self._secrets()
         if not secrets:
             return await take_screenshot([])
 
