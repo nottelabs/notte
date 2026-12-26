@@ -1,4 +1,4 @@
-"""Login credentials are only filled on https pages, except on localhost, loopback and literal IP hosts.
+"""Login credentials are only filled on https pages, except on localhost and loopback hosts.
 
 Vault backends match login credentials on the site's root domain whatever the scheme, so the check runs in the
 shared `BaseVault.replace_credentials` path that every backend goes through. Card fields follow the same rule
@@ -63,8 +63,31 @@ def test_login_credentials_refused_on_http_public_host(placeholder: str, url: st
     error = exc_info.value
     for message in (error.dev_message, error.agent_message, error.user_message):
         assert "isn't https" in message
+        assert "IP address" not in message
         assert SECRET_PASSWORD not in message
         assert "/login" not in message
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        # a literal IP is not a loopback address: a public one is anyone's server, and a private one is on a
+        # network other devices share (and, in a cloud browser, the hosting provider's network, not yours)
+        ("http://8.8.8.8/login", "8.8.8.8"),
+        ("http://1.1.1.1:8080/login", "1.1.1.1"),
+        ("http://[2606:4700:4700::1111]/login", "[2606:4700:4700::1111]"),
+        ("http://10.0.0.5/", "10.0.0.5"),
+        ("http://192.168.1.20/admin", "192.168.1.20"),
+        ("http://169.254.169.254/", "169.254.169.254"),
+        ("http://0.0.0.0:8000/", "0.0.0.0"),
+    ],
+)
+def test_login_credentials_refused_on_http_literal_ip(url: str, host: str) -> None:
+    vault = CountingVault()
+    with pytest.raises(InsecurePageCredentialError) as exc_info:
+        _ = _fill(vault, PASSWORD, url)
+    assert exc_info.value.host == host
+    assert vault.lookups == 0
 
 
 def test_form_fill_refused_on_http_public_host() -> None:
@@ -105,11 +128,12 @@ def test_login_credentials_filled_on_https(url: str) -> None:
         "http://127.0.0.1",
         "http://127.0.0.1:8080/login",
         "http://[::1]:5000/",
-        "http://10.0.0.5",
-        "http://192.168.1.20/admin",
+        "http://127.10.20.30/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://LOCALHOST./",
     ],
 )
-def test_login_credentials_filled_on_http_local_or_ip_host(url: str) -> None:
+def test_login_credentials_filled_on_http_loopback_host(url: str) -> None:
     vault = CountingVault()
     replaced = _fill(vault, PASSWORD, url)
     assert replaced.value.get_secret_value() == SECRET_PASSWORD
