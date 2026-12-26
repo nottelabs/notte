@@ -14,6 +14,8 @@ Upload, list, and download files owned by a browser session.
 
 Download a user upload or browser download by its immutable file ID.
 
+Without `--path` the file is saved in the current directory under its own name. A name that a shell, build tool or project loader would act on (a hidden file such as .zshrc, Makefile, package.json, a Windows program or shortcut) is refused: choose one with `--path`.
+
 | Flag | Description |
 | - | - |
 | `--force` | Overwrite the destination if it already exists |

@@ -76,6 +76,16 @@ Get session offset info
 | - | - |
 | `--session-id <string>` | Session ID (uses current session if not specified) |
 
+## `notte sessions pause [session-id]`
+
+Pause the session: its browser stops where it is, and "notte sessions resume" continues from there with the same session ID. Tabs, page state, cookies and logins are kept. Paused time is not billed and does not count toward the session's timeouts, but a session lives at most 24 hours from its start, paused time included. Page commands do not work until you resume it.
+
+Not every session can pause: "notte sessions status -o json" shows "pausable".
+
+| Flag | Description |
+| - | - |
+| `--session-id <string>` | Session ID (uses current session if not specified) |
+
 ## `notte sessions pin [session-id]`
 
 Pin an active session as the current one: the session commands use when `--session-id` is omitted, marked "*" in "notte sessions list".
@@ -101,6 +111,14 @@ notte sessions replay --path replay.mp4    # saves to specified path
 | Flag | Description |
 | - | - |
 | `--path <string>` | Output path for the replay video (defaults to temp directory) |
+| `--session-id <string>` | Session ID (uses current session if not specified) |
+
+## `notte sessions resume [session-id]`
+
+Resume a paused session where it was, with the same session ID. Its CDP URL changes: read the new cdp_url from -o json before you connect again.
+
+| Flag | Description |
+| - | - |
 | `--session-id <string>` | Session ID (uses current session if not specified) |
 
 ## `notte sessions save-profile`
