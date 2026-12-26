@@ -250,10 +250,15 @@ class Observation(FilledTimedSpan):
         """The observation of `snapshot`, with the live state of its interactive elements.
 
         This is where field values first leave the browser (an observation is serialized, e.g. in an observe
-        response), so `secrets` is required: a value -> placeholder map of what must not leave it, the vault's
-        `get_replacement_map()` (pass `{}` without a vault). Every occurrence of a secret is replaced by its
-        placeholder in the element states, and the fingerprint is computed from the masked states, so neither
-        reveals a value the vault typed. Password fields never carry their value (only `filled`)."""
+        response), so `secrets` is required: a value -> placeholder map of what must not leave it, every secret the
+        session typed or its vault holds (pass `{}` without a vault). Every occurrence of a secret is replaced by its
+        placeholder in the element states, in the metadata (the page's title and URL, and those of every tab: a page
+        can copy a typed value there) and in the page URL the actions' selectors start with. The fingerprint is
+        computed from the masked states and URL, so none of them reveals a value the vault typed. Password fields
+        never carry their value (only `filled`)."""
+        # imported here: `notte_core.act` imports this module
+        from notte_core.act.privacy import mask_action_selectors, mask_metadata
+
         if snapshot.screenshot is None:
             raise ValueError("Cannot build an Observation from a snapshot taken with screenshot=False")
         bboxes = [
@@ -262,12 +267,13 @@ class Observation(FilledTimedSpan):
             if node.bbox is not None and node.id is not None
         ]
         states = mask_states(snapshot.element_states(), secrets)
+        metadata = mask_metadata(snapshot.metadata, secrets)
         return Observation(
-            metadata=snapshot.metadata,
+            metadata=metadata,
             screenshot=Screenshot(raw=snapshot.screenshot, bboxes=bboxes),
-            space=space,
+            space=mask_action_selectors(space, secrets),
             element_states=states,
-            fingerprint=snapshot.fingerprint(states),
+            fingerprint=snapshot.fingerprint(states, url=metadata.url),
             started_at=span.started_at,
             ended_at=span.ended_at,
         )

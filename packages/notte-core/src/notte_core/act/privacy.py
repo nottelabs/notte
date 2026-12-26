@@ -10,7 +10,10 @@ from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
+from notte_core.dom_tree import NOTTE_SELECTOR_HASHES
 from notte_core.element_state import ElementState, mask_split_secrets
+from notte_core.snapshot import SnapshotMetadata
+from notte_core.space import ActionSpace
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
@@ -524,3 +527,54 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
     return privacy.document(document)
+
+
+def mask_metadata(metadata: SnapshotMetadata, secrets: Mapping[str, str]) -> SnapshotMetadata:
+    """`metadata` (a page's title, URL and its tabs' titles and URLs, as an observation carries them) with each vault
+    secret of `secrets` (value -> placeholder) replaced by its placeholder, as `mask_document` masks a page: a page can
+    put what was typed in its title, its URL or another tab. Returned unchanged when nothing is masked."""
+    if not secrets:
+        return metadata
+    privacy = ActPrivacy()
+    privacy.remember_secrets(secrets)
+    title, url = privacy.document(metadata.title), privacy.document(metadata.url)
+    tabs = [
+        tab.model_copy(update={"title": privacy.document(tab.title), "url": privacy.document(tab.url)})
+        for tab in metadata.tabs
+    ]
+    if (title, url) == (metadata.title, metadata.url) and tabs == metadata.tabs:
+        return metadata
+    return metadata.model_copy(update={"title": title, "url": url, "tabs": tabs})
+
+
+def mask_action_selectors(space: ActionSpace, secrets: Mapping[str, str]) -> ActionSpace:
+    """`space` with each vault secret of `secrets` (value -> placeholder) replaced by its placeholder in the page URL
+    its actions' `notte_selector` starts with (`mask_metadata` masks the URL itself). The actions and selectors are
+    copied: a selector is shared with the snapshot's DOM node. Returned unchanged when nothing is masked."""
+    if not secrets:
+        return space
+    privacy = ActPrivacy()
+    privacy.remember_secrets(secrets)
+    masked: dict[str, str] = {}
+    actions = list(space.interaction_actions)
+    changed = False
+    for index, action in enumerate(actions):
+        selector = action.selector
+        if selector is None or not selector.notte_selector:
+            continue
+        found = NOTTE_SELECTOR_HASHES.search(selector.notte_selector)
+        cut = len(selector.notte_selector) if found is None else found.start()
+        url = selector.notte_selector[:cut]
+        if url not in masked:
+            masked[url] = privacy.document(url)
+        if masked[url] == url:
+            continue
+        notte_selector = masked[url] + selector.notte_selector[cut:]
+        # (`model_copy` keeps the action's private label identity)
+        actions[index] = action.model_copy(
+            update={"selector": selector.model_copy(update={"notte_selector": notte_selector})}
+        )
+        changed = True
+    if not changed:
+        return space
+    return space.model_copy(update={"interaction_actions": actions})

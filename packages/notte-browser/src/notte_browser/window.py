@@ -240,6 +240,10 @@ class ScreenshotMask:
         return await take_screenshot(await self.mask(page))
 
 
+def _same_url(url: str) -> str:
+    return url
+
+
 class BrowserWindow:
     """Active page and browser operations; caller-supplied pages are borrowed.
 
@@ -258,6 +262,9 @@ class BrowserWindow:
         self._page: Page = page
         self.options: BrowserWindowOptions = options
         self.screenshot_mask: ScreenshotMask | None = screenshot_mask
+        # a page URL as a log line shows it: a session with a vault masks its secrets there, as in what it returns
+        # (`NotteSession._sync_screenshot_mask`)
+        self.log_url: Callable[[str], str] = _same_url
         self.on_close: Callable[[], Awaitable[None]] | None = on_close
         self.page_callbacks: dict[str, Callable[[Page], None]] = {}
         self.goto_response: Response | None = None
@@ -500,7 +507,9 @@ class BrowserWindow:
                             continue
                         raise
                     if verbose:
-                        logger.info(f"🪦 A tab opened after the last action ended, switched to it: {tab.url}")
+                        logger.info(
+                            f"🪦 A tab opened after the last action ended, switched to it: {self.log_url(tab.url)}"
+                        )
                     self.page = tab
                 await self._forget_new_tabs()
                 await settle.wait(document="requests")
@@ -577,11 +586,13 @@ class BrowserWindow:
             await self.page.wait_for_load_state("networkidle", timeout=config.timeout_goto_ms)
         except PlaywrightTimeoutError:
             if config.verbose:
-                logger.warning(f"Timeout while waiting for networkidle state for '{self.page.url}'")
+                logger.warning(f"Timeout while waiting for networkidle state for '{self.log_url(self.page.url)}'")
         await self.short_wait()
         # await self.page.wait_for_timeout(self._playwright.config.step_timeout)
         if config.verbose:
-            logger.trace(f"Waited for networkidle state for '{self.page.url}' in {time.time() - start_time:.2f}s")
+            logger.trace(
+                f"Waited for networkidle state for '{self.log_url(self.page.url)}' in {time.time() - start_time:.2f}s"
+            )
 
     @profiler.profiled()
     async def short_wait(self) -> None:
@@ -649,7 +660,9 @@ class BrowserWindow:
                 )
                 send_ms = (time.monotonic() - t_send) * 1000
                 data = base64.b64decode(result["data"])
-                logger.trace(f"CDP screenshot for {self.page.url}: send={send_ms:.0f}ms size={len(data)}B")
+                logger.trace(
+                    f"CDP screenshot for {self.log_url(self.page.url)}: send={send_ms:.0f}ms size={len(data)}B"
+                )
                 return data
             except BaseException:
                 # Must be BaseException, not Exception: asyncio.wait_for on timeout
@@ -812,7 +825,9 @@ class BrowserWindow:
 
         if dom_node is None or (screenshot and snapshot_screenshot is None):
             if config.verbose:
-                logger.warning(f"Empty page content for {self.page.url}. Retry in {config.wait_retry_snapshot_ms}ms")
+                logger.warning(
+                    f"Empty page content for {self.log_url(self.page.url)}. Retry in {config.wait_retry_snapshot_ms}ms"
+                )
             await self.page.wait_for_timeout(config.wait_retry_snapshot_ms)
             return await self.snapshot(screenshot=screenshot, retries=retries - 1, selector=selector, skip_dom=skip_dom)
 

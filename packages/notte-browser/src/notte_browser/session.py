@@ -33,6 +33,7 @@ from notte_core.act import (
 )
 from notte_core.act.context import element_contexts
 from notte_core.act.freshness import ELEMENT_SIGNATURES_JS, Signatures, signature_xpaths
+from notte_core.act.privacy import mask_document, mask_metadata
 from notte_core.act.runner import DialogAnswer, JsDialog
 from notte_core.act.settle import SUGGESTIONS_JS
 from notte_core.act.space import covered_by_dialog, shown_contexts
@@ -211,11 +212,23 @@ class LocalActDriver:
                 if len(observation.space.interaction_actions) == 0 and await self._changes(EMPTY_PAGE_WAIT_MS):
                     observation = await self.session.aobserve()
         snapshot = self.session._snapshot  # pyright: ignore[reportPrivateUsage]
-        # the live state only applies if the observation was built from the session's last snapshot
-        self._snapshot = snapshot if snapshot is not None and snapshot.metadata == observation.metadata else None
-        if snapshot is not None and snapshot.metadata == observation.metadata:
+        # the live state only applies if the observation was built from the session's last snapshot (its metadata
+        # masked as `Observation.from_snapshot` masks it)
+        built_from_snapshot = snapshot is not None and observation.metadata == mask_metadata(
+            snapshot.metadata,
+            self.session._observation_secrets(),  # pyright: ignore[reportPrivateUsage]
+        )
+        self._snapshot = snapshot if built_from_snapshot else None
+        if snapshot is not None and built_from_snapshot:
             page = ObservedPage.from_observation(observation, snapshot.element_states(), observation.fingerprint)
-            page = replace(page, contexts=element_contexts(snapshot.dom_node))
+            # what act reads of the page as it is: the decision request masks it (`ActPrivacy.page`), and its URL is
+            # compared with the live page's
+            page = replace(
+                page,
+                url=snapshot.metadata.url,
+                title=snapshot.metadata.title,
+                contexts=element_contexts(snapshot.dom_node),
+            )
         else:
             page = ObservedPage.from_observation(observation)
         try:
@@ -310,7 +323,9 @@ class LocalActDriver:
         # actions resolve their ids against the snapshot just checked
         self.session.snapshot = snapshot
         self._snapshot = snapshot
-        space = build_action_space(snapshot.dom_node, secrets=self.secret_replacements())
+        # masked as the observation it is compared with (`NotteSession._observation_secrets`)
+        secrets = {**self.secret_replacements(), **self.session._typed_secrets()}  # pyright: ignore[reportPrivateUsage]
+        space = build_action_space(snapshot.dom_node, secrets=secrets)
         current = ObservedPage(
             url=snapshot.metadata.url,
             title=snapshot.metadata.title,
@@ -488,6 +503,10 @@ class NotteSession(AsyncResource, SyncResource):
         self.storage: BaseStorage | None = storage
         # Structured scraping hands the page markdown to `extractor` (by default `notte_llm.LlmExtractor`, if installed).
         self._extractor: StructuredExtractor | None = extractor
+        # `act()`: decider resolved on first use (never loads an LLM before), last actions sent as history (whose
+        # privacy state the screenshot mask reads, set before the vault)
+        self._decider: Decider | None = None
+        self._act_history: ActHistory = ActHistory()
         self._vault: BaseVault | None = None
         # Assigning through the `vault` property also masks the vault's secrets in screenshots.
         self.vault = vault
@@ -500,9 +519,6 @@ class NotteSession(AsyncResource, SyncResource):
         self._snapshot: BrowserSnapshot | None = None
         self._cookie_file: Path | None = Path(cookie_file) if cookie_file is not None else None
         self._keep_alive: bool = keep_alive
-        # `act()`: decider resolved on first use (never loads an LLM before), last actions sent as history
-        self._decider: Decider | None = None
-        self._act_history: ActHistory = ActHistory()
         self._keep_alive_msg: str = "🌌 Keep alive mode enabled, skipping session stop... Use `session.close()` to manually stop the session. Never `keep_alive=True` is production."
 
     def _check_event_loop(self) -> None:
@@ -535,16 +551,21 @@ class NotteSession(AsyncResource, SyncResource):
         self._sync_screenshot_mask()
 
     def _sync_screenshot_mask(self) -> None:
-        """Mask the vault's secrets in every screenshot while a vault is attached.
+        """Mask in every screenshot the secrets the session's vault holds and those it typed, also after the vault is
+        detached or replaced (the page can still show them), while there are any.
 
-        A custom mask set on the window by the caller is left untouched.
+        A custom mask set on the window by the caller is left untouched. The window's log lines mask the same secrets
+        in the URLs they show.
         """
         if self._window is None:
             return
+        self._window.log_url = self._mask_url
         current = self._window.screenshot_mask
-        if self._vault is not None:
+        if self._vault is not None or self._typed_secrets():
             if current is None or isinstance(current, VaultSecretsScreenshotMask):
-                self._window.screenshot_mask = VaultSecretsScreenshotMask(vault=self._vault)
+                self._window.screenshot_mask = VaultSecretsScreenshotMask(
+                    vault=self._vault, remembered=self._typed_secrets
+                )
         elif isinstance(current, VaultSecretsScreenshotMask):
             self._window.screenshot_mask = None
 
@@ -672,7 +693,7 @@ class NotteSession(AsyncResource, SyncResource):
         # Profile with URL attribute
         async with profiler.profile("aobserve", service_name="observation") as span:
             if span is not None:
-                span.set_attribute("url", self.window.page.url)
+                span.set_attribute("url", self._mask_url(self.window.page.url))
 
             return await self._aobserve_impl(**pagination)
 
@@ -705,11 +726,11 @@ class NotteSession(AsyncResource, SyncResource):
             # --------------------------------
 
             _ = PaginationParams.model_validate(pagination)
+            # values the vault typed are masked in the description (which renders what each control holds), in the
+            # element states and in the metadata the observation carries (and serializes)
+            secrets = self._observation_secrets()
             if config.verbose:
-                logger.info(f"🧿 observing page {self.snapshot.metadata.url}")
-            # values the vault typed are masked in the description (which renders what each control holds) and in the
-            # element states the observation carries (and serializes)
-            secrets = {} if self.vault is None else self.vault.get_replacement_map()
+                logger.info(f"🧿 observing page {mask_document(self.snapshot.metadata.url, secrets)}")
             space = build_action_space(self.snapshot.dom_node, secrets=secrets)
 
         # --------------------------------
@@ -1346,7 +1367,10 @@ class NotteSession(AsyncResource, SyncResource):
                 async with profiler.profile("NotteSession._ascrape", service_name="execution"):
                     scrape_params = ScrapeParams.model_validate(params)
                     data = await scrape_page(
-                        self.window, scrape_params, get_extractor=self._get_extractor, secrets=self._scrape_secrets()
+                        self.window,
+                        scrape_params,
+                        get_extractor=self._get_extractor,
+                        secrets=self._observation_secrets(),
                     )
             except Exception as e:
                 exception = e
@@ -1399,12 +1423,21 @@ class NotteSession(AsyncResource, SyncResource):
             return data.structured
         return data.markdown
 
-    def _scrape_secrets(self) -> Mapping[str, str]:
-        """The vault secrets a scrape masks (value -> placeholder): those the session typed, also with a vault it no
-        longer has (the page can still show them), and those of its vault. The typed ones are read when the scrape
-        masks, not when it starts: a fill running meanwhile records its values before typing them."""
+    def _observation_secrets(self) -> Mapping[str, str]:
+        """The vault secrets what leaves the browser is masked with (value -> placeholder): an observation, a scrape,
+        a screenshot. Those the session typed, also with a vault it no longer has (the page can still show them), and
+        those of its vault. The typed ones are read when masking, not when it starts: a fill running meanwhile records
+        its values before typing them."""
         vault = {} if self.vault is None else self.vault.get_replacement_map()
-        return ChainMap(self._act_history.privacy.secrets, vault)
+        return ChainMap(self._typed_secrets(), vault)
+
+    def _mask_url(self, url: str) -> str:
+        """`url` (a page's, as a log line or a trace shows it) with the session's vault secrets masked."""
+        return mask_document(url, self._observation_secrets())
+
+    def _typed_secrets(self) -> dict[str, str]:
+        """The vault secrets the session typed (value -> placeholder), whichever vault typed them."""
+        return self._act_history.privacy.secrets
 
     def _get_extractor(self) -> StructuredExtractor:
         # Resolved on first structured scrape so that sessions never load an LLM unless they need one.

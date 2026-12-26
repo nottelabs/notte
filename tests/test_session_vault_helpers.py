@@ -392,3 +392,22 @@ async def test_session_password_placeholder_on_password_input_types_secret() -> 
         assert password.success is True
         assert await session.window.page.input_value("#user") == "real_user"
         assert await session.window.page.input_value("#pw") == "s3cr3t"
+
+
+def test_screenshot_mask_keeps_typed_secrets_after_the_vault_is_detached_or_replaced() -> None:
+    vault = MockVault({"https://example.com": {"email": "real@example.com"}})
+    window = MaskableWindow("https://example.com")
+    session = _session_with_window(window, vault=vault)
+    # what `aexecute` records before the vault types a value
+    session._act_history.privacy.remember_secrets({"real@example.com": EMAIL})  # pyright: ignore[reportPrivateUsage]
+
+    session.set_vault(None)
+    mask = window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask) and mask.vault is None
+    assert mask._secrets()  # pyright: ignore[reportPrivateUsage]
+
+    other = MockVault({"https://other.example": {"email": "other@example.com"}})
+    session.set_vault(other)
+    mask = window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask) and mask.vault is other
+    assert mask.remembered is not None and "real@example.com" in mask.remembered()
