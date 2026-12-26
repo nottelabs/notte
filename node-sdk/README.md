@@ -300,7 +300,7 @@ await notte.Session().use(async (session) => {
   console.log(result.success, result.message);
 
   // Run JavaScript in the page and fetch through the page (cookies, proxy, fingerprint).
-  // Relative URLs resolve against the page; plaintext http targets are refused unless allowInsecure is set.
+  // Relative URLs resolve against the page's base URL; plaintext http targets are refused unless allowInsecure is set.
   const title = await session.evaluateJs('document.title');
   const summary = await session.fetch('/api/rest_v1/page/summary/Main_Page').then(r => r.json());
 

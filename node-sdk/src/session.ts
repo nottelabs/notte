@@ -1213,8 +1213,9 @@ export class Session {
    *
    * The request runs inside the browser through `fetch()`, so it carries the
    * page's cookies, the session's proxy and the browser's own network
-   * fingerprint. A relative `url` resolves against the current page, which
-   * also makes it same-origin; a cross-origin URL is subject to CORS exactly
+   * fingerprint. A relative `url` resolves against the page's base URL, as in
+   * a browser tab: the page's own URL, unless a `<base href>` names another,
+   * possibly cross-origin, one. A cross-origin URL is subject to CORS exactly
    * as in a browser tab, so `goto` the target origin first. By default
    * (`credentials: 'include'`) the request carries the cookies the browser
    * holds for its target, cross-origin too. A cross-origin API that answers
@@ -1229,7 +1230,7 @@ export class Session {
    * `json` is serialised as the body with an `application/json` content type,
    * `data` as a form body when it is an object or verbatim when it is a string.
    *
-   * @param url - Absolute URL or a path relative to the current page.
+   * @param url - Absolute URL or a path relative to the page's base URL.
    * @param options - HTTP method, headers, and request body settings.
    * @returns A response with status, headers, and body readers. Non-2xx responses are not automatically thrown.
    * @throws ActionExecutionError if browser-side execution fails.
