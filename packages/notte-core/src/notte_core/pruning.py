@@ -1,4 +1,5 @@
 import functools
+import json
 import re
 from typing import Any, Callable, TypeVar, cast
 
@@ -24,16 +25,30 @@ def compose(*functions: Callable[[T], T]) -> Callable[[T], T]:
     return functools.reduce(lambda f, g: lambda x: g(f(x)), functions)
 
 
+# A URL, with an optional title, can hold pairs of parentheses (`/wiki/Mercury_(planet)`); anything else ends at the
+# first `)`. markdownify escapes the quotes of a title (`"A \"quote\""`)
+_URL_PATTERN: str = r'([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"(?:[^"\\]|\\.)*")?|[^)]*?)'
+
 # TODO: think about using markdown-it to handle nested images
 # First handle images - using non-greedy match for content between parentheses
-IMAGE_PATTERN: str = r"!\[([^\]]*)\]\s*\(([^)]*?)\)"
+IMAGE_PATTERN: str = rf"!\[([^\]]*)\]\s*\({_URL_PATTERN}\)"
 
 # Then handle links - using a pattern that can contain nested images
-LINK_PATTERN: str = r"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\s*\(([^)]*?)\)"
+LINK_PATTERN: str = rf"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\s*\({_URL_PATTERN}\)"
+
+# html2text escapes every one of these characters in a URL. markdownify escapes none, so a URL that also holds an
+# unescaped one keeps its backslashes
+_ESCAPED_CHARACTER = re.compile(r"\\([\\\[\]()])")
+_ESCAPED_URL = re.compile(r"(?:[^\\\[\]()]|\\[\\\[\]()])*")
+
+
+def _unescape_url(url: str) -> str:
+    return _ESCAPED_CHARACTER.sub(r"\1", url) if _ESCAPED_URL.fullmatch(url) else url
 
 
 def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
     alt_text, url = match.groups()
+    url = _unescape_url(url)
     # Skip empty URLs
     if not url.strip():
         return f"![{alt_text}]()"
@@ -49,6 +64,7 @@ def _mask_image(match: re.Match[str], images: dict[str, str]) -> str:
 
 def _mask_link(match: re.Match[str], links: dict[str, str]) -> str:
     text, url = match.groups()
+    url = _unescape_url(url)
     # Skip if the URL is already a placeholder reference
     if url.startswith("img"):
         return match.group(0)
@@ -122,7 +138,12 @@ def unmask_pydantic(document: MaskedDocument, data: TBaseModel) -> TBaseModel:
     Unmask the links and images from the document using pydantic.
     """
     # Step 1: first try to unmask the JSON string
-    json_document = document.with_content(data.model_dump_json(by_alias=True))
+    # The URLs go inside JSON strings there, so their quotes and backslashes have to be escaped
+    json_document = MaskedDocument(
+        content=data.model_dump_json(by_alias=True),
+        links={name: json.dumps(url)[1:-1] for name, url in document.links.items()},
+        images={name: json.dumps(url)[1:-1] for name, url in document.images.items()},
+    )
     try:
         unmasked = unmask_markdown(json_document)
         data = data.__class__.model_validate_json(unmasked)
