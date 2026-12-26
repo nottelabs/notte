@@ -196,6 +196,8 @@ _UTF8_LEADS = ((1, 0x00, 0x7F), (2, 0xC2, 0xDF), (3, 0xE0, 0xEF), (4, 0xF0, 0xF4
 
 
 _Item = TypeVar("_Item")
+# a position in a text, as `DecodedView` maps them: 4 bytes (a page's text is far shorter than 2**31 characters)
+_POSITION = "i"
 
 
 class DecodedView(NamedTuple):
@@ -213,7 +215,7 @@ class DecodedView(NamedTuple):
 
 
 def _identity_view(text: str) -> DecodedView:
-    return DecodedView(text, array("q", range(len(text))), array("q", range(1, len(text) + 1)))
+    return DecodedView(text, array(_POSITION, range(len(text))), array(_POSITION, range(1, len(text) + 1)))
 
 
 # what one match of an escape or of markup stands for: pieces of text, each with the part of the match (from its start)
@@ -225,7 +227,7 @@ def _rewrite(view: DecodedView, pattern: re.Pattern[str], decode: Callable[[re.M
     """`view` with each match of `pattern` replaced by what `decode` returns for it, every character of a piece mapped
     to the whole of what that part of the match was decoded from."""
     parts: list[str] = []
-    starts, ends = array("q"), array("q")
+    starts, ends = array(_POSITION), array(_POSITION)
     last = 0
     for match in pattern.finditer(view.text):
         pieces = decode(match)
@@ -325,56 +327,67 @@ def _strip_markup(view: DecodedView) -> DecodedView:
     return _rewrite(view, _MARKUP, lambda match: None if match["escape"] is not None else [])
 
 
-def _layers(view: DecodedView, form: bool) -> list[DecodedView]:
+def _layers(view: DecodedView, form: bool) -> Iterator[DecodedView]:
     """`view` with one more layer of escapes taken off each time, up to `MAX_DECODE_LAYERS` (`%2540` is `%40`, then
     `@`), as long as a pass still changes it: every layer, since a secret can itself hold what looks like an escape
-    (`p%40ss` shown as `p%2540ss` in a link)."""
+    (`p%40ss` shown as `p%2540ss` in a link). Built one at a time, so only the last one is kept."""
     pattern = _FORM_ESCAPES if form else _ESCAPES
-    layers: list[DecodedView] = []
     for _layer in range(MAX_DECODE_LAYERS):
         if not _MAY_BE_ESCAPED.intersection(view.text) and not (form and "+" in view.text):
-            break
+            return
         decoded = _rewrite(view, pattern, _decode_escape)
         if decoded is view:
-            break
+            return
         view = decoded
-        layers.append(view)
-    return layers
+        yield view
 
 
 def fully_decoded(text: str) -> DecodedView | None:
     """`text` with every layer of escapes taken off (`decoded_views`, without form encoding or markup), or None when
     it holds none."""
-    layers = _layers(_identity_view(text), form=False) if _MAY_BE_ESCAPED.intersection(text) else []
-    return layers[-1] if layers else None
+    last = None
+    if _MAY_BE_ESCAPED.intersection(text):
+        for last in _layers(_identity_view(text), form=False):
+            pass
+    return last
 
 
-def decoded_views(text: str, *, markup: bool = False) -> list[DecodedView]:
+def decoded_views(text: str, *, markup: bool = False) -> Iterator[DecodedView]:
     """The ways a page, a browser or a converter can have written a secret into `text` other than as it is: with every
     layer of URL percent escapes, HTML character references and JSON or JavaScript string escapes taken off, in any
     order and letter case (`real_user%2540example.com`, `real_user&#x40;example.com`, `real_user\\u0040example.com`),
     once also with `+` read as a space (form encoding); with `markup`, `text` being markdown, also with the syntax
     that renders as nothing taken out first (`**4****1****1**`, `[4](/a)[1](/b)`). Only views that differ from `text`
-    and from each other, each mapping its characters back to `text` (`DecodedView.original`)."""
+    and from each other, each mapping its characters back to `text` (`DecodedView.original`). They are built one at a
+    time, as they are read: a page's text holds at most a few of them in memory at once, whatever its layers."""
     escaped = bool(_MAY_BE_ESCAPED.intersection(text))
     if not escaped and "+" not in text and not (markup and _MARKUP.search(text)):
-        return []
-    bases = [_identity_view(text)]
+        return
+    identity = _identity_view(text)
+    bases = [identity]
     if markup:
-        stripped = _strip_markup(bases[0])
-        if stripped is not bases[0]:
+        stripped = _strip_markup(identity)
+        if stripped is not identity:
             bases.append(stripped)
-    views: dict[str, DecodedView] = {}
+    # the views already read, by their text's hash and length: their texts and maps are not kept
+    seen = {(hash(text), len(text))}
+
+    def unseen(views: Iterable[DecodedView]) -> Iterator[DecodedView]:
+        for view in views:
+            key = (hash(view.text), len(view.text))
+            if key not in seen:
+                seen.add(key)
+                yield view
+
     for base in bases:
-        _ = views.setdefault(base.text, base)
-        layers = _layers(base, form=False)
+        yield from unseen([base])
+        plus = "+" in base.text
+        for view in unseen(_layers(base, form=False)):
+            plus = plus or "+" in view.text
+            yield view
         # form encoding when a `+` shows in any layer (`%2B` is a `+`, which a form decodes as a space)
-        if any("+" in view.text for view in (base, *layers)):
-            layers += _layers(base, form=True)
-        for view in layers:
-            _ = views.setdefault(view.text, view)
-    _ = views.pop(text, None)
-    return list(views.values())
+        if plus:
+            yield from unseen(_layers(base, form=True))
 
 
 def decoded_spans(
@@ -383,11 +396,10 @@ def decoded_spans(
     """The spans `find` returns (`(start, end, item)`) on each of `decoded_views(text)`, as ranges of `text`: a span
     covers all the escapes and markup its characters were decoded from."""
     spans: list[tuple[int, int, _Item]] = []
-    views = decoded_views(text, markup=markup)
-    if not views:
-        return spans
-    widen = _markup_widener(text) if markup else None
-    for view in views:
+    widen: Callable[[int, int], tuple[int, int]] | None = None
+    for view in decoded_views(text, markup=markup):
+        if markup and widen is None:
+            widen = _markup_widener(text)
         for start, end, item in find(view.text):
             if end > start:
                 original = view.original(start, end)

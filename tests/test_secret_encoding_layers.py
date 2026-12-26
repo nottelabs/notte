@@ -254,7 +254,7 @@ def test_decoded_views_map_each_character_back() -> None:
     assert views["a@b4c**d**"].original(1, 2) == (1, 6)  # `@` from `%2540`
     assert views["a@b4c**d**"].original(3, 4) == (7, 13)  # `4` from `&#x34;`
     assert markup["a@b4cd"].original(4, 6) == (13, 17)
-    assert decoded_views("plain text, no escapes") == []
+    assert list(decoded_views("plain text, no escapes")) == []
 
 
 @pytest.mark.timing
@@ -319,3 +319,21 @@ def test_observe_masks_a_secret_split_over_lines_behind_escapes() -> None:
     _mask_text_lines(lines, [0, 1], {"12345678": "[redacted]"})
 
     assert lines == ["_[:][redacted]", "_[:][redacted]"]
+
+
+def test_decoding_a_large_page_keeps_few_views_in_memory() -> None:
+    import tracemalloc
+
+    # a deep chain of escapes, a `+` and markup near the start of a long page: every layer and view is page-sized
+    document = "%25252525252525252540 + **a** " + "x" * 1_000_000 + " real_user%2540example.com"
+
+    tracemalloc.start()
+    try:
+        masked = mask_document(document, SECRETS)
+        _current, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert masked.endswith(" user@example.org")
+    # a few views at a time (4-byte position maps), not every layer's at once
+    assert peak < 120 * len(document)
