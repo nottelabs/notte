@@ -342,13 +342,12 @@ def _layers(view: DecodedView, form: bool) -> Iterator[DecodedView]:
         yield view
 
 
-def decoded_layers(text: str, *, form: bool = False) -> list[DecodedView]:
+def decoded_layers(text: str, *, form: bool = False) -> Iterator[DecodedView]:
     """`text` with one more layer of escapes taken off each time (`decoded_views`, without markup; with `form`, `+`
-    read as a space too): empty when it holds none. For a short text (a line of the page) matched together with
-    others."""
-    if not _MAY_BE_ESCAPED.intersection(text) and not (form and "+" in text):
-        return []
-    return list(_layers(_identity_view(text), form=form))
+    read as a space too), built one at a time: none when it holds no escape. For a line of the page matched together
+    with others, layer by layer."""
+    if _MAY_BE_ESCAPED.intersection(text) or (form and "+" in text):
+        yield from _layers(_identity_view(text), form=form)
 
 
 def decoded_views(text: str, *, markup: bool = False) -> Iterator[DecodedView]:

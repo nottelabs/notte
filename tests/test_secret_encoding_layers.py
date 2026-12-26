@@ -373,3 +373,23 @@ def test_a_split_secret_is_matched_with_form_encoding_over_its_lines() -> None:
     _mask_text_lines(lines, [0, 1], {"12345678": "[redacted]"})  # pragma: allowlist secret
 
     assert lines == ["_[:][redacted]", "_[:][redacted]"]
+
+
+def test_observe_lines_keep_one_decoded_view_each_in_memory() -> None:
+    import tracemalloc
+
+    from notte_browser.action_space import _mask_text_lines  # pyright: ignore[reportPrivateUsage]
+
+    # two long lines with a deep chain of escapes and a `+`: every layer of each is line-sized
+    line = "%25252525252525252540 + " + "x" * 500_000
+    lines = [f"_[:]{line}", f"_[:]{line}"]
+
+    tracemalloc.start()
+    try:
+        _mask_text_lines(lines, [0, 1], SECRETS)
+        _current, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # the current layer of each line (4-byte position maps), not every layer of every line at once
+    assert peak < 120 * 2 * len(line)
