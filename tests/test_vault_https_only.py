@@ -63,6 +63,7 @@ def test_login_credentials_refused_on_http_public_host(placeholder: str, url: st
     error = exc_info.value
     for message in (error.dev_message, error.agent_message, error.user_message):
         assert "isn't https" in message
+        assert "IP address" not in message
         assert SECRET_PASSWORD not in message
         assert "/login" not in message
 

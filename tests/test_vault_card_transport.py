@@ -266,6 +266,10 @@ def test_login_in_cross_origin_http_frame_still_reports_cross_origin() -> None:
         ("http://127.1/", (), "127.1"),
         ("http://127.0.0.1.nip.io/", (), "127.0.0.1.nip.io"),
         ("http://localhost.evil.test/", (), "localhost.evil.test"),
+        ("http://localhost../", (), "localhost.."),
+        ("http://app.localhost../", (), "app.localhost.."),
+        ("http://127.0.0.1../", (), "127.0.0.1.."),
+        ("http://127.0.0.1./", (), "allowed"),
     ],
 )
 def test_transport_variants(page_url: str, frames: tuple[str, ...], refused_host: str | None) -> None:

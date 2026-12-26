@@ -399,7 +399,7 @@ class InsecurePageCredentialError(CredentialReplacementError):
         dev_message = (
             f"Refused to fill vault credential {cred_key!r} into {where}: it {problem}, so the "
             "credentials weren't filled. Vault credentials and cards are only filled into https pages and frames "
-            "(or http ones served from localhost, a loopback address or an IP address)."
+            "(or http ones served from localhost or a loopback address)."
         )
         agent_message = (
             f"Blocked filling credential {cred_key!r}: {where} {problem}, so the vault "

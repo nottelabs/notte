@@ -116,7 +116,7 @@ def _is_loopback_host(host: str) -> bool:
     Any other literal IP, private ones included, is reached over a network other devices share, and other spellings
     of an address (`127.1`, `0x7f.0.0.1`, NAT64, 6to4) are not read as one, so they are not loopback here.
     """
-    host = host.lower().rstrip(".")
+    host = host.lower().removesuffix(".")  # one: `localhost..` has an empty label, no host of its own
     if host == "localhost" or host.endswith(".localhost"):
         return True
     try:
