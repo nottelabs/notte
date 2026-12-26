@@ -1223,8 +1223,13 @@ export class Session {
    * its response: the browser blocks the response and the call fails with
    * `TypeError: Failed to fetch`, although a request that needs no preflight
    * may already have reached the server and taken effect. Call such public
-   * APIs with `credentials: 'omit'`. Redirects are
-   * followed and the final URL is on `response.url`. A non-2xx status is
+   * APIs with `credentials: 'omit'`. Because the request carries the page's
+   * cookies, headers and body, it never goes over plaintext HTTP by default:
+   * an `http:` URL is refused and redirects are not followed (a redirected
+   * request could be downgraded to `http:` before it can be checked), so a
+   * redirect throws; fetch the final URL directly. `allowInsecure: true`
+   * allows `http:` URLs and follows redirects, with the final URL on
+   * `response.url`. A non-2xx status is
    * returned, not thrown; `response.raiseForStatus()` throws `PageFetchHTTPError`.
    *
    * `json` is serialised as the body with an `application/json` content type,
