@@ -714,7 +714,7 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         const autocomplete = attr(el, 'autocomplete');
         if (autocomplete && autocomplete !== 'off' && autocomplete === attr(ref, 'autocomplete')) return true;
         const hints = ['id', 'name', 'autocomplete', 'aria-label', 'placeholder'].map((name) => attr(el, name)).join(' ');
-        return /(^|[^a-z])(cc|pan)([^a-z]|$)|card/.test(hints);
+        return /(^|[^a-z])(cc|ccnum|ccnumber|pan)([^a-z]|$)|card/.test(hints);
     }}
     if (!state || !state.doc || !state.doc.defaultView) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: true, wrote: false, ambiguous: false }};

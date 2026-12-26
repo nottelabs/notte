@@ -346,3 +346,33 @@ async def test_fallback_fill_card_rejected_key_leaves_a_prefilled_box_intact() -
         assert result.success is False
         assert await session.window.page.locator("#b1").input_value() == "9999"
     assert leaks == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["ccnumber", "ccnum", "cardno"])
+async def test_fallback_fill_card_follows_boxes_named_as_card_fields(name: str) -> None:
+    """Boxes with no shared autocomplete are followed when their names mark them as card fields."""
+    boxes = "".join(
+        f'<input id="b{i}" name="{name}-{i}" autocomplete="off" maxlength="4" inputmode="numeric" '
+        + (f"oninput=\"if (this.value.length === 4) document.getElementById('b{i + 1}').focus()\" " if i < 3 else "")
+        + "/>"
+        for i in range(4)
+    )
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        _SHOP: _shop_page(_WIDGET, body=f"<form>{boxes}</form>"),
+        _WIDGET: _IDLE_WIDGET,
+    }
+    digits_only = _digits(SECRET_CARD["card_number"])
+    vault = _make_vault(_SHOP)
+    vault._card = {**SECRET_CARD, "card_number": digits_only}  # pyright: ignore[reportPrivateUsage]
+    leaks: list[str] = []
+    async with NotteSession(headless=True, vault=vault) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(_SHOP, wait_until="load")
+        result = await session.aexecute(
+            FallbackFillAction(id="", value=CARD_NUMBER, selector=_page_selector("#b0")), raise_on_failure=True
+        )
+        assert result.success
+        page = session.window.page
+        assert "".join([await page.locator(f"#b{i}").input_value() for i in range(4)]) == digits_only
+    assert leaks == []
