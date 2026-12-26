@@ -156,11 +156,14 @@ def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
 class _Patterns:
     """The patterns of a set of replacements (`ActPrivacy._compiled`)."""
 
-    # the replacements and vault secrets they were built from
+    # the replacements, vault secrets and caller values they were built from
     source: tuple[tuple[str, str], ...]
     secrets: tuple[tuple[str, str], ...]
-    # the vault secrets, also as the page reformatted them (`SecretMatcher.replace_shown`)
+    variables: tuple[tuple[str, str], ...]
+    # the vault secrets and the caller values, also as the page reformatted them (`SecretMatcher.replace_shown`), and
+    # each one's placeholder (a vault secret's when a caller value is one too)
     matcher: SecretMatcher
+    protected: dict[str, str]
     # every protected literal, and the `{{name}}` placeholders, in one pattern
     literals: re.Pattern[str]
     # a protected value with other whitespace than single spaces (line breaks, repeated spaces, tabs, at its ends) as
@@ -177,12 +180,24 @@ class ActPrivacy:
     replacements: dict[str, str] = field(default_factory=dict, repr=False)
     # the values the vault typed, by placeholder (`remember_secrets`): also matched over fields side by side
     secrets: dict[str, str] = field(default_factory=dict, repr=False)
+    # the caller's variable values, by placeholder (`remember`): kept from the models as the vault secrets are, also
+    # as the page reformats them in the text it shows (`protected`)
+    variables: dict[str, str] = field(default_factory=dict, repr=False)
     # masking runs on every element and line of the page: its patterns are built once per set of replacements
     _patterns: _Patterns | None = field(default=None, init=False, repr=False, compare=False)
 
     def remember(self, variables: Mapping[str, str]) -> None:
         for name, value in variables.items():
             self._protect(value, "{{" + name + "}}")
+            if value:
+                self.variables[value] = "{{" + name + "}}"
+
+    @property
+    def protected(self) -> dict[str, str]:
+        """Every value kept from the models, by placeholder: the caller's variables and the vault secrets (whose
+        placeholder wins for a value that is both). The text the page shows on its own masks them with one matcher,
+        also as the page reformats them (an uppercased code, a number in groups, full-width digits): `shown`."""
+        return {**self.variables, **self.secrets}
 
     def remember_secrets(self, replacements: Mapping[str, str]) -> None:
         """Credential values the vault already typed (read back by the live state), by vault placeholder."""
@@ -256,9 +271,10 @@ class ActPrivacy:
 
     def shown(self, value: str, *, description: bool = False, masked: bool = False) -> str:
         """`text` for text the page shows on its own (its description, title, URL, a dialog's message), not a value
-        act typed: a vault secret is also masked there as the page reformatted it (a card number in groups,
-        full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals `text` masks are only the
-        exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on (`readback`).
+        act typed: a vault secret or a caller value is also masked there as the page reformatted it (a card number in
+        groups, an uppercased code, full-width digits), as a whole word (`SecretMatcher.replace_shown`). The literals
+        `text` masks are only the exact, HTML-escaped and URL-quoted spellings, which a typed value is compared on
+        (`readback`).
 
         With `description`, `value` is a whole rendered page description: its action ids (`I1[:]`) are kept, what says
         what an element is (`_structure`) is never matched reformatted, and a value spread over several of its lines
@@ -359,20 +375,27 @@ class ActPrivacy:
     def _vault_spans(
         self, value: str, structure: list[tuple[int, int]], ids: list[tuple[int, int]], placeholders: bool
     ) -> list[tuple[int, int, str]]:
-        """The vault secrets `shown` matches in `value` as the page reformatted them, with their placeholders."""
-        # the vault placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`)
-        # a vault secret could match too, which would name another credential. Raw text (a title, a dialog message)
-        # holds none, so a secret there is matched in full
+        """The vault secrets and caller values `shown` matches in `value` as the page reformatted them, with their
+        placeholders."""
+        compiled = self._compiled()
+        # the placeholders the browser already wrote in a description it rendered: realistic values (`John Doe`) a
+        # protected value could match too, which would name another one. Raw text (a title, a dialog message) holds
+        # none, so a value there is matched in full
         written = (
-            [(m.start(), m.end()) for p in set(self.secrets.values()) if p for m in re.finditer(re.escape(p), value)]
+            [
+                (m.start(), m.end())
+                for p in set(compiled.protected.values())
+                if p
+                for m in re.finditer(re.escape(p), value)
+            ]
             if placeholders
             else []
         )
         # a match reaching into the structure or an action id is no candidate, so it can neither be replaced nor hide a
         # shorter match next to it
         return [
-            (start, end, self.secrets[secret])
-            for start, end, secret in self._compiled().matcher.shown_spans(value, outside=[*structure, *ids, *written])
+            (start, end, compiled.protected[secret])
+            for start, end, secret in compiled.matcher.shown_spans(value, outside=[*structure, *ids, *written])
         ]
 
     def _attribute_values(self, value: str, mask: Callable[[str], str], *, description: bool = False) -> str:
@@ -450,14 +473,21 @@ class ActPrivacy:
     def _compiled(self) -> _Patterns:
         source = tuple(self.replacements.items())
         secrets = tuple(self.secrets.items())
-        if self._patterns is None or self._patterns.source != source or self._patterns.secrets != secrets:
-            matcher = SecretMatcher(self.secrets)
+        variables = tuple(self.variables.items())
+        if self._patterns is None or (self._patterns.source, self._patterns.secrets, self._patterns.variables) != (
+            source,
+            secrets,
+            variables,
+        ):
+            protected = self.protected
+            matcher = SecretMatcher(protected)
             # a caller value as the browser shows it, the vault secrets in it already masked (`_mask_shown`)
+            vault = SecretMatcher(self.secrets)
             vault_placeholders = set(self.secrets.values())
             lookup = dict(self.replacements)
             for literal, placeholder in self.replacements.items():
                 if placeholder not in vault_placeholders:
-                    _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
+                    _ = lookup.setdefault(vault.replace_shown(literal, self.secrets), placeholder)
             literals = sorted(lookup, key=len, reverse=True)
             pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
             multiline: list[tuple[re.Pattern[str], str]] = []
@@ -469,7 +499,9 @@ class ActPrivacy:
                 if not parts:
                     continue
                 multiline.append((re.compile(_LINE_BREAK.join(parts)), lookup[literal]))
-            self._patterns = _Patterns(source, secrets, matcher, re.compile(pattern), tuple(multiline), lookup)
+            self._patterns = _Patterns(
+                source, secrets, variables, matcher, protected, re.compile(pattern), tuple(multiline), lookup
+            )
         return self._patterns
 
     def _multiline(self, value: str) -> str:

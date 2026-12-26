@@ -1986,3 +1986,44 @@ def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
     space = build_act_space(page, display_text=privacy.text, shown_states=shown)
     values = [element.get("value") for element in space.elements]
     assert values == ["[MfaPlaceholder]"] * 6 + ["12", "34"]
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "ACT7X9K2M",
+        "Act7x9k2m",
+        "act7-x9k2-m",
+        "act7.x9k2.m",
+        "act7 / x9k2 / m",
+        "ａｃｔ７ｘ９ｋ２ｍ",
+        "act7\u200bx9\u00adk2m",
+    ],
+)
+def test_a_caller_value_the_page_reformats_is_masked_as_a_vault_secret_is(shown: str) -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"code": "act7x9k2m"})
+    # the text the page shows on its own: a description, its title, a dialog's message
+    assert privacy.shown(f"I1[:]<p>Your code: {shown}</p>", description=True) == "I1[:]<p>Your code: {{code}}</p>"
+    assert privacy.shown(f"Code {shown} saved") == "Code {{code}} saved"
+    assert privacy.shown_masked(f"Code {shown}") == "Code {{code}}"
+
+
+def test_caller_value_matching_keeps_the_rules_vault_secrets_follow() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"pin": "1234", "code": "act7x9k2m", "both": "4111111111111111"})
+    privacy.remember_secrets({"4111111111111111": "[CardNumber]"})
+    # a short value matches only exactly (a page's own `12-34` stays), and a reformatted one only as a whole word
+    assert privacy.shown("Room 12-34, 1234") == "Room 12-34, {{pin}}"
+    assert privacy.shown("xACT7X9K2Mx") == "xACT7X9K2Mx"
+    # a value that is a vault secret too is named by its vault placeholder
+    assert privacy.shown("Card 4111 1111 1111 1111") == "Card [CardNumber]"
+    # the placeholders already written in a description are not read as a value again
+    assert privacy.shown("I1[:]<p>{{code}}</p>", description=True) == "I1[:]<p>{{code}}</p>"
+    # a value the caller changed keeps its old value protected too
+    privacy.remember({"code": "zz9yy8xx7"})
+    assert privacy.shown("ACT7X9K2M ZZ9YY8XX7") == "{{code}} {{code}}"

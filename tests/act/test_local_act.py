@@ -364,6 +364,50 @@ async def test_variables_stay_masked_in_later_model_requests(session: NotteSessi
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("private", "shown"),
+    [
+        # the page changes the letter case (`text-transform`, an uppercased code)
+        ("act7x9k2m", "ACT7X9K2M"),
+        # groups the digits with separators
+        ("081234567890", "0812-3456-7890"),
+        ("4111111111111111", "4111 1111 1111 1111"),
+        # writes them full width, or puts invisible characters between them
+        ("081234567890", "０８１２３４５６７８９０"),
+        ("act7x9k2m", "act7\u200bx9k2m"),
+    ],
+)
+async def test_variables_the_page_reformats_stay_masked_in_later_model_requests(
+    session: NotteSession, private: str, shown: str
+) -> None:
+    ids = await _ids(session)
+    decider = FakeDecider(
+        choices=[
+            {"operation": "TYPE_TEXT", "type_text_target": ids["name"]},
+            {"operation": "DONE"},
+            {"operation": "DONE"},
+            {"answer": "YES"},
+            {"answer": "a"},
+        ],
+        texts=["{{private}}"],
+    )
+    _ = await session.aact("Type {{private}}", variables={"private": private}, decider=decider)
+    assert await session.window.page.input_value("#name") == private
+    # the page echoes the value as it formats it: in its text and its title, as a vault secret can be
+    await session.window.page.eval_on_selector("#out", "(el, text) => el.textContent = `Saved: ${text}`", shown)
+    await session.window.page.evaluate("text => document.title = `Code ${text}`", shown)
+    _ = await session.aact("Read the confirmation", decider=decider, raise_on_failure=False)
+    _ = await session.aact("Read it again", variables={"private": private}, decider=decider, raise_on_failure=False)
+    _ = await session.acheck("Is the code saved?", decider=decider)
+    _ = await session.achoose("Pick", {"a": "one", "b": "two"}, decider=decider)
+    for state in decider.states[1:]:
+        assert shown not in state.model_dump_json(), state.page.text
+        assert "Saved: {{private}}" in state.page.text
+    for payload in [*decider.states, *decider.contexts]:
+        assert private not in payload.model_dump_json()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("labels", ["html", "accessible"])
 @pytest.mark.parametrize("prefix", ["", "https://example.test/?token="])
 async def test_cut_private_attributes_stay_masked_in_all_model_requests(
