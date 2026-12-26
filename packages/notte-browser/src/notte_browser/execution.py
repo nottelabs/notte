@@ -702,8 +702,8 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     {_FIND_VERIFIED_ELEMENT_JS}
     // A box of the same split control as the checked one: an input of the same type in the same form (or the same
     // parent outside a form), each box limited by `maxlength`, the checked box too short for the whole value, and the
-    // box marked as part of the same control: the same autocomplete token, a card hint in its own attributes, or the
-    // same parent and `maxlength` as the checked box. Another short field of the form (a postcode) is not followed.
+    // box marked as part of the same control: the same autocomplete token or a card hint in its own attributes. Any
+    // other field (a postcode, a PIN next to the boxes) is not followed: the fill stops with an error instead.
     function isSplitSibling(ref, el, total) {{
         if (!ref || !el || ref.localName !== 'input' || el.localName !== 'input') return false;
         if (String(ref.type || 'text').toLowerCase() !== String(el.type || 'text').toLowerCase()) return false;
@@ -714,8 +714,7 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         const autocomplete = attr(el, 'autocomplete');
         if (autocomplete && autocomplete !== 'off' && autocomplete === attr(ref, 'autocomplete')) return true;
         const hints = ['id', 'name', 'autocomplete', 'aria-label', 'placeholder'].map((name) => attr(el, name)).join(' ');
-        if (/(^|[^a-z])(cc|card|cardnumber|ccnumber|pan)([^a-z]|$)|card/.test(hints)) return true;
-        return ref.parentElement === el.parentElement && ref.maxLength === el.maxLength;
+        return /(^|[^a-z])(cc|pan)([^a-z]|$)|card/.test(hints);
     }}
     if (!state || !state.doc || !state.doc.defaultView) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: true, wrote: false, ambiguous: false }};

@@ -304,8 +304,12 @@ async def test_fallback_fill_card_replaces_a_prefilled_box(prefilled: str) -> No
         """<form><div><input id="cc-number" name="cardnumber-0" autocomplete="cc-number" maxlength="4"
                   oninput="if (this.value.length === 4) document.getElementById('notes').focus()" /></div>
            <div><input id="notes" name="postcode" autocomplete="postal-code" maxlength="5" /></div></form>""",
+        # a split box whose page moves the focus to an unrelated field with the same parent and maxlength (a PIN)
+        """<form><input id="cc-number" name="cardnumber-0" autocomplete="cc-number" maxlength="4"
+                  oninput="if (this.value.length === 4) document.getElementById('notes').focus()" />
+           <input id="notes" name="pin" maxlength="4" /></form>""",
     ],
-    ids=["whole-field", "split-box", "split-box-to-postcode"],
+    ids=["whole-field", "split-box", "split-box-to-postcode", "split-box-to-pin"],
 )
 async def test_fallback_fill_card_does_not_follow_the_focus_to_an_unrelated_field(body: str) -> None:
     pages: dict[str, tuple[str, dict[str, str]] | str] = {_SHOP: _shop_page(_WIDGET, body=body), _WIDGET: _IDLE_WIDGET}
