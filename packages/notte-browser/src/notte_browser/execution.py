@@ -41,6 +41,7 @@ from notte_core.actions import (
 )
 from notte_core.config import config
 from notte_core.credentials import PASSWORD as _PASSWORD_PLACEHOLDER
+from notte_core.credentials.base import CARD_FIELDS, CredentialField
 from notte_core.credentials.types import ValueWithPlaceholder, get_str_value
 from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.errors import (
@@ -2636,13 +2637,19 @@ async def _interact_located(
             exact_password = (
                 isinstance(value, ValueWithPlaceholder) and value.placeholder_value == _PASSWORD_PLACEHOLDER
             )
+            # A card number split over several boxes moves the focus to the next box of the checked document as
+            # each fills (as a one-time code does): the characters follow it there, never into another frame.
+            card_value = (
+                isinstance(value, ValueWithPlaceholder)
+                and CredentialField.from_placeholder(value.placeholder_value) in CARD_FIELDS
+            )
             await _type_verified_field_chars(
                 window,
                 verified_field,
                 get_str_value(value),
                 clear=action.clear_before_fill,
                 delay_ms=100,
-                allow_same_document_input=False,
+                allow_same_document_input=card_value,
                 exact=exact_password,
                 settle=True,
             )

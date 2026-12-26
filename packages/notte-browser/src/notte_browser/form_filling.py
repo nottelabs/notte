@@ -495,8 +495,8 @@ class FormFiller:
 
         Args:
             data: Dictionary containing form data with keys matching FIELD_SELECTORS
-            field_verifiers: Optional per-field origin verifiers returning a verified `ElementHandle` for
-                vault login credentials
+            field_verifiers: Optional per-field verifiers returning the verified `ElementHandle` a vault value
+                (login or card) is written into
             verified_input_writer: Optional document-bound input writer used with `field_verifiers`
             protected_fields: Optional field keys holding vault secrets that must not be merged or logged
 
@@ -532,7 +532,7 @@ class FormFiller:
 
             try:
                 verifier = field_verifiers.get(field_type) if field_verifiers is not None else None
-                # a card value's verifier only checks its page and returns no handle: typed like any other field
+                # a vault value (login or card) is written into the element its verifier checked, never typed
                 verified_handle = await verifier(field) if verifier is not None else None
                 if verified_handle is not None:
                     try:

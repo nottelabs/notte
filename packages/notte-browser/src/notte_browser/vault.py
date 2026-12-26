@@ -289,9 +289,10 @@ def verify_form_fill_origin(action: FormFillAction, current_page_url: str) -> No
             _verify_top_level_origin(cred_class.alias, value.source_url, current_page_url)
 
 
-# A pre-fill check of the located element. It returns the verified `ElementHandle` a login credential is written
-# into, or None once it has checked a card value's transport: the card is then typed through the ordinary fill path.
-CredentialLocatorVerifier: TypeAlias = Callable[[Locator], Awaitable[ElementHandle | None]]
+# A pre-fill check of the located element. It returns the verified `ElementHandle` the vault value (login or card) is
+# then written into, inside that element's own document: a vault value is never sent as page keyboard input, which
+# goes to whatever has the focus (a third-party frame or a page script can take it between two keys).
+CredentialLocatorVerifier: TypeAlias = Callable[[Locator], Awaitable[ElementHandle]]
 
 
 def _make_single_credential_verifier(
@@ -321,20 +322,23 @@ def _make_single_credential_verifier(
     return verify
 
 
-def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitable[None]]:
-    """Check, right before typing, that a card value goes into an https (or local http) page and frame chain.
+def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitable[ElementHandle]]:
+    """Check, right before writing, that a card value goes into an https (or local http) page and frame chain.
 
     Card details are vault-global and may go into cross-origin payment iframes, so only the transport is checked:
-    the page can have navigated to an `http://` document since the card was resolved.
+    the page can have navigated to an `http://` document since the card was resolved. The checked element is
+    returned, and the card is written into it as a login value is: never typed to whatever has the focus.
     """
 
-    async def verify(locator: Locator) -> None:
+    async def verify(locator: Locator) -> ElementHandle:
         element = await locator.element_handle()
         try:
             validate_credential_transport(cred_key, locator.page.url, await element_frame_origins(element))
-        finally:
+        except BaseException:
             with suppress(Error):
                 await element.dispose()
+            raise
+        return element
 
     return verify
 
@@ -347,8 +351,8 @@ def make_form_fill_field_verifiers(
     """Return per-field pre-fill verifiers for every vault value in a `FormFillAction`.
 
     Each verifier checks the target element right before writing so navigation during multi-field form filling
-    cannot route a credential to another document: a login credential is bound to its verified `ElementHandle`, a
-    card value (`CARD_FIELDS`, any origin) only has its page's transport checked.
+    cannot route a credential to another document. Every vault value is bound to its verified `ElementHandle`: a
+    login credential after its origin checks, a card value (`CARD_FIELDS`, any origin) after its transport check.
     """
     verifiers: dict[str, CredentialLocatorVerifier] = {}
     for field_name, value in action.value.items():
@@ -377,7 +381,7 @@ def make_credential_locator_verifier(
     the top-level page against the URL the credential was originally resolved for (`ValueWithPlaceholder.source_url`),
     and checks the element's full iframe ancestor chain against the same-origin / same-site HTTPS / allowlist policy.
     Credit card fields (`CARD_FIELDS`) may go into any origin; for them it only checks that the page and every frame
-    of the chain are https (or local http), and returns no handle.
+    of the chain are https (or local http). Both return the verified handle the value is then written into.
     """
     if not isinstance(action, _ELEMENT_FILL_ACTIONS) or not isinstance(action.value, ValueWithPlaceholder):
         return None
