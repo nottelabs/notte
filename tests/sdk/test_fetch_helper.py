@@ -54,21 +54,17 @@ def test_script_defaults_to_a_credentialed_get_with_no_body() -> None:
     assert script.startswith("(async () => {")
     assert '"method": "GET"' in script
     assert '"credentials": "include"' in script
-    assert 'new URL("/api", document.baseURI)' in script
+    assert 'new URL("/api", baseURI)' in script
     assert '"body"' not in script
     assert "AbortController" not in script
 
 
 def test_script_appends_params_to_the_query_string() -> None:
-    assert 'new URL("/api?page=2&q=a+b", document.baseURI)' in build_fetch_script(
-        "/api", params={"page": 2, "q": "a b"}
-    )
-    assert 'new URL("/api?x=1&page=2", document.baseURI)' in build_fetch_script("/api?x=1", params={"page": 2})
+    assert 'new URL("/api?page=2&q=a+b", baseURI)' in build_fetch_script("/api", params={"page": 2, "q": "a b"})
+    assert 'new URL("/api?x=1&page=2", baseURI)' in build_fetch_script("/api?x=1", params={"page": 2})
     # before the fragment, which the browser strips before sending
-    assert 'new URL("/items?page=2#results", document.baseURI)' in build_fetch_script(
-        "/items#results", params={"page": 2}
-    )
-    assert 'new URL("https://a.test/p?x=1&page=2#f", document.baseURI)' in build_fetch_script(
+    assert 'new URL("/items?page=2#results", baseURI)' in build_fetch_script("/items#results", params={"page": 2})
+    assert 'new URL("https://a.test/p?x=1&page=2#f", baseURI)' in build_fetch_script(
         "https://a.test/p?x=1#f", params={"page": 2}
     )
 

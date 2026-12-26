@@ -54,6 +54,12 @@ async def plain() -> AsyncIterator[PlainServer]:
 
     app.router.add_get("/", page)
     app.router.add_get("/based", based)
+
+    async def clobbered(_request: web.Request) -> web.Response:
+        body = f'<html><head><base href="{SECURE_ORIGIN}/"></head><body><img name="baseURI"></body></html>'
+        return web.Response(text=body, content_type="text/html")
+
+    app.router.add_get("/clobbered", clobbered)
     app.router.add_route("*", "/land", land)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -161,6 +167,17 @@ async def test_allow_insecure_reaches_a_plain_http_target(session: NotteSession,
 async def test_a_relative_url_resolves_against_the_document_base(session: NotteSession, plain: PlainServer) -> None:
     # fetch() resolves against `<base href>`, not the page's own URL: the check must read the same URL
     _ = await session.aexecute(type="goto", url=f"{plain.origin}/based", wait_until="load")
+
+    response = await session.afetch("ok")
+
+    assert response.text == "ok"
+    assert plain.received == []
+
+
+@pytest.mark.asyncio
+async def test_a_named_element_does_not_shadow_the_document_base(session: NotteSession, plain: PlainServer) -> None:
+    # `<img name="baseURI">` shadows `document.baseURI`; the script must still read the real base
+    _ = await session.aexecute(type="goto", url=f"{plain.origin}/clobbered", wait_until="load")
 
     response = await session.afetch("ok")
 

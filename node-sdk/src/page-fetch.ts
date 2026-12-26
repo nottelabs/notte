@@ -169,8 +169,10 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
     `${abort}` +
     // resolve against the document's base URL, as fetch() does (a `<base href>`
     // changes it), then refuse plaintext: `credentials: 'include'` would send
-    // non-Secure cookies in clear
-    `const target = new URL(${JSON.stringify(requestUrl)}, document.baseURI);` +
+    // non-Secure cookies in clear. Read it through Node.prototype: on
+    // `document` itself, an element such as `<img name="baseURI">` shadows it
+    "const baseURI = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get.call(document);" +
+    `const target = new URL(${JSON.stringify(requestUrl)}, baseURI);` +
     `const allowInsecure = ${allowInsecure ? 'true' : 'false'};` +
     "if (target.protocol !== 'https:' && !allowInsecure) {" +
     "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext; pass allowInsecure: true to override');" +

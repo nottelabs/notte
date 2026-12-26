@@ -119,8 +119,10 @@ def build_fetch_script(
         f"{abort}"
         # resolve against the document's base URL, as fetch() does (a `<base href>` changes it), so a relative or
         # `//host` URL gets the scheme fetch() would use, and fetch the resolved URL so the check and the request
-        # read the same one
-        f"const target = new URL({json.dumps(request_url)}, document.baseURI);"
+        # read the same one. Read it through Node.prototype: on `document` itself, an element such as
+        # `<img name="baseURI">` shadows the property
+        "const baseURI = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get.call(document);"
+        f"const target = new URL({json.dumps(request_url)}, baseURI);"
         f"const allowInsecure = {'true' if allow_insecure else 'false'};"
         "if (target.protocol === 'http:' && !allowInsecure) {"
         "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext HTTP; pass allow_insecure=True to override');"
