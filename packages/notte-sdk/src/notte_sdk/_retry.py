@@ -22,6 +22,7 @@ What is retried:
 Nothing else is retried: 500, other 5xx codes, and 4xx always surface as is.
 """
 
+import math
 import random
 import socket
 import time
@@ -131,7 +132,7 @@ def parse_retry_after(header: str | None, now: float | None = None) -> float | N
     except ValueError:
         pass
     else:
-        return seconds if seconds >= 0 else None
+        return seconds if math.isfinite(seconds) and seconds >= 0 else None
     try:
         date = parsedate_to_datetime(value)
     except (TypeError, ValueError):
