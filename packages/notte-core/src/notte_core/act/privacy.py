@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
-from notte_core.element_state import ElementState, mask_states
+from notte_core.element_state import ElementState, cut_secret_start, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
@@ -146,6 +146,11 @@ def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[i
     return pieces
 
 
+def _inside(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    """`[start, end)` is a part of one of `ranges` other than all of it (a short secret inside a vault placeholder)."""
+    return any(s <= start and end <= e and (s, e) != (start, end) for s, e in ranges)
+
+
 def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
     """The length of the longest start of `literal` (from `minimum` characters) `value` ends with, 0 for none."""
     for length in range(min(len(literal), len(value)), min(minimum, len(literal)) - 1, -1):
@@ -182,9 +187,14 @@ class ActPrivacy:
     # masking runs on every element and line of the page: its patterns are built once per set of replacements
     _patterns: _Patterns | None = field(default=None, init=False, repr=False, compare=False)
     # the last states masked (`states`), with the secrets they were masked with
-    _states: tuple[Mapping[str, ElementState], tuple[tuple[str, str], ...], Mapping[str, ElementState]] | None = field(
-        default=None, init=False, repr=False, compare=False
-    )
+    _states: (
+        tuple[
+            Mapping[str, ElementState],
+            tuple[tuple[tuple[str, str], ...], tuple[tuple[str, str], ...]],
+            Mapping[str, ElementState],
+        ]
+        | None
+    ) = field(default=None, init=False, repr=False, compare=False)
 
     def remember(self, variables: Mapping[str, str]) -> None:
         for name, value in variables.items():
@@ -206,14 +216,82 @@ class ActPrivacy:
         from here, never from the page's own states."""
         if not self.secrets:
             return states
-        secrets = tuple(self.secrets.items())
+        key = (tuple(self.replacements.items()), tuple(self.secrets.items()))
         cached = self._states
-        if cached is not None and cached[0] is states and cached[1] == secrets:
+        if cached is not None and cached[0] is states and cached[1] == key:
             return cached[2]
-        masked = mask_states(states, self.secrets)
+        masked: dict[str, ElementState] = {}
+        for element_id, state in mask_split_secrets(states, self.secrets).items():
+            value = None if state.value is None else self._state_text(state.value, cut=state.value_truncated)
+            error = None if state.error is None else self._state_text(state.error, cut=state.error_truncated)
+            if (value, error) == (state.value, state.error):
+                masked[element_id] = state
+                continue
+            # the browser hashed the whole value: the digest could confirm a guess of a hidden or masked part
+            digest = None if state.value_truncated or value != state.value else state.value_digest
+            masked[element_id] = state.model_copy(update={"value": value, "error": error, "value_digest": digest})
         # the same page is shown several times in one step (its elements, the writer's field, the history)
-        self._states = (states, secrets, masked)
+        self._states = (states, key, masked)
         return masked
+
+    def _state_text(self, value: str, *, cut: bool) -> str:
+        """A field's value or error message as the models are told it: every protected value masked in one pass over
+        the text as the page has it, the caller values and the exact spellings (as `text` masks them) with the vault
+        secrets as typed or as the page reformatted them, anywhere in it (as observe masks a field,
+        `ElementState.masked`). Overlapping matches become one (`replace_spans`), so neither value stays partly
+        visible (a username inside a caller's email). A vault placeholder already in it (a secret split over several
+        fields, `mask_split_secrets`) is kept whole. With `cut` (the browser cut the text), a protected value it ends
+        with the start of is masked from there, as `cut_text` and `ElementState.masked` mask it."""
+        compiled = self._compiled()
+        placeholders = self._placeholder_ranges(value)
+        spans = [
+            (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
+            for m in compiled.literals.finditer(value)
+            if not _inside(m.start(), m.end(), placeholders)
+        ]
+        spans += [(m.start(), m.end(), text) for pattern, text in compiled.multiline for m in pattern.finditer(value)]
+        spans += [
+            (start, end, self.secrets[secret])
+            for start, end, secret in compiled.matcher.secret_spans(value)
+            if not _inside(start, end, placeholders)
+        ]
+        if cut:
+            start = self._cut_start(value, compiled.matcher, placeholders)
+            if start is not None:
+                at, placeholder = start
+                # a whole match that runs into the masked end is masked with it
+                at = min([at, *(s for s, e, _text in spans if s < at < e)])
+                spans = [span for span in spans if span[1] <= at] + [(at, len(value), placeholder)]
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
+
+    def _cut_start(
+        self, value: str, matcher: SecretMatcher, placeholders: list[tuple[int, int]]
+    ) -> tuple[int, str] | None:
+        """Where the start of a protected value a cut `value` ends with begins, and its placeholder: a vault secret as
+        the page formatted it (`cut_secret_start`), or a protected literal as typed or with its whitespace collapsed
+        (`_cut_suffix`), the earliest of them. None when there is none, or it starts inside a vault placeholder."""
+        found: list[tuple[int, str]] = []
+        vault = cut_secret_start(value, matcher, sorted(self.secrets, key=len, reverse=True))
+        if vault is not None:
+            found.append((vault[0], self.secrets[vault[1]]))
+        best: tuple[int, int, str] | None = None
+        for literal in self.replacements:
+            length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
+            if length > 0 and (best is None or (length, len(literal)) > best[:2]):
+                best = (length, len(literal), literal)
+        if best is not None:
+            found.append((len(value) - best[0], self.replacements[best[2]]))
+        found = [(at, text) for at, text in found if not _inside(at, len(value), placeholders)]
+        return min(found, key=lambda item: item[0]) if found else None
+
+    def _placeholder_ranges(self, value: str) -> list[tuple[int, int]]:
+        """Where `value` holds a vault placeholder (`4242 4242 4242 4242`, `[CardCVVPlaceholder]`)."""
+        return [
+            (m.start(), m.end())
+            for placeholder in set(self.secrets.values())
+            if placeholder
+            for m in re.finditer(re.escape(placeholder), value)
+        ]
 
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:
@@ -239,11 +317,15 @@ class ActPrivacy:
 
     def _cut_suffix(self, value: str) -> str:
         # the literal whose start covers most of the end of `value` (the longer literal on a tie), so that a shorter
-        # one inside it cannot leave the rest of its start visible
+        # one inside it cannot leave the rest of its start visible; never one starting inside a vault placeholder (the
+        # end of `4242 4242 4242 4242` is no start of a secret `4242 ...`)
+        placeholders = self._placeholder_ranges(value)
         best: tuple[int, int, str] | None = None
         for literal in self.replacements:
             # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
             length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
+            if length > 0 and _inside(len(value) - length, len(value), placeholders):
+                continue
             if length > 0 and (best is None or (length, len(literal)) > best[:2]):
                 best = (length, len(literal), literal)
         if best is None:
@@ -262,9 +344,17 @@ class ActPrivacy:
     def _flat_text(self, value: str) -> str:
         """`text` on `value` as plain text: its attribute values are not decoded."""
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
-        # One pass avoids replacing parts of placeholders emitted by another replacement.
+        # One pass avoids replacing parts of placeholders emitted by another replacement. A vault placeholder already in
+        # the text is kept whole too: a short secret inside it (a CVV `424` in `4242 4242 4242 4242`) is not masked
+        # there, which would leave neither value readable
         compiled = self._compiled()
-        value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
+        placeholders = self._placeholder_ranges(value)
+        value = compiled.literals.sub(
+            lambda match: match.group()
+            if _inside(match.start(), match.end(), placeholders)
+            else compiled.lookup.get(match.group(), match.group()),
+            value,
+        )
         return self._multiline(value)
 
     def shown_masked(self, value: str) -> str:
@@ -358,10 +448,11 @@ class ActPrivacy:
         structure = _structure(value) if description else []
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         kept = [(id_start - 1, id_end) for id_start, id_end in ids]
+        placeholders = self._placeholder_ranges(value)
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
             for m in compiled.literals.finditer(value)
-            if not _overlaps(m.start(), m.end(), ids)
+            if not _overlaps(m.start(), m.end(), ids) and not _inside(m.start(), m.end(), placeholders)
         ]
         # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
         # is masked on each line, around the next line's action id and the line break before it

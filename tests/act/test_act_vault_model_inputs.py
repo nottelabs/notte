@@ -9,11 +9,13 @@ for the card's digits in any spelling, so a new model input that skips the maski
 import re
 import unicodedata
 from collections.abc import AsyncIterator
-from typing import Any
+from dataclasses import dataclass
+from typing import TypeAlias
 
 import pytest
 import pytest_asyncio
 from notte_browser.session import NotteSession
+from notte_core.act import DecisionState, Question, WriteContext
 from notte_core.credentials import CARD_NUMBER
 
 from tests.act.fakes import FakeDecider
@@ -99,30 +101,45 @@ async def _ids(session: NotteSession) -> dict[str, str]:
     }
 
 
-def _leaks(value: Any, path: str = "$") -> list[str]:
+# a model request as JSON
+Json: TypeAlias = "str | int | float | bool | None | list[Json] | dict[str, Json]"
+
+
+def _leaks(value: Json, path: str = "$") -> list[str]:
     """The paths of the strings in `value` that hold the card's digits, in any spelling: full-width digits read as
     digits, and separators, spaces or other text between the digits left out before comparing."""
     if isinstance(value, str):
         return [path] if CARD in re.sub(r"[^0-9]", "", unicodedata.normalize("NFKC", value)) else []
     if isinstance(value, dict):
-        return [leak for key, item in value.items() for leak in _leaks(item, f"{path}.{key}")]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-    if isinstance(value, (list, tuple)):
-        return [leak for i, item in enumerate(value) for leak in _leaks(item, f"{path}[{i}]")]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        return [leak for key, item in value.items() for leak in _leaks(item, f"{path}.{key}")]
+    if isinstance(value, list):
+        return [leak for i, item in enumerate(value) for leak in _leaks(item, f"{path}[{i}]")]
     return []
 
 
-def _model_requests(decider: FakeDecider, since: tuple[int, int, int] = (0, 0, 0)) -> dict[str, Any]:
-    """Every request `decider` got since the counts `since` (states, questions, writer contexts), as the models
-    read them."""
+@dataclass
+class _Requests:
+    """The requests a decider got: the decider's states and questions, and the writer's contexts."""
+
+    states: list[DecisionState]
+    questions: list[dict[str, Question]]
+    contexts: list[WriteContext]
+
+    def json(self) -> Json:
+        """All of them, as the models read them."""
+        return {
+            "states": [state.model_dump(mode="json") for state in self.states],
+            "questions": [
+                {name: question.model_dump(mode="json") for name, question in asked.items()} for asked in self.questions
+            ],
+            "contexts": [context.model_dump(mode="json") for context in self.contexts],
+        }
+
+
+def _model_requests(decider: FakeDecider, since: tuple[int, int, int] = (0, 0, 0)) -> _Requests:
+    """Every request `decider` got since the counts `since` (states, questions, writer contexts)."""
     states, questions, contexts = since
-    return {
-        "states": [state.model_dump(mode="json") for state in decider.states[states:]],
-        "questions": [
-            {name: question.model_dump(mode="json") for name, question in asked.items()}
-            for asked in decider.questions[questions:]
-        ],
-        "contexts": [context.model_dump(mode="json") for context in decider.contexts[contexts:]],
-    }
+    return _Requests(decider.states[states:], decider.questions[questions:], decider.contexts[contexts:])
 
 
 def _counts(decider: FakeDecider) -> tuple[int, int, int]:
@@ -149,7 +166,7 @@ async def test_a_card_the_field_reformats_reaches_no_decider_or_writer_request(
     decider = FakeDecider(choices=[])
     await _type_card(session, decider, ids)
     # the step before typing saw no card
-    assert _leaks(_model_requests(decider)) == []
+    assert _leaks(_model_requests(decider).json()) == []
 
     since = _counts(decider)
     decider.choices.append({"operation": "DONE"})
@@ -160,8 +177,8 @@ async def test_a_card_the_field_reformats_reaches_no_decider_or_writer_request(
     _ = await session.aact("Enter the card number again", decider=decider)
 
     requests = _model_requests(decider, since)
-    assert requests["states"] and requests["contexts"]
-    assert _leaks(requests) == []
+    assert requests.states and requests.contexts
+    assert _leaks(requests.json()) == []
     # what the page shows on its own was already masked: the field now is too, as observe masks it
     observation = await session.aobserve()
     assert _leaks(observation.space.description) == []
@@ -184,8 +201,8 @@ async def test_a_card_the_field_error_repeats_reaches_no_request_even_once_the_p
     assert (await session.aact("Write a memo", decider=decider)).status == "executed"
     first = _model_requests(decider, since)
     # the error reached the decider, masked
-    assert any("was declined" in str(element.get("error")) for element in first["states"][0]["elements"])
-    assert any(action.get("field_errors") for action in first["states"][-1]["recent_actions"])
+    assert any("was declined" in str(element.get("error")) for element in first.states[0].elements)
+    assert any(action.get("field_errors") for action in first.states[-1].recent_actions)
 
     # the page drops the card and its error: the history still holds the error it recorded
     _ = await session.window.page.evaluate(
@@ -198,8 +215,8 @@ async def test_a_card_the_field_error_repeats_reaches_no_request_even_once_the_p
     _ = await session.aact("Confirm the checkout status", decider=decider)
 
     requests = _model_requests(decider, since)
-    assert any(action.get("field_errors") for state in requests["states"][1:] for action in state["recent_actions"])
-    assert _leaks(requests) == []
+    assert any(action.get("field_errors") for state in requests.states[1:] for action in state.recent_actions)
+    assert _leaks(requests.json()) == []
 
 
 @pytest.mark.asyncio
@@ -216,9 +233,9 @@ async def test_a_card_a_prompt_dialog_starts_with_reaches_no_writer_request(sess
     assert (await session.aact("Verify the card", decider=decider)).status == "executed"
 
     requests = _model_requests(decider, since)
-    prompts = [context for context in requests["contexts"] if context["field"].get("kind") == "dialog prompt"]
-    assert prompts, requests["contexts"]
-    assert _leaks(requests) == []
+    prompts = [context for context in requests.contexts if context.field.get("kind") == "dialog prompt"]
+    assert prompts, requests.contexts
+    assert _leaks(requests.json()) == []
 
 
 @pytest.mark.asyncio
@@ -240,6 +257,6 @@ async def test_a_card_the_page_repeats_around_the_field_reaches_no_request(sessi
 
     requests = _model_requests(decider, since)
     # the select's new option is offered, masked
-    assert any(element.get("options") for state in requests["states"] for element in state["elements"])
-    assert requests["contexts"]
-    assert _leaks(requests) == []
+    assert any(element.get("options") for state in requests.states for element in state.elements)
+    assert requests.contexts
+    assert _leaks(requests.json()) == []

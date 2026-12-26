@@ -2064,3 +2064,50 @@ def test_a_caller_value_holding_a_vault_secret_stays_masked_whole_in_a_field() -
     assert element["value"] == "{{email}}" and element["error"] == "{{email}} is taken"
     # a placeholder on its own is kept whole
     assert privacy.text("{{username}} signed in") == "{{username}} signed in"
+
+
+def test_a_caller_value_and_a_vault_secret_overlapping_in_a_field_both_stay_hidden() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"email": "roe@example.org"})
+    privacy.remember_secrets({"janeroe": "cooljohnny1567"})
+    # the vault's username, reformatted, runs into the caller's email
+    state = ElementState(value="", invalid=True, error="Jane roe@example.org is invalid")
+    shown = privacy.states({"I1": state})["I1"]
+    assert shown.error == "{{email}} is invalid"
+
+
+def test_a_cut_caller_value_holding_a_vault_secret_is_masked_from_its_start() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"email": "JANEprivate@example.test"})
+    privacy.remember_secrets({"jane": "cooljohnny1567"})
+    state = ElementState(value="", error="Not accepted: " + "x" * 126 + "JANEprivat", error_truncated=True)
+    error = privacy.states({"I1": state})["I1"].error
+    assert error is not None and error.endswith("x{{email}}") and "privat" not in error
+
+
+def test_a_vault_placeholder_written_in_a_field_is_not_masked_again() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    # the card's placeholder holds the CVV the vault typed
+    privacy.remember_secrets({"5555555555554444": "4242 4242 4242 4242", "424": "[CardCVVPlaceholder]"})
+    states = {
+        **STATES,
+        "I1": ElementState(value="5555 5555 5555 4444", invalid=True, error="Card 5555-5555-5555-4444 declined"),
+    }
+    page = _page(states)
+    space = build_act_space(
+        page, display_text=privacy.text, display_cut=privacy.cut_text, shown_states=privacy.states(page.states)
+    )
+    element = next(e for e in space.elements if e["index"] == "I1")
+    assert element["value"] == "4242 4242 4242 4242"
+    assert element["error"] == "Card 4242 4242 4242 4242 declined"
+    # the history and the writer mask the same text again: it stays as it is
+    assert privacy.text("4242 4242 4242 4242") == "4242 4242 4242 4242"
+    assert privacy.cut_text("Card 4242 4242 4242 4242") == "Card 4242 4242 4242 4242"
+    # the CVV is still masked on its own
+    assert privacy.text("CVV 424") == "CVV [CardCVVPlaceholder]"

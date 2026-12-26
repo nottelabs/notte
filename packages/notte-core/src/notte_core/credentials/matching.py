@@ -844,6 +844,10 @@ class SecretMatcher:
         """`text` with every secret (as typed or formatted) replaced by `replacements[secret]`."""
         return _replace_spans(text, self._spans(text), replacements)
 
+    def secret_spans(self, text: str) -> list[tuple[int, int, str]]:
+        """Where `replace` replaces secrets in `text`: non-overlapping `(start, end, secret)`."""
+        return self._spans(text)
+
     def replace_shown(self, text: str, replacements: Mapping[str, str]) -> str:
         """`text`, which the page shows on its own (not a value typed into a field), with every secret replaced by
         `replacements[secret]`, as typed or formatted, as a whole word (`shown_spans`)."""
