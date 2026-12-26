@@ -701,13 +701,21 @@ _INIT_VERIFIED_TYPING_STATE_JS = f"""(el) => {{
 _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     {_FIND_VERIFIED_ELEMENT_JS}
     // A box of the same split control as the checked one: an input of the same type in the same form (or the same
-    // parent outside a form), each box limited by `maxlength`, the checked box too short for the whole value.
+    // parent outside a form), each box limited by `maxlength`, the checked box too short for the whole value, and the
+    // box marked as part of the same control: the same autocomplete token, a card hint in its own attributes, or the
+    // same parent and `maxlength` as the checked box. Another short field of the form (a postcode) is not followed.
     function isSplitSibling(ref, el, total) {{
         if (!ref || !el || ref.localName !== 'input' || el.localName !== 'input') return false;
         if (String(ref.type || 'text').toLowerCase() !== String(el.type || 'text').toLowerCase()) return false;
         if (!(ref.maxLength > 0 && ref.maxLength < total && el.maxLength > 0)) return false;
         if (ref.form !== el.form) return false;
-        return ref.form !== null || ref.parentElement === el.parentElement;
+        if (ref.form === null && ref.parentElement !== el.parentElement) return false;
+        const attr = (node, name) => String(node.getAttribute(name) || '').trim().toLowerCase();
+        const autocomplete = attr(el, 'autocomplete');
+        if (autocomplete && autocomplete !== 'off' && autocomplete === attr(ref, 'autocomplete')) return true;
+        const hints = ['id', 'name', 'autocomplete', 'aria-label', 'placeholder'].map((name) => attr(el, name)).join(' ');
+        if (/(^|[^a-z])(cc|card|cardnumber|ccnumber|pan)([^a-z]|$)|card/.test(hints)) return true;
+        return ref.parentElement === el.parentElement && ref.maxLength === el.maxLength;
     }}
     if (!state || !state.doc || !state.doc.defaultView) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: true, wrote: false, ambiguous: false }};
