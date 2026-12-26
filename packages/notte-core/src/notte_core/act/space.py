@@ -1120,6 +1120,7 @@ def _element(
     display_text: Callable[[str], str],
     labels: LabelMode,
     display_cut: Callable[[str], str],
+    display_option: Callable[[str], str],
 ) -> dict[str, Any]:
     element: dict[str, Any] = {"index": action.id, "label": label, "role": role, "operations": []}
     # an accessible name already is the element's text
@@ -1137,7 +1138,7 @@ def _element(
             if value is not None:
                 element[key] = value
         if state.options is not None:
-            element["value"] = display_text(", ".join(option.label for option in state.selected_options))
+            element["value"] = display_option(", ".join(option.label for option in state.selected_options))
         # the page marks the field invalid, and the error it shows for it: why a form does not go on
         if state.invalid:
             element["invalid"] = True
@@ -1181,11 +1182,14 @@ def build_act_space(
     refused: Mapping[str, str] | None = None,
     shown_states: Mapping[str, ElementState] | None = None,
     display_context: Callable[[str], str] | None = None,
+    display_option: Callable[[str], str] | None = None,
 ) -> ActSpace:
     """`display_context` (default `display_text`) masks the titles an element is shown under, which are the page's
     own text, read from its DOM (`ObservedPage.contexts`). `shown_states`: the live states whose values are shown, by id (default `page.states`), such as
-    `ActPrivacy.states`, which masks a secret spread over several fields. `display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
-    browser cut, where a protected value can start at the cut. `no_text`: the ids of the fields
+    `ActPrivacy.states`, which masks a vault secret in a field's value and error. `display_text` masks the presentation strings; `display_cut` (default `display_text`) the live values the
+    browser cut, where a protected value can start at the cut. `display_option` (default `display_text`) masks the
+    labels and values of a `<select>`'s options as the model reads them, which are the page's own text (the options
+    themselves stay exact: they select the option). `no_text`: the ids of the fields
     the writer had no value for, not offered to TYPE_TEXT again. `unsubmitted`: the ids of the fields holding text
     act() typed that nothing submitted yet (see `ActHistory`), shown with `submitted: false`. `typed`: what act()
     last typed in a field, by id: a field that holds something else (`readback`) shows the text typed (`typed`), and
@@ -1230,7 +1234,15 @@ def build_act_space(
         label = _cut(display_text(shown or action.accessible_name or action.text_label or action.id), MAX_LABEL_LENGTH)
         role = _role(action, line)
         element = _element(
-            action, label, role, shown_state, has_live_state, display_text, labels, display_cut or display_text
+            action,
+            label,
+            role,
+            shown_state,
+            has_live_state,
+            display_text,
+            labels,
+            display_cut or display_text,
+            display_option or display_text,
         )
         if element.get("draggable") is True:
             space.draggable = True
@@ -1282,7 +1294,7 @@ def build_act_space(
 
         def target(kind: TargetKind, key: str | None = None, option: SelectOption | None = None) -> Target:
             key = key or action.id
-            shown = label if option is None else f"{label} → {display_text(option.label)}"
+            shown = label if option is None else f"{label} → {(display_option or display_text)(option.label)}"
             # the context goes in the element's text, as in the page text: a criterion key of its own swayed Jev's
             # operation answer on pages where it did not matter
             criteria = {
@@ -1291,7 +1303,7 @@ def build_act_space(
                 **base,
             }
             if option is not None:
-                criteria["option_value"] = display_text(option.value)
+                criteria["option_value"] = (display_option or display_text)(option.value)
             return Target(
                 key=key,
                 element_id=action.id,
@@ -1353,8 +1365,9 @@ def build_act_space(
                         if option.selected or option.disabled:
                             continue
                         key = f"{action.id}:{len(listed) + 1}"
+                        shown_option = display_option or display_text
                         listed.append(
-                            {"index": key, "label": display_text(option.label), "value": display_text(option.value)}
+                            {"index": key, "label": shown_option(option.label), "value": shown_option(option.value)}
                         )
                         if not cut:
                             add("SELECT", target("select_option", key, option), element)
@@ -1627,15 +1640,21 @@ MAX_FIELD_ERRORS = 4
 
 
 def field_errors(
-    page: ObservedPage, display_text: Callable[[str], str] = str, display_cut: Callable[[str], str] | None = None
+    page: ObservedPage,
+    display_text: Callable[[str], str] = str,
+    display_cut: Callable[[str], str] | None = None,
+    *,
+    shown_states: Mapping[str, ElementState] | None = None,
 ) -> list[str]:
     """The fields of `page` the page marks invalid or shows an error for (`ElementState.invalid` / `error`), in page
     order, as `<name>: <error>` (`<name>: invalid` without a message), the first `MAX_FIELD_ERRORS`: what a form
-    that did not go on still needs. `display_cut` (default `display_text`) masks a message the browser cut."""
+    that did not go on still needs. `display_cut` (default `display_text`) masks a message the browser cut.
+    `shown_states`: the states whose messages are shown, by id (default `page.states`), as in `build_act_space`."""
     names = accessible_names(page)
+    states = page.states if shown_states is None else shown_states
     errors: list[str] = []
     for action in page.actions:
-        state = page.states.get(action.id)
+        state = states.get(action.id)
         name = names.get(action.id)
         if state is None or name is None or not (state.invalid or state.error):
             continue

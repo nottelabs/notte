@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
-from notte_core.element_state import ElementState, mask_split_secrets
+from notte_core.element_state import ElementState, mask_states
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
@@ -179,6 +179,10 @@ class ActPrivacy:
     secrets: dict[str, str] = field(default_factory=dict, repr=False)
     # masking runs on every element and line of the page: its patterns are built once per set of replacements
     _patterns: _Patterns | None = field(default=None, init=False, repr=False, compare=False)
+    # the last states masked (`states`), with the secrets they were masked with
+    _states: tuple[Mapping[str, ElementState], tuple[tuple[str, str], ...], Mapping[str, ElementState]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def remember(self, variables: Mapping[str, str]) -> None:
         for name, value in variables.items():
@@ -192,10 +196,22 @@ class ActPrivacy:
                 self.secrets[value] = placeholder
 
     def states(self, states: Mapping[str, ElementState]) -> Mapping[str, ElementState]:
-        """`states` (by element id, in document order) with each part of a vault secret spread over several fields
-        (a code typed one digit per box, a card number in four boxes) replaced by its placeholder: `text` masks one
-        value at a time, and no field holds such a secret alone (`mask_split_secrets`)."""
-        return mask_split_secrets(states, self.secrets) if self.secrets else states
+        """`states` (by element id, in document order) as the models are told them: each vault secret replaced by its
+        placeholder in the field values and error messages as observe masks them (`mask_states`), as typed or as the
+        page reformatted it (a card number in groups, full-width digits), and each part of one spread over several
+        fields (a code typed one digit per box, a card number in four boxes). `text` masks only the exact spellings,
+        which a typed value is compared on (`readback`): every value or message of a state shown to a model is read
+        from here, never from the page's own states."""
+        if not self.secrets:
+            return states
+        secrets = tuple(self.secrets.items())
+        cached = self._states
+        if cached is not None and cached[0] is states and cached[1] == secrets:
+            return cached[2]
+        masked = mask_states(states, self.secrets)
+        # the same page is shown several times in one step (its elements, the writer's field, the history)
+        self._states = (states, secrets, masked)
+        return masked
 
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:

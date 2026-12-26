@@ -1986,3 +1986,62 @@ def test_a_vault_secret_typed_one_digit_per_field_is_not_shown() -> None:
     space = build_act_space(page, display_text=privacy.text, shown_states=shown)
     values = [element.get("value") for element in space.elements]
     assert values == ["[MfaPlaceholder]"] * 6 + ["12", "34"]
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "5555 5555 5555 4444",
+        "5555-5555-5555-4444",
+        "5555.5555.5555.4444",
+        "5555\u00a05555\u00a05555\u00a04444",
+        "5555\u200b5555\u200b5555\u200b4444",
+        "５５５５５５５５５５５５４４４４",
+    ],
+)
+def test_a_vault_secret_the_page_reformats_in_a_field_is_masked_in_every_model_input(shown: str) -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"5555555555554444": "{{card_number}}", "jane.roe@example.org": "{{email}}"})
+    states = {
+        **STATES,
+        "I1": ElementState(value=shown, invalid=True, error=f"Card {shown} was declined"),
+        # a message the browser cut inside the reformatted secret
+        "I4": ElementState(value="JANE.ROE@EXAMPLE.ORG", error=f"Card {shown[:12]}", error_truncated=True),
+    }
+    page = _page(states)
+    shown_states = privacy.states(page.states)
+    space = build_act_space(page, display_text=privacy.text, display_cut=privacy.cut_text, shown_states=shown_states)
+    elements = {e["index"]: e for e in space.elements}
+    assert elements["I1"]["value"] == "{{card_number}}"
+    assert elements["I1"]["error"] == "Card {{card_number}} was declined"
+    assert elements["I4"]["value"] == "{{email}}" and elements["I4"]["error"] == "Card {{card_number}}"
+    # the targets' questions are built from the same element
+    criteria = space.targets["TYPE_TEXT"]["I1"].criteria
+    assert criteria["current_value"] == "{{card_number}}" and criteria["error"] == "Card {{card_number}} was declined"
+    # the errors the history keeps once an action ran
+    names = accessible_names(page)
+    assert field_errors(page, display_text=privacy.text, display_cut=privacy.cut_text, shown_states=shown_states) == [
+        f"{names['I1']}: Card {{{{card_number}}}} was declined",
+        f"{names['I4']}: Card {{{{card_number}}}}",
+    ]
+    # the page's own states stay as they are: a typed value is compared on them (`readback`)
+    assert page.states["I1"].value == shown
+    # other values, and a select's options, are left alone
+    assert elements["I3"]["value"] == "United States" and shown_states["I3"] == STATES["I3"]
+
+
+def test_act_privacy_states_are_masked_again_once_the_vault_typed_another_secret() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    states = {"I1": ElementState(value="5555 5555 5555 4444"), "I4": ElementState(value="jane roe 1984")}
+    assert privacy.states(states) is states
+    privacy.remember_secrets({"5555555555554444": "{{card_number}}"})
+    first = privacy.states(states)
+    assert first["I1"].value == "{{card_number}}" and first["I4"].value == "jane roe 1984"
+    # the same states are masked once per set of secrets
+    assert privacy.states(states) is first
+    privacy.remember_secrets({"janeroe1984": "{{username}}"})
+    assert privacy.states(states)["I4"].value == "{{username}}"
