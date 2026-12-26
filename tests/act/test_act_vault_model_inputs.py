@@ -7,6 +7,7 @@ for the card's digits in any spelling, so a new model input that skips the maski
 """
 
 import re
+import unicodedata
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -44,6 +45,13 @@ def _page(separator: str, on_input: str = "", extra: str = "") -> str:
 <script>{script}</script>
 </body></html>"""
 
+
+# the error message repeats the card in full-width digits
+_DECLINED_WIDE = """
+document.getElementById('err').textContent =
+  'Card ' + card.value.replace(/\\d/g, (d) => String.fromCharCode(0xff10 + Number(d))) + ' was declined';
+card.setAttribute('aria-invalid', 'true');
+"""
 
 _DECLINED = """
 document.getElementById('err').textContent = 'Card ' + card.value + ' was declined';
@@ -92,10 +100,10 @@ async def _ids(session: NotteSession) -> dict[str, str]:
 
 
 def _leaks(value: Any, path: str = "$") -> list[str]:
-    """The paths of the strings in `value` that hold the card's digits, in any spelling: separators, spaces or other
-    text between the digits are left out before comparing."""
+    """The paths of the strings in `value` that hold the card's digits, in any spelling: full-width digits read as
+    digits, and separators, spaces or other text between the digits left out before comparing."""
     if isinstance(value, str):
-        return [path] if CARD in re.sub(r"\D", "", value) else []
+        return [path] if CARD in re.sub(r"[^0-9]", "", unicodedata.normalize("NFKC", value)) else []
     if isinstance(value, dict):
         return [leak for key, item in value.items() for leak in _leaks(item, f"{path}.{key}")]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
     if isinstance(value, (list, tuple)):
@@ -128,15 +136,15 @@ async def _type_card(session: NotteSession, decider: FakeDecider, ids: dict[str,
     assert result.status == "executed"
     # the vault typed the card, and the page reformatted it
     typed = await session.window.page.input_value("#card")
-    assert re.sub(r"\D", "", typed) == CARD and typed != CARD
+    assert re.sub(r"[^0-9]", "", unicodedata.normalize("NFKC", typed)) == CARD and typed != CARD
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("separator", [" ", "-", "."])
+@pytest.mark.parametrize(("separator", "wide"), [(" ", False), ("-", False), (".", False), (" ", True)])
 async def test_a_card_the_field_reformats_reaches_no_decider_or_writer_request(
-    session: NotteSession, separator: str
+    session: NotteSession, separator: str, wide: bool
 ) -> None:
-    await serve_page(session.window.page, _page(separator))
+    await serve_page(session.window.page, _page(separator, on_input=_DECLINED_WIDE if wide else ""))
     ids = await _ids(session)
     decider = FakeDecider(choices=[])
     await _type_card(session, decider, ids)
@@ -156,7 +164,7 @@ async def test_a_card_the_field_reformats_reaches_no_decider_or_writer_request(
     assert _leaks(requests) == []
     # what the page shows on its own was already masked: the field now is too, as observe masks it
     observation = await session.aobserve()
-    assert CARD not in re.sub(r"\D", "", observation.space.description)
+    assert _leaks(observation.space.description) == []
 
 
 @pytest.mark.asyncio

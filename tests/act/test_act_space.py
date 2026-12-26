@@ -2045,3 +2045,22 @@ def test_act_privacy_states_are_masked_again_once_the_vault_typed_another_secret
     assert privacy.states(states) is first
     privacy.remember_secrets({"janeroe1984": "{{username}}"})
     assert privacy.states(states)["I4"].value == "{{username}}"
+
+
+def test_a_caller_value_holding_a_vault_secret_stays_masked_whole_in_a_field() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"email": "janeprivate@example.test"})
+    # the vault typed a username inside the caller's value: `states` masks it there, not only as a whole word
+    privacy.remember_secrets({"jane": "{{username}}"})
+    states = {
+        **STATES,
+        "I1": ElementState(value="janeprivate@example.test", error="janeprivate@example.test is taken"),
+    }
+    page = _page(states)
+    space = build_act_space(page, display_text=privacy.text, shown_states=privacy.states(page.states))
+    element = next(e for e in space.elements if e["index"] == "I1")
+    assert element["value"] == "{{email}}" and element["error"] == "{{email}} is taken"
+    # a placeholder on its own is kept whole
+    assert privacy.text("{{username}} signed in") == "{{username}} signed in"

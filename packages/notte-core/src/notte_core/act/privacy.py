@@ -22,6 +22,8 @@ _CUT_ATTRIBUTE = re.compile(r'((?<![\w-])-*+\b[\w-]++=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
 # (a tag name as the renderer writes it: `x.button`, `x&#44;y`, `render_tag_name`)
 _TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# a `{{name}}` placeholder: a variable's, or a vault placeholder of that form
+_PLACEHOLDER = re.compile(r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}")
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'(?<![\w-])-*+\b([\w-]++)="([^"\n]*)"')
@@ -474,8 +476,20 @@ class ActPrivacy:
             for literal, placeholder in self.replacements.items():
                 if placeholder not in vault_placeholders:
                     _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
+                    # and as a field shows it once `states` masked the vault secrets in it anywhere, not only as whole
+                    # words (`ElementState.masked`): `jane` inside `janeprivate@x.org`
+                    _ = lookup.setdefault(matcher.replace(literal, self.secrets), placeholder)
             literals = sorted(lookup, key=len, reverse=True)
-            pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
+            # a placeholder is kept whole, unless a caller value starts with it (`{{username}}private@x.org`): those
+            # spellings are tried first, the rest after it
+            leading = [key for key in literals if _PLACEHOLDER.match(key) and _PLACEHOLDER.fullmatch(key) is None]
+            pattern = "|".join(
+                [
+                    *(re.escape(key) for key in leading),
+                    _PLACEHOLDER.pattern,
+                    *(re.escape(key) for key in literals if key not in leading),
+                ]
+            )
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
                 # accessible names and rendered text collapse and trim whitespace
