@@ -2020,8 +2020,11 @@ def test_caller_value_matching_keeps_the_rules_vault_secrets_follow() -> None:
     # a short value matches only exactly (a page's own `12-34` stays), and a reformatted one only as a whole word
     assert privacy.shown("Room 12-34, 1234") == "Room 12-34, {{pin}}"
     assert privacy.shown("xACT7X9K2Mx") == "xACT7X9K2Mx"
-    # a value that is a vault secret too is named by its vault placeholder
+    # a value that is a vault secret too is named by its vault placeholder, whichever was remembered first
     assert privacy.shown("Card 4111 1111 1111 1111") == "Card [CardNumber]"
+    assert privacy.text("4111111111111111") == privacy.shown("4111111111111111") == "[CardNumber]"
+    privacy.remember({"card": "4111111111111111"})
+    assert privacy.text("4111111111111111") == privacy.shown("4111111111111111") == "[CardNumber]"
     # the placeholders already written in a description are not read as a value again
     assert privacy.shown("I1[:]<p>{{code}}</p>", description=True) == "I1[:]<p>{{code}}</p>"
     # a value the caller changed keeps its old value protected too

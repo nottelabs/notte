@@ -188,6 +188,9 @@ class ActPrivacy:
 
     def remember(self, variables: Mapping[str, str]) -> None:
         for name, value in variables.items():
+            # a value the vault typed keeps the vault placeholder, in every spelling (`protected`)
+            if value in self.secrets:
+                continue
             self._protect(value, "{{" + name + "}}")
             if value:
                 self.variables[value] = "{{" + name + "}}"
