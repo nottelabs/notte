@@ -109,10 +109,24 @@ def _is_ip_address(host: str) -> bool:
         return False
 
 
-def _is_local_host(host: str) -> bool:
-    """Whether `host` is localhost, a loopback address or a literal IP address."""
+def _is_loopback_host(host: str) -> bool:
+    """Whether `host` (without IPv6 brackets) is localhost, `*.localhost` or a loopback address (127.0.0.0/8, `::1`,
+    or an IPv4-mapped `::ffff:127.x.x.x`): a server on the browser's own machine, as browsers count a secure context.
+
+    Any other literal IP, private ones included, is reached over a network other devices share, and other spellings
+    of an address (`127.1`, `0x7f.0.0.1`, NAT64, 6to4) are not read as one, so they are not loopback here.
+    """
     host = host.lower().rstrip(".")
-    return host == "localhost" or host.endswith(".localhost") or _is_ip_address(host)
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        # Python before 3.13 reads `::ffff:127.0.0.1` as not loopback
+        return address.ipv4_mapped.is_loopback
+    return address.is_loopback
 
 
 def _without_blob(url: str) -> str:
@@ -121,14 +135,14 @@ def _without_blob(url: str) -> str:
 
 
 def _cleartext_host(url: str) -> str | None:
-    """The host of an `http://` URL (a `blob:http://` one too) that is not localhost, a loopback address or a
-    literal IP address: a document served from it reaches the browser in clear text. None for any other URL."""
+    """The host of an `http://` URL (a `blob:http://` one too) that is not localhost or a loopback address: a
+    document served from it reaches the browser in clear text over a network. None for any other URL."""
     url = _without_blob(url)
     if url_scheme(url) != "http":
         return None
     # the host the browser loads the page from: `http://evil.com\\@localhost/` is on `evil.com`
     host = url_host(url) or ""
-    if _is_local_host(host.removeprefix("[").removesuffix("]")):
+    if _is_loopback_host(host.removeprefix("[").removesuffix("]")):
         return None
     return host
 
@@ -138,7 +152,8 @@ def validate_credential_transport(cred_key: str, page_url: str, frame_origins: S
 
     Vaults match login credentials on the site's root domain whatever the scheme, and card details are vault-global,
     so either would otherwise be typed into an `http://` document and sent in clear text. `http://` documents on
-    localhost, a loopback address or a literal IP address (local development, intranet appliances) are still filled.
+    localhost or a loopback address (local development) are still filled; any other literal IP, private or public,
+    is refused like a hostname, as the SDKs and the CLI refuse plain HTTP to anything but loopback.
 
     `frame_origins` are the origins of the element's frame and each iframe ancestor (`LocatorAttributes`): each must
     be https or local http too. An opaque frame (`"null"`: sandboxed, `data:`, or one whose origin could not be

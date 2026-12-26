@@ -380,7 +380,7 @@ class InsecurePageCredentialError(CredentialReplacementError):
     """Raised when a vault placeholder (login or card) is used on a plain `http://` page or in an `http://` frame.
 
     Vault values are only filled over HTTPS, so they are never sent in clear text. `http://` documents on
-    localhost, a loopback address or a literal IP address are exempt. `host` is the http host refused, or None
+    localhost or a loopback address are exempt. `host` is the http host refused, or None
     for an opaque (sandboxed) frame, whose transport cannot be checked. Messages only name the
     host, never credential values or URL paths.
     """

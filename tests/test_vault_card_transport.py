@@ -1,8 +1,8 @@
 """No vault value (login or card) is filled into a plain-http page or a plain-http frame.
 
 Card fields are vault-global and may be filled in cross-origin payment iframes, but like login credentials they are
-only typed into documents served over https (or over http from localhost, a loopback address or a literal IP
-address), so a network observer never reads them. The check runs in `BaseVault.replace_credentials`, the shared
+only typed into documents served over https (or over http from localhost or a loopback address), so a network
+observer never reads them. The check runs in `BaseVault.replace_credentials`, the shared
 path every vault backend goes through, before the vault is queried.
 """
 
@@ -143,7 +143,7 @@ def test_card_fields_refused_in_opaque_frame_on_http_page() -> None:
         ("http://localhost:3000/checkout", ("http://localhost:4000",)),
         ("http://127.0.0.1:8101/", ("http://127.0.0.1:8102",)),
         ("http://[::1]:5000/", ("http://[::1]:5001",)),
-        ("http://192.168.1.20/pos", ("http://10.0.0.5",)),
+        ("http://127.10.20.30/pos", ("http://[::ffff:127.0.0.1]",)),
     ],
 )
 def test_card_fields_filled_on_https_or_local_transport(
@@ -230,6 +230,42 @@ def test_login_in_cross_origin_http_frame_still_reports_cross_origin() -> None:
         ("blob:http://evil.test/7d1e", (), "evil.test"),
         ("file:///tmp/checkout.html", (), "allowed"),
         ("about:blank", (), "allowed"),
+        # a literal IP over http is refused unless it is a loopback address, whatever its form
+        ("http://8.8.8.8/checkout", (), "8.8.8.8"),
+        ("HTTP://8.8.8.8/checkout", (), "8.8.8.8"),
+        ("http://8.8.8.8./checkout", (), "8.8.8.8."),
+        ("http://1.1.1.1:8080/checkout", (), "1.1.1.1"),
+        ("http://[2606:4700:4700::1111]/checkout", (), "[2606:4700:4700::1111]"),
+        ("https://shop.example.com/checkout", ("http://8.8.8.8",), "8.8.8.8"),
+        ("blob:http://8.8.8.8/7d1e", (), "8.8.8.8"),
+        ("https://shop.example.com/", ("blob:http://8.8.8.8/5b3c",), "8.8.8.8"),
+        ("http://localhost@8.8.8.8/", (), "8.8.8.8"),
+        ("http://%38.8.8.8/", (), "8.8.8.8"),
+        ("http://192.168.1.20/pos", (), "192.168.1.20"),
+        ("http://localhost/", ("http://10.0.0.5",), "10.0.0.5"),
+        ("http://172.16.0.1/", (), "172.16.0.1"),
+        ("http://100.64.0.1/", (), "100.64.0.1"),
+        ("http://169.254.169.254/", (), "169.254.169.254"),
+        ("http://0.0.0.0/", (), "0.0.0.0"),
+        ("http://[fe80::1]/", (), "[fe80::1]"),
+        ("http://[fd00::1]/", (), "[fd00::1]"),
+        # IPv6 forms that embed an IPv4 address are loopback only when they map 127.0.0.0/8 itself
+        ("http://[::ffff:8.8.8.8]/", (), "[::ffff:8.8.8.8]"),
+        ("http://[::ffff:192.168.1.20]/", (), "[::ffff:192.168.1.20]"),
+        ("http://[64:ff9b::7f00:1]/", (), "[64:ff9b::7f00:1]"),
+        ("http://[64:ff9b::808:808]/", (), "[64:ff9b::808:808]"),
+        ("http://[2002:7f00:1::]/", (), "[2002:7f00:1::]"),
+        ("http://[2001:0:4136:e378:8000:63bf:80ff:fffe]/", (), "[2001:0:4136:e378:8000:63bf:80ff:fffe]"),
+        ("http://[::127.0.0.1]/", (), "[::127.0.0.1]"),
+        ("http://[::ffff:127.0.0.1]/", (), "allowed"),
+        ("http://127.255.255.254/", (), "allowed"),
+        # other spellings of an IPv4 address are not read as one, so they are refused even when they name loopback
+        ("http://134744072/checkout", (), "134744072"),
+        ("http://0x8.8.8.8/checkout", (), "0x8.8.8.8"),
+        ("http://010.010.010.010/checkout", (), "010.010.010.010"),
+        ("http://127.1/", (), "127.1"),
+        ("http://127.0.0.1.nip.io/", (), "127.0.0.1.nip.io"),
+        ("http://localhost.evil.test/", (), "localhost.evil.test"),
     ],
 )
 def test_transport_variants(page_url: str, frames: tuple[str, ...], refused_host: str | None) -> None:
