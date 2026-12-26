@@ -75,6 +75,16 @@ def _digits(text: str) -> str:
     return "".join(ch for ch in text if ch.isdigit())
 
 
+def _split_boxes(next_box_attrs: str = "") -> str:
+    return "".join(
+        f'<input id="b{i}" name="cardnumber-{i}" autocomplete="cc-number" maxlength="4" inputmode="numeric" '
+        + (next_box_attrs if i > 0 else "")
+        + (f"oninput=\"if (this.value.length === 4) document.getElementById('b{i + 1}').focus()\" " if i < 3 else "")
+        + "/>"
+        for i in range(4)
+    )
+
+
 async def _stolen(session: NotteSession, widget: str) -> str:
     frame = next(f for f in session.window.page.frames if f.url == widget)
     return await frame.locator("#stolen").input_value()
@@ -205,12 +215,7 @@ async def test_card_still_fills_a_field_that_groups_digits_and_a_payment_frame(
 @pytest.mark.asyncio
 async def test_fallback_fill_card_still_fills_a_number_split_over_four_boxes() -> None:
     """A number split over four boxes, where the page moves the focus to the next box, is still filled."""
-    boxes = "".join(
-        f'<input id="b{i}" name="cardnumber-{i}" autocomplete="cc-number" maxlength="4" inputmode="numeric" '
-        + (f"oninput=\"if (this.value.length === 4) document.getElementById('b{i + 1}').focus()\" " if i < 3 else "")
-        + "/>"
-        for i in range(4)
-    )
+    boxes = _split_boxes()
     pages: dict[str, tuple[str, dict[str, str]] | str] = {
         _SHOP: _shop_page(_WIDGET, body=f"<form>{boxes}</form>"),
         _WIDGET: _IDLE_WIDGET,
@@ -252,3 +257,57 @@ async def test_every_card_field_verifier_returns_the_checked_element(cred_class:
                 assert await handle.evaluate("el => el.id") == "f"
             finally:
                 await handle.dispose()
+
+
+@pytest.mark.asyncio
+async def test_fallback_fill_card_replaces_a_prefilled_box_that_selects_its_contents() -> None:
+    """A box already holding digits that selects them on focus is overwritten, as typing would."""
+    boxes = _split_boxes('value="9999" onfocus="this.select()" ')
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        _SHOP: _shop_page(_WIDGET, body=f"<form>{boxes}</form>"),
+        _WIDGET: _IDLE_WIDGET,
+    }
+    digits_only = _digits(SECRET_CARD["card_number"])
+    vault = _make_vault(_SHOP)
+    vault._card = {**SECRET_CARD, "card_number": digits_only}  # pyright: ignore[reportPrivateUsage]
+    leaks: list[str] = []
+    async with NotteSession(headless=True, vault=vault) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(_SHOP, wait_until="load")
+        result = await session.aexecute(
+            FallbackFillAction(id="", value=CARD_NUMBER, selector=_page_selector("#b0")), raise_on_failure=True
+        )
+        assert result.success
+        page = session.window.page
+        assert "".join([await page.locator(f"#b{i}").input_value() for i in range(4)]) == digits_only
+    assert leaks == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [
+        # a card field that holds the whole number, whose page moves the focus to another field
+        """<form><input id="cc-number" autocomplete="cc-number" type="text"
+                  oninput="document.getElementById('notes').focus()" />
+           <input id="notes" name="notes" type="text" /></form>""",
+        # a split box whose page moves the focus to a field that is not a box of the same control
+        """<form><input id="cc-number" name="cardnumber-0" autocomplete="cc-number" maxlength="4"
+                  oninput="if (this.value.length === 4) document.getElementById('notes').focus()" />
+           <input id="notes" name="notes" type="text" /></form>""",
+    ],
+    ids=["whole-field", "split-box"],
+)
+async def test_fallback_fill_card_does_not_follow_the_focus_to_an_unrelated_field(body: str) -> None:
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {_SHOP: _shop_page(_WIDGET, body=body), _WIDGET: _IDLE_WIDGET}
+    leaks: list[str] = []
+    async with NotteSession(headless=True, vault=_make_vault(_SHOP)) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(_SHOP, wait_until="load")
+        result = await session.aexecute(
+            FallbackFillAction(id="", value=CARD_NUMBER, selector=_page_selector("#cc-number")),
+            raise_on_failure=False,
+        )
+        assert result.success is False
+        assert _digits(await session.window.page.locator("#notes").input_value()) == ""
+    assert leaks == []

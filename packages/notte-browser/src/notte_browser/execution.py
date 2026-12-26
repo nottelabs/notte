@@ -700,6 +700,15 @@ _INIT_VERIFIED_TYPING_STATE_JS = f"""(el) => {{
 
 _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     {_FIND_VERIFIED_ELEMENT_JS}
+    // A box of the same split control as the checked one: an input of the same type in the same form (or the same
+    // parent outside a form), each box limited by `maxlength`, the checked box too short for the whole value.
+    function isSplitSibling(ref, el, total) {{
+        if (!ref || !el || ref.localName !== 'input' || el.localName !== 'input') return false;
+        if (String(ref.type || 'text').toLowerCase() !== String(el.type || 'text').toLowerCase()) return false;
+        if (!(ref.maxLength > 0 && ref.maxLength < total && el.maxLength > 0)) return false;
+        if (ref.form !== el.form) return false;
+        return ref.form !== null || ref.parentElement === el.parentElement;
+    }}
     if (!state || !state.doc || !state.doc.defaultView) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: true, wrote: false, ambiguous: false }};
     }}
@@ -732,6 +741,9 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
         }}
         if (activeTag !== 'input' && activeTag !== 'textarea' && !active.isContentEditable) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+        }}
+        if (args.splitBoxesOnly && !isSplitSibling(liveEl, active, args.total)) {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
         }}
         target = active;
@@ -769,7 +781,15 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
     let currentVal = isTextControl ? String(target.value ?? '') : (target.textContent || '');
-    if (args.index === 0 && args.clear && currentVal.length > 0) {{
+    let wholeSelected = false;
+    if (!touchedEntry && !startedOnInitial && isTextControl && currentVal.length > 0) {{
+        try {{
+            wholeSelected = target.selectionStart === 0 && target.selectionEnd === currentVal.length;
+        }} catch (e) {{
+            wholeSelected = false;
+        }}
+    }}
+    if ((args.index === 0 && args.clear && currentVal.length > 0) || wholeSelected) {{
         if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
         }}
@@ -1127,8 +1147,13 @@ async def _type_verified_field_chars(
     mfa: bool = False,
     settle: bool = False,
     allow_removal_on_last: bool = False,
+    split_boxes_only: bool = False,
 ) -> None:
-    """Atomically verify focus/document and write each character inside `field`'s verified document."""
+    """Atomically verify focus/document and write each character inside `field`'s verified document.
+
+    With `allow_same_document_input`, the characters follow the focus to another field of the verified document;
+    `split_boxes_only` limits that to the other boxes of a split control the verified field belongs to.
+    """
     if len(text) == 0:
         if clear:
             await _write_verified_field(window, field, "", clear=True, exact=exact)
@@ -1163,6 +1188,8 @@ async def _type_verified_field_chars(
                         "index": index,
                         "clear": clear,
                         "allowSameDoc": allow_same_document_input,
+                        "splitBoxesOnly": split_boxes_only,
+                        "total": len(text),
                         "isLast": is_last,
                         "touch": touch,
                     },
@@ -2638,7 +2665,8 @@ async def _interact_located(
                 isinstance(value, ValueWithPlaceholder) and value.placeholder_value == _PASSWORD_PLACEHOLDER
             )
             # A card number split over several boxes moves the focus to the next box of the checked document as
-            # each fills (as a one-time code does): the characters follow it there, never into another frame.
+            # each fills (as a one-time code does): the characters follow it to the other boxes of that control
+            # only, never to another field or frame.
             card_value = (
                 isinstance(value, ValueWithPlaceholder)
                 and CredentialField.from_placeholder(value.placeholder_value) in CARD_FIELDS
@@ -2652,6 +2680,7 @@ async def _interact_located(
                 allow_same_document_input=card_value,
                 exact=exact_password,
                 settle=True,
+                split_boxes_only=True,
             )
         case FallbackFillAction(value=value):
             await click_or_tap(locator.page, locator, budget.remaining_ms())
