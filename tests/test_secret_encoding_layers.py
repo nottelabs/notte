@@ -289,6 +289,12 @@ def test_decoding_a_large_document_costs_linear_time() -> None:
         ("Card: " + "".join(f"[{d}](/d/{i})" for i, d in enumerate("41111111")), "41111111", "Card: [MASK](/d/7)"),
         # a destination with nested parentheses
         ("12[a](https://example.com/a(b(c)d)e)345678", "12a345678", "MASK"),
+        ("12[a](/a(b\\)c)d)345678", "12a345678", "MASK"),
+        # tags and links counted apart, an emphasis the match leaves open taken with it
+        ("<i>abc</i>[def](/u)", "abcdef", "MASK"),
+        ("12**34**", "1234", "MASK"),
+        # an underscore inside a word is the page's own, as CommonMark reads it
+        ("Build ID: 12_34", "1234", "Build ID: 12_34"),
     ],
 )
 def test_escapes_and_markup_around_a_secret_are_masked_exactly(document: str, secret: str, expected: str) -> None:

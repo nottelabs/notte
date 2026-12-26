@@ -172,15 +172,20 @@ _MAY_BE_ESCAPED = frozenset("%&\\")
 # title (`[4](/a "t")[1](/b)`), and an inline HTML tag a converter kept (`<sup>4</sup>`). A backslash escape is the
 # page's own character, never syntax. Each form stops at what cannot be part of it, possessively: a `](` that never
 # closes scans only to the end of its line once
+# (an underscore inside a word is the page's own, as CommonMark reads it: `user_id`)
+_PARENTHESES = r"\((?:[^()\s\\]|\\\S|\((?:[^()\s\\]|\\\S)*+\))*+\)"
 _MARKUP = re.compile(
     "|".join(
         [
             r"(?P<escape>\\[!-/:-@\[-`{-~])",
-            r"(?P<emphasis>[*_~`]++)",
-            r"(?P<opening>!?\[|<[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
-            r"(?P<closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|\((?:[^()\s]|\([^()\s]*+\))*+\))*+)"
-            + r"(?:\s++(?:\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|\((?:[^()\\\n]|\\.)*+\)))?\s*+\)"
-            + r"|\]|</[A-Za-z][A-Za-z0-9-]*+\s*+>)",
+            r"(?P<emphasis>[*~`]++|(?<!\w)_++|_++(?!\w))",
+            r"(?P<link_opening>!?\[)",
+            r"(?P<tag_opening><[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
+            r"(?P<link_closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|"
+            + _PARENTHESES
+            + r")*+)"
+            + r"(?:\s++(?:\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|\((?:[^()\\\n]|\\.)*+\)))?\s*+\)|\])",
+            r"(?P<tag_closing></[A-Za-z][A-Za-z0-9-]*+\s*+>)",
         ]
     )
 )
@@ -260,8 +265,9 @@ def _percent_decoded(escapes: str) -> list[tuple[str, int, int]] | None:
         lead = data[index]
         size = next((size for size, low, high in _UTF8_LEADS if low <= lead <= high), 0)
         try:
-            pieces.append((data[index : index + size].decode("utf-8"), 3 * index, 3 * (index + size)))
-            decoded = True
+            if size:
+                pieces.append((data[index : index + size].decode("utf-8"), 3 * index, 3 * (index + size)))
+                decoded = True
         except UnicodeDecodeError:
             size = 0
         if not size:
@@ -390,30 +396,46 @@ def decoded_spans(
 
 
 def _markup_widener(text: str) -> Callable[[int, int], tuple[int, int]]:
-    """For markdown `text`: a range widened over the links' and tags' syntax that closes right after it, or opens right
-    before it, when the range holds more of their openings than closings (or the other way round), so that masking it
-    leaves no half of a link behind (`1234[56](/a)[78](/b)` is masked whole, not up to `](/b)`). A range with its
-    links balanced (`[abcdef keep](/url)`) and emphasis are left as they are."""
-    # each link or tag opening (+1) and closing (-1), in text order, and the running depth before each
-    starts: list[int] = []
-    depths: list[int] = [0]
-    openings: dict[int, int] = {}
-    closings: dict[int, int] = {}
+    """For markdown `text`: a range widened over the syntax right after or before it that closes or opens what the
+    range leaves open, so that masking it leaves no half of a link, tag or emphasis behind (`1234[56](/a)[78](/b)` is
+    masked whole, not up to `](/b)`). Links and tags are counted apart (openings minus closings inside the range), and
+    an odd number of emphasis runs inside it takes the run right after it (else before it). A range with its syntax
+    balanced (`[abcdef keep](/url)`, `**Keep**abc`) is left as it is."""
+    kinds = ("link", "tag", "emphasis")
+    # by kind: where each of its tokens starts, the running count before each (+1 an opening, -1 a closing, +1 any
+    # emphasis run), and the tokens by where they end (openings) and start (closings)
+    starts: dict[str, list[int]] = {kind: [] for kind in kinds}
+    counts: dict[str, list[int]] = {kind: [0] for kind in kinds}
+    openings: dict[str, dict[int, int]] = {kind: {} for kind in kinds}
+    closings: dict[str, dict[int, int]] = {kind: {} for kind in kinds}
     for match in _MARKUP.finditer(text):
-        step = 1 if match["opening"] is not None else -1 if match["closing"] is not None else 0
-        if step:
-            starts.append(match.start())
-            depths.append(depths[-1] + step)
-            (openings if step > 0 else closings)[match.end() if step > 0 else match.start()] = (
-                match.start() if step > 0 else match.end()
-            )
+        group = match.lastgroup
+        if group is None or group == "escape":
+            continue
+        kind, _, side = group.partition("_")
+        step = -1 if side == "closing" else 1
+        starts[kind].append(match.start())
+        counts[kind].append(counts[kind][-1] + step)
+        if side != "closing":
+            openings[kind][match.end()] = match.start()
+        if side != "opening":
+            closings[kind][match.start()] = match.end()
+
+    def inside(kind: str, start: int, end: int) -> int:
+        return counts[kind][bisect_left(starts[kind], end)] - counts[kind][bisect_left(starts[kind], start)]
 
     def widen(start: int, end: int) -> tuple[int, int]:
-        depth = depths[bisect_left(starts, end)] - depths[bisect_left(starts, start)]
-        while depth > 0 and end in closings:
-            end, depth = closings[end], depth - 1
-        while depth < 0 and start in openings:
-            start, depth = openings[start], depth + 1
+        for kind in ("link", "tag"):
+            depth = inside(kind, start, end)
+            while depth > 0 and end in closings[kind]:
+                end, depth = closings[kind][end], depth - 1
+            while depth < 0 and start in openings[kind]:
+                start, depth = openings[kind][start], depth + 1
+        if inside("emphasis", start, end) % 2:
+            if end in closings["emphasis"]:
+                end = closings["emphasis"][end]
+            elif start in openings["emphasis"]:
+                start = openings["emphasis"][start]
         return start, end
 
     return widen
