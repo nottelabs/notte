@@ -178,7 +178,7 @@ _MARKUP = re.compile(
     "|".join(
         [
             r"(?P<escape>\\[!-/:-@\[-`{-~])",
-            r"(?P<emphasis>[*~`]++|(?<!\w)_++|_++(?!\w))",
+            r"(?P<emphasis>[*~`]++|(?<!\w)_++|(?<!_)_++(?!\w))",
             r"(?P<link_opening>!?\[)",
             r"(?P<tag_opening><[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
             r"(?P<link_closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|"
@@ -342,14 +342,10 @@ def _layers(view: DecodedView, form: bool) -> Iterator[DecodedView]:
         yield view
 
 
-def fully_decoded(text: str) -> DecodedView | None:
-    """`text` with every layer of escapes taken off (`decoded_views`, without form encoding or markup), or None when
-    it holds none."""
-    last = None
-    if _MAY_BE_ESCAPED.intersection(text):
-        for last in _layers(_identity_view(text), form=False):
-            pass
-    return last
+def decoded_layers(text: str) -> list[DecodedView]:
+    """`text` with one more layer of escapes taken off each time (`decoded_views`, without form encoding or markup):
+    empty when it holds none. For a short text (a line of the page) matched together with others."""
+    return list(_layers(_identity_view(text), form=False)) if _MAY_BE_ESCAPED.intersection(text) else []
 
 
 def decoded_views(text: str, *, markup: bool = False) -> Iterator[DecodedView]:

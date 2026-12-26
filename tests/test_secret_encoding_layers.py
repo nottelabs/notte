@@ -337,3 +337,30 @@ def test_decoding_a_large_page_keeps_few_views_in_memory() -> None:
     assert masked.endswith(" user@example.org")
     # a few views at a time (4-byte position maps), not every layer's at once
     assert peak < 120 * len(document)
+
+
+def test_text_decoded_into_a_placeholder_shape_hides_no_secret() -> None:
+    privacy = ActPrivacy()
+    privacy.remember_secrets({"alpha": "MASK"})  # pragma: allowlist secret
+
+    assert privacy.shown("{{alpha%2562eta}}") == "{{MASK%2562eta}}"
+
+
+def test_a_split_secret_is_matched_at_every_layer_of_its_lines() -> None:
+    from notte_browser.action_space import _mask_text_lines  # pyright: ignore[reportPrivateUsage]
+
+    # a secret holding what looks like an escape, its lines each quoted once more
+    lines = ["_[:]p%2540ss", "_[:]word"]
+    _mask_text_lines(lines, [0, 1], {"p%40ssword": "[redacted]"})  # pragma: allowlist secret
+
+    assert lines == ["_[:][redacted]", "_[:][redacted]"]
+
+
+@pytest.mark.timing
+def test_a_long_run_of_underscores_costs_linear_time() -> None:
+    document = "a" + "_" * 200_000 + "b"
+
+    started = time.perf_counter()
+    assert mask_document(document, SECRETS) == document
+    # every underscore rescanned took seconds here
+    assert time.perf_counter() - started < 2

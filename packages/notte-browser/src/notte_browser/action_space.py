@@ -7,9 +7,9 @@ from notte_core.actions import ActionParameter, ClickAction, FillAction, Interac
 from notte_core.config import config
 from notte_core.credentials.matching import (
     SecretMatcher,
+    decoded_layers,
     decoded_spans,
     encoded_spellings,
-    fully_decoded,
     replace_spans,
     shown_formatted,
 )
@@ -453,10 +453,13 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
         # and over the lines with their escapes taken off (`%31%32` `%33%34`), each part masked with its escapes
-        decoded = [fully_decoded(value) for value in values] if split and len(run) > 1 else []
-        if any(view is not None for view in decoded):
-            texts = [value if view is None else view.text for view, value in zip(decoded, values)]
-            for found, view, decoded_found in zip(spans, decoded, split.split_spans(texts, skip=False)):
+        # and over the lines with their escapes taken off (`%31%32` `%33%34`), at every layer (a line with fewer
+        # layers keeps its last one), each part masked with its escapes
+        layers = [decoded_layers(value) for value in values] if split and len(run) > 1 else []
+        for depth in range(max((len(line) for line in layers), default=0)):
+            views = [line[min(depth, len(line) - 1)] if line else None for line in layers]
+            texts = [value if view is None else view.text for view, value in zip(views, values)]
+            for found, view, decoded_found in zip(spans, views, split.split_spans(texts, skip=False)):
                 found.extend(
                     (*((start, end) if view is None else view.original(start, end)), secret)
                     for start, end, secret in decoded_found

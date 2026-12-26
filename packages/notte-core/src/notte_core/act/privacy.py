@@ -364,15 +364,15 @@ class ActPrivacy:
     ) -> list[tuple[int, int, str]]:
         """Where `shown` masks `value`: `(start, end, placeholder)`, overlapping ones included. Also behind layers of
         escapes (`real_user%2540x.org` in a link inside a return link, `&#x34;`, `\\u0034`): found in each decoded
-        view of `value` and masked with its escapes (`decoded_spans`). A match there that keeps its text (a
-        placeholder already written) keeps the text as written; in a description, one reaching into what says what
-        an element is or an action id is left out."""
+        view of `value` and masked with its escapes (`decoded_spans`); only the matches there that mask count, and in a
+        description, one reaching into what says what an element is or an action id is left out."""
         spans = self._spans_as_written(value, description=description, masked=masked)
 
-        def written(view: str) -> list[tuple[int, int, str | None]]:
-            # a span keeping its text (a placeholder already written) has None for it
+        def written(view: str) -> list[tuple[int, int, str]]:
+            # only the spans that mask: one that keeps its text in a view (text decoded into what reads as a
+            # placeholder, `{{alpha%2562eta}}`) must not keep the page's text over a secret found as written
             found = self._spans_as_written(view, masked=description or masked)
-            return [(start, end, None if text == view[start:end] else text) for start, end, text in found]
+            return [(start, end, text) for start, end, text in found if text != view[start:end]]
 
         decoded = decoded_spans(value, written)
         if not decoded:
@@ -391,7 +391,7 @@ class ActPrivacy:
             first = bisect_right(ends, start)
             if first < len(blocked) and blocked[first][0] < end:
                 continue
-            spans.append((start, end, value[start:end] if text is None else text))
+            spans.append((start, end, text))
         return spans
 
     def _spans_as_written(
