@@ -44,7 +44,7 @@ _PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 # form stops at what cannot be part of it (an angle-bracket one at the next `<` too), possessively: each `](<` or `<`
 # that never closes scans only to that point, never to the end of the line, which the page could repeat
 _LINK_DESTINATION = re.compile(
-    r"\]\((<[^<>\n]*+>|(?:[^()\s\\]|\\[^\s]|\([^()\s]*+\))*+)|<([A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*+)>"
+    r"\]\((<[^<>\n]*+>|(?:[^()\s\\]|\\[^\s]|\((?:[^()\s]|\([^()\s]*+\))*+\))*+)|<([A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*+)>"
 )
 # the attributes whose values say what an element is, not what the page shows
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
@@ -253,6 +253,10 @@ class ActPrivacy:
             written = [
                 (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
                 for m in compiled.literals.finditer(value)
+            ]
+            # and those with other whitespace (`_multiline`), so a decoded one cannot cut a longer one up either
+            written += [
+                (m.start(), m.end(), text) for pattern, text in compiled.multiline for m in pattern.finditer(value)
             ]
             value = replace_spans(value, [*written, *decoded], {text: text for _s, _e, text in [*written, *decoded]})
         else:

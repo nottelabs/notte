@@ -453,12 +453,14 @@ def _mask_text_lines(lines: list[str], text_lines: list[int], secrets: Mapping[s
         no_spans: list[list[tuple[int, int, str]]] = [[] for _ in run]
         spans = split.split_spans(values, skip=False) if split and len(run) > 1 else no_spans
         # and over the lines with their escapes taken off (`%31%32` `%33%34`), each part masked with its escapes
-        decoded = [fully_decoded(value) for value in values]
-        if split and len(run) > 1 and any(view.text != value for view, value in zip(decoded, values)):
-            for found, view, decoded_found in zip(
-                spans, decoded, split.split_spans([v.text for v in decoded], skip=False)
-            ):
-                found.extend((*view.original(start, end), secret) for start, end, secret in decoded_found)
+        decoded = [fully_decoded(value) for value in values] if split and len(run) > 1 else []
+        if any(view is not None for view in decoded):
+            texts = [value if view is None else view.text for view, value in zip(decoded, values)]
+            for found, view, decoded_found in zip(spans, decoded, split.split_spans(texts, skip=False)):
+                found.extend(
+                    (*((start, end) if view is None else view.original(start, end)), secret)
+                    for start, end, secret in decoded_found
+                )
         for index, value, found in zip(run, values, spans):
             # both matched on the text as shown, then merged: one replaced first could leave part of the other visible
             spans_found = [*found, *_shown_spans(value, secrets)]

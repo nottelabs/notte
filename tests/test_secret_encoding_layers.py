@@ -283,6 +283,12 @@ def test_decoding_a_large_document_costs_linear_time() -> None:
         ("Code: 1234[56](/a)[78](/b)", "12345678", "Code: MASK"),
         # a named reference without its `;` decodes only its known start
         ("Value: &copytext;", "text", "Value: &copyMASK;"),
+        # links and emphasis around the match that it does not cut stay whole
+        ("[abcdef keep](/url)", "abcdef", "[MASK keep](/url)"),
+        ("**Keep**%61bcd", "abcd", "**Keep**MASK"),
+        ("Card: " + "".join(f"[{d}](/d/{i})" for i, d in enumerate("41111111")), "41111111", "Card: [MASK](/d/7)"),
+        # a destination with nested parentheses
+        ("12[a](https://example.com/a(b(c)d)e)345678", "12a345678", "MASK"),
     ],
 )
 def test_escapes_and_markup_around_a_secret_are_masked_exactly(document: str, secret: str, expected: str) -> None:
@@ -295,6 +301,9 @@ def test_a_longer_secret_behind_escapes_wins_over_a_shorter_one_as_written() -> 
 
     assert privacy.text("alpha%2540beta") == "WHOLE"
     assert privacy.shown("alpha%2540beta") == "WHOLE"
+    # nor over one with other whitespace than the page shows
+    privacy.remember({"phrase": "prefix\t %61lpha"})
+    assert privacy.text("prefix %61lpha") == "{{phrase}}"
 
 
 def test_observe_masks_a_secret_split_over_lines_behind_escapes() -> None:

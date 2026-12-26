@@ -178,7 +178,7 @@ _MARKUP = re.compile(
             r"(?P<escape>\\[!-/:-@\[-`{-~])",
             r"(?P<emphasis>[*_~`]++)",
             r"(?P<opening>!?\[|<[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
-            r"(?P<closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|\([^()\s]*+\))*+)"
+            r"(?P<closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|\((?:[^()\s]|\([^()\s]*+\))*+\))*+)"
             + r"(?:\s++(?:\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|\((?:[^()\\\n]|\\.)*+\)))?\s*+\)"
             + r"|\]|</[A-Za-z][A-Za-z0-9-]*+\s*+>)",
         ]
@@ -336,11 +336,11 @@ def _layers(view: DecodedView, form: bool) -> list[DecodedView]:
     return layers
 
 
-def fully_decoded(text: str) -> DecodedView:
-    """`text` with every layer of escapes taken off (`decoded_views`, without form encoding or markup): `text` itself
-    when it holds none."""
+def fully_decoded(text: str) -> DecodedView | None:
+    """`text` with every layer of escapes taken off (`decoded_views`, without form encoding or markup), or None when
+    it holds none."""
     layers = _layers(_identity_view(text), form=False) if _MAY_BE_ESCAPED.intersection(text) else []
-    return layers[-1] if layers else _identity_view(text)
+    return layers[-1] if layers else None
 
 
 def decoded_views(text: str, *, markup: bool = False) -> list[DecodedView]:
@@ -390,22 +390,30 @@ def decoded_spans(
 
 
 def _markup_widener(text: str) -> Callable[[int, int], tuple[int, int]]:
-    """For markdown `text`: a range widened over the markup that opens right before it and closes right after it
-    (`**`, a link's `[` and its `](/a)`), so that masking it leaves no half of a link or an emphasis behind
-    (`1234[56](/a)[78](/b)` is masked whole, not up to `](/b)`)."""
+    """For markdown `text`: a range widened over the links' and tags' syntax that closes right after it, or opens right
+    before it, when the range holds more of their openings than closings (or the other way round), so that masking it
+    leaves no half of a link behind (`1234[56](/a)[78](/b)` is masked whole, not up to `](/b)`). A range with its
+    links balanced (`[abcdef keep](/url)`) and emphasis are left as they are."""
+    # each link or tag opening (+1) and closing (-1), in text order, and the running depth before each
+    starts: list[int] = []
+    depths: list[int] = [0]
     openings: dict[int, int] = {}
     closings: dict[int, int] = {}
     for match in _MARKUP.finditer(text):
-        if match["emphasis"] is not None or match["opening"] is not None:
-            openings[match.end()] = match.start()
-        if match["emphasis"] is not None or match["closing"] is not None:
-            closings[match.start()] = match.end()
+        step = 1 if match["opening"] is not None else -1 if match["closing"] is not None else 0
+        if step:
+            starts.append(match.start())
+            depths.append(depths[-1] + step)
+            (openings if step > 0 else closings)[match.end() if step > 0 else match.start()] = (
+                match.start() if step > 0 else match.end()
+            )
 
     def widen(start: int, end: int) -> tuple[int, int]:
-        while start in openings:
-            start = openings[start]
-        while end in closings:
-            end = closings[end]
+        depth = depths[bisect_left(starts, end)] - depths[bisect_left(starts, start)]
+        while depth > 0 and end in closings:
+            end, depth = closings[end], depth - 1
+        while depth < 0 and start in openings:
+            start, depth = openings[start], depth + 1
         return start, end
 
     return widen
