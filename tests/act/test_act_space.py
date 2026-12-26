@@ -2111,3 +2111,28 @@ def test_a_vault_placeholder_written_in_a_field_is_not_masked_again() -> None:
     assert privacy.cut_text("Card 4242 4242 4242 4242") == "Card 4242 4242 4242 4242"
     # the CVV is still masked on its own
     assert privacy.text("CVV 424") == "CVV [CardCVVPlaceholder]"
+
+
+def test_a_cut_text_masks_every_match_its_cut_value_overlaps() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"city": "New York", "street": "York Road"})
+    privacy.remember_secrets({"janenew": "cooljohnny1567"})
+    # the street's start at the cut overlaps the city, which overlaps the username the page reformatted
+    state = ElementState(value="", error="Not accepted: " + "x" * 119 + "Jane New York Roa", error_truncated=True)
+    error = privacy.states({"I1": state})["I1"].error
+    assert error is not None and not any(part in error for part in ("Jane", "New", "York", "Roa")), error
+
+
+def test_a_caller_value_inside_text_shaped_like_a_vault_placeholder_is_masked() -> None:
+    from notte_core.act.privacy import ActPrivacy
+
+    privacy = ActPrivacy()
+    privacy.remember({"first": "John", "pin": "4242"})
+    privacy.remember_secrets({"Jane Roe": "John Doe", "5555555555554444": "4242 4242 4242 4242"})
+    # only a vault secret inside a placeholder of digits is kept as it is: a caller value is always masked
+    assert privacy.text("Signed in as John Doe") == "Signed in as {{first}} Doe"
+    assert "4242" not in privacy.text("Card 4242 4242 4242 4242").replace("{{pin}}", "")
+    shown = privacy.states({"I1": ElementState(value="John Doe")})["I1"]
+    assert shown.value == "{{first}} Doe"
