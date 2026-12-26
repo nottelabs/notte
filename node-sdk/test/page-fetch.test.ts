@@ -52,7 +52,7 @@ describe('buildFetchScript', () => {
     expect(script).toContain('"method":"GET"');
     expect(script).toContain('"credentials":"include"');
     expect(script).toContain('"redirect":"manual"');
-    expect(script).toContain('new URL("/api", location.href)');
+    expect(script).toContain('new URL("/api", document.baseURI)');
     expect(script).toContain('fetch(target.toString(), init)');
     expect(script).not.toContain('"body"');
     expect(script).not.toContain('AbortController');
@@ -60,15 +60,15 @@ describe('buildFetchScript', () => {
   });
 
   it('appends params to the query string', () => {
-    expect(buildFetchScript('/api', { params: { page: 2, q: 'a b' } })).toContain('new URL("/api?page=2&q=a+b", location.href)');
-    expect(buildFetchScript('/api?x=1', { params: { page: 2 } })).toContain('new URL("/api?x=1&page=2", location.href)');
+    expect(buildFetchScript('/api', { params: { page: 2, q: 'a b' } })).toContain('new URL("/api?page=2&q=a+b", document.baseURI)');
+    expect(buildFetchScript('/api?x=1', { params: { page: 2 } })).toContain('new URL("/api?x=1&page=2", document.baseURI)');
     // before the fragment, which the browser strips before sending
-    expect(buildFetchScript('/items#results', { params: { page: 2 } })).toContain('new URL("/items?page=2#results", location.href)');
-    expect(buildFetchScript('https://a.test/p?x=1#f', { params: { page: 2 } })).toContain('new URL("https://a.test/p?x=1&page=2#f", location.href)');
+    expect(buildFetchScript('/items#results', { params: { page: 2 } })).toContain('new URL("/items?page=2#results", document.baseURI)');
+    expect(buildFetchScript('https://a.test/p?x=1#f', { params: { page: 2 } })).toContain('new URL("https://a.test/p?x=1&page=2#f", document.baseURI)');
     // array values repeat the key, like `doseq=True`
-    expect(buildFetchScript('/api', { params: { tag: ['a', 'b'] } })).toContain('new URL("/api?tag=a&tag=b", location.href)');
+    expect(buildFetchScript('/api', { params: { tag: ['a', 'b'] } })).toContain('new URL("/api?tag=a&tag=b", document.baseURI)');
     // empty params leave the url alone
-    expect(buildFetchScript('/api', { params: {} })).toContain('new URL("/api", location.href)');
+    expect(buildFetchScript('/api', { params: {} })).toContain('new URL("/api", document.baseURI)');
   });
 
   it('serialises a JSON body and sets the content type', () => {
@@ -252,7 +252,7 @@ describe('responseFromEvaluated', () => {
 describe('buildFetchScript plaintext guard (CWE-319)', () => {
   it('resolves the url against the page and refuses http targets by default', () => {
     const script = buildFetchScript('/api/items');
-    expect(script).toContain('new URL("/api/items", location.href)');
+    expect(script).toContain('new URL("/api/items", document.baseURI)');
     expect(script).toContain("target.protocol !== 'https:' && !allowInsecure");
     expect(script).toContain('const allowInsecure = false;');
     expect(script).toContain("new URL(response.url).protocol !== 'https:'");

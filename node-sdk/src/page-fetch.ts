@@ -167,9 +167,10 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
     '(async () => {' +
     `const init = ${JSON.stringify(init)};` +
     `${abort}` +
-    // resolve against the page so relative URLs inherit its scheme, then refuse
-    // plaintext: `credentials: 'include'` would send non-Secure cookies in clear
-    `const target = new URL(${JSON.stringify(requestUrl)}, location.href);` +
+    // resolve against the document's base URL, as fetch() does (a `<base href>`
+    // changes it), then refuse plaintext: `credentials: 'include'` would send
+    // non-Secure cookies in clear
+    `const target = new URL(${JSON.stringify(requestUrl)}, document.baseURI);` +
     `const allowInsecure = ${allowInsecure ? 'true' : 'false'};` +
     "if (target.protocol !== 'https:' && !allowInsecure) {" +
     "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext; pass allowInsecure: true to override');" +

@@ -117,9 +117,10 @@ def build_fetch_script(
         "(async () => {"
         f"const init = {json.dumps(init)};"
         f"{abort}"
-        # resolve against the page, as fetch() does, so a relative or `//host` URL inherits the page's scheme, and
-        # fetch the resolved URL so the check and the request read the same one
-        f"const target = new URL({json.dumps(request_url)}, location.href);"
+        # resolve against the document's base URL, as fetch() does (a `<base href>` changes it), so a relative or
+        # `//host` URL gets the scheme fetch() would use, and fetch the resolved URL so the check and the request
+        # read the same one
+        f"const target = new URL({json.dumps(request_url)}, document.baseURI);"
         f"const allowInsecure = {'true' if allow_insecure else 'false'};"
         "if (target.protocol === 'http:' && !allowInsecure) {"
         "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext HTTP; pass allow_insecure=True to override');"

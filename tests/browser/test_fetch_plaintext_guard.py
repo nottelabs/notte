@@ -47,7 +47,13 @@ async def plain() -> AsyncIterator[PlainServer]:
         return web.Response(text="landed", headers={"Access-Control-Allow-Origin": "*"})
 
     app = web.Application()
+
+    async def based(_request: web.Request) -> web.Response:
+        body = f'<html><head><base href="{SECURE_ORIGIN}/"></head><body>based</body></html>'
+        return web.Response(text=body, content_type="text/html")
+
     app.router.add_get("/", page)
+    app.router.add_get("/based", based)
     app.router.add_route("*", "/land", land)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -149,3 +155,14 @@ async def test_allow_insecure_reaches_a_plain_http_target(session: NotteSession,
 
     assert response.text == "landed"
     assert plain.received == ["POST /land dummy-body"]
+
+
+@pytest.mark.asyncio
+async def test_a_relative_url_resolves_against_the_document_base(session: NotteSession, plain: PlainServer) -> None:
+    # fetch() resolves against `<base href>`, not the page's own URL: the check must read the same URL
+    _ = await session.aexecute(type="goto", url=f"{plain.origin}/based", wait_until="load")
+
+    response = await session.afetch("ok")
+
+    assert response.text == "ok"
+    assert plain.received == []
