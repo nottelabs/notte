@@ -4,6 +4,8 @@ Observe masks it in the page description; a scrape reads the same page as markdo
 markdown it returns, the document the structured extractor reads and the scrape recorded in the trajectory.
 """
 
+import re
+
 import pytest
 from notte_browser.session import NotteSession
 from notte_core.actions import FillAction
@@ -175,3 +177,52 @@ async def test_scrape_without_vault_is_unchanged() -> None:
         _ = await session.window.page.fill("#password", SECRET_PASSWORD)
 
         assert SECRET_PASSWORD in await session.ascrape()
+
+
+# The same review screen, echoing what was typed behind layers of escapes and one inline element per digit.
+ENCODED_PAGE = """<html><head><title>Review</title></head><body><main>
+<input id="email" type="email"><input id="card" type="text" autocomplete="cc-number">
+<article><h1>Review your details</h1>
+<p><a id="link" href="#">profile</a></p>
+<p>Escaped: <span id="hex"></span> and <span id="json"></span></p>
+<p>Card: <span id="digits"></span></p>
+</article></main>
+<script>
+document.getElementById("email").addEventListener("input", e => {
+  const email = e.target.value;
+  document.getElementById("link").href = "/u?next=" + encodeURIComponent("/review?email=" + encodeURIComponent(email));
+  document.getElementById("hex").textContent = email.replace("@", "&#x40;");
+  document.getElementById("json").textContent = email.replace("@", "\\\\u0040");
+});
+document.getElementById("card").addEventListener("input", e => {
+  const digits = document.getElementById("digits");
+  digits.replaceChildren(...[...e.target.value].map(d => {
+    const b = document.createElement("b");
+    b.textContent = d;
+    return b;
+  }));
+});
+</script></body></html>"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("only_main_content", [False, True])
+async def test_a_secret_behind_escapes_or_split_over_inline_elements_is_masked(only_main_content: bool) -> None:
+    async with NotteSession(headless=True, vault=_vault()) as session:
+        await serve_page(session.window.page, ENCODED_PAGE)
+        for selector, value in (("#email", EMAIL), ("#card", CARD_NUMBER)):
+            result = await session.aexecute(FillAction(selector=selector, value=value), raise_on_failure=True)
+            assert result.success
+        # the page shows each secret back, in spellings that do not hold it as typed
+        assert "real_user%2540example.com" in (await session.window.page.get_attribute("#link", "href") or "")
+        assert await session.window.page.inner_text("#hex") == "real_user&#x40;example.com"
+        assert await session.window.page.inner_text("#json") == "real_user\\u0040example.com"
+        assert await session.window.page.locator("#digits b").count() == 16
+
+        markdown = await session.ascrape(only_main_content=only_main_content)
+        observation = await session.aobserve()
+
+        for text in (markdown, observation.space.description):
+            assert "real_user" not in text and "real\\_user" not in text, text
+            assert SECRET_CARD not in re.sub(r"\D", "", text)
+        assert EMAIL in markdown

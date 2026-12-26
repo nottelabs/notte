@@ -9,7 +9,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
-from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
+from notte_core.credentials.matching import SecretMatcher, decoded_spans, encoded_spellings, replace_spans
 from notte_core.element_state import ElementState, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
@@ -247,7 +247,19 @@ class ActPrivacy:
         # One pass avoids replacing parts of placeholders emitted by another replacement.
         compiled = self._compiled()
         value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
-        return self._multiline(value)
+        value = self._multiline(value)
+        # a protected literal behind layers of escapes (`real_user%2540x.org`, `real_user&#x40;x.org`): masked with them
+        spans = decoded_spans(value, self._literal_spans)
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
+
+    def _literal_spans(self, value: str) -> list[tuple[int, int, str]]:
+        """Each protected literal in `value`, with its placeholder (not the `{{name}}` text the pattern also reads)."""
+        compiled = self._compiled()
+        return [
+            (m.start(), m.end(), compiled.lookup[m.group()])
+            for m in compiled.literals.finditer(value)
+            if m.group() in compiled.lookup
+        ]
 
     def shown_masked(self, value: str) -> str:
         """`shown` for text read from a page `page()` already masked (an element's name, its context): the vault
@@ -286,6 +298,9 @@ class ActPrivacy:
         # same length, so a position in one is the same in the other
         upper = _PERCENT_ESCAPE.sub(lambda match: match[0].upper(), value)
         spans: list[tuple[int, int, str]] = []
+        # behind layers of escapes, and across markdown syntax that renders as nothing (`**4****1****1**` for one
+        # `<b>` per digit, a link per character): each found in a view of the text without them, masked with them
+        spans += decoded_spans(value, self._document_spans, markup=True)
         for view in dict.fromkeys((value, upper)):
             spans += self._document_spans(view)
             if escaped:
@@ -304,8 +319,13 @@ class ActPrivacy:
         starts = [start for start, _end in destinations]
 
         def in_destination(start: int, end: int) -> bool:
-            index = bisect_right(starts, end - 1) - 1
-            return index >= 0 and destinations[index][1] > start
+            # the placeholder sits in a destination when the span starts or ends in one; a span from one link's label
+            # to another's (one link per character) takes the destinations between them away, and stays in a label
+            def inside(position: int) -> bool:
+                index = bisect_right(starts, position) - 1
+                return index >= 0 and destinations[index][1] > position
+
+            return inside(start) or inside(end - 1)
 
         # the same span is found in several views and passes: classified once
         spans = [
@@ -315,10 +335,11 @@ class ActPrivacy:
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
     def _document_spans(self, value: str) -> list[tuple[int, int, str]]:
-        """`_shown_spans` for a scraped page, with every occurrence of each protected literal, overlapping ones too
-        (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`), and without the spans that keep text as it is: page text
-        shaped like a placeholder is no placeholder the browser wrote, and must not hide a secret inside it."""
-        spans = [span for span in self._shown_spans(value) if span[2] != value[span[0] : span[1]]]
+        """`_shown_spans` for a scraped page as written (`document` reads its decoded views itself), with every
+        occurrence of each protected literal, overlapping ones too (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`),
+        and without the spans that keep text as it is: page text shaped like a placeholder is no placeholder the
+        browser wrote, and must not hide a secret inside it."""
+        spans = [span for span in self._spans_as_written(value) if span[2] != value[span[0] : span[1]]]
         for literal, placeholder in self._compiled().lookup.items():
             start = value.find(literal)
             while start >= 0:
@@ -329,7 +350,42 @@ class ActPrivacy:
     def _shown_spans(
         self, value: str, *, description: bool = False, masked: bool = False
     ) -> list[tuple[int, int, str]]:
-        """Where `shown` masks `value`: `(start, end, placeholder)`, overlapping ones included."""
+        """Where `shown` masks `value`: `(start, end, placeholder)`, overlapping ones included. Also behind layers of
+        escapes (`real_user%2540x.org` in a link inside a return link, `&#x34;`, `\\u0034`): found in each decoded
+        view of `value` and masked with its escapes (`decoded_spans`). A match there that keeps its text (a
+        placeholder already written) keeps the text as written; in a description, one reaching into what says what
+        an element is or an action id is left out."""
+        spans = self._spans_as_written(value, description=description, masked=masked)
+
+        def written(view: str) -> list[tuple[int, int, str | None]]:
+            # a span keeping its text (a placeholder already written) has None for it
+            found = self._spans_as_written(view, masked=description or masked)
+            return [(start, end, None if text == view[start:end] else text) for start, end, text in found]
+
+        decoded = decoded_spans(value, written)
+        if not decoded:
+            return spans
+        # what says what an element is, and the action ids, merged in page order
+        blocked: list[list[int]] = []
+        if description:
+            for start, end in sorted([*_structure(value), *(m.span() for m in _ACTION_ID.finditer(value))]):
+                if blocked and start <= blocked[-1][1]:
+                    blocked[-1][1] = max(blocked[-1][1], end)
+                else:
+                    blocked.append([start, end])
+        ends = [end for _start, end in blocked]
+        for start, end, text in decoded:
+            # the first blocked range ending after `start` is the only one that can overlap `[start, end)`
+            first = bisect_right(ends, start)
+            if first < len(blocked) and blocked[first][0] < end:
+                continue
+            spans.append((start, end, value[start:end] if text is None else text))
+        return spans
+
+    def _spans_as_written(
+        self, value: str, *, description: bool = False, masked: bool = False
+    ) -> list[tuple[int, int, str]]:
+        """`_shown_spans` on `value` as it is written, its escapes left as they are."""
         compiled = self._compiled()
         # All found on the text as shown, then merged, the widest winning: a vault secret inside a longer protected
         # literal (a username inside a caller's email) is masked with it, never leaving the rest of it visible, and
