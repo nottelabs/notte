@@ -376,3 +376,28 @@ async def test_fallback_fill_card_follows_boxes_named_as_card_fields(name: str) 
         page = session.window.page
         assert "".join([await page.locator(f"#b{i}").input_value() for i in range(4)]) == digits_only
     assert leaks == []
+
+
+@pytest.mark.asyncio
+async def test_fallback_fill_card_commits_each_split_box_on_leaving_it() -> None:
+    """A split control that commits each segment in `onchange` gets every segment, not only the last one."""
+    boxes = _split_boxes().replace("<input ", '<input onchange="this.form.dataset[this.id] = this.value" ')
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        _SHOP: _shop_page(_WIDGET, body=f'<form id="card">{boxes}</form>'),
+        _WIDGET: _IDLE_WIDGET,
+    }
+    digits_only = _digits(SECRET_CARD["card_number"])
+    vault = _make_vault(_SHOP)
+    vault._card = {**SECRET_CARD, "card_number": digits_only}  # pyright: ignore[reportPrivateUsage]
+    leaks: list[str] = []
+    async with NotteSession(headless=True, vault=vault) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(_SHOP, wait_until="load")
+        result = await session.aexecute(
+            FallbackFillAction(id="", value=CARD_NUMBER, selector=_page_selector("#b0")), raise_on_failure=True
+        )
+        assert result.success
+        form = session.window.page.locator("#card")
+        commits = [await form.get_attribute(f"data-b{i}") for i in range(4)]
+        assert commits == [digits_only[i * 4 : i * 4 + 4] for i in range(4)]
+    assert leaks == []

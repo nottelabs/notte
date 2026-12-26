@@ -758,6 +758,17 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     }} else {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
     }}
+    // Leaving a box of a split card control commits it, as a person's blur would: `change` on the box just filled.
+    const previous = state.lastTarget;
+    if (
+        args.splitBoxesOnly && previous && previous !== target && previous.isConnected
+        && state.touched.some((b) => b.el === previous)
+    ) {{
+        previous.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        if (!hasActiveFocus(doc, target)) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+        }}
+    }}
     const startedOnInitial = target === liveEl;
     const targetRoot = startedOnInitial ? state.root : target.getRootNode();
     const targetIdentity = startedOnInitial ? state.identity : fieldIdentity(target);
