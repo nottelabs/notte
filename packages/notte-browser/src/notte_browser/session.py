@@ -223,10 +223,19 @@ class LocalActDriver:
             page = ObservedPage.from_observation(observation, snapshot.element_states(), observation.fingerprint)
             # what act reads of the page as it is: the decision request masks it (`ActPrivacy.page`), and its URL is
             # compared with the live page's
+            # (the actions' selectors too: freshness compares them with those of a new snapshot)
+            nodes = snapshot.dom_node.interaction_nodes_by_id
+            actions = [
+                action.model_copy(update={"selector": nodes[action.id].computed_attributes.selectors})
+                if action.id in nodes and action.selector is not nodes[action.id].computed_attributes.selectors
+                else action
+                for action in page.actions
+            ]
             page = replace(
                 page,
                 url=snapshot.metadata.url,
                 title=snapshot.metadata.title,
+                actions=actions,
                 contexts=element_contexts(snapshot.dom_node),
             )
         else:
@@ -958,6 +967,8 @@ class NotteSession(AsyncResource, SyncResource):
                                 if isinstance(value, ValueWithPlaceholder)
                             }
                         )
+                        # the screenshot mask covers them from now on, also without a vault (or one detached meanwhile)
+                        self._sync_screenshot_mask()
                         # dialogs dismissed before a retry (`dismiss_blocking_dialogs`): one sentence
                         dismissed: list[str] = []
                         # interactions bound themselves by `action.timeout` (see execution.py)

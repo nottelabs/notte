@@ -547,29 +547,30 @@ def mask_metadata(metadata: SnapshotMetadata, secrets: Mapping[str, str]) -> Sna
     return metadata.model_copy(update={"title": title, "url": url, "tabs": tabs})
 
 
-def mask_action_selectors(space: ActionSpace, secrets: Mapping[str, str]) -> ActionSpace:
-    """`space` with each vault secret of `secrets` (value -> placeholder) replaced by its placeholder in the page URL
-    its actions' `notte_selector` starts with (`mask_metadata` masks the URL itself). The actions and selectors are
+def mask_action_selectors(space: ActionSpace, secrets: Mapping[str, str], *, url: str) -> ActionSpace:
+    """`space` with each vault secret of `secrets` (value -> placeholder) replaced by its placeholder in its actions'
+    `notte_selector`: the page `url` the DOM was read from, followed by a `:<hash>:<hash>` pair per element on the
+    path. The URL is masked whole, as `mask_metadata` masks it (it can itself end in digits and colons, so it is never
+    told apart by its form). A selector that does not start with `url` is masked whole. The actions and selectors are
     copied: a selector is shared with the snapshot's DOM node. Returned unchanged when nothing is masked."""
     if not secrets:
         return space
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
-    masked: dict[str, str] = {}
+    masked_url = privacy.document(url)
     actions = list(space.interaction_actions)
     changed = False
     for index, action in enumerate(actions):
         selector = action.selector
         if selector is None or not selector.notte_selector:
             continue
-        found = NOTTE_SELECTOR_HASHES.search(selector.notte_selector)
-        cut = len(selector.notte_selector) if found is None else found.start()
-        url = selector.notte_selector[:cut]
-        if url not in masked:
-            masked[url] = privacy.document(url)
-        if masked[url] == url:
+        rest = selector.notte_selector[len(url) :]
+        if url and selector.notte_selector.startswith(url) and (not rest or NOTTE_SELECTOR_HASHES.fullmatch(rest)):
+            notte_selector = masked_url + rest
+        else:
+            notte_selector = privacy.document(selector.notte_selector)
+        if notte_selector == selector.notte_selector:
             continue
-        notte_selector = masked[url] + selector.notte_selector[cut:]
         # (`model_copy` keeps the action's private label identity)
         actions[index] = action.model_copy(
             update={"selector": selector.model_copy(update={"notte_selector": notte_selector})}

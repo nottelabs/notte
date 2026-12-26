@@ -92,5 +92,28 @@ def test_nothing_to_mask_keeps_the_objects() -> None:
 
     assert mask_metadata(snapshot.metadata, SECRETS) is snapshot.metadata
     assert mask_metadata(snapshot.metadata, {}) is snapshot.metadata
-    assert mask_action_selectors(space, SECRETS) is space
-    assert mask_action_selectors(space, {}) is space
+    assert mask_action_selectors(space, SECRETS, url=snapshot.metadata.url) is space
+    assert mask_action_selectors(space, {}, url=snapshot.metadata.url) is space
+
+
+def test_a_page_url_ending_like_selector_hashes_is_masked_whole() -> None:
+    # the page puts a code in its fragment followed by digits: its URL reads like a selector suffix
+    code = "84729911"  # pragma: allowlist secret
+    url = f"https://shop.test/#code:{code}:0"
+    action = ClickAction(id="B1", text_label="Go", selector=_selectors(notte_selector=f"{url}:12:-34"))
+    space = ActionSpace(description="B1[:]<button>Go</button>", interaction_actions=[action])
+
+    masked = mask_action_selectors(space, {code: "{{code}}"}, url=url)
+
+    selector = masked.interaction_actions[0].selector
+    assert selector is not None and selector.notte_selector == "https://shop.test/#code:{{code}}:0:12:-34"
+
+
+def test_a_selector_read_from_another_url_is_masked_whole() -> None:
+    action = ClickAction(id="B1", text_label="Go", selector=_selectors(notte_selector=f"https://a.test/?e={EMAIL}:1:2"))
+    space = ActionSpace(description="B1[:]<button>Go</button>", interaction_actions=[action])
+
+    masked = mask_action_selectors(space, SECRETS, url="https://b.test/")
+
+    selector = masked.interaction_actions[0].selector
+    assert selector is not None and selector.notte_selector is not None and EMAIL not in selector.notte_selector

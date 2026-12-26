@@ -271,7 +271,7 @@ class Observation(FilledTimedSpan):
         return Observation(
             metadata=metadata,
             screenshot=Screenshot(raw=snapshot.screenshot, bboxes=bboxes),
-            space=mask_action_selectors(space, secrets),
+            space=mask_action_selectors(space, secrets, url=snapshot.metadata.url),
             element_states=states,
             fingerprint=snapshot.fingerprint(states, url=metadata.url),
             started_at=span.started_at,

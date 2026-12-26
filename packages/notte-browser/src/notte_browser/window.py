@@ -527,7 +527,7 @@ class BrowserWindow:
         await self.long_wait()
         if verbose:
             logger.info(
-                f"🪦 Switched to tab {tab_index} with url: {tab_page.url} ({len(context.pages)} tabs in context)"
+                f"🪦 Switched to tab {tab_index} with url: {self.log_url(tab_page.url)} ({len(context.pages)} tabs in context)"
             )
 
     @property
@@ -691,18 +691,18 @@ class BrowserWindow:
                     except asyncio.TimeoutError:
                         attempt_ms = (time.monotonic() - attempt_start) * 1000
                         logger.warning(
-                            f"CDP screenshot timed out after {attempt_ms:.0f}ms for {self.page.url} (attempt {attempt}/{self.CDP_SCREENSHOT_MAX_ATTEMPTS}, budget={self.CDP_SCREENSHOT_TIMEOUT_S}s)"
+                            f"CDP screenshot timed out after {attempt_ms:.0f}ms for {self.log_url(self.page.url)} (attempt {attempt}/{self.CDP_SCREENSHOT_MAX_ATTEMPTS}, budget={self.CDP_SCREENSHOT_TIMEOUT_S}s)"
                         )
                     except Exception as e:
                         attempt_ms = (time.monotonic() - attempt_start) * 1000
                         logger.opt(exception=True).warning(
-                            f"CDP screenshot failed after {attempt_ms:.0f}ms for {self.page.url} (attempt {attempt}/{self.CDP_SCREENSHOT_MAX_ATTEMPTS}): {type(e).__name__}: {e}"
+                            f"CDP screenshot failed after {attempt_ms:.0f}ms for {self.log_url(self.page.url)} (attempt {attempt}/{self.CDP_SCREENSHOT_MAX_ATTEMPTS}): {type(e).__name__}: {e}"
                         )
                     if attempt < self.CDP_SCREENSHOT_MAX_ATTEMPTS:
                         await self.short_wait()
                 total_ms = (time.monotonic() - cdp_start) * 1000
                 logger.warning(
-                    f"CDP screenshot exhausted {self.CDP_SCREENSHOT_MAX_ATTEMPTS} attempts ({total_ms:.0f}ms total) for {self.page.url}, falling back to Playwright"
+                    f"CDP screenshot exhausted {self.CDP_SCREENSHOT_MAX_ATTEMPTS} attempts ({total_ms:.0f}ms total) for {self.log_url(self.page.url)}, falling back to Playwright"
                 )
                 cdp_exhausted = True
 
@@ -744,26 +744,26 @@ class BrowserWindow:
                         data = await page.screenshot(mask=None, type="jpeg", quality=85)
                         shot_ms = (time.monotonic() - t_shot) * 1000
                     logger.trace(
-                        f"Playwright screenshot for {page.url}: mask={mask_ms:.0f}ms shot={shot_ms:.0f}ms size={len(data)}B attempt={pw_attempt}"
+                        f"Playwright screenshot for {self.log_url(page.url)}: mask={mask_ms:.0f}ms shot={shot_ms:.0f}ms size={len(data)}B attempt={pw_attempt}"
                     )
                     return data
                 except PlaywrightTimeoutError:
                     pw_ms = (time.monotonic() - pw_start) * 1000
                     logger.warning(
-                        f"Playwright screenshot timed out after {pw_ms:.0f}ms for {self.page.url} (attempt {pw_attempt}/3)"
+                        f"Playwright screenshot timed out after {pw_ms:.0f}ms for {self.log_url(self.page.url)} (attempt {pw_attempt}/3)"
                     )
                     raise  # Let outer handler deal with timeouts
                 except Exception as e:
                     pw_ms = (time.monotonic() - pw_start) * 1000
                     logger.opt(exception=True).warning(
-                        f"Playwright screenshot failed after {pw_ms:.0f}ms for {self.page.url} (attempt {pw_attempt}/3): {type(e).__name__}: {e}"
+                        f"Playwright screenshot failed after {pw_ms:.0f}ms for {self.log_url(self.page.url)} (attempt {pw_attempt}/3): {type(e).__name__}: {e}"
                     )
                     last_error = e
             raise last_error  # type: ignore[misc]
 
         except PlaywrightTimeoutError:
             logger.warning(
-                f"Playwright screenshot timeout for {self.page.url}, retrying (remaining outer retries: {retries - 1})"
+                f"Playwright screenshot timeout for {self.log_url(self.page.url)}, retrying (remaining outer retries: {retries - 1})"
             )
             await self.short_wait()
             # Skip CDP on recursion if already exhausted — otherwise up to 30s of CDP retries

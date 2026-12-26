@@ -23,7 +23,9 @@ SECRET_CARD = "4111111111111111"  # pragma: allowlist secret
 # A review screen that copies what was typed into its title and its own URL, as the page formats it.
 PAGE = """<html><head><title>Review</title></head><body>
 <input id="email" type="email"><input id="card" type="text" autocomplete="cc-number">
+<div id="host"></div>
 <script>
+document.getElementById("host").attachShadow({mode: "open"}).innerHTML = "<button>Continue</button>";
 const update = () => {
   const email = document.getElementById("email").value;
   const card = document.getElementById("card").value.replace(/(\\d{4})(?=\\d)/g, "$1 ");
@@ -134,11 +136,19 @@ async def test_act_reads_the_page_its_masked_observation_was_built_from() -> Non
         driver = LocalActDriver(session)
 
         page = await driver.observe(None)
+        last = session.trajectory.last_observation
+        assert last is not None and SECRET_EMAIL not in last.metadata.url
 
         # the observation was built from the session's snapshot: act keeps its live state, and compares the page
         # as it is with the live one (the decision request masks it, `ActPrivacy.page`)
         assert driver._snapshot is session._snapshot  # pyright: ignore[reportPrivateUsage]
         assert page.url == session.window.page.url
         assert await driver.is_fresh(page, None)
-        last = session.trajectory.last_observation
-        assert last is not None and SECRET_EMAIL not in last.metadata.url
+        # a target in a shadow root is checked against a new snapshot, selectors included
+        shadow = [a for a in page.actions if a.selector is not None and a.selector.in_shadow_root]
+        assert len(shadow) == 1
+        assert await driver.is_fresh(page, shadow[0].id)
+        # what the observation serializes keeps the page URL in the selectors masked
+        observed = [a for a in last.space.interaction_actions if a.id == shadow[0].id]
+        assert observed[0].selector is not None and observed[0].selector.notte_selector is not None
+        assert "real_user%40example.com" not in observed[0].selector.notte_selector
