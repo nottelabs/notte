@@ -260,9 +260,14 @@ async def test_every_card_field_verifier_returns_the_checked_element(cred_class:
 
 
 @pytest.mark.asyncio
-async def test_fallback_fill_card_replaces_a_prefilled_box_that_selects_its_contents() -> None:
-    """A box already holding digits that selects them on focus is overwritten, as typing would."""
-    boxes = _split_boxes('value="9999" onfocus="this.select()" ')
+@pytest.mark.parametrize(
+    "prefilled",
+    ['value="9999" onfocus="this.select()" ', 'value="9" '],
+    ids=["selects-on-focus", "no-selection"],
+)
+async def test_fallback_fill_card_replaces_a_prefilled_box(prefilled: str) -> None:
+    """A box of the split control already holding digits is overwritten, whether or not it selects them on focus."""
+    boxes = _split_boxes(prefilled)
     pages: dict[str, tuple[str, dict[str, str]] | str] = {
         _SHOP: _shop_page(_WIDGET, body=f"<form>{boxes}</form>"),
         _WIDGET: _IDLE_WIDGET,
@@ -310,4 +315,26 @@ async def test_fallback_fill_card_does_not_follow_the_focus_to_an_unrelated_fiel
         )
         assert result.success is False
         assert _digits(await session.window.page.locator("#notes").input_value()) == ""
+    assert leaks == []
+
+
+@pytest.mark.asyncio
+async def test_fallback_fill_card_rejected_key_leaves_a_prefilled_box_intact() -> None:
+    """A box that refuses a key (a stored space) fails the fill without erasing the digits it already held."""
+    boxes = _split_boxes(
+        'value="9999" onfocus="this.select()" onkeydown="if (event.key === \' \') event.preventDefault()" '
+    )
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {
+        _SHOP: _shop_page(_WIDGET, body=f"<form>{boxes}</form>"),
+        _WIDGET: _IDLE_WIDGET,
+    }
+    leaks: list[str] = []
+    async with NotteSession(headless=True, vault=_make_vault(_SHOP)) as session:
+        await session.window.page.route("**/*", lambda route: _serve_pages(pages, leaks, route))
+        _ = await session.window.page.goto(_SHOP, wait_until="load")
+        result = await session.aexecute(
+            FallbackFillAction(id="", value=CARD_NUMBER, selector=_page_selector("#b0")), raise_on_failure=False
+        )
+        assert result.success is False
+        assert await session.window.page.locator("#b1").input_value() == "9999"
     assert leaks == []

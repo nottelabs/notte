@@ -781,15 +781,19 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
     let currentVal = isTextControl ? String(target.value ?? '') : (target.textContent || '');
-    let wholeSelected = false;
+    // A box entered for the first time is replaced by the first accepted character, as `expectedForBox` assumes: every
+    // box of a split card control, or a box that selected its whole content on focus. A rejected key leaves it intact.
+    let replaceOnWrite = false;
     if (!touchedEntry && !startedOnInitial && isTextControl && currentVal.length > 0) {{
+        let wholeSelected = false;
         try {{
             wholeSelected = target.selectionStart === 0 && target.selectionEnd === currentVal.length;
         }} catch (e) {{
             wholeSelected = false;
         }}
+        replaceOnWrite = Boolean(args.splitBoxesOnly) || wholeSelected;
     }}
-    if ((args.index === 0 && args.clear && currentVal.length > 0) || wholeSelected) {{
+    if (args.index === 0 && args.clear && currentVal.length > 0) {{
         if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
         }}
@@ -836,7 +840,7 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
                 ? (win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
                 : (win.HTMLInputElement && win.HTMLInputElement.prototype);
             const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
-            const nextVal = String(target.value ?? '') + args.ch;
+            const nextVal = (replaceOnWrite ? '' : String(target.value ?? '')) + args.ch;
             if (setter) setter.call(target, nextVal);
             else target.value = nextVal;
         }} else {{
