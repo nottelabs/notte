@@ -273,6 +273,11 @@ describe('buildFetchScript plaintext guard (CWE-319)', () => {
 
   it('honours an explicit redirect mode', () => {
     expect(buildFetchScript('/api', { redirect: 'error' })).toContain('"redirect":"error"');
-    expect(buildFetchScript('/api', { redirect: 'follow' })).toContain('"redirect":"follow"');
+    expect(buildFetchScript('/api', { redirect: 'follow', allowInsecure: true })).toContain('"redirect":"follow"');
+  });
+
+  it('refuses redirect follow without allowInsecure, since a followed downgrade is sent before any check', () => {
+    expect(() => buildFetchScript('/api', { redirect: 'follow' })).toThrow(InvalidRequestError);
+    expect(() => buildFetchScript('/api', { redirect: 'follow', allowInsecure: false })).toThrow('allowInsecure');
   });
 });

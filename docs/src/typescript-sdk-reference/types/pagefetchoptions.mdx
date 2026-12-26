@@ -32,8 +32,9 @@ export interface PageFetchOptions {
   allowInsecure?: boolean;
   /**
    * Browser `fetch` redirect mode. Defaults to `manual` (a redirect throws)
-   * unless `allowInsecure` is set, in which case redirects are followed like
-   * the Python SDK does.
+   * unless `allowInsecure` is set, in which case redirects are followed.
+   * `follow` needs `allowInsecure`: the browser sends a followed request before
+   * its URL can be checked, so a redirect to `http:` would go out in cleartext.
    */
   redirect?: 'follow' | 'manual' | 'error';
   /**
@@ -84,8 +85,9 @@ redirects are not followed and a redirected response throws.
 
 <ParamField body="redirect" type={"\"error\" | \"manual\" | \"follow\" | undefined"}>
 Browser `fetch` redirect mode. Defaults to `manual` (a redirect throws)
-unless `allowInsecure` is set, in which case redirects are followed like
-the Python SDK does.
+unless `allowInsecure` is set, in which case redirects are followed.
+`follow` needs `allowInsecure`: the browser sends a followed request before
+its URL can be checked, so a redirect to `http:` would go out in cleartext.
 </ParamField>
 
 <ParamField body="credentials" type={"PageFetchCredentials | undefined"}>

@@ -382,6 +382,7 @@ with client.Session() as session:
 - `json` (Any): Body serialised as JSON with an `application/json` content type
 - `data` (str | dict): Body sent verbatim, or form-encoded when a dict
 - `timeout` (float): Seconds before the request is aborted
+- `allow_insecure` (bool): Allow plain `http:` URLs and follow redirects. Off by default: the request carries the page's cookies, headers and body, so an `http:` URL is refused and a redirect raises instead of being followed (a followed redirect could downgrade the request to `http:` before it can be checked). Fetch the final URL directly
 
 **Use for:** Calling a site's own JSON endpoints with the session's cookies and IP, without leaving the browser
 

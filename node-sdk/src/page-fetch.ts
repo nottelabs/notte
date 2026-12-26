@@ -34,8 +34,9 @@ export interface PageFetchOptions {
   allowInsecure?: boolean;
   /**
    * Browser `fetch` redirect mode. Defaults to `manual` (a redirect throws)
-   * unless `allowInsecure` is set, in which case redirects are followed like
-   * the Python SDK does.
+   * unless `allowInsecure` is set, in which case redirects are followed.
+   * `follow` needs `allowInsecure`: the browser sends a followed request before
+   * its URL can be checked, so a redirect to `http:` would go out in cleartext.
    */
   redirect?: 'follow' | 'manual' | 'error';
   /**
@@ -108,6 +109,11 @@ export function buildFetchScript(url: string, options: PageFetchOptions = {}): s
   }
   if (timeoutMs !== undefined && !(timeoutMs > 0)) {
     throw new InvalidRequestError('timeout must be positive');
+  }
+  if (redirect === 'follow' && !allowInsecure) {
+    throw new InvalidRequestError(
+      "redirect: 'follow' could send the request over plaintext after a redirect to http:; pass allowInsecure: true with it",
+    );
   }
   if (!CREDENTIALS_MODES.includes(credentials)) {
     throw new InvalidRequestError(`credentials must be one of ${CREDENTIALS_MODES.join(', ')}`);

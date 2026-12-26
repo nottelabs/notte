@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: `session.fetch()` never goes over plaintext HTTP by default
+
+`session.fetch()` (remote sessions, sync and async, and the local `NotteSession`) sends the page's cookies,
+headers and body, so it now refuses a plain `http:` URL, after resolving it against the page, and no longer
+follows redirects: the browser sends a followed request before its URL can be checked, so an HTTPS request
+redirected to HTTP would go out in cleartext. A redirected response raises; fetch the final URL directly.
+`allow_insecure=True` allows `http:` URLs and follows redirects as before. `data:` URLs still work. This is the
+Node SDK's `allowInsecure` rule, and Node's `redirect: 'follow'` now needs `allowInsecure: true` too.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed
