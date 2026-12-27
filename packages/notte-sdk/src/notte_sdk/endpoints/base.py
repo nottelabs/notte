@@ -65,7 +65,14 @@ def path_segment(value: str) -> str:
     `:`, `%`, ...) is percent-encoded. The dot segments `.` and `..` survive
     encoding and would climb the path when the URL is resolved, so they are
     rejected, as are empty IDs and IDs containing control characters.
+
+    Only a string is an ID: a caller passing an untyped value (a parsed JSON field) gets a
+    `TypeError` whatever it is, and a `str` subclass (a `StrEnum` member) is checked and
+    encoded as the plain string it holds, so no override of its methods changes the result.
     """
+    if not isinstance(value, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TypeError(f"Invalid path parameter: an ID must be a string, not {type(value).__name__}")  # pyright: ignore[reportUnreachable]
+    value = str.__str__(value)
     if value in ("", ".", ".."):
         raise ValueError(f"Invalid path parameter {value!r}: an ID cannot be empty, '.' or '..'")
     if any(unicodedata.category(char) == "Cc" for char in value):

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: only a string is an ID
+
+An ID path parameter that is not a `str` raises `TypeError` before any request is sent, whatever its
+type; it used to fail by accident for most types, and an empty `bytes` value became an empty segment. A
+`str` subclass, such as a `StrEnum` member, is checked and encoded as the plain string it holds. Node's
+SDK now refuses such IDs too.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed

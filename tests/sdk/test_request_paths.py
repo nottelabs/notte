@@ -1,6 +1,7 @@
 """Request URLs stay on the configured API server, whatever IDs callers pass."""
 
 from collections.abc import Callable
+from enum import Enum, StrEnum
 
 import pytest
 from notte_sdk import NotteClient
@@ -163,3 +164,67 @@ def test_absolute_paths_are_resolved_before_the_base_check(path: str) -> None:
     client = NotteClient(api_key="test-api-key", server_url=f"{SERVER}/api/v1")  # pragma: allowlist secret
     with pytest.raises(ValueError, match="outside the API server"):
         _ = client.sessions.request_path(NotteEndpoint(path=path, response=RawResponse, method="GET"))
+
+
+class _Color(Enum):
+    RED = ".."
+
+
+class _Kind(StrEnum):
+    SESSION = "sess"
+
+
+class _NeverEqual(str):
+    """A string that compares unequal to everything, so `value in ("..",)` cannot see its dots."""
+
+    def __eq__(self, other: object) -> bool:
+        return False
+
+    def __hash__(self) -> int:
+        return 0
+
+    def __iter__(self):  # pyright: ignore[reportIncompatibleMethodOverride]
+        return iter(())
+
+
+NOT_STRINGS: list[object] = [
+    {"../../vaults/V#": ""},
+    [".."],
+    ["a", "b"],
+    [],
+    12,
+    1.5,
+    True,
+    b"",
+    b"..",
+    bytearray(b".."),
+    _Color.RED,
+]
+
+
+@pytest.mark.parametrize("factory", [f for f, _, _ in HAND_WRITTEN] + [_generated_run], ids=IDS + ["generated"])
+@pytest.mark.parametrize("value", NOT_STRINGS, ids=[repr(v) for v in NOT_STRINGS])
+def test_ids_that_are_not_strings_are_rejected(
+    factory: Callable[[str], NotteEndpoint[RawResponse]], value: object
+) -> None:
+    with pytest.raises(TypeError, match="Invalid path parameter: an ID must be a string"):
+        _ = factory(value)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.parametrize(
+    "value", [_NeverEqual(".."), _NeverEqual(""), _NeverEqual("id\n")], ids=["dots", "empty", "control"]
+)
+def test_string_subclasses_are_checked_as_plain_strings(value: str) -> None:
+    with pytest.raises(ValueError, match="Invalid path parameter"):
+        _ = path_segment(value)
+
+
+def test_a_missing_id_is_not_a_segment() -> None:
+    # Endpoints with an optional ID (the debug tab) leave it out of the path before this check.
+    with pytest.raises(TypeError, match="an ID must be a string, not NoneType"):
+        _ = path_segment(None)  # pyright: ignore[reportArgumentType]
+
+
+def test_string_enums_are_their_value() -> None:
+    segment = path_segment(_Kind.SESSION)
+    assert segment == "sess" and type(segment) is str

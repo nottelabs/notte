@@ -155,8 +155,10 @@ describe('redirect call sites', () => {
   });
 
   it('installs the redirect policy on every generated client', () => {
-    // NotteClient's client, the legacy createClient() and, in index.ts, the exported singleton.
-    expect(count(/(?<![\w.])(createClient|createGeneratedClient)\(\s*(\{|\))/g)).toEqual({ 'client.ts': 1, 'index.ts': 1 });
+    // NotteClient's client and the legacy createClient(), both made by createCheckedClient
+    // (path-segment.ts), and, in index.ts, the exported singleton.
+    expect(count(/(?<![\w.]|function\s)(createClient|createGeneratedClient|createCheckedClient)\(/g))
+      .toEqual({ 'client.ts': 1, 'index.ts': 1, 'path-segment.ts': 1 });
     expect(count(/(?<![\w.]|function\s)installRedirectPolicy\(/g)).toEqual({ 'client.ts': 1, 'index.ts': 2 });
   });
 

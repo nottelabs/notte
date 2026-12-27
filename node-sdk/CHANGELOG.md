@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: only a string is an ID
+
+A call whose ID path parameter is not a string (an object, an array, a number, a boolean) now throws
+`InvalidRequestError` before any request is sent, in generated and hand-written calls alike. The generated
+client wrote an object's keys into the URL without encoding them and joined an array's items, so such a
+value, for example a field of a parsed JSON body passed on as an ID, could send the request to another
+endpoint. The legacy `createClient()` and the exported generated `client` now make the same ID checks as
+`NotteClient`, the string checks included. A missing optional ID (`undefined` or `null`) is unchanged.
+Python's SDK raises `TypeError` for such IDs.
+
 ## Unreleased: pause and resume a session
 
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the

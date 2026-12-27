@@ -1,6 +1,5 @@
 import { ACCEPT_RUN_STATUSES_HEADER } from '@/run-statuses';
 import { NotteManagedAuth, type AuthSessionResponse as SessionResponse } from '@/managed-auth';
-import { createClient } from '@/lib/client/client';
 import { createResources } from '@/resources.gen';
 import { getParseAs } from '@/lib/client/client/utils.gen';
 import { Session, type SessionOptions } from '@/session';
@@ -34,7 +33,7 @@ import {
   type ZodLikeSchema,
 } from '@/scrape';
 import { SDK_VERSION } from '@/version';
-import { checkPathParams } from '@/path-segment';
+import { createCheckedClient } from '@/path-segment';
 import { isLoopbackHttp } from '@/redirect-policy';
 import { installRedirectPolicy, METHOD_PRESERVING_REDIRECTS } from '@/api-redirects';
 import { clientUserAgent } from '@/client-info';
@@ -157,7 +156,7 @@ See https://docs.notte.cc/features/sessions/act`;
 /** Entry point for sessions, functions, vaults, personas, and session files. */
 export class NotteClient {
   private readonly config: ResolvedConfig;
-  private readonly client = createClient();
+  private readonly client = createCheckedClient();
   private readonly resources = createResources(this.client, () => this.config.apiKey ?? '');
 
   constructor(config: NotteClientConfig = {}) {
@@ -212,9 +211,8 @@ export class NotteClient {
       throwOnError: true,
     });
 
+    // `createCheckedClient` has refused a call whose path parameters are not single segments.
     this.client.interceptors.request.use((request: Request, opts) => {
-      // `new URL` has already resolved a '.' or '..' ID: refuse the call before it is sent.
-      checkPathParams(opts.path);
       const headers = new Headers(request.headers);
       if (this.config.apiKey) headers.set('Authorization', `Bearer ${this.config.apiKey}`);
       headers.set('x-notte-request-origin', REQUEST_ORIGIN);
