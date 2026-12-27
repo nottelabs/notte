@@ -15,6 +15,7 @@ import logging
 import os
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -780,3 +781,33 @@ async def test_a_cancelled_header_update_the_browser_applied_is_recorded(
     with pytest.raises(asyncio.CancelledError):
         await update
     assert context_headers.extra_http_headers(context) == {"Authorization": "Bearer new"}
+
+
+def test_the_header_recorder_is_installed_with_the_driver() -> None:
+    """A context's headers are recorded from the moment any window can exist, not from the first download."""
+    code = (
+        "from notte_browser.window import BrowserWindow\n"
+        "from notte_browser.driver import BrowserContext\n"
+        "print(BrowserContext.set_extra_http_headers.__name__)"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120)
+    assert result.stdout.strip() == "_recording_set_extra_http_headers"
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_header_update_the_browser_never_answers_does_not_hang(
+    remote_window: BrowserWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+
+    async def never_answers(_context: BrowserContext, _headers: dict[str, str]) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(context_headers, "_ORIGINAL_SET", never_answers)
+    monkeypatch.setattr(context_headers, "_CANCELLED_UPDATE_SETTLE_S", 0.2)
+    before = context_headers.extra_http_headers(remote_window.page.context)
+
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(remote_window.page.context.set_extra_http_headers({"Authorization": "x"}), 0.1)
+    assert context_headers.extra_http_headers(remote_window.page.context) == before

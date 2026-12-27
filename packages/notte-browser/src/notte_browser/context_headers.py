@@ -5,19 +5,34 @@ created with, until `BrowserContext.set_extra_http_headers` replaces them. Playw
 to read them back, and a request this process makes without that request context
 (`download_refetch`) needs them too. So the headers a context was created with are read from its
 creation options, and every `set_extra_http_headers` call on any context of this process is recorded
-from the moment `notte_browser` is imported, whether notte or the caller made the context.
+from the moment `notte_browser.window` loads (it imports this module, so before any window, session
+or connection exists), whether notte or the caller made the context.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import cast
+from typing import TypedDict, cast
 from weakref import WeakKeyDictionary
 
 from notte_browser.driver import BrowserContext
 
 _HEADERS: WeakKeyDictionary[BrowserContext, dict[str, str]] = WeakKeyDictionary()
+
+# How long a cancelled update may take to settle before the cancellation goes on anyway; a late
+# success is still recorded by the update's own callback.
+_CANCELLED_UPDATE_SETTLE_S = 1.0
+
+
+class _HeaderEntry(TypedDict):
+    name: str
+    value: str
+
+
+class _CreationOptions(TypedDict, total=False):
+    extraHTTPHeaders: list[_HeaderEntry]
+
 
 _ORIGINAL_SET: Callable[[BrowserContext, dict[str, str]], Awaitable[None]] = BrowserContext.set_extra_http_headers
 
@@ -36,7 +51,7 @@ async def _recording_set_extra_http_headers(self: BrowserContext, headers: dict[
         # The browser may have applied the headers already: let the update settle, so the record
         # matches the browser, before the cancellation goes on.
         if not update.done():
-            _ = await asyncio.wait({update})
+            _ = await asyncio.wait({update}, timeout=_CANCELLED_UPDATE_SETTLE_S)
         raise
 
 
@@ -45,19 +60,13 @@ if getattr(BrowserContext.set_extra_http_headers, "__name__", "") != _recording_
 
 
 def _creation_headers(context: BrowserContext) -> dict[str, str]:
-    """The extra headers `context` was created with (`new_context(extra_http_headers=...)`)."""
-    options = cast("dict[str, object]", getattr(getattr(context, "_impl_obj", None), "_options", None) or {})
-    entries = options.get("extraHTTPHeaders")
-    if not isinstance(entries, list):
+    """The extra headers `context` was created with (`new_context(extra_http_headers=...)`), from the
+    creation options the driver gave Playwright's client for it."""
+    options = cast("_CreationOptions | None", getattr(getattr(context, "_impl_obj", None), "_options", None))
+    try:
+        return {entry["name"]: entry["value"] for entry in (options or {}).get("extraHTTPHeaders") or []}
+    except (KeyError, TypeError):
         return {}
-    headers: dict[str, str] = {}
-    for entry in cast("list[object]", entries):
-        if isinstance(entry, dict):
-            pair = cast("dict[str, object]", entry)
-            name, value = pair.get("name"), pair.get("value")
-            if isinstance(name, str) and isinstance(value, str):
-                headers[name] = value
-    return headers
 
 
 def extra_http_headers(context: BrowserContext) -> dict[str, str] | None:
