@@ -6,7 +6,9 @@ to read them back, and a request this process makes without that request context
 (`download_refetch`) needs them too. So the headers a context was created with are read from its
 creation options, and every `set_extra_http_headers` call on any context of this process is recorded
 from the moment `notte_browser.window` loads (it imports this module, so before any window, session
-or connection exists), whether notte or the caller made the context.
+or connection exists), whether notte or the caller made the context. A change made before that,
+by code that later hands its context to notte, cannot be seen: neither Playwright nor Chromium can
+report a context's extra headers, so such a header is not sent on the re-fetch.
 """
 
 from __future__ import annotations
