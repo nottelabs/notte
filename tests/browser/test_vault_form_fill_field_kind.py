@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from notte_browser.session import NotteSession
 from notte_core.actions import FormFillAction
-from notte_core.credentials import CARD_CVV, CARD_NUMBER, EMAIL, PASSWORD
+from notte_core.credentials import CARD_CVV, CARD_EXPIRATION, CARD_NUMBER, EMAIL, PASSWORD
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.errors import CredentialFieldValidationError, FormFillCredentialKeyError
 
@@ -144,6 +144,34 @@ async def test_password_not_typed_into_an_input_whose_type_only_looks_like_passw
     """A padded or lookalike `type` renders a text input, which shows the password: it is refused."""
     body = _leaking(f'<input type="{element_type}" name="pw" autocomplete="current-password" />')
     success, exception, values, leaks = await _run(body, FormFillAction(value={"current_password": PASSWORD}))
+    assert success is False
+    assert isinstance(exception, CredentialFieldValidationError)
+    assert values == [""]
+    _assert_nothing_typed(values, leaks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<label for="exp">Card expiration date</label><input id="exp" type="text" name="exp-date" />',
+        '<label>Card expiration date <input type="text" name="exp-date" /></label>',
+        '<span id="exp-label">Card expiration date</span><input type="text" name="exp-date" aria-labelledby="exp-label" />',
+    ],
+)
+async def test_card_expiration_fills_an_input_its_label_names(markup: str) -> None:
+    success, exception, values, _ = await _run(markup, FormFillAction(value={"cc_exp": CARD_EXPIRATION}))
+    assert exception is None
+    assert success is True
+    assert values == [SECRET_CARD["card_full_expiration"]]
+
+
+@pytest.mark.asyncio
+async def test_card_expiration_not_typed_into_an_input_labelled_as_another_expiry() -> None:
+    body = '<label for="exp">Passport expiration date</label>' + _leaking(
+        '<input id="exp" type="text" name="exp-date" />'
+    )
+    success, exception, values, leaks = await _run(body, FormFillAction(value={"cc_exp": CARD_EXPIRATION}))
     assert success is False
     assert isinstance(exception, CredentialFieldValidationError)
     assert values == [""]

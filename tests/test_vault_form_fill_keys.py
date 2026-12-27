@@ -7,7 +7,7 @@ vault is queried, like the element check of a single fill.
 """
 
 import asyncio
-from typing import Any, get_args
+from typing import get_args
 
 import pytest
 from notte_core.actions import FormFillAction
@@ -79,7 +79,7 @@ class CountingVault(MockVault):
         return await super()._get_credentials_impl(url)
 
 
-def _replace(vault: CountingVault, value: dict[str, Any]) -> FormFillAction:
+def _replace(vault: CountingVault, value: dict[str, str]) -> FormFillAction:
     action = FormFillAction.model_construct(type="form_fill", value=dict(value))
     replaced = asyncio.run(vault.replace_credentials(action, NO_ELEMENT, make_snapshot(PAGE)))
     assert isinstance(replaced, FormFillAction)
@@ -213,3 +213,43 @@ def test_password_field_accepts_its_type_in_any_case(element_type: str) -> None:
 def test_password_field_refuses_other_types(element_type: str | None) -> None:
     attrs = LocatorAttributes(type=element_type, autocomplete=None, outerHTML=None)
     assert not _cred_class(PASSWORD)(value=PASSWORD).validate_element(attrs)
+
+
+_EXP_DATE_INPUT = '<input type="text" name="exp-date">'
+
+
+@pytest.mark.parametrize(
+    ("placeholder", "outer_html", "labels"),
+    [
+        (CARD_EXPIRATION, _EXP_DATE_INPUT, ("Card expiration date",)),
+        (CARD_EXPIRATION, _EXP_DATE_INPUT, ("Shipping", "Credit card expiry (MM/YY)")),
+        (CARD_NUMBER, '<input type="text" name="number">', ("Card number",)),
+        (CARD_CVV, '<input type="text" name="code">', ("Card security code",)),
+    ],
+)
+def test_card_field_is_named_by_its_label(placeholder: str, outer_html: str, labels: tuple[str, ...]) -> None:
+    attrs = LocatorAttributes(type="text", autocomplete=None, outerHTML=outer_html, labels=labels)
+    assert _cred_class(placeholder)(value=placeholder).validate_element(attrs)
+
+
+@pytest.mark.parametrize(
+    ("placeholder", "outer_html", "labels"),
+    [
+        # no label: the input's own name says no card
+        (CARD_EXPIRATION, _EXP_DATE_INPUT, ()),
+        # a label of another kind of field, card or not
+        (CARD_EXPIRATION, _EXP_DATE_INPUT, ("Passport expiration date",)),
+        (CARD_NUMBER, '<input type="text" name="number">', ("Gift card number",)),
+        # another kind of card in the input's own name, whatever its label says
+        (CARD_NUMBER, '<input type="text" name="gift_card_number">', ("Card number",)),
+        # only part of the field
+        (CARD_EXPIRATION, '<input type="text" name="exp">', ("Card expiration month",)),
+        # words spread over two labels do not count
+        (CARD_NUMBER, '<input type="text" name="field-7">', ("Card", "Number")),
+    ],
+)
+def test_card_field_label_of_another_field_is_refused(
+    placeholder: str, outer_html: str, labels: tuple[str, ...]
+) -> None:
+    attrs = LocatorAttributes(type="text", autocomplete=None, outerHTML=outer_html, labels=labels)
+    assert not _cred_class(placeholder)(value=placeholder).validate_element(attrs)

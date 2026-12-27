@@ -235,6 +235,9 @@ class LocatorAttributes(BaseModel):
     # Normalized origins (or `"null"` for opaque frames) from the element's frame up through its iframe ancestors.
     # Empty when the element is in the top-level document (main frame).
     frame_origins: tuple[str, ...] = ()
+    # The text of the element's labels (`<label for>`, a wrapping `<label>`, `aria-labelledby`), each on its own: the
+    # field's visible name, read as an identifying attribute by the card field checks
+    labels: tuple[str, ...] = ()
 
 
 class CredentialField(BaseModel, ABC, frozen=True):  # pyright: ignore[reportUnsafeMultipleInheritance]
@@ -501,8 +504,10 @@ class CardCredentialField(CredentialField, ABC, frozen=True):
         if self.field_autocomplete in autocomplete:
             return True
         values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
-        # One attribute naming another kind of card or only part of this field is enough to refuse the element,
-        # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
+        # each label of the element is one more identifying attribute ("Card expiration date" on `name="exp-date"`)
+        values += [_field_words(label) for label in attrs.labels]
+        # One attribute or label naming another kind of card or only part of this field is enough to refuse the
+        # element, whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
         if any(_names_other_card(words) or self.names_part_of_field(words) for words in values):
             return False
         return any(self.names_field(words) for words in values)

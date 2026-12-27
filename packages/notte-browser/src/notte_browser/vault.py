@@ -344,8 +344,18 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
     return verify
 
 
-# The attributes a credential field's check reads, from one element at once
-_FIELD_KIND_ATTRIBUTES_JS = "el => [el.getAttribute('type'), el.getAttribute('autocomplete'), el.outerHTML]"
+# The attributes a credential field's check reads, from one element at once: its type, autocomplete and markup, and
+# the text of each of its labels (`<label for>` or a wrapping `<label>`, then `aria-labelledby`), each on its own
+_FIELD_KIND_ATTRIBUTES_JS = """el => {
+    const text = (node) => String(node.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200);
+    const labels = Array.from(el.labels || [], text);
+    const root = el.getRootNode();
+    for (const id of String(el.getAttribute('aria-labelledby') || '').split(/\\s+/)) {
+        const node = id && typeof root.getElementById === 'function' ? root.getElementById(id) : null;
+        if (node) labels.push(text(node));
+    }
+    return [el.getAttribute('type'), el.getAttribute('autocomplete'), el.outerHTML, labels.filter(Boolean)];
+}"""
 
 
 def _check_field_kind(
@@ -355,7 +365,7 @@ def _check_field_kind(
 
     A form fill finds each key's element by selectors and label text, which can land on another kind of input (a
     text input named `current_password_hint`, a `gift_card_number`): the element is validated as a single fill's is
-    (`CredentialField.validate_element`) before anything is typed into it.
+    (`CredentialField.validate_element`) before anything is typed into it, its labels counting as its name.
     """
 
     async def verified(locator: Locator) -> ElementHandle | None:
@@ -366,9 +376,13 @@ def _check_field_kind(
         try:
             if checked is None:
                 checked = await locator.element_handle()
-            found: tuple[str | None, str | None, str] = tuple(await checked.evaluate(_FIELD_KIND_ATTRIBUTES_JS))
-            element_type, autocomplete, outer_html = found
-            attrs = LocatorAttributes(type=element_type, autocomplete=autocomplete, outerHTML=outer_html)
+            found: tuple[str | None, str | None, str, list[str]] = tuple(
+                await checked.evaluate(_FIELD_KIND_ATTRIBUTES_JS)
+            )
+            element_type, autocomplete, outer_html, labels = found
+            attrs = LocatorAttributes(
+                type=element_type, autocomplete=autocomplete, outerHTML=outer_html, labels=tuple(labels)
+            )
             placeholder = cred_class.placeholder_value
             if not cred_class(value=placeholder).validate_element(attrs):
                 raise CredentialFieldValidationError(placeholder, cred_class.alias, attrs.type, attrs.outerHTML)
