@@ -616,7 +616,9 @@ async def test_redirect_methods_and_authorization(monkeypatch: pytest.MonkeyPatc
     run = endpoint("POST").with_request(Payload(value="x"))
     # Two calls: a cookie set during the first call's redirect is not sent on the second.
     result = await same(monkeypatch, factory, lambda api: api._request(run))
-    assert len(result.requests) == 2
+    # A 307/308 would send the body again: never to another origin.
+    refused = code in (307, 308) and target.startswith("https://other.")
+    assert len(result.requests) == (1 if refused else 2)
 
 
 @pytest.mark.asyncio

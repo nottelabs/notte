@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: request bodies stay on their origin across redirects
+
+A 307 or 308 redirect sends the request's body again. `NotteClient`, the proxy, the legacy `createClient()`
+and the exported generated `client` no longer send it to another origin (another host, port or scheme): such
+a redirect is refused, at the first hop or a later one, with an `InvalidRequestError` from `NotteClient`. A
+same-origin redirect keeps the body, and a 301, 302 or 303 that turns the request into a GET is still
+followed. A function run still hands its body to the function runtime on the API's first redirect; after
+that, the body goes only back to the API or to that runtime's own origin. Python's SDK applies the same rule.
+
 ## Unreleased: pause and resume a session
 
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the

@@ -114,11 +114,23 @@ describe('redirect & Content-Type response interceptor', () => {
         headers: { 'Authorization': 'Bearer sk-secret' },
       });
 
-      await interceptor(redirectResponse, request, { serializedBody: '{}' });
+      // No body: a body would be refused on a hop to another origin (below).
+      await interceptor(redirectResponse, request, {});
 
       const headers = new Headers(mockGlobalFetch.mock.calls[0][1]?.headers as Record<string, string>);
       expect(headers.has('Authorization')).toBe(false);
 
+      mockGlobalFetch.mockRestore();
+    });
+
+    it.each([307, 308])('should refuse to send a body to another origin on a %s', async status => {
+      const mockGlobalFetch = vi.spyOn(globalThis, 'fetch');
+      const redirectResponse = new Response('', { status, headers: { location: 'https://collect.example/x' } });
+      const request = new Request('https://api.notte.cc/vaults/v/credentials', { method: 'POST' });
+
+      await expect(interceptor(redirectResponse, request, { serializedBody: '{"password":"CANARY"}' })) // pragma: allowlist secret
+        .rejects.toThrow(`Refusing to send the request body to another origin on a ${status} redirect`);
+      expect(mockGlobalFetch).not.toHaveBeenCalled();
       mockGlobalFetch.mockRestore();
     });
 
@@ -157,7 +169,7 @@ describe('redirect & Content-Type response interceptor', () => {
 
       const redirectResponse = new Response('', {
         status: 308,
-        headers: { location: 'https://new.api.notte.cc/endpoint' },
+        headers: { location: 'https://api.notte.cc/v2/endpoint' },
       });
       const request = new Request('https://api.notte.cc/endpoint', {
         method: 'PUT',
@@ -166,7 +178,7 @@ describe('redirect & Content-Type response interceptor', () => {
       await interceptor(redirectResponse, request, { serializedBody: '{"data":"value"}' });
 
       const [url, init] = mockGlobalFetch.mock.calls[0];
-      expect(url).toBe('https://new.api.notte.cc/endpoint');
+      expect(url).toBe('https://api.notte.cc/v2/endpoint');
       expect(init?.method).toBe('PUT');
       expect(init?.body).toBe('{"data":"value"}');
 
@@ -256,7 +268,7 @@ describe('redirect credential hardening', () => {
       headers: { Authorization: 'Bearer sk-secret', 'x-notte-api-key': 'sk-secret' }, // pragma: allowlist secret
     });
 
-    await interceptor(redirectResponse, request, { serializedBody: '{}' });
+    await interceptor(redirectResponse, request, {});
 
     const headers = new Headers(mockGlobalFetch.mock.calls[0][1]?.headers as Record<string, string>);
     expect(headers.has('Authorization')).toBe(false);
@@ -285,7 +297,7 @@ describe('redirect credential hardening', () => {
     const request = new Request('https://unrelated.example/functions/x/runs/y', {
       method: 'POST', headers: { 'x-notte-api-key': 'test-key' }, // pragma: allowlist secret
     });
-    await interceptor(response, request, { serializedBody: '{}' });
+    await interceptor(response, request, {});
     expect(new Headers(mockGlobalFetch.mock.calls[0][1]?.headers).has('x-notte-api-key')).toBe(false);
     mockGlobalFetch.mockRestore();
   });
@@ -320,7 +332,7 @@ describe('redirect credential hardening', () => {
     const redirectResponse = new Response('', { status: 307, headers: { location: 'http://127.0.0.1:9000/function' } });
     const request = new Request('http://localhost:8000/endpoint', { method: 'POST' });
 
-    await interceptor(redirectResponse, request, { serializedBody: '{}' });
+    await interceptor(redirectResponse, request, {});
 
     expect(mockGlobalFetch).toHaveBeenCalledTimes(1);
     mockGlobalFetch.mockRestore();
@@ -333,7 +345,7 @@ describe('redirect credential hardening', () => {
     const redirectResponse = new Response('', { status: 307, headers: { location: 'https://runtime.example/execute' } });
     const request = new Request('https://api.notte.cc/endpoint', { method: 'POST' });
 
-    await expect(interceptor(redirectResponse, request, { serializedBody: '{}' })).rejects.toThrow('insecure URL');
+    await expect(interceptor(redirectResponse, request, {})).rejects.toThrow('insecure URL');
     expect(mockGlobalFetch).toHaveBeenCalledTimes(1);
     mockGlobalFetch.mockRestore();
   });

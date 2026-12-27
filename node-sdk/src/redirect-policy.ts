@@ -55,6 +55,14 @@ export function preservesMethod(status: number): boolean {
 }
 
 /**
+ * Whether a redirect with `status` turns a request with `method` into a GET without its body,
+ * as fetch does: a 303 for anything but GET and HEAD, a 301 or 302 for a POST.
+ */
+export function changesToGet(status: number, method: string): boolean {
+  return status === 303 ? method !== 'GET' && method !== 'HEAD' : (status === 301 || status === 302) && method === 'POST';
+}
+
+/**
  * Whether `url` is a function-run POST (`functions/{id}/runs/{run_id}`, not `/create`) to the
  * API at `apiUrl`: the request whose first redirect is the runtime handoff.
  */
@@ -81,29 +89,45 @@ export interface RedirectHop {
   runtimeHandoff: boolean;
   /** Headers of the previous hop; not modified. */
   headers: Headers;
+  /** Whether the next hop sends the request body again (a body, on a redirect that keeps it). */
+  sendsBody?: boolean;
+  /**
+   * The origins the body may be sent to, as the previous hop returned them. Defaults to the
+   * chain's first origin.
+   */
+  bodyOrigins?: readonly string[];
 }
 
 /**
  * The URL and headers of the next hop of a redirect chain, or the reason it must not be
  * followed. Every Node SDK request that follows a redirect goes through here.
  */
-export function nextRedirectHop(hop: RedirectHop): { url: URL; headers: Headers } | { refusal: string } {
+export function nextRedirectHop(
+  hop: RedirectHop,
+): { url: URL; headers: Headers; bodyOrigins: readonly string[] } | { refusal: string } {
   if (hop.hop >= MAX_REDIRECTS) return { refusal: 'Too many API redirects' };
   const url = new URL(hop.location, hop.from);
   // Checked against the URL that answered, so a chain cannot downgrade at any hop.
   const refusal = redirectRefusal(hop.from, url);
   if (refusal) return { refusal };
   const headers = new Headers(hop.headers);
+  // The runtime handoff keeps the key, only on its first hop and only to HTTPS, or between
+  // loopback HTTP servers for local development.
+  const secure = url.protocol === 'https:' || (isLoopbackHttp(url) && isLoopbackHttp(hop.initialUrl));
+  const handoff = hop.hop === 0 && preservesMethod(hop.status) && hop.runtimeHandoff && secure;
   if (url.origin !== hop.from.origin) {
-    // The runtime handoff keeps the key, only on its first hop and only to HTTPS, or between
-    // loopback HTTP servers for local development.
-    const secure = url.protocol === 'https:' || (isLoopbackHttp(url) && isLoopbackHttp(hop.initialUrl));
-    const handoff = hop.hop === 0 && preservesMethod(hop.status) && hop.runtimeHandoff && secure;
     for (const name of ORIGIN_BOUND_HEADERS) {
       if (!(handoff && name === RUNTIME_KEY_HEADER)) headers.delete(name);
     }
   }
   // A runtime cannot hand the key on, even to another path of its own origin.
   if (hop.hop > 0) headers.delete(RUNTIME_KEY_HEADER);
-  return { url, headers };
+  // A request body (secrets, vault passwords, proxy OAuth secrets, cookies) goes only to the
+  // chain's first origin, and to the runtime the function run's handoff hands it to.
+  let bodyOrigins = hop.bodyOrigins ?? [hop.initialUrl.origin];
+  if (handoff && !bodyOrigins.includes(url.origin)) bodyOrigins = [...bodyOrigins, url.origin];
+  if (hop.sendsBody && !bodyOrigins.includes(url.origin)) {
+    return { refusal: `Refusing to send the request body to another origin on a ${hop.status} redirect: ${url.origin}` };
+  }
+  return { url, headers, bodyOrigins };
 }

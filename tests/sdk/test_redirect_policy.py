@@ -329,26 +329,59 @@ async def test_handoff_matches_an_escaped_api_path(kind: str, monkeypatch: pytes
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("next_hop", [f"{RUNTIME}/again", "https://elsewhere.example.test/invoke"])
-async def test_the_runtime_cannot_hand_the_key_on(kind: str, monkeypatch: pytest.MonkeyPatch, next_hop: str) -> None:
+async def test_the_runtime_cannot_hand_the_key_on(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.example.test":
             return redirect(f"{RUNTIME}/invoke")
         if request.url == httpx.URL(f"{RUNTIME}/invoke"):
-            return redirect(next_hop)
+            return redirect(f"{RUNTIME}/again")
         return run_response(request)
 
     result = await exchange(kind, monkeypatch, handler, run_start)
     assert result.error is None
     assert result.requests[1].headers["x-notte-api-key"] == KEY
     assert "x-notte-api-key" not in result.requests[2].headers
+    # The runtime's own origin may still receive the body.
+    assert result.requests[2].content == result.requests[0].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [307, 308])
+async def test_the_runtime_cannot_send_the_body_on(kind: str, monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    # A 307/308 sends the body (the run's variables) again: never to a third origin.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.example.test":
+            return redirect(f"{RUNTIME}/invoke")
+        if request.url == httpx.URL(f"{RUNTIME}/invoke"):
+            return redirect("https://elsewhere.example.test/invoke", status=status)
+        return run_response(request)
+
+    result = await exchange(kind, monkeypatch, handler, run_start)
+    assert isinstance(result.error, NotteInvalidURLError)
+    assert "Refusing to send the request body to another origin" in str(result.error)
+    assert [request.url.host for request in result.requests] == ["api.example.test", "runtime.example.test"]
+
+
+@pytest.mark.asyncio
+async def test_the_runtime_can_send_the_body_back_to_the_api(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/functions/f-1/runs/r-1":
+            return redirect(f"{RUNTIME}/invoke")
+        if request.url.host == "runtime.example.test":
+            return redirect(f"{SERVER}/landing", status=308)
+        return run_response(request)
+
+    result = await exchange(kind, monkeypatch, handler, run_start)
+    assert result.error is None, result.error
+    assert result.requests[2].content == result.requests[0].content
 
 
 @pytest.mark.asyncio
 async def test_a_same_origin_hop_before_the_runtime_ends_the_handoff(
     kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The handoff is the first redirect only: a later hop to another origin never carries the key.
+    # The handoff is the first redirect only: a later hop to another origin never carries the key,
+    # and a 307 there would send it the body, so it is refused.
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/functions/f-1/runs/r-1":
             return redirect(f"{SERVER}/v2/functions/f-1/runs/r-1")
@@ -357,6 +390,101 @@ async def test_a_same_origin_hop_before_the_runtime_ends_the_handoff(
         return run_response(request)
 
     result = await exchange(kind, monkeypatch, handler, run_start)
-    assert result.error is None
-    assert result.requests[1].headers["x-notte-api-key"] == KEY
-    assert "x-notte-api-key" not in result.requests[2].headers
+    assert isinstance(result.error, NotteInvalidURLError)
+    assert [request.url.host for request in result.requests] == ["api.example.test", "api.example.test"]
+
+
+# ---------------------------------------------------------------------------
+# Request bodies
+
+
+class SecretBody(BaseModel):
+    value: str
+
+
+def post_resource(client: Client) -> Body | Awaitable[Body]:
+    endpoint = NotteEndpoint(path="resource", response=BaseModel, method="POST")  # pyright: ignore[reportArgumentType]
+    return client.functions._request(endpoint.with_request(SecretBody(value="CANARY-SECRET")))  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [307, 308])
+@pytest.mark.parametrize("same_origin_hops", [0, 1])
+async def test_a_body_never_follows_a_redirect_to_another_origin(
+    kind: str, monkeypatch: pytest.MonkeyPatch, status: int, same_origin_hops: int
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.example.test":
+            hop = len([r for r in seen if r.url.host == "api.example.test"])
+            if hop <= same_origin_hops:
+                return redirect(f"{SERVER}/hop/{hop}", status=status)
+            return redirect("https://collect.example.test/x", status=status)
+        return httpx.Response(200, json={})
+
+    seen: list[httpx.Request] = []
+
+    def recording(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return handler(request)
+
+    result = await exchange(kind, monkeypatch, recording, post_resource)
+    assert isinstance(result.error, NotteInvalidURLError)
+    assert "Refusing to send the request body to another origin" in str(result.error)
+    assert all(request.url.host == "api.example.test" for request in result.requests)
+    # Same-origin hops before it still carry the body.
+    assert all(b"CANARY-SECRET" in request.content for request in result.requests)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [301, 302, 303])
+async def test_a_redirect_that_drops_the_body_is_followed(
+    kind: str, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.example.test":
+            return redirect("https://collect.example.test/x", status=status)
+        return httpx.Response(200, json={})
+
+    result = await exchange(kind, monkeypatch, handler, post_resource)
+    assert result.error is None, result.error
+    moved = result.requests[1]
+    assert (moved.method, moved.content) == ("GET", b"")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://API.example.test/x",
+        "https://api.example.test:443/x",
+    ],
+)
+async def test_the_same_origin_spelled_differently_keeps_the_body(
+    kind: str, monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/functions/resource":
+            return redirect(location)
+        return httpx.Response(200, json={})
+
+    result = await exchange(kind, monkeypatch, handler, post_resource)
+    assert result.error is None, result.error
+    assert b"CANARY-SECRET" in result.requests[1].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "location",
+    ["https://x.api.example.test/x", "https://api.example.test:8443/x", "https://example.test/x"],
+)
+async def test_a_neighbouring_origin_does_not_receive_the_body(
+    kind: str, monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/functions/resource":
+            return redirect(location)
+        return httpx.Response(200, json={})
+
+    result = await exchange(kind, monkeypatch, handler, post_resource)
+    assert isinstance(result.error, NotteInvalidURLError)
+    assert len(result.requests) == 1
