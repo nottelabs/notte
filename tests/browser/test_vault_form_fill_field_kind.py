@@ -136,3 +136,15 @@ async def test_password_fills_a_password_input_whose_type_is_written_in_capitals
     assert exception is None
     assert success is True
     assert values == [SECRET_PASSWORD]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("element_type", [" password ", "pa\u017fsword"])
+async def test_password_not_typed_into_an_input_whose_type_only_looks_like_password(element_type: str) -> None:
+    """A padded or lookalike `type` renders a text input, which shows the password: it is refused."""
+    body = _leaking(f'<input type="{element_type}" name="pw" autocomplete="current-password" />')
+    success, exception, values, leaks = await _run(body, FormFillAction(value={"current_password": PASSWORD}))
+    assert success is False
+    assert isinstance(exception, CredentialFieldValidationError)
+    assert values == [""]
+    _assert_nothing_typed(values, leaks)

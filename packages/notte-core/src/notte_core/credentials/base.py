@@ -326,8 +326,10 @@ class PasswordField(CredentialField, frozen=True):
 
     @override
     def validate_element(self, attrs: LocatorAttributes) -> bool:
-        # HTML reads the `type` attribute whatever its case and surrounding whitespace (`type="PASSWORD"`)
-        return (attrs.type or "").strip().casefold() == "password"
+        # HTML matches the `type` keyword ASCII case-insensitively (`type="PASSWORD"`), without trimming it: a padded
+        # or non-ASCII lookalike value (`" password "`, `paſsword`) renders a text input
+        element_type = attrs.type or ""
+        return element_type.isascii() and element_type.lower() == "password"
 
 
 # The attributes that say which field an element is, besides its `autocomplete` token: what the page submits it as and

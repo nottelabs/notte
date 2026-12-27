@@ -199,13 +199,17 @@ def test_ordinary_values_under_any_key_are_untouched() -> None:
     assert vault.lookups == 0
 
 
-@pytest.mark.parametrize("element_type", ["password", "PASSWORD", "Password", " password "])
+@pytest.mark.parametrize("element_type", ["password", "PASSWORD", "Password"])
 def test_password_field_accepts_its_type_in_any_case(element_type: str) -> None:
     attrs = LocatorAttributes(type=element_type, autocomplete=None, outerHTML=None)
     assert _cred_class(PASSWORD)(value=PASSWORD).validate_element(attrs)
 
 
-@pytest.mark.parametrize("element_type", [None, "text", "passwords", "pass word"])
+# a padded value or a non-ASCII lookalike (the long s, U+017F) renders a text input
+@pytest.mark.parametrize(
+    "element_type",
+    [None, "", "text", "passwords", "pass word", " password ", "password\t", "pa\u017fsword", "PA\u017fSWORD"],
+)
 def test_password_field_refuses_other_types(element_type: str | None) -> None:
     attrs = LocatorAttributes(type=element_type, autocomplete=None, outerHTML=None)
     assert not _cred_class(PASSWORD)(value=PASSWORD).validate_element(attrs)
