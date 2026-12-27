@@ -22,7 +22,7 @@ import ipaddress
 import logging
 import socket
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -60,7 +60,16 @@ class _DropRefetchRequestLogs(logging.Filter):
 
 
 _REQUEST_LOG_FILTER = _DropRefetchRequestLogs()
-for _logger_name in ("httpx", "httpcore"):
+# Filters do not reach a child logger's records, so each logger HTTPX and httpcore write to is named.
+for _logger_name in (
+    "httpx",
+    "httpcore",
+    "httpcore.connection",
+    "httpcore.http11",
+    "httpcore.http2",
+    "httpcore.proxy",
+    "httpcore.socks",
+):
     logging.getLogger(_logger_name).addFilter(_REQUEST_LOG_FILTER)
 
 
@@ -185,8 +194,17 @@ def _default_port(scheme: str) -> int:
     return 443 if scheme == "https" else 80
 
 
-async def fetch_public(url: str, *, headers: Mapping[str, str], timeout_s: float) -> RefetchResponse:
+async def fetch_public(
+    url: str,
+    *,
+    headers: Mapping[str, str],
+    timeout_s: float,
+    on_set_cookies: Callable[[tuple[str, ...]], Awaitable[None]] | None = None,
+) -> RefetchResponse:
     """GET `url` with `headers` from a public address only, connecting only to addresses that were checked.
+
+    `on_set_cookies` gets the answer's `Set-Cookie` headers as soon as its headers arrive, before
+    the body is read, as Playwright's request context applies them, so a body cut short keeps them.
 
     `timeout_s` bounds the whole call: the name lookup, every connection attempt and the body. Each
     address gets an equal share of what is left for the addresses not tried yet to connect, TCP and
@@ -220,17 +238,23 @@ async def fetch_public(url: str, *, headers: Mapping[str, str], timeout_s: float
                         timeout=httpx.Timeout(remaining, connect=share / 2),
                     )
                     try:
-                        response = await client.send(request)
+                        response = await client.send(request, stream=True)
                     except (httpx.ConnectError, httpx.ConnectTimeout):
                         if index == len(destination.addresses) - 1:
                             raise
                         continue
-                    body = await response.aread()
+                    try:
+                        set_cookies = tuple(response.headers.get_list("set-cookie"))
+                        if on_set_cookies is not None and set_cookies:
+                            await on_set_cookies(set_cookies)
+                        body = await response.aread()
+                    finally:
+                        await response.aclose()
                     return RefetchResponse(
                         status=response.status_code,
                         headers={name.lower(): value for name, value in response.headers.items()},
                         body=body,
-                        set_cookies=tuple(response.headers.get_list("set-cookie")),
+                        set_cookies=set_cookies,
                     )
     raise AssertionError("unreachable: resolve_public_destination returns at least one address")
 

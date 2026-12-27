@@ -137,9 +137,16 @@ async def refetch_download(window: BrowserWindow, url: str, timeout_ms: float) -
         # page.request shares cookies/auth with the page, so same-origin protected downloads work.
         resp = await window.page.request.get(url, max_redirects=0, timeout=timeout_ms)
         return RefetchResponse(status=resp.status, headers=resp.headers, body=await resp.body())
-    response = await fetch_public(url, headers=await _remote_refetch_headers(window, url), timeout_s=timeout_ms / 1000)
-    await _apply_set_cookies(window, url, response.set_cookies)
-    return response
+
+    async def apply_set_cookies(set_cookies: tuple[str, ...]) -> None:
+        await _apply_set_cookies(window, url, set_cookies)
+
+    return await fetch_public(
+        url,
+        headers=await _remote_refetch_headers(window, url),
+        timeout_s=timeout_ms / 1000,
+        on_set_cookies=apply_set_cookies,
+    )
 
 
 async def download_raw_file(window: BrowserWindow) -> tuple[bytes, str]:

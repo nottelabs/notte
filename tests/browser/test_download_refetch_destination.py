@@ -652,3 +652,63 @@ def test_set_cookie_lifetimes_are_capped(max_age: str) -> None:
     assert cookie.expires == 253402300799
     [dated] = parse_set_cookies("https://files.example.com/report.pdf", ("a=1; Expires=Fri, 31 Dec 9999 23:59:59 GMT",))
     assert dated.expires is not None and dated.expires <= 253402300799
+
+
+class _OneShotServer:
+    """Answers one request with `answer` (raw bytes), then closes the connection."""
+
+    def __init__(self, answer: bytes) -> None:
+        self.listener: socket.socket = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(1)
+        self.port: int = self.listener.getsockname()[1]
+        self.thread: threading.Thread = threading.Thread(target=self._serve, args=(answer,), daemon=True)
+        self.thread.start()
+
+    def _serve(self, answer: bytes) -> None:
+        connection, _address = self.listener.accept()
+        with connection:
+            _ = connection.recv(65536)
+            connection.sendall(answer)
+        self.listener.close()
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_logs_no_response_headers(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """httpcore's own loggers (`httpcore.http11`, ...) print response headers at DEBUG: a refused redirect's
+    signed `Location` and a `Set-Cookie` must not reach the logs either."""
+    server = _OneShotServer(
+        b"HTTP/1.1 302 Found\r\nLocation: https://cdn.example/f?sig=SIGNED-SECRET\r\n"
+        + b"Set-Cookie: sid=COOKIE-SECRET\r\nContent-Length: 0\r\n\r\n"
+    )
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", server.port))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
+
+    with caplog.at_level(logging.DEBUG):
+        response = await fetch_public(
+            f"http://files.example:{server.port}/a?token=URL-SECRET", headers={}, timeout_s=10
+        )
+
+    assert response.status == 302
+    for record in caplog.records:
+        for secret in ("SIGNED-SECRET", "COOKIE-SECRET", "URL-SECRET"):
+            assert secret not in record.getMessage()
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_applies_cookies_before_a_body_cut_short(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = _OneShotServer(b"HTTP/1.1 200 OK\r\nSet-Cookie: sid=new\r\nContent-Length: 100\r\n\r\nonly ten b")
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", server.port))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
+    applied: list[tuple[str, ...]] = []
+
+    async def record(set_cookies: tuple[str, ...]) -> None:
+        applied.append(set_cookies)
+
+    with pytest.raises(httpx.RemoteProtocolError):
+        _ = await fetch_public(f"http://files.example:{server.port}/a", headers={}, timeout_s=10, on_set_cookies=record)
+    assert applied == [("sid=new",)]
