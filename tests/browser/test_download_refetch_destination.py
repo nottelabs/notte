@@ -505,8 +505,9 @@ async def test_a_stalled_checked_address_leaves_time_for_the_next(
 async def test_public_refetch_uses_the_context_s_current_headers_and_explicit_cookie(
     remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str], tmp_path: Path
 ) -> None:
-    """Headers set on the Playwright context after the session started reach the re-fetch, an explicit
-    `Cookie` header among them: the re-fetch repeats the headers of the browser's own request."""
+    """Headers set on the Playwright context after the session started reach the re-fetch, and an
+    explicit `Cookie` header wins over the jar, as with Playwright's request context."""
+    await remote_window.page.context.add_cookies([{"name": "sid", "value": "jar", "url": "http://files.example/"}])
     await remote_window.page.context.set_extra_http_headers(
         {"Authorization": "Bearer refreshed", "Cookie": "sid=explicit"}
     )
@@ -518,6 +519,10 @@ async def test_public_refetch_uses_the_context_s_current_headers_and_explicit_co
     clicked = f"http://files.example:{recorder.port}/download"
     await _answer_in_the_browser(remote_window, clicked, attachment=True)
     _ = await remote_window.page.goto("about:blank")
+    # Changed again after the raw file loaded: the next re-fetch sends the new value.
+    await remote_window.page.context.set_extra_http_headers(
+        {"Authorization": "Bearer refreshed-again", "Cookie": "sid=explicit"}
+    )
     await remote_window.page.set_content(f'<a id="download" href="{clicked}">Download</a>')
     downloads = tmp_path / "downloads"
     downloads.mkdir()
@@ -530,8 +535,11 @@ async def test_public_refetch_uses_the_context_s_current_headers_and_explicit_co
     )
 
     assert [path for path, _headers in recorder.requests] == ["/raw.json", "/download"]
+    assert [headers["authorization"] for _path, headers in recorder.requests] == [
+        "Bearer refreshed",
+        "Bearer refreshed-again",
+    ]
     for _path, headers in recorder.requests:
-        assert headers["authorization"] == "Bearer refreshed"
         assert headers["cookie"] == "sid=explicit"
         assert headers["host"] == f"files.example:{recorder.port}"
     assert public_files_host == ["files.example", "files.example"]
@@ -608,3 +616,39 @@ async def test_public_refetch_keeps_the_download_url_out_of_logs(
 
     assert response.body == SECRET
     assert all("SECRET-TOKEN" not in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_sends_the_cookies_the_browser_holds_now(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str]
+) -> None:
+    """The browser's own load rotated the session cookie: the re-fetch sends the new one."""
+    url = f"http://files.example:{recorder.port}/reports/2026.json"
+    await remote_window.page.context.add_cookies(
+        [{"name": "sid", "value": "old", "domain": "files.example", "path": "/"}]
+    )
+    await remote_window.page.route(
+        url,
+        lambda route: route.fulfill(
+            status=200, content_type="text/plain", body="x", headers={"Set-Cookie": "sid=new; Path=/"}
+        ),
+    )
+    _ = await remote_window.goto(url)
+
+    _ = await download_raw_file(remote_window)
+
+    [(_path, headers)] = recorder.requests
+    assert headers["cookie"] == "sid=new"
+
+
+def test_set_cookie_default_path_keeps_repeated_slashes() -> None:
+    [cookie] = parse_set_cookies("https://files.example.com//exports/report.pdf", ("a=1",))
+    assert cookie.path == "//exports"
+
+
+@pytest.mark.parametrize("max_age", ["999999999999", "9" * 400])
+def test_set_cookie_lifetimes_are_capped(max_age: str) -> None:
+    [cookie] = parse_set_cookies("https://files.example.com/report.pdf", (f"a=1; Max-Age={max_age}",))
+    assert cookie.expires == 253402300799
+    [dated] = parse_set_cookies("https://files.example.com/report.pdf", ("a=1; Expires=Fri, 31 Dec 9999 23:59:59 GMT",))
+    assert dated.expires is not None and dated.expires <= 253402300799

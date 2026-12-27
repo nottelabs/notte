@@ -25,9 +25,10 @@ from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 
 from notte_browser.action_hooks import notify_pointer_moved
+from notte_browser.context_headers import extra_http_headers
 from notte_browser.dom.locate import locate_element, locate_file_upload_element, selectors_through_shadow_dom
 from notte_browser.download_refetch import RefetchResponse, fetch_public, is_remote_browser, parse_set_cookies
-from notte_browser.driver import CDPSession, Frame, Locator, Request, evaluate_in_main_world
+from notte_browser.driver import CDPSession, Frame, Locator, evaluate_in_main_world
 from notte_browser.errors import (
     DownloadRedirectedError,
     FailedToDownloadFileError,
@@ -69,21 +70,6 @@ def _raise_on_redirect(url: str, status: int) -> None:
 # How long the raw file re-fetch may take: Playwright's default request timeout.
 _RAW_REFETCH_TIMEOUT_MS = 30_000.0
 
-# Headers of the browser's own request that do not carry over to the re-fetch: pseudo-headers, the
-# encodings the browser decodes (HTTPX asks for its own), conditional and partial requests.
-_BROWSER_ONLY_HEADERS = frozenset(
-    {
-        "accept-encoding",
-        "range",
-        "if-range",
-        "if-match",
-        "if-none-match",
-        "if-modified-since",
-        "if-unmodified-since",
-        "proxy-authorization",
-    }
-)
-
 
 async def _browser_user_agent(window: BrowserWindow) -> str | None:
     if window.options.user_agent:
@@ -95,34 +81,17 @@ async def _browser_user_agent(window: BrowserWindow) -> str | None:
     return user_agent if isinstance(user_agent, str) else None
 
 
-def _headers_of_browser_request(request: Request) -> dict[str, str]:
-    """The headers of the browser's own request for the URL: the context's current extra headers, an
-    explicit `Cookie` header among them, the cookies the browser sent and its user agent."""
-    return {
-        name: value
-        for name, value in request.headers.items()
-        if not name.startswith(":") and name.lower() not in _BROWSER_ONLY_HEADERS
-    }
-
-
 def _has_header(headers: dict[str, str], name: str) -> bool:
     return any(key.lower() == name for key in headers)
 
 
-async def _remote_refetch_headers(window: BrowserWindow, url: str, browser_request: Request | None) -> dict[str, str]:
-    """The headers of the re-fetch: the context's current extra headers, the user agent and the cookies.
-
-    Playwright gives no way to read a context's current extra headers, so they are the headers of the
-    browser's own request for the same URL when there is one (a navigation that loaded the raw file, or
-    the one a click turned into a download), else the session's configured headers. Without a `Cookie`
-    header, the context's cookies for the URL are sent, as Playwright's request context sends them.
-    """
-    if browser_request is not None:
-        headers = _headers_of_browser_request(browser_request)
-    else:
-        headers = dict(window.options.extra_http_headers or {})
-        if not _has_header(headers, "user-agent") and (user_agent := await _browser_user_agent(window)):
-            headers["User-Agent"] = user_agent
+async def _remote_refetch_headers(window: BrowserWindow, url: str) -> dict[str, str]:
+    """The headers Playwright's request context would send: the context's current extra headers, the
+    browser's user agent and, unless those headers set `Cookie`, the context's cookies for the URL now."""
+    tracked = extra_http_headers(window.page.context)
+    headers = tracked if tracked is not None else dict(window.options.extra_http_headers or {})
+    if not _has_header(headers, "user-agent") and (user_agent := await _browser_user_agent(window)):
+        headers["User-Agent"] = user_agent
     if not _has_header(headers, "cookie"):
         cookies = await window.page.context.cookies([url])
         if jar := "; ".join(f"{c.get('name', '')}={c.get('value', '')}" for c in cookies if c.get("name")):
@@ -154,9 +123,7 @@ async def _apply_set_cookies(window: BrowserWindow, url: str, set_cookies: tuple
         await window.page.context.add_cookies([entry])  # pyright: ignore[reportArgumentType]
 
 
-async def refetch_download(
-    window: BrowserWindow, url: str, timeout_ms: float, browser_request: Request | None = None
-) -> RefetchResponse:
+async def refetch_download(window: BrowserWindow, url: str, timeout_ms: float) -> RefetchResponse:
     """Fetch a download's URL again from this process, without following redirects.
 
     Every re-fetch of a page-reported URL goes through here. A browser on this machine (launched
@@ -164,31 +131,21 @@ async def refetch_download(
     with the page's cookies. A browser reached over any other `cdp_url` can sit on another network
     and report any URL, so the request goes only to a public address, the one that was checked
     (`download_refetch`), with the headers that request context would have sent, and its cookies are
-    written back. `browser_request` is the browser's own request for `url`, when known.
+    written back.
     """
     if not is_remote_browser(window.options.cdp_url):
         # page.request shares cookies/auth with the page, so same-origin protected downloads work.
         resp = await window.page.request.get(url, max_redirects=0, timeout=timeout_ms)
         return RefetchResponse(status=resp.status, headers=resp.headers, body=await resp.body())
-    response = await fetch_public(
-        url, headers=await _remote_refetch_headers(window, url, browser_request), timeout_s=timeout_ms / 1000
-    )
+    response = await fetch_public(url, headers=await _remote_refetch_headers(window, url), timeout_s=timeout_ms / 1000)
     await _apply_set_cookies(window, url, response.set_cookies)
     return response
-
-
-def _goto_request(window: BrowserWindow, url: str) -> Request | None:
-    response = window.goto_response
-    request = getattr(response, "request", None)
-    return request if isinstance(request, Request) and request.url == url else None
 
 
 async def download_raw_file(window: BrowserWindow) -> tuple[bytes, str]:
     if not is_raw_file(window):
         raise ValueError("Page is not a file")
-    resp = await refetch_download(
-        window, window.page.url, _RAW_REFETCH_TIMEOUT_MS, browser_request=_goto_request(window, window.page.url)
-    )
+    resp = await refetch_download(window, window.page.url, _RAW_REFETCH_TIMEOUT_MS)
     _raise_on_redirect(window.page.url, resp.status)
 
     filename = get_filename(resp.headers, window.page.url)
@@ -510,19 +467,9 @@ async def download_file(
             # main world directly. Firefox also uses this path.
             _ = await _evaluate_blob_expression(blob_frame, _BLOB_CAPTURE_HOOK, cdp=cdp)
 
-            # The browser's own request for the download, whose headers the re-fetch of a remote browser repeats.
-            requests: list[Request] = []
-
-            def record_request(request: Request) -> None:
-                requests.append(request)
-
-            window.page.context.on("request", record_request)
-            try:
-                async with window.page.expect_download(timeout=remaining_ms()) as dw:
-                    await click_or_tap(window.page, locator, remaining_ms())
-                download = await dw.value
-            finally:
-                window.page.context.remove_listener("request", record_request)
+            async with window.page.expect_download(timeout=remaining_ms()) as dw:
+                await click_or_tap(window.page, locator, remaining_ms())
+            download = await dw.value
 
             dl_url = download.url
             if dl_url.startswith("blob:"):
@@ -538,8 +485,7 @@ async def download_file(
                     raise FailedToDownloadFileError()
                 file_bytes = base64.b64decode(b64)
             else:
-                browser_request = next((request for request in reversed(requests) if request.url == dl_url), None)
-                resp = await refetch_download(window, dl_url, remaining_ms(), browser_request=browser_request)
+                resp = await refetch_download(window, dl_url, remaining_ms())
                 _raise_on_redirect(dl_url, resp.status)
                 if resp.status >= 400:
                     raise FailedToDownloadFileError()

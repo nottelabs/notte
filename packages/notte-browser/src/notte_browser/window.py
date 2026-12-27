@@ -35,6 +35,7 @@ from notte_core.url import is_valid_url
 from pydantic import BaseModel
 from typing_extensions import override
 
+from notte_browser.context_headers import track_extra_http_headers
 from notte_browser.dom.parsing import parse_dom
 from notte_browser.driver import Browser, BrowserContext, CDPSession, Locator, Page, Playwright, Request, Response
 from notte_browser.errors import (
@@ -281,6 +282,7 @@ class BrowserWindow:
         self.page_callbacks["response"] = self._record_navigation_response  # pyright: ignore[reportArgumentType]
         self.apply_page_callbacks()
         self._record_requests(page.context)
+        track_extra_http_headers(page.context, options.extra_http_headers)
 
     def _record_requests(self, context: BrowserContext) -> None:
         if context is self._requests_context:
@@ -448,6 +450,7 @@ class BrowserWindow:
         self._page = page
         self.apply_page_callbacks()
         self._record_requests(page.context)
+        track_extra_http_headers(page.context, self.options.extra_http_headers)
 
     async def watch_new_tabs(self, watch: bool) -> None:
         """Called as an action starts: with `watch`, record the tabs opened from now on, until the next action. A page

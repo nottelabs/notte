@@ -236,6 +236,8 @@ async def fetch_public(url: str, *, headers: Mapping[str, str], timeout_s: float
 
 
 SameSite = Literal["Strict", "Lax", "None"]
+# Playwright's latest cookie expiry (9999-12-31T23:59:59Z), in seconds since the epoch.
+_MAX_COOKIE_EXPIRES = 253402300799
 _SAME_SITE: dict[str, SameSite] = {"strict": "Strict", "lax": "Lax", "none": "None"}
 
 
@@ -273,7 +275,8 @@ def parse_set_cookies(url: str, headers: tuple[str, ...]) -> list[SetCookie]:
     """
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    default_path = "/" + "/".join(parts.path.lstrip("/").split("/")[:-1])
+    # Only the first slash goes: `//exports/report.pdf` keeps `//exports`, as Playwright's request context reads it.
+    default_path = "/" + "/".join(parts.path[1:].split("/")[:-1])
     cookies: list[SetCookie] = []
     for header in headers:
         pair, *attributes = header.split(";")
@@ -299,7 +302,7 @@ def parse_set_cookies(url: str, headers: tuple[str, ...]) -> list[SetCookie]:
                 path = attribute_value
             elif key == "max-age":
                 try:
-                    max_age = float(int(attribute_value))
+                    max_age = float(max(min(int(attribute_value), _MAX_COOKIE_EXPIRES), -1))
                 except ValueError:
                     pass
             elif key == "expires":
@@ -317,5 +320,8 @@ def parse_set_cookies(url: str, headers: tuple[str, ...]) -> list[SetCookie]:
             continue
         if max_age is not None:
             expires = time.time() + max_age if max_age > 0 else 0.0
+        if expires is not None:
+            # The latest expiry a browser context takes; a later one would refuse the whole cookie.
+            expires = min(expires, float(_MAX_COOKIE_EXPIRES))
         cookies.append(SetCookie(name, value, domain, path, expires, secure, http_only, same_site))
     return cookies
