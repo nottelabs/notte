@@ -58,7 +58,7 @@ SECRET_PLACEHOLDERS = [PASSWORD, MFA, CARD_CVV, CARD_EXPIRATION]
 FORM_KEY = {
     EMAIL: "email",
     USERNAME: "username",
-    PASSWORD: "current_password",
+    PASSWORD: "current_password",  # pragma: allowlist secret
     MFA: "totp",
     CARD_HOLDER_NAME: "cc_name",
     CARD_NUMBER: "cc_number",

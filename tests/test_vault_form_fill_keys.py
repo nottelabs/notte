@@ -55,7 +55,7 @@ FORM_KEYS: tuple[str, ...] = tuple(get_args(get_args(FormFillAction.model_fields
 PLACEHOLDERS = {
     EMAIL: "email",
     USERNAME: "username",
-    PASSWORD: "password",
+    PASSWORD: "password",  # pragma: allowlist secret
     MFA: "mfa_secret",
     CARD_HOLDER_NAME: "card_holder_name",
     CARD_NUMBER: "card_number",
