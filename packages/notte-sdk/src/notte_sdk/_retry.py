@@ -144,7 +144,8 @@ def parse_retry_after(header: str | None, now: float | None = None) -> float | N
 
 def backoff_delay(attempt: int, rand: Callable[[], float] = random.random) -> float:
     """Exponential backoff with full jitter for the retry following attempt ``attempt`` (0-based)."""
-    return rand() * min(RETRY_MAX_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS * 2**attempt)
+    max_exponent = math.ceil(math.log2(RETRY_MAX_DELAY_SECONDS / RETRY_BASE_DELAY_SECONDS))
+    return rand() * min(RETRY_MAX_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS * 2 ** min(attempt, max_exponent))
 
 
 def retry_delay(attempt: int, retry_after: str | None, rand: Callable[[], float] = random.random) -> float | None:

@@ -252,6 +252,7 @@ def test_retry_after_dates_and_backoff():
     assert retry_delay(0, "invalid", rand=lambda: 0.5) == 0.5
     assert retry_delay(0, "inf", rand=lambda: 0.5) == 0.5
     assert retry_delay(0, "1e309", rand=lambda: 0.5) == 0.5
+    assert retry_delay(1024, "inf", rand=lambda: 0.5) == 5.0
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
