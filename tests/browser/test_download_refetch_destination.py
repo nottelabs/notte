@@ -1,0 +1,421 @@
+"""A remote browser's download is fetched again from this process only from public addresses.
+
+With `cdp_url`, the browser can run on another network than this process, and the browser side
+picks the URL `download_file` fetches again (a CDP client can answer a navigation itself). The
+re-fetch must not reach this machine's loopback or private network, in any address form, and must
+connect to the address it checked.
+"""
+
+import ast
+import inspect
+import ipaddress
+import json
+import os
+import socket
+import subprocess
+import threading
+import time
+import urllib.request
+from collections.abc import AsyncIterator, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import cast
+from unittest.mock import AsyncMock, MagicMock
+
+import notte_browser
+import pytest
+import pytest_asyncio
+from notte_browser import download_refetch, files
+from notte_browser.download_refetch import is_public_address, is_remote_browser, resolve_public_destination
+from notte_browser.errors import DownloadDestinationRefusedError, DownloadRedirectedError
+from notte_browser.files import download_file, download_raw_file
+from notte_browser.playwright import connect
+from notte_browser.window import BrowserWindow, BrowserWindowOptions
+from notte_core.actions import DownloadFileAction
+from notte_core.storage import BaseStorage
+from notte_core.types import LocalSessionStartRequest
+from patchright.sync_api import sync_playwright
+
+SECRET = b'{"token": "internal-only"}'
+
+REFUSED_URLS = [
+    "http://127.0.0.1:{port}/secret",
+    "http://localhost:{port}/secret",
+    "http://127.1:{port}/secret",
+    "http://2130706433:{port}/secret",
+    "http://0x7f000001:{port}/secret",
+    "http://0.0.0.0:{port}/secret",
+    "http://10.0.0.5/secret",
+    "http://172.16.0.1/secret",
+    "http://192.168.1.1/secret",
+    "http://100.64.0.1/secret",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://224.0.0.1/",
+    "http://255.255.255.255/",
+    "http://[::1]:{port}/secret",
+    "http://[::]/secret",
+    "http://[fe80::1]/secret",
+    "http://[fd00::1]/secret",
+    "http://[::ffff:127.0.0.1]:{port}/secret",
+    "http://[::ffff:7f00:1]:{port}/secret",
+    "http://[::ffff:169.254.169.254]/",
+    "http://[::127.0.0.1]/secret",
+    "http://[::a9fe:a9fe]/",
+    "http://[64:ff9b::a9fe:a9fe]/",
+    "http://[64:ff9b::7f00:1]/",
+    "http://[64:ff9b:1::808:808]/",
+    "http://[2002:7f00:1::]/",
+    "http://[2002:a9fe:a9fe::]/",
+    "http://[2001:0:4136:e378:8000:63bf:80ff:fffe]/",
+    "file:///etc/passwd",
+    "ftp://ftp.example.com/file",
+    "data:text/plain,hello",
+    "blob:https://example.com/0b6d4d36",
+    "http://user:pass@93.184.216.34/",  # pragma: allowlist secret
+    "http://93.184.216.34\\@127.0.0.1/",
+    "http://93.184.216.34:99999/",
+    "http://does-not-resolve.invalid/",
+]
+
+PUBLIC_URLS = [
+    "http://93.184.216.34/x",
+    "https://1.1.1.1/",
+    "http://[2606:4700:4700::1111]/",
+    "http://[64:ff9b::808:808]/",
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", REFUSED_URLS)
+async def test_non_public_destinations_are_refused(url: str) -> None:
+    with pytest.raises(DownloadDestinationRefusedError):
+        _ = await resolve_public_destination(url.format(port=8080))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", PUBLIC_URLS)
+async def test_public_destinations_are_accepted(url: str) -> None:
+    destination = await resolve_public_destination(url)
+    assert is_public_address(destination.address)
+
+
+@pytest.mark.parametrize(
+    ("address", "public"),
+    [
+        ("8.8.8.8", True),
+        ("2606:4700:4700::1111", True),
+        ("64:ff9b::8.8.8.8", True),
+        ("::ffff:8.8.8.8", True),  # IPv4-mapped: judged by the IPv4 address it embeds
+        ("::ffff:10.0.0.1", False),
+        ("2002:0808:0808::", False),  # 6to4 and Teredo tunnels are refused outright
+        ("64:ff9b::10.0.0.1", False),
+        ("64:ff9b:1::8.8.8.8", False),
+        ("2002:0a00:0001::", False),
+        ("2001:0:4136:e378:8000:63bf:f5ff:fffe", False),  # Teredo, client 10.0.0.1
+        ("::10.0.0.1", False),
+        ("100.64.0.1", False),
+        ("198.18.0.1", False),
+        ("192.0.2.1", False),
+        ("240.0.0.1", False),
+        ("ff02::1", False),
+    ],
+)
+def test_embedded_ipv4_forms(address: str, public: bool) -> None:
+    assert is_public_address(ipaddress.ip_address(address)) is public
+
+
+def test_refused_error_names_only_the_host() -> None:
+    error = DownloadDestinationRefusedError("http://user:pw@10.0.0.5:8443/s/TOKEN/a.pdf?sig=SECRET#frag", "x")
+    for message in (error.dev_message, error.user_message, error.agent_message):
+        assert "10.0.0.5:8443" in message
+        for secret in ("user", "pw", "TOKEN", "a.pdf", "SECRET", "frag"):
+            assert secret not in message
+
+
+def test_every_page_url_refetch_goes_through_refetch_download() -> None:
+    """A new request from this process to a page-reported URL must use the choke point, not Playwright's request context."""
+    source_root = Path(cast("str", notte_browser.__file__)).parent
+    uses: list[str] = []
+    for path in sorted(source_root.rglob("*.py")):
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr in ("request", "new_context")
+                and (isinstance(node.value, ast.Attribute) and node.value.attr in ("page", "context", "request"))
+            ):
+                uses.append(f"{path.relative_to(source_root)}:{node.lineno}")
+    choke_point = inspect.getsource(files.refetch_download)
+    start = inspect.getsourcelines(files.refetch_download)[1]
+    allowed = {
+        f"files.py:{start + offset}" for offset, line in enumerate(choke_point.splitlines()) if ".request." in line
+    }
+    assert set(uses) == allowed and len(allowed) == 1
+
+
+class Recorder:
+    """A loopback HTTP server standing for a host only this process can reach."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, dict[str, str]]] = []
+        self.redirect: bool = False
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                server.requests.append((self.path, {name.lower(): value for name, value in self.headers.items()}))
+                if server.redirect:
+                    self.send_response(302)
+                    self.send_header("Location", "/elsewhere")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                if "inline" not in self.path:
+                    self.send_header("Content-Disposition", 'attachment; filename="report.json"')
+                self.send_header("Content-Length", str(len(SECRET)))
+                self.end_headers()
+                _ = self.wfile.write(SECRET)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                pass
+
+        self.httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port: int = self.httpd.server_address[1]
+
+
+@pytest.fixture
+def recorder() -> Iterator[Recorder]:
+    server = Recorder()
+    thread = threading.Thread(target=server.httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.httpd.shutdown()
+        server.httpd.server_close()
+
+
+@pytest.fixture
+def cdp_browser(tmp_path: Path) -> Iterator[str]:
+    """A Chromium started outside Notte, reached over CDP like a browser on another host."""
+    with sync_playwright() as p:
+        executable = os.environ.get("NOTTE_TEST_CHROMIUM_EXECUTABLE") or p.chromium.executable_path
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [
+            executable,
+            "--headless=new",
+            f"--remote-debugging-port={port}",
+            f"--user-data-dir={tmp_path / 'profile'}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--use-mock-keychain",
+            "--password-store=basic",
+            "about:blank",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    cdp_url = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                with urllib.request.urlopen(f"{cdp_url}/json/version", timeout=2) as response:
+                    _ = json.load(response)
+                break
+            except OSError:
+                if process.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError("External Chromium did not expose its CDP endpoint")
+                time.sleep(0.2)
+        yield cdp_url
+    finally:
+        process.terminate()
+        try:
+            _ = process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            _ = process.wait(timeout=10)
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def remote_window(cdp_browser: str) -> AsyncIterator[BrowserWindow]:
+    options = BrowserWindowOptions.from_request(
+        LocalSessionStartRequest(cdp_url=cdp_browser, extra_http_headers={"X-Session-Header": "from-session"})
+    )
+    window = await connect(cdp_browser, options)
+    # Chrome serves CDP on loopback only: name another host, as a browser on another network would have.
+    window.options.cdp_url = "ws://browser.internal:9222/devtools/browser/remote"
+    try:
+        yield window
+    finally:
+        await window.close()
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def local_window(cdp_browser: str) -> AsyncIterator[BrowserWindow]:
+    window = await connect(cdp_browser)
+    try:
+        yield window
+    finally:
+        await window.close()
+
+
+@pytest.mark.parametrize(
+    ("cdp_url", "remote"),
+    [
+        (None, False),
+        ("http://127.0.0.1:9222", False),
+        ("ws://127.0.0.5:9222/devtools/browser/x", False),
+        ("http://localhost:9222", False),
+        ("ws://[::1]:9222/devtools/browser/x", False),
+        ("http://[::ffff:127.0.0.1]:9222", False),
+        ("http://10.0.0.5:9222", True),
+        ("wss://connect.example.com/session", True),
+        ("http://localhost.example.com:9222", True),
+        ("ws://[::1:9222", True),
+    ],
+)
+def test_which_browsers_are_remote(cdp_url: str | None, remote: bool) -> None:
+    assert is_remote_browser(cdp_url) is remote
+
+
+def _storage(download_dir: Path) -> BaseStorage:
+    storage = MagicMock()
+    storage.download_dir = str(download_dir)
+    storage.captures_browser_downloads = False
+    storage.set_file = AsyncMock(return_value=True)
+    return cast("BaseStorage", storage)
+
+
+async def _answer_in_the_browser(window: BrowserWindow, url: str, *, attachment: bool) -> None:
+    """Answer `url` as a CDP client can: the browser reports it, but never contacts it."""
+    headers = {"Content-Disposition": 'attachment; filename="x.txt"'} if attachment else {}
+    await window.page.route(
+        url, lambda route: route.fulfill(status=200, content_type="text/plain", body="x", headers=headers)
+    )
+
+
+@pytest.mark.asyncio
+async def test_raw_file_refetch_never_reaches_a_host_only_this_process_can(
+    remote_window: BrowserWindow, recorder: Recorder
+) -> None:
+    internal = f"http://127.0.0.1:{recorder.port}/secret"
+    await _answer_in_the_browser(remote_window, internal, attachment=False)
+    _ = await remote_window.goto(internal)
+    assert remote_window.page.url == internal
+
+    with pytest.raises(DownloadDestinationRefusedError):
+        _ = await download_raw_file(remote_window)
+    assert recorder.requests == []
+
+
+@pytest.mark.asyncio
+async def test_click_download_refetch_never_reaches_a_host_only_this_process_can(
+    remote_window: BrowserWindow, recorder: Recorder, tmp_path: Path
+) -> None:
+    internal = f"http://localhost:{recorder.port}/secret"
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    await _answer_in_the_browser(remote_window, internal, attachment=True)
+    await remote_window.page.set_content(f'<a id="download" href="{internal}">Download</a>')
+
+    with pytest.raises(DownloadDestinationRefusedError):
+        await download_file(
+            remote_window,
+            remote_window.page.locator("#download"),
+            DownloadFileAction(selector="#download"),
+            lambda: 10_000.0,
+            storage=_storage(downloads),
+        )
+    assert recorder.requests == []
+    assert list(downloads.iterdir()) == []
+
+
+@pytest.fixture
+def public_files_host(monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> Iterator[list[str]]:
+    """`files.example` resolves, once, to the recorder, which the check then counts as public.
+
+    No resolver on the machine knows the name: a request that reaches the recorder was sent to
+    the address the check resolved, not to a second lookup.
+    """
+    lookups: list[str] = []
+    real_getaddrinfo = socket.getaddrinfo
+
+    def fake_getaddrinfo(host: str, port: object, *args: object, **kwargs: object) -> object:
+        if host == "files.example":
+            lookups.append(host)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port))]
+        return real_getaddrinfo(host, port, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+
+    loopback = ipaddress.ip_address("127.0.0.1")
+    real_is_public = download_refetch.is_public_address
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(
+        download_refetch, "is_public_address", lambda address: address == loopback or real_is_public(address)
+    )
+    yield lookups
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_connects_to_the_checked_address_with_the_page_credentials(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str]
+) -> None:
+    url = f"http://files.example:{recorder.port}/reports/2026.json"
+    await _answer_in_the_browser(remote_window, url, attachment=False)
+    await remote_window.page.context.add_cookies([{"name": "sid", "value": "abc", "url": url}])
+    _ = await remote_window.goto(url)
+
+    content, filename = await download_raw_file(remote_window)
+
+    assert content == SECRET
+    assert filename.endswith("report.json")
+    assert public_files_host == ["files.example"]
+    [(path, headers)] = recorder.requests
+    assert path == "/reports/2026.json"
+    assert headers["host"] == f"files.example:{recorder.port}"
+    assert headers["cookie"] == "sid=abc"
+    assert headers["x-session-header"] == "from-session"
+    assert headers["user-agent"] == await remote_window.page.evaluate("() => navigator.userAgent")
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_does_not_follow_redirects(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str], tmp_path: Path
+) -> None:
+    url = f"http://files.example:{recorder.port}/download"
+    await _answer_in_the_browser(remote_window, url, attachment=True)
+    await remote_window.page.set_content(f'<a id="download" href="{url}">Download</a>')
+    recorder.redirect = True
+
+    with pytest.raises(DownloadRedirectedError, match="HTTP 302"):
+        await download_file(
+            remote_window,
+            remote_window.page.locator("#download"),
+            DownloadFileAction(selector="#download"),
+            lambda: 10_000.0,
+            storage=_storage(tmp_path),
+        )
+    assert [path for path, _headers in recorder.requests] == ["/download"]
+    assert public_files_host == ["files.example"]
+
+
+@pytest.mark.asyncio
+async def test_a_browser_on_this_machine_keeps_downloading_from_loopback(
+    local_window: BrowserWindow, recorder: Recorder
+) -> None:
+    """A browser reached on loopback shares this machine's network: its re-fetch is unchanged."""
+    url = f"http://127.0.0.1:{recorder.port}/inline/report.json"
+    _ = await local_window.goto(url)
+
+    content, _filename = await download_raw_file(local_window)
+
+    assert content == SECRET
+    # The browser's own load, then the re-fetch from this process (the browser may also ask for a favicon).
+    assert [path for path, _headers in recorder.requests].count("/inline/report.json") == 2

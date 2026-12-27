@@ -484,6 +484,31 @@ class DownloadRedirectedError(NotteBaseError):
         )
 
 
+class DownloadDestinationRefusedError(NotteBaseError):
+    """A remote browser's download was not fetched again from this process: its URL is not a public one."""
+
+    def __init__(self, url: str, reason: str) -> None:
+        # As above: only the host, never the path or query, which can carry credentials.
+        try:
+            parts = urlsplit(url)
+            source = parts.hostname or "the server"
+            if parts.port is not None:
+                source = f"{source}:{parts.port}"
+        except ValueError:
+            source = "the server"
+        super().__init__(
+            dev_message=(
+                f"Not re-fetching the download from {source}: {reason}. With a browser reached over cdp_url, the"
+                " download is fetched again from this process, which only fetches public http(s) addresses."
+            ),
+            user_message=f"Download from {source} failed: {reason}.",
+            agent_message=(
+                f"The download from {source} failed: {reason}. Only files on public http(s) addresses can be"
+                " downloaded from this browser. Stop retrying this download."
+            ),
+        )
+
+
 # #######################################################
 # ################## Captcha errors #####################
 # #######################################################
