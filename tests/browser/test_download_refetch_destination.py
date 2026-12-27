@@ -28,7 +28,7 @@ import httpx
 import notte_browser
 import pytest
 import pytest_asyncio
-from notte_browser import download_refetch, files
+from notte_browser import context_headers, download_refetch, files
 from notte_browser.download_refetch import (
     SetCookie,
     fetch_public,
@@ -37,6 +37,7 @@ from notte_browser.download_refetch import (
     parse_set_cookies,
     resolve_public_destination,
 )
+from notte_browser.driver import BrowserContext, async_playwright
 from notte_browser.errors import DownloadDestinationRefusedError, DownloadRedirectedError
 from notte_browser.files import download_file, download_raw_file
 from notte_browser.playwright import connect
@@ -712,3 +713,70 @@ async def test_public_refetch_applies_cookies_before_a_body_cut_short(monkeypatc
     with pytest.raises(httpx.RemoteProtocolError):
         _ = await fetch_public(f"http://files.example:{server.port}/a", headers={}, timeout_s=10, on_set_cookies=record)
     assert applied == [("sid=new",)]
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_keeps_headers_a_borrowed_context_already_had(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str]
+) -> None:
+    """A caller set headers on its context before handing its page to a window that names none."""
+    await remote_window.page.context.set_extra_http_headers({"Authorization": "Bearer caller"})
+    borrowed = BrowserWindow(
+        remote_window.page,
+        BrowserWindowOptions.from_request(LocalSessionStartRequest(cdp_url="ws://browser.internal:9222/x")),
+    )
+    url = f"http://files.example:{recorder.port}/raw.json"
+    await _answer_in_the_browser(borrowed, url, attachment=False)
+    _ = await borrowed.goto(url)
+
+    _ = await download_raw_file(borrowed)
+
+    [(_path, headers)] = recorder.requests
+    assert headers["authorization"] == "Bearer caller"
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_sends_the_headers_a_context_was_created_with(
+    cdp_browser: str, recorder: Recorder, public_files_host: list[str]
+) -> None:
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.connect_over_cdp(cdp_browser)
+        context = await browser.new_context(extra_http_headers={"X-Created": "at-creation"})
+        try:
+            window = BrowserWindow(
+                await context.new_page(),
+                BrowserWindowOptions.from_request(LocalSessionStartRequest(cdp_url="ws://browser.internal:9222/x")),
+            )
+            url = f"http://files.example:{recorder.port}/raw.json"
+            await _answer_in_the_browser(window, url, attachment=False)
+            _ = await window.goto(url)
+
+            _ = await download_raw_file(window)
+        finally:
+            await context.close()
+
+    [(_path, headers)] = recorder.requests
+    assert headers["x-created"] == "at-creation"
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_header_update_the_browser_applied_is_recorded(
+    remote_window: BrowserWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    applied = asyncio.Event()
+    real_set = context_headers._ORIGINAL_SET  # pyright: ignore[reportPrivateUsage]
+
+    async def slow_acknowledgement(context: BrowserContext, headers: dict[str, str]) -> None:
+        await real_set(context, headers)
+        applied.set()
+        await asyncio.sleep(0.3)
+
+    monkeypatch.setattr(context_headers, "_ORIGINAL_SET", slow_acknowledgement)
+    context = remote_window.page.context
+    update = asyncio.create_task(context.set_extra_http_headers({"Authorization": "Bearer new"}))
+    _ = await applied.wait()
+    _ = update.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await update
+    assert context_headers.extra_http_headers(context) == {"Authorization": "Bearer new"}
