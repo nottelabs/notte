@@ -126,3 +126,13 @@ async def test_resolved_values_under_other_keys_are_not_typed() -> None:
     assert isinstance(exception, FormFillCredentialKeyError)
     assert values == ["", ""]
     _assert_nothing_typed(values, leaks)
+
+
+@pytest.mark.asyncio
+async def test_password_fills_a_password_input_whose_type_is_written_in_capitals() -> None:
+    """HTML reads `type="PASSWORD"` as a password input, and so does the element check."""
+    body = '<input type="PASSWORD" name="pw" autocomplete="current-password" />'
+    success, exception, values, _ = await _run(body, FormFillAction(value={"current_password": PASSWORD}))
+    assert exception is None
+    assert success is True
+    assert values == [SECRET_PASSWORD]

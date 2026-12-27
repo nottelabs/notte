@@ -197,3 +197,15 @@ def test_ordinary_values_under_any_key_are_untouched() -> None:
     replaced = _replace(vault, {"first_name": "Johnny", "company": "Acme mycoolpassword Corp"})
     assert replaced.value == {"first_name": "Johnny", "company": "Acme mycoolpassword Corp"}
     assert vault.lookups == 0
+
+
+@pytest.mark.parametrize("element_type", ["password", "PASSWORD", "Password", " password "])
+def test_password_field_accepts_its_type_in_any_case(element_type: str) -> None:
+    attrs = LocatorAttributes(type=element_type, autocomplete=None, outerHTML=None)
+    assert _cred_class(PASSWORD)(value=PASSWORD).validate_element(attrs)
+
+
+@pytest.mark.parametrize("element_type", [None, "text", "passwords", "pass word"])
+def test_password_field_refuses_other_types(element_type: str | None) -> None:
+    attrs = LocatorAttributes(type=element_type, autocomplete=None, outerHTML=None)
+    assert not _cred_class(PASSWORD)(value=PASSWORD).validate_element(attrs)

@@ -344,6 +344,10 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
     return verify
 
 
+# The attributes a credential field's check reads, from one element at once
+_FIELD_KIND_ATTRIBUTES_JS = "el => [el.getAttribute('type'), el.getAttribute('autocomplete'), el.outerHTML]"
+
+
 def _check_field_kind(
     cred_class: type[CredentialField], verify: CredentialLocatorVerifier
 ) -> CredentialLocatorVerifier:
@@ -356,15 +360,15 @@ def _check_field_kind(
 
     async def verified(locator: Locator) -> ElementHandle | None:
         handle = await verify(locator)
+        # the verified handle the value is written into, else the element the locator resolves to now. Its
+        # attributes are read in one call, so they never mix two elements of a page that re-renders the field.
+        checked = handle
         try:
-            # the verified handle the value is written into, else the locator it is typed into
-            element: ElementHandle | Locator = handle if handle is not None else locator
-            outer_html: str = await element.evaluate("el => el.outerHTML")
-            attrs = LocatorAttributes(
-                type=await element.get_attribute("type"),
-                autocomplete=await element.get_attribute("autocomplete"),
-                outerHTML=outer_html,
-            )
+            if checked is None:
+                checked = await locator.element_handle()
+            found: tuple[str | None, str | None, str] = tuple(await checked.evaluate(_FIELD_KIND_ATTRIBUTES_JS))
+            element_type, autocomplete, outer_html = found
+            attrs = LocatorAttributes(type=element_type, autocomplete=autocomplete, outerHTML=outer_html)
             placeholder = cred_class.placeholder_value
             if not cred_class(value=placeholder).validate_element(attrs):
                 raise CredentialFieldValidationError(placeholder, cred_class.alias, attrs.type, attrs.outerHTML)
@@ -373,6 +377,10 @@ def _check_field_kind(
                 with suppress(Error):
                     await handle.dispose()
             raise
+        finally:
+            if handle is None and checked is not None:
+                with suppress(Error):
+                    await checked.dispose()
         return handle
 
     return verified
