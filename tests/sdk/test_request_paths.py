@@ -177,7 +177,7 @@ class _Kind(StrEnum):
 class _NeverEqual(str):
     """A string that compares unequal to everything, so `value in ("..",)` cannot see its dots."""
 
-    def __eq__(self, other: object) -> bool:
+    def __eq__(self, other: str) -> bool:  # pyright: ignore[reportIncompatibleMethodOverride]
         return False
 
     def __hash__(self) -> int:
@@ -187,7 +187,9 @@ class _NeverEqual(str):
         return iter(())
 
 
-NOT_STRINGS: list[object] = [
+# Every kind of value that is not a string: what a parsed JSON field can hold, and the byte and enum types.
+NotString = dict[str, str] | list[str] | int | float | bytes | bytearray | _Color
+NOT_STRINGS: list[NotString] = [
     {"../../vaults/V#": ""},
     [".."],
     ["a", "b"],
@@ -205,7 +207,7 @@ NOT_STRINGS: list[object] = [
 @pytest.mark.parametrize("factory", [f for f, _, _ in HAND_WRITTEN] + [_generated_run], ids=IDS + ["generated"])
 @pytest.mark.parametrize("value", NOT_STRINGS, ids=[repr(v) for v in NOT_STRINGS])
 def test_ids_that_are_not_strings_are_rejected(
-    factory: Callable[[str], NotteEndpoint[RawResponse]], value: object
+    factory: Callable[[str], NotteEndpoint[RawResponse]], value: NotString
 ) -> None:
     with pytest.raises(TypeError, match="Invalid path parameter: an ID must be a string"):
         _ = factory(value)  # pyright: ignore[reportArgumentType]
