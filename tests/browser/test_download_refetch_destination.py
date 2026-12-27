@@ -11,6 +11,7 @@ import asyncio
 import inspect
 import ipaddress
 import json
+import logging
 import os
 import socket
 import subprocess
@@ -29,9 +30,11 @@ import pytest
 import pytest_asyncio
 from notte_browser import download_refetch, files
 from notte_browser.download_refetch import (
+    SetCookie,
     fetch_public,
     is_public_address,
     is_remote_browser,
+    parse_set_cookies,
     resolve_public_destination,
 )
 from notte_browser.errors import DownloadDestinationRefusedError, DownloadRedirectedError
@@ -44,6 +47,8 @@ from notte_core.types import LocalSessionStartRequest
 from patchright.sync_api import sync_playwright
 
 SECRET = b'{"token": "internal-only"}'
+
+AddrInfo = tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[str, int] | tuple[str, int, int, int]]
 
 REFUSED_URLS = [
     "http://127.0.0.1:{port}/secret",
@@ -166,6 +171,7 @@ class Recorder:
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.redirect: bool = False
+        self.set_cookies: list[str] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -181,12 +187,11 @@ class Recorder:
                 self.send_header("Content-Type", "application/json")
                 if "inline" not in self.path:
                     self.send_header("Content-Disposition", 'attachment; filename="report.json"')
+                for set_cookie in server.set_cookies:
+                    self.send_header("Set-Cookie", set_cookie)
                 self.send_header("Content-Length", str(len(SECRET)))
                 self.end_headers()
                 _ = self.wfile.write(SECRET)
-
-            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-                pass
 
         self.httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port: int = self.httpd.server_address[1]
@@ -355,11 +360,13 @@ def public_files_host(monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> It
     lookups: list[str] = []
     real_getaddrinfo = socket.getaddrinfo
 
-    def fake_getaddrinfo(host: str, port: object, *args: object, **kwargs: object) -> object:
+    def fake_getaddrinfo(
+        host: str | None, port: int | str | None, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0
+    ) -> list[AddrInfo]:
         if host == "files.example":
             lookups.append(host)
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port))]
-        return real_getaddrinfo(host, port, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+        return real_getaddrinfo(host, port, family, type, proto, flags)
 
     loopback = ipaddress.ip_address("127.0.0.1")
     real_is_public = download_refetch.is_public_address
@@ -440,30 +447,25 @@ async def test_public_refetch_tries_the_next_checked_address(
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
     monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
 
-    response = await fetch_public(
-        f"http://files.example:{recorder.port}/inline/a.json",
-        cookie_header=None,
-        headers=None,
-        user_agent=None,
-        timeout_s=10,
-    )
+    response = await fetch_public(f"http://files.example:{recorder.port}/inline/a.json", headers={}, timeout_s=10)
 
     assert response.body == SECRET
     assert [path for path, _headers in recorder.requests] == ["/inline/a.json"]
 
 
 @pytest.mark.asyncio
+@pytest.mark.timing
 async def test_public_refetch_deadline_covers_the_name_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
-    def slow_getaddrinfo(*_args: object, **_kwargs: object) -> object:
+    def slow_getaddrinfo(
+        host: str | None, port: int | str | None, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0
+    ) -> list[AddrInfo]:
         time.sleep(1)
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
 
     monkeypatch.setattr(socket, "getaddrinfo", slow_getaddrinfo)
     started = time.monotonic()
     with pytest.raises(TimeoutError):
-        _ = await fetch_public(
-            "http://files.example/a.json", cookie_header=None, headers=None, user_agent=None, timeout_s=0.2
-        )
+        _ = await fetch_public("http://files.example/a.json", headers={}, timeout_s=0.2)
     assert time.monotonic() - started < 0.9
 
 
@@ -471,7 +473,7 @@ async def test_public_refetch_deadline_covers_the_name_lookup(monkeypatch: pytes
 async def test_a_stalled_checked_address_leaves_time_for_the_next(
     monkeypatch: pytest.MonkeyPatch, recorder: Recorder
 ) -> None:
-    """The first checked address never answers the connection: the second still gets its turn in time."""
+    """The first checked address connects slowly, then stalls in TLS: the second still gets its turn in time."""
     addresses = [
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", recorder.port)),
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port)),
@@ -485,20 +487,124 @@ async def test_a_stalled_checked_address_leaves_time_for_the_next(
         if request.url.host == "192.0.2.1":
             connect = cast("dict[str, float]", request.extensions["timeout"])["connect"]
             connect_budgets.append(connect)
-            await asyncio.sleep(connect)
+            # HTTPX gives the TCP connection and the TLS handshake the connect timeout each: use both up.
+            await asyncio.sleep(2 * connect)
             raise httpx.ConnectTimeout("stalled", request=request)
         return await real_handle(self, request)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", stalling_handle)
 
-    response = await fetch_public(
-        f"http://files.example:{recorder.port}/inline/a.json",
-        cookie_header=None,
-        headers=None,
-        user_agent=None,
-        timeout_s=4,
-    )
+    response = await fetch_public(f"http://files.example:{recorder.port}/inline/a.json", headers={}, timeout_s=4)
 
     assert response.body == SECRET
-    # Half of what was left: the stall uses it all and still leaves the second address about 2 s.
-    assert len(connect_budgets) == 1 and connect_budgets[0] <= 2.0
+    # The first address's share is half of what was left, split between TCP and TLS: about 2 s remain.
+    assert len(connect_budgets) == 1 and connect_budgets[0] <= 1.0
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_uses_the_context_s_current_headers_and_explicit_cookie(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str], tmp_path: Path
+) -> None:
+    """Headers set on the Playwright context after the session started reach the re-fetch, an explicit
+    `Cookie` header among them: the re-fetch repeats the headers of the browser's own request."""
+    await remote_window.page.context.set_extra_http_headers(
+        {"Authorization": "Bearer refreshed", "Cookie": "sid=explicit"}
+    )
+    raw = f"http://files.example:{recorder.port}/raw.json"
+    await _answer_in_the_browser(remote_window, raw, attachment=False)
+    _ = await remote_window.goto(raw)
+    _ = await download_raw_file(remote_window)
+
+    clicked = f"http://files.example:{recorder.port}/download"
+    await _answer_in_the_browser(remote_window, clicked, attachment=True)
+    _ = await remote_window.page.goto("about:blank")
+    await remote_window.page.set_content(f'<a id="download" href="{clicked}">Download</a>')
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    await download_file(
+        remote_window,
+        remote_window.page.locator("#download"),
+        DownloadFileAction(selector="#download"),
+        lambda: 10_000.0,
+        storage=_storage(downloads),
+    )
+
+    assert [path for path, _headers in recorder.requests] == ["/raw.json", "/download"]
+    for _path, headers in recorder.requests:
+        assert headers["authorization"] == "Bearer refreshed"
+        assert headers["cookie"] == "sid=explicit"
+        assert headers["host"] == f"files.example:{recorder.port}"
+    assert public_files_host == ["files.example", "files.example"]
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_writes_its_cookies_back_to_the_browser(
+    remote_window: BrowserWindow, recorder: Recorder, public_files_host: list[str]
+) -> None:
+    url = f"http://files.example:{recorder.port}/reports/2026.json"
+    await remote_window.page.context.add_cookies(
+        [
+            {"name": "sid", "value": "old", "domain": "files.example", "path": "/"},
+            {"name": "gone", "value": "1", "domain": "files.example", "path": "/"},
+        ]
+    )
+    recorder.set_cookies = ["sid=rotated; Path=/; HttpOnly", "gone=; Max-Age=0; Path=/", "foreign=1; Domain=other.test"]
+    await _answer_in_the_browser(remote_window, url, attachment=False)
+    _ = await remote_window.goto(url)
+
+    _ = await download_raw_file(remote_window)
+
+    cookies = {cookie.get("name"): cookie for cookie in await remote_window.page.context.cookies()}
+    assert cookies["sid"].get("value") == "rotated"
+    assert cookies["sid"].get("domain") == "files.example"
+    assert cookies["sid"].get("httpOnly") is True
+    assert "gone" not in cookies
+    assert "foreign" not in cookies
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("a=1", SetCookie("a", "1", None, "/dir", None, False, False, None)),
+        ("a=1; Path=/x; SameSite=lax; HttpOnly", SetCookie("a", "1", None, "/x", None, False, True, "Lax")),
+        ("a=1; Domain=example.com", SetCookie("a", "1", "example.com", "/dir", None, False, False, None)),
+        ("a=1; Domain=.Example.com; Secure", SetCookie("a", "1", "example.com", "/dir", None, True, False, None)),
+        ("a=1; Domain=files.example.com", SetCookie("a", "1", "files.example.com", "/dir", None, False, False, None)),
+        ("a=1; Domain=other.com", None),
+        ("a=1; Domain=com", None),
+        ("a=1; Domain=evilfiles.example.com", None),
+        ("=1", None),
+        ("novalue", None),
+    ],
+)
+def test_set_cookie_parsing(header: str, expected: SetCookie | None) -> None:
+    cookies = parse_set_cookies("https://files.example.com/dir/report.pdf", (header,))
+    assert cookies == ([] if expected is None else [expected])
+
+
+def test_set_cookie_expiry_and_scheme() -> None:
+    url = "http://files.example.com/report.pdf"
+    [deleted] = parse_set_cookies(url, ("a=; Max-Age=0",))
+    [expired] = parse_set_cookies(url, ("a=; Expires=Thu, 01 Jan 1970 00:00:00 GMT",))
+    [kept] = parse_set_cookies(url, ("a=1; Max-Age=3600",))
+    assert deleted.deletes and expired.deletes and not kept.deletes
+    assert kept.expires is not None and kept.expires > time.time() + 3500
+    # A secure cookie from a plain-HTTP answer is dropped, as a browser drops it.
+    assert parse_set_cookies(url, ("a=1; Secure",)) == []
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_keeps_the_download_url_out_of_logs(
+    monkeypatch: pytest.MonkeyPatch, recorder: Recorder, caplog: pytest.LogCaptureFixture
+) -> None:
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
+
+    with caplog.at_level(logging.DEBUG):
+        response = await fetch_public(
+            f"http://files.example:{recorder.port}/inline/a.json?token=SECRET-TOKEN", headers={}, timeout_s=10
+        )
+
+    assert response.body == SECRET
+    assert all("SECRET-TOKEN" not in record.getMessage() for record in caplog.records)
