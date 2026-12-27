@@ -104,13 +104,13 @@ describe('cross-origin redirects at every entry point', () => {
     [308, true],
   ])('NotteClient refuses to send a body to another origin on a %s (after a same-origin hop: %s)', async (status, sameOriginFirst) => {
     apiHandler = path =>
-      sameOriginFirst && path === '/sessions'
+      sameOriginFirst && path === '/secrets'
         ? { status, location: `${apiUrl}/again` }
         : { status, location: `${otherUrl}/landing` };
     const notte = new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', maxRetries: 0 }); // pragma: allowlist secret
     const result = await notte.getClient().post({ url: '/secrets', body: { value: 'CANARY-SECRET' }, throwOnError: false });
     expect((result.error as Error).message).toContain(`Refusing to send the request body to another origin on a ${status} redirect`);
-    expect(received.filter(r => r.path.startsWith('other:'))).toEqual([]);
+    expect(received.map(r => r.path)).toEqual(sameOriginFirst ? ['/secrets', '/again'] : ['/secrets']);
     expect(received.every(r => r.body === '{"value":"CANARY-SECRET"}')).toBe(true);
   });
 

@@ -5,8 +5,9 @@
 A 307 or 308 redirect sends the request's body again. `NotteClient`, the proxy, the legacy `createClient()`
 and the exported generated `client` no longer send it to another origin (another host, port or scheme): such
 a redirect is refused, at the first hop or a later one, with an `InvalidRequestError` from `NotteClient`. A
-same-origin redirect keeps the body, and a 301, 302 or 303 that turns the request into a GET is still
-followed. A function run still hands its body to the function runtime on the API's first redirect; after
+same-origin redirect keeps the body (the proxy, which streams a request body it cannot send twice, still
+refuses any 307/308 of a body other than a function run's), and a 301, 302 or 303 that turns the request
+into a GET is still followed. A function run still hands its body to the function runtime on the API's first redirect; after
 that, the body goes only back to the API or to that runtime's own origin. Python's SDK applies the same rule.
 
 ## Unreleased: pause and resume a session
