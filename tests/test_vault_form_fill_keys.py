@@ -253,3 +253,23 @@ def test_card_field_label_of_another_field_is_refused(
 ) -> None:
     attrs = LocatorAttributes(type="text", autocomplete=None, outerHTML=outer_html, labels=labels)
     assert not _cred_class(placeholder)(value=placeholder).validate_element(attrs)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"email": EMAIL, "first_name": PASSWORD},
+        {"cc_number": CARD_NUMBER, "company": CARD_CVV},
+        {"current_password": PASSWORD, "totp": MFA, "phone": CARD_NUMBER, "last_name": MFA},
+    ],
+)
+def test_a_mismatched_key_resolves_no_other_key_first(value: dict[str, str]) -> None:
+    """Keys are all checked before any value is resolved, so the caller's action keeps every placeholder."""
+    vault = CountingVault()
+    original = dict(value)
+    action = FormFillAction.model_construct(type="form_fill", value=value)
+    with pytest.raises(FormFillCredentialKeyError):
+        _ = asyncio.run(vault.replace_credentials(action, NO_ELEMENT, make_snapshot(PAGE)))
+    assert vault.lookups == 0
+    assert action.value == original
+    assert not any(isinstance(v, ValueWithPlaceholder) for v in action.value.values())

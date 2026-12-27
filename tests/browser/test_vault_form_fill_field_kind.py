@@ -176,3 +176,14 @@ async def test_card_expiration_not_typed_into_an_input_labelled_as_another_expir
     assert isinstance(exception, CredentialFieldValidationError)
     assert values == [""]
     _assert_nothing_typed(values, leaks)
+
+
+@pytest.mark.asyncio
+async def test_card_expiration_fills_an_input_whose_long_label_names_it_last() -> None:
+    """The whole label is read, however long, so a card word at its end still names the field."""
+    label = "Important " * 40 + "Card expiration date"
+    markup = f'<span id="exp-label">{label}</span><input type="text" name="exp-date" aria-labelledby="exp-label" />'
+    success, exception, values, _ = await _run(markup, FormFillAction(value={"cc_exp": CARD_EXPIRATION}))
+    assert exception is None
+    assert success is True
+    assert values == [SECRET_CARD["card_full_expiration"]]

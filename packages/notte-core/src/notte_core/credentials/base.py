@@ -1188,6 +1188,27 @@ class BaseVault(VaultState, ABC):
 
         values_to_replace = action.value if isinstance(action, FormFillAction) else {"key": action.value}
 
+        # Every key is checked before any value is resolved: a placeholder under another kind of key fails the action
+        # with nothing read from the vault and nothing written into the action, whatever the order of its keys.
+        mismatched_plain_text: set[str] = set()
+        if isinstance(action, FormFillAction):
+            for action_key, original_action_value in values_to_replace.items():
+                if isinstance(original_action_value, ValueWithPlaceholder):
+                    continue
+                cred_class = CredentialField.from_placeholder(original_action_value)
+                if cred_class is None:
+                    continue
+                # A form fill's key names the field its value is typed into, as a single fill's element does: a
+                # placeholder under a key of another kind of field is never resolved.
+                allowed_keys = FORM_FILL_CREDENTIAL_KEYS.get(cred_class, frozenset())
+                if str(action_key) in allowed_keys:
+                    continue
+                if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS:
+                    # 'John Doe' as a full name, '4242 4242 4242 4242' as a phone: the ordinary text, never the card
+                    mismatched_plain_text.add(str(action_key))
+                    continue
+                raise FormFillCredentialKeyError(cred_class.alias, str(action_key), allowed_keys)
+
         for action_key, original_action_value in values_to_replace.items():
             if isinstance(original_action_value, ValueWithPlaceholder):
                 # already replaced: replacing again would treat the real value as a placeholder
@@ -1201,15 +1222,9 @@ class BaseVault(VaultState, ABC):
             placeholder_value = cred_class.placeholder_value
             cred_key = cred_class.alias
 
-            if isinstance(action, FormFillAction):
-                # A form fill's key names the field its value is typed into, as a single fill's element does: a
-                # placeholder under a key of another kind of field is never resolved.
-                allowed_keys = FORM_FILL_CREDENTIAL_KEYS.get(cred_class, frozenset())
-                if str(action_key) not in allowed_keys:
-                    if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS:
-                        # 'John Doe' as a full name, '4242 4242 4242 4242' as a phone: the ordinary text, never the card
-                        continue
-                    raise FormFillCredentialKeyError(cred_key, str(action_key), allowed_keys)
+            if str(action_key) in mismatched_plain_text:
+                # the ordinary text under a key of another kind of field (checked above)
+                continue
 
             if (
                 not isinstance(action, FormFillAction)

@@ -347,7 +347,7 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
 # The attributes a credential field's check reads, from one element at once: its type, autocomplete and markup, and
 # the text of each of its labels (`<label for>` or a wrapping `<label>`, then `aria-labelledby`), each on its own
 _FIELD_KIND_ATTRIBUTES_JS = """el => {
-    const text = (node) => String(node.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200);
+    const text = (node) => String(node.textContent || '').replace(/\\s+/g, ' ').trim();
     const labels = Array.from(el.labels || [], text);
     const root = el.getRootNode();
     for (const id of String(el.getAttribute('aria-labelledby') || '').split(/\\s+/)) {
