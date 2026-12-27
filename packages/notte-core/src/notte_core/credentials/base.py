@@ -32,6 +32,7 @@ from notte_core.errors import (
     CredentialFieldValidationError,
     CredentialReplacementError,
     CrossOriginCredentialError,
+    FormFillCredentialKeyError,
     InsecurePageCredentialError,
     MissingCredentialFieldError,
     NoCredentialsFoundError,
@@ -614,6 +615,21 @@ _CREDIT_CARD_KEY = "credit_card"
 # Placeholders that are also ordinary values (e.g. 'John Doe', or the '4242 4242 4242 4242' test card): when the vault
 # cannot resolve them, they are filled as written instead of failing the action
 FILLED_AS_IS_WHEN_UNRESOLVED: tuple[type[CredentialField], ...] = (CardHolderField, CardNumberField)
+# The `FormFillAction` keys each credential may go under. A form fill finds every element from its key alone, so the key
+# says which field a value is typed into: a password is never typed into `first_name`, nor a card number into
+# `company`. A credential kind without an entry goes under no key.
+FORM_FILL_CREDENTIAL_KEYS: dict[type[CredentialField], frozenset[str]] = {
+    EmailField: frozenset({"email", "username"}),
+    UserNameField: frozenset({"username", "email"}),
+    # `password` is normalized to `current_password` when the action is validated
+    PasswordField: frozenset({"password", "current_password", "new_password"}),
+    MFAField: frozenset({"totp"}),
+    CardHolderField: frozenset({"cc_name"}),
+    CardNumberField: frozenset({"cc_number"}),
+    CardCVVField: frozenset({"cc_cvv"}),
+    # the full `MM/YY` expiration, never a month or a year field
+    CardFullExpirationField: frozenset({"cc_exp"}),
+}
 
 
 recursive_data = list["recursive_data"] | dict[str, "recursive_data"] | str | Any
@@ -1177,6 +1193,16 @@ class BaseVault(VaultState, ABC):
             placeholder_value = cred_class.placeholder_value
             cred_key = cred_class.alias
 
+            if isinstance(action, FormFillAction):
+                # A form fill's key names the field its value is typed into, as a single fill's element does: a
+                # placeholder under a key of another kind of field is never resolved.
+                allowed_keys = FORM_FILL_CREDENTIAL_KEYS.get(cred_class, frozenset())
+                if str(action_key) not in allowed_keys:
+                    if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS:
+                        # 'John Doe' as a full name, '4242 4242 4242 4242' as a phone: the ordinary text, never the card
+                        continue
+                    raise FormFillCredentialKeyError(cred_key, str(action_key), allowed_keys)
+
             if (
                 not isinstance(action, FormFillAction)
                 and cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS
@@ -1222,7 +1248,8 @@ class BaseVault(VaultState, ABC):
                 continue
 
             cred_instance = cred_class(value=cred_value)
-            # validate because element chosen by llm (form fill elements are chosen by regex)
+            # validate because element chosen by llm (a form fill's element is checked when it is found, right before
+            # typing: `make_form_fill_field_verifiers`)
             if not isinstance(action, FormFillAction) and not cred_instance.validate_element(attrs):
                 # A known placeholder targets an element that fails the field's validation
                 # (e.g. a password placeholder on a <label> instead of the password input).

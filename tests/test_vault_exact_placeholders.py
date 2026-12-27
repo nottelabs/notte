@@ -54,6 +54,17 @@ PASSWORD_ATTRS = LocatorAttributes(type="password", autocomplete=None, outerHTML
 
 NON_SECRET_PLACEHOLDERS = [EMAIL, USERNAME, CARD_HOLDER_NAME, CARD_NUMBER]
 SECRET_PLACEHOLDERS = [PASSWORD, MFA, CARD_CVV, CARD_EXPIRATION]
+# the form fill key of each placeholder's own field: under any other key a placeholder is never resolved
+FORM_KEY = {
+    EMAIL: "email",
+    USERNAME: "username",
+    PASSWORD: "current_password",
+    MFA: "totp",
+    CARD_HOLDER_NAME: "cc_name",
+    CARD_NUMBER: "cc_number",
+    CARD_CVV: "cc_cvv",
+    CARD_EXPIRATION: "cc_exp",
+}
 # placeholders filled as written when the vault cannot resolve them
 FILLED_AS_IS = [CARD_HOLDER_NAME, CARD_NUMBER]
 # values that contain a placeholder without being one
@@ -159,11 +170,13 @@ def test_unresolved_card_holder_and_number_are_filled_as_is(vault: NoCardVault, 
 
     with capture_logs() as logs:
         fill = asyncio.run(session._action_with_vault(FillAction(id="I1", value=value)))
-        form = asyncio.run(session._action_with_vault(FormFillAction(value={"full_name": value, "first_name": "John"})))
+        form = asyncio.run(
+            session._action_with_vault(FormFillAction(value={FORM_KEY[value]: value, "first_name": "John"}))
+        )
     assert isinstance(fill, FillAction)
     assert fill.value == value
     assert isinstance(form, FormFillAction)
-    assert form.value == {"full_name": value, "first_name": "John"}
+    assert form.value == {FORM_KEY[value]: value, "first_name": "John"}
     assert any("filling the value as-is" in log for log in logs)
     # neither the vault values nor the filled value are logged
     assert_no_secret(logs, SECRETS + (value,))
@@ -196,7 +209,8 @@ def test_unresolved_placeholder_fails_closed(vault: NoCardVault, value: str, err
     session = NoopLocateSession(vault=vault)
     session.snapshot = make_snapshot(URL)
 
-    for action in (FillAction(id="I1", value=value), FormFillAction(value={"full_name": value, "first_name": "John"})):
+    form_fill = FormFillAction(value={FORM_KEY[value]: value, "first_name": "John"})
+    for action in (FillAction(id="I1", value=value), form_fill):
         with capture_logs() as logs, pytest.raises(error_type) as exc_info:
             _ = asyncio.run(session._action_with_vault(action))
         assert isinstance(exc_info.value, (CredentialReplacementError, NoCredentialsFoundError))

@@ -1,5 +1,6 @@
 import contextlib
 import re
+from collections.abc import Collection
 from enum import Enum
 from typing import ClassVar, Literal
 from urllib.parse import urlparse
@@ -345,6 +346,33 @@ class CredentialFieldValidationError(CredentialReplacementError):
         )
         user_message = "Credential placeholder used on an element that is not a valid target for that field."
         super().__init__(
+            agent_message=agent_message,
+            user_message=user_message,
+            dev_message=dev_message,
+        )
+
+
+class FormFillCredentialKeyError(CredentialFieldValidationError):
+    """Raised when a form fill puts a credential placeholder under a key of another kind of field (a password under
+    `first_name`, a card number under `company`).
+
+    A form fill finds each element from its key, so the key says which field the value is typed into. The vault is
+    not queried. Messages only name the key and the credential field, never credential values.
+    """
+
+    def __init__(self, cred_key: str, form_key: str, allowed_keys: Collection[str]) -> None:
+        allowed = ", ".join(repr(key) for key in sorted(allowed_keys))
+        dev_message = (
+            f"Credential placeholder for field {cred_key!r} was put under the form fill key {form_key!r}, which is "
+            f"not a {cred_key!r} field. It can only go under {allowed}."
+        )
+        agent_message = (
+            f"Could not fill credential {cred_key!r}: the form fill key {form_key!r} is not a {cred_key!r} field. "
+            f"Put it under {allowed} and retry."
+        )
+        user_message = "Credential placeholder put under a form field of another kind."
+        CredentialReplacementError.__init__(
+            self,
             agent_message=agent_message,
             user_message=user_message,
             dev_message=dev_message,

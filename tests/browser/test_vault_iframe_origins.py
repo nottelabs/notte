@@ -51,6 +51,7 @@ from notte_core.dom_tree import NodeSelectors
 from notte_core.errors import (
     ActionExecutionError,
     CrossOriginCredentialError,
+    FormFillCredentialKeyError,
     NonWebCredentialPageError,
     NotteBaseError,
     TextNotKeptError,
@@ -1610,7 +1611,11 @@ async def test_form_fill_protects_name_credentials_and_refuses_hidden_inputs(
             <input name="password" type="password" style="display:none" />
             <input name="email" type="email" onfocus="this.style.display='none'" />
         </form>""",
-        origin_b: '<form><input name="full_name" type="text" /><input name="first_name" type="text" /></form>',
+        origin_b: """<form>
+            <input name="full_name" type="text" />
+            <input name="first_name" type="text" />
+            <input name="username" type="text" />
+        </form>""",
     }
     leaks: list[str] = []
     vault = _make_vault(origin_a)
@@ -1638,18 +1643,29 @@ async def test_form_fill_protects_name_credentials_and_refuses_hidden_inputs(
             assert isinstance(hide_on_focus_res.exception, ActionExecutionError)
             assert await session.window.page.locator('input[name="email"]').input_value() == ""
 
-            # S18: Protected `first_name` must not merge into `full_name` (nor log the secret), and must still
-            # enforce origin verification if navigation occurs before filling `first_name`.
+            # S18: A login value under a name key (`first_name`) is never resolved, so it can neither merge into
+            # `full_name` nor be logged, and nothing is typed.
+            name_key = await session.aexecute(
+                FormFillAction(value={"first_name": USERNAME, "last_name": "Doe"}),
+                raise_on_failure=False,
+            )
+            assert name_key.success is False
+            assert isinstance(name_key.exception, FormFillCredentialKeyError)
+            assert await session.window.page.locator('input[name="full_name"]').input_value() == ""
+            assert await session.window.page.locator('input[name="first_name"]').input_value() == ""
+            assert await session.window.page.locator('input[name="last_name"]').input_value() == ""
+
+            # Origin verification still runs if navigation occurs before filling the login value under its own key.
             orig_find_field = FormFiller.find_field
 
-            async def _nav_on_first_name(self: FormFiller, field_type: str) -> Locator | None:
-                if field_type == "first_name":
+            async def _nav_on_username(self: FormFiller, field_type: str) -> Locator | None:
+                if field_type == "username":
                     _ = await self.page.goto(origin_b, wait_until="load")
                 return await orig_find_field(self, field_type)
 
-            monkeypatch.setattr(FormFiller, "find_field", _nav_on_first_name)
+            monkeypatch.setattr(FormFiller, "find_field", _nav_on_username)
             blocked = await session.aexecute(
-                FormFillAction(value={"first_name": USERNAME, "last_name": "Doe"}),
+                FormFillAction(value={"username": USERNAME, "last_name": "Doe"}),
                 raise_on_failure=False,
             )
             assert blocked.success is False
@@ -1657,6 +1673,7 @@ async def test_form_fill_protects_name_credentials_and_refuses_hidden_inputs(
             assert blocked.exception.in_iframe is False
             assert await session.window.page.locator('input[name="full_name"]').input_value() == ""
             assert await session.window.page.locator('input[name="first_name"]').input_value() == ""
+            assert await session.window.page.locator('input[name="username"]').input_value() == ""
     assert_no_secret(logs, ALL_SECRETS)
 
 
