@@ -162,9 +162,13 @@ async def fetch_public(
 ) -> RefetchResponse:
     """GET `url` from a public address only, connecting only to addresses that were checked.
 
-    `timeout_s` bounds the whole call: the name lookup, every connection attempt and the body.
+    `timeout_s` bounds the whole call: the name lookup, every connection attempt and the body. Each
+    connection attempt gets an equal share of what is left for the addresses not tried yet, so an
+    address that stalls leaves time to try the next one.
     """
-    async with asyncio.timeout(timeout_s):
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+    async with asyncio.timeout_at(deadline):
         destination = await resolve_public_destination(url)
 
         request_headers: dict[str, str] = {
@@ -184,8 +188,14 @@ async def fetch_public(
         async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=timeout_s) as client:
             # Like a browser, try the next checked address when one cannot be reached; never one that was not checked.
             for index, address in enumerate(destination.addresses):
+                remaining = max(deadline - loop.time(), 0.001)
+                connect_s = remaining / (len(destination.addresses) - index)
                 request = client.build_request(
-                    "GET", _pinned_url(url, destination, address), headers=request_headers, extensions=extensions
+                    "GET",
+                    _pinned_url(url, destination, address),
+                    headers=request_headers,
+                    extensions=extensions,
+                    timeout=httpx.Timeout(remaining, connect=connect_s),
                 )
                 try:
                     response = await client.send(request)

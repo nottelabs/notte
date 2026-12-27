@@ -7,6 +7,7 @@ connect to the address it checked.
 """
 
 import ast
+import asyncio
 import inspect
 import ipaddress
 import json
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import notte_browser
 import pytest
 import pytest_asyncio
@@ -463,3 +465,39 @@ async def test_public_refetch_deadline_covers_the_name_lookup(monkeypatch: pytes
             "http://files.example/a.json", cookie_header=None, headers=None, user_agent=None, timeout_s=0.2
         )
     assert time.monotonic() - started < 0.9
+
+
+@pytest.mark.asyncio
+async def test_a_stalled_checked_address_leaves_time_for_the_next(
+    monkeypatch: pytest.MonkeyPatch, recorder: Recorder
+) -> None:
+    """The first checked address never answers the connection: the second still gets its turn in time."""
+    addresses = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", recorder.port)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port)),
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
+    real_handle = httpx.AsyncHTTPTransport.handle_async_request
+    connect_budgets: list[float] = []
+
+    async def stalling_handle(self: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "192.0.2.1":
+            connect = cast("dict[str, float]", request.extensions["timeout"])["connect"]
+            connect_budgets.append(connect)
+            await asyncio.sleep(connect)
+            raise httpx.ConnectTimeout("stalled", request=request)
+        return await real_handle(self, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", stalling_handle)
+
+    response = await fetch_public(
+        f"http://files.example:{recorder.port}/inline/a.json",
+        cookie_header=None,
+        headers=None,
+        user_agent=None,
+        timeout_s=2,
+    )
+
+    assert response.body == SECRET
+    assert len(connect_budgets) == 1 and connect_budgets[0] <= 1.0
