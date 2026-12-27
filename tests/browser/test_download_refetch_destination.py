@@ -496,8 +496,9 @@ async def test_a_stalled_checked_address_leaves_time_for_the_next(
         cookie_header=None,
         headers=None,
         user_agent=None,
-        timeout_s=2,
+        timeout_s=4,
     )
 
     assert response.body == SECRET
-    assert len(connect_budgets) == 1 and connect_budgets[0] <= 1.0
+    # Half of what was left: the stall uses it all and still leaves the second address about 2 s.
+    assert len(connect_budgets) == 1 and connect_budgets[0] <= 2.0
