@@ -1,3 +1,4 @@
+import { terminal } from '@/api-redirects';
 import { InvalidRequestError } from '@/errors';
 import { type Client, type Config, createClient } from '@/lib/client/client';
 
@@ -50,11 +51,19 @@ export function checkPathParams(path: unknown): void {
 
 /**
  * Refuse a generated call whose path parameters are not single segments. Installed as the
- * client's first request interceptor, so no other interceptor sees the call.
+ * client's first request interceptor, so no other interceptor sees the call, and before
+ * anything is sent. It runs after the generated client built the URL: a value that cannot
+ * be written as text at all (a symbol, an object whose `toString` throws) fails there first,
+ * with its own error, and is never sent either. The refusal ends a streamed (SSE) call
+ * instead of being retried.
  */
 export function installPathCheck(client: Client): Client {
   client.interceptors.request.use((request, opts) => {
-    checkPathParams(opts.path);
+    try {
+      checkPathParams(opts.path);
+    } catch (error) {
+      throw error instanceof Error ? terminal(error) : error;
+    }
     return request;
   });
   return client;

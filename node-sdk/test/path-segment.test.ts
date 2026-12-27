@@ -157,6 +157,20 @@ describe('path parameters that are not strings', () => {
     ]);
   });
 
+  it('returns the refusal as the call error when the call does not throw on errors', async () => {
+    const legacy = createClient({ baseUrl: 'https://api.example.test' });
+    const result = await sessionStop({ client: legacy, path: { session_id: ['..'] as unknown as string } });
+    expect(result.error).toBeInstanceOf(InvalidRequestError);
+    expect(urls).toEqual([]);
+  });
+
+  it('ends a streamed call with the refusal instead of retrying it', async () => {
+    const legacy = createClient({ baseUrl: 'https://api.example.test' });
+    const { stream } = await legacy.sse.get({ url: '/sse/{id}', path: { id: 12 }, sseDefaultRetryDelay: 1 });
+    await expect(stream.next()).rejects.toBeInstanceOf(InvalidRequestError);
+    expect(urls).toEqual([]);
+  });
+
   it('leaves a missing optional path value as the generated client always has', async () => {
     const client = new NotteClient({ apiKey: 'test-key', baseUrl: 'https://api.example.test' }); // pragma: allowlist secret
     await listFunctionRunsByFunctionId({ client: client.getClient(), path: { function_id: null }, throwOnError: true });
