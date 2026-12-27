@@ -95,12 +95,12 @@ def is_remote_browser(cdp_url: str | None) -> bool:
 
 @dataclass(frozen=True)
 class PublicDestination:
-    """A URL whose host resolved to public addresses only, and the address to connect to."""
+    """A URL whose host resolved to public addresses only, and the addresses to connect to, in order."""
 
     scheme: str
     host: str
     port: int
-    address: IPAddress
+    addresses: tuple[IPAddress, ...]
 
 
 async def resolve_public_destination(url: str) -> PublicDestination:
@@ -130,7 +130,7 @@ async def resolve_public_destination(url: str) -> PublicDestination:
         addresses.append(address)
     if not addresses:
         raise DownloadDestinationRefusedError(url, "its host does not resolve")
-    return PublicDestination(scheme=scheme, host=host, port=port, address=addresses[0])
+    return PublicDestination(scheme=scheme, host=host, port=port, addresses=tuple(addresses))
 
 
 @dataclass(frozen=True)
@@ -141,6 +141,17 @@ class RefetchResponse:
     body: bytes
 
 
+def _pinned_url(url: str, destination: PublicDestination, address: IPAddress) -> str:
+    parts = urlsplit(url)
+    literal = f"[{address}]" if isinstance(address, ipaddress.IPv6Address) else str(address)
+    netloc = literal if destination.port == _default_port(destination.scheme) else f"{literal}:{destination.port}"
+    return urlunsplit((destination.scheme, netloc, parts.path or "/", parts.query, ""))
+
+
+def _default_port(scheme: str) -> int:
+    return 443 if scheme == "https" else 80
+
+
 async def fetch_public(
     url: str,
     *,
@@ -149,36 +160,43 @@ async def fetch_public(
     user_agent: str | None,
     timeout_s: float,
 ) -> RefetchResponse:
-    """GET `url` from a public address only, connecting to the address that was checked."""
-    destination = await resolve_public_destination(url)
-    parts = urlsplit(url)
-    literal = str(destination.address)
-    if isinstance(destination.address, ipaddress.IPv6Address):
-        literal = f"[{literal}]"
-    default_port = 443 if destination.scheme == "https" else 80
-    netloc = literal if destination.port == default_port else f"{literal}:{destination.port}"
-    pinned = urlunsplit((destination.scheme, netloc, parts.path or "/", parts.query, ""))
+    """GET `url` from a public address only, connecting only to addresses that were checked.
 
-    request_headers: dict[str, str] = {
-        name: value for name, value in (headers or {}).items() if name.lower() not in _OWN_HEADERS
-    }
-    if user_agent and not any(name.lower() == "user-agent" for name in request_headers):
-        request_headers["User-Agent"] = user_agent
-    host_header = destination.host if ":" not in destination.host else f"[{destination.host}]"
-    if destination.port != default_port:
-        host_header = f"{host_header}:{destination.port}"
-    request_headers["Host"] = host_header
-    if cookie_header:
-        request_headers["Cookie"] = cookie_header
+    `timeout_s` bounds the whole call: the name lookup, every connection attempt and the body.
+    """
+    async with asyncio.timeout(timeout_s):
+        destination = await resolve_public_destination(url)
 
-    # TLS is verified against the URL's own host name, sent as SNI, while the socket goes to the checked address.
-    extensions = {"sni_hostname": destination.host} if destination.scheme == "https" else {}
-    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=timeout_s) as client:
-        request = client.build_request("GET", pinned, headers=request_headers, extensions=extensions)
-        response = await client.send(request)
-        body = await response.aread()
-    return RefetchResponse(
-        status=response.status_code,
-        headers={name.lower(): value for name, value in response.headers.items()},
-        body=body,
-    )
+        request_headers: dict[str, str] = {
+            name: value for name, value in (headers or {}).items() if name.lower() not in _OWN_HEADERS
+        }
+        if user_agent and not any(name.lower() == "user-agent" for name in request_headers):
+            request_headers["User-Agent"] = user_agent
+        host_header = destination.host if ":" not in destination.host else f"[{destination.host}]"
+        if destination.port != _default_port(destination.scheme):
+            host_header = f"{host_header}:{destination.port}"
+        request_headers["Host"] = host_header
+        if cookie_header:
+            request_headers["Cookie"] = cookie_header
+
+        # TLS is verified against the URL's own host name, sent as SNI, while the socket goes to a checked address.
+        extensions = {"sni_hostname": destination.host} if destination.scheme == "https" else {}
+        async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=timeout_s) as client:
+            # Like a browser, try the next checked address when one cannot be reached; never one that was not checked.
+            for index, address in enumerate(destination.addresses):
+                request = client.build_request(
+                    "GET", _pinned_url(url, destination, address), headers=request_headers, extensions=extensions
+                )
+                try:
+                    response = await client.send(request)
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    if index == len(destination.addresses) - 1:
+                        raise
+                    continue
+                body = await response.aread()
+                return RefetchResponse(
+                    status=response.status_code,
+                    headers={name.lower(): value for name, value in response.headers.items()},
+                    body=body,
+                )
+    raise AssertionError("unreachable: resolve_public_destination returns at least one address")

@@ -26,7 +26,12 @@ import notte_browser
 import pytest
 import pytest_asyncio
 from notte_browser import download_refetch, files
-from notte_browser.download_refetch import is_public_address, is_remote_browser, resolve_public_destination
+from notte_browser.download_refetch import (
+    fetch_public,
+    is_public_address,
+    is_remote_browser,
+    resolve_public_destination,
+)
 from notte_browser.errors import DownloadDestinationRefusedError, DownloadRedirectedError
 from notte_browser.files import download_file, download_raw_file
 from notte_browser.playwright import connect
@@ -96,7 +101,7 @@ async def test_non_public_destinations_are_refused(url: str) -> None:
 @pytest.mark.parametrize("url", PUBLIC_URLS)
 async def test_public_destinations_are_accepted(url: str) -> None:
     destination = await resolve_public_destination(url)
-    assert is_public_address(destination.address)
+    assert destination.addresses and all(is_public_address(address) for address in destination.addresses)
 
 
 @pytest.mark.parametrize(
@@ -419,3 +424,42 @@ async def test_a_browser_on_this_machine_keeps_downloading_from_loopback(
     assert content == SECRET
     # The browser's own load, then the re-fetch from this process (the browser may also ask for a favicon).
     assert [path for path, _headers in recorder.requests].count("/inline/report.json") == 2
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_tries_the_next_checked_address(
+    monkeypatch: pytest.MonkeyPatch, recorder: Recorder
+) -> None:
+    """`files.example` resolves to `::1` (nothing listens there) and then to the recorder."""
+    addresses = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", recorder.port, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", recorder.port)),
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(download_refetch, "is_public_address", lambda _address: True)
+
+    response = await fetch_public(
+        f"http://files.example:{recorder.port}/inline/a.json",
+        cookie_header=None,
+        headers=None,
+        user_agent=None,
+        timeout_s=10,
+    )
+
+    assert response.body == SECRET
+    assert [path for path, _headers in recorder.requests] == ["/inline/a.json"]
+
+
+@pytest.mark.asyncio
+async def test_public_refetch_deadline_covers_the_name_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    def slow_getaddrinfo(*_args: object, **_kwargs: object) -> object:
+        time.sleep(1)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", slow_getaddrinfo)
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        _ = await fetch_public(
+            "http://files.example/a.json", cookie_header=None, headers=None, user_agent=None, timeout_s=0.2
+        )
+    assert time.monotonic() - started < 0.9
