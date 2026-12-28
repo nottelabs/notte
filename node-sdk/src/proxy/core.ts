@@ -135,12 +135,50 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint
  */
 const FORWARDED_RESPONSE_HEADERS = ['x-error-class', 'retry-after'];
 
-/** The proxied response's headers: `headers`, plus the upstream headers the client reads. */
+/**
+ * Sent with every proxied response. The proxy serves upstream bodies, including
+ * files a session's browser downloaded from any page, from the embedding app's
+ * origin: they must never run there as a document. `sandbox` gives a body opened
+ * as a page an opaque origin with no script, and `nosniff` stops a browser from
+ * guessing an executable type. Neither changes what `fetch` reads.
+ */
+const INERT_RESPONSE_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "sandbox; default-src 'none'",
+};
+
+/** The upstream bodies the SDK client reads as API responses; every other body is served as a download. */
+function isApiBody(contentType: string): boolean {
+  const mediaType = contentType.split(';', 1)[0]!.trim().toLowerCase();
+  return (
+    mediaType === 'application/json' ||
+    (mediaType.startsWith('application/') && mediaType.endsWith('+json')) ||
+    mediaType === 'text/event-stream'
+  );
+}
+
+/** The upstream's `attachment` disposition (keeping its file name), else a bare `attachment`. */
+function attachmentDisposition(upstream: globalThis.Response): string {
+  const value = upstream.headers.get('content-disposition');
+  return value !== null && /^attachment\s*(;|$)/i.test(value) ? value : 'attachment';
+}
+
+/**
+ * The proxied response's headers: `headers`, plus the upstream headers the
+ * client reads, plus the headers that keep the body inert on the app's origin.
+ * Every response built from an upstream response must go through here.
+ */
 function responseHeaders(upstream: globalThis.Response, headers: Record<string, string>): Headers {
   const result = new Headers(headers);
   for (const name of FORWARDED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
     if (value !== null) result.set(name, value);
+  }
+  for (const [name, value] of Object.entries(INERT_RESPONSE_HEADERS)) {
+    result.set(name, value);
+  }
+  if (!isApiBody(result.get('content-type') ?? '')) {
+    result.set('Content-Disposition', attachmentDisposition(upstream));
   }
   return result;
 }
