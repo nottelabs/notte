@@ -3,8 +3,8 @@
 ## Unreleased: proxied files download instead of opening on your site
 
 The proxy (`handleProxyRequest` and the Next.js route) serves every response that is not JSON or an event stream,
-such as a session file, with `Content-Disposition: attachment` (keeping the upstream file name when the upstream
-sent one), so a browser opening its URL downloads it instead of showing it as a page of your site. Every proxied
+such as a session file, with `Content-Disposition: attachment` (the upstream's own value, file name included,
+when it is already an attachment), so a browser opening its URL downloads it instead of showing it as a page of your site. Every proxied
 response also carries `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`.
 `fetch`, `<img>` and `<video>` read these responses as before.
 
