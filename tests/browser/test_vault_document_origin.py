@@ -220,10 +220,12 @@ async def test_playwright_reads_popup_origin_from_an_isolated_world(monkeypatch:
     )
     opener = "http://evil.test/shop"
     spoof = '<script>Object.defineProperty(window, "origin", {value: "https://shop.test"})</script>'
+    # a JS string inside the opener's <script>: its `</` would end that script
+    popup_html = json.dumps(spoof + _CARD_INPUTS).replace("</", "<\\/")
     page_html = f"""<body><button id="open">pay</button><script>
         document.getElementById("open").addEventListener("click", () => {{
             const w = window.open("about:blank", "pay");
-            w.document.write({json.dumps(spoof + _CARD_INPUTS).replace("</", "<\\/")});
+            w.document.write({popup_html});
             w.document.close();
         }});
     </script></body>"""
