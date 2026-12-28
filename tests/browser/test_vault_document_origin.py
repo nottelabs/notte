@@ -248,3 +248,36 @@ async def test_playwright_reads_popup_origin_from_an_isolated_world(monkeypatch:
             assert await page_document_origin(page) == "http://evil.test"  # pyright: ignore[reportArgumentType]
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_firefox_path_checks_https_pages_by_url_and_refuses_about_blank(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Firefox has no CDP to read the origin from an isolated world: an https page is checked by its URL, and an
+    about:blank popup, whose origin can't be read there, is refused. Stock Playwright Chromium on that path."""
+    monkeypatch.setattr(vault_module, "_is_playwright_chromium", lambda _frame: False)  # pyright: ignore[reportUnknownLambdaType]
+    shop = "https://shop.test/checkout"
+    page_html = f"""<body>{_CARD_INPUTS}<button id="open">pay</button><script>
+        document.getElementById("open").addEventListener("click", () => {{
+            window.open("about:blank", "pay");
+        }});
+    </script></body>"""
+    pages: dict[str, tuple[str, dict[str, str]] | str] = {shop: page_html}
+
+    async def serve(route: Route) -> None:
+        await _serve_pages(pages, [], route)  # pyright: ignore[reportArgumentType]
+
+    async with stock_async_playwright() as p:
+        browser = await p.chromium.launch(channel="chromium", headless=True)
+        try:
+            page = await browser.new_page()
+            await page.context.route("**/*", serve)
+            _ = await page.goto(shop, wait_until="load")
+            assert await page_document_origin(page) == "https://shop.test"  # pyright: ignore[reportArgumentType]
+            async with page.expect_popup() as popup_info:
+                await page.click("#open")
+            popup = await popup_info.value
+            assert await page_document_origin(popup) == "null"  # pyright: ignore[reportArgumentType]
+            _ = await page.goto(f"data:text/html,<body>{_CARD_INPUTS}</body>")
+            assert await page_document_origin(page) == "null"  # pyright: ignore[reportArgumentType]
+        finally:
+            await browser.close()

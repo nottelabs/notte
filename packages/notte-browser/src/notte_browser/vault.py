@@ -222,12 +222,19 @@ async def page_document_origin(page: Page) -> str:
     an `http://` page can open one and write a form into it. Any other page's origin must be the one its URL names
     (a `blob:` URL names the origin that created it), else it is opaque (a sandboxed or `data:` document) or
     unreadable: `'null'`, which no vault value is filled into.
+
+    Firefox (stock Playwright without CDP) has no isolated world to read `window.origin` from, and the page's own
+    world could lie: an http(s) document's origin is then the one its URL names, the origin its content came from
+    (a sandboxed https document is not told apart there), and an `about:blank` page, whose origin can't be read, is
+    `'null'`.
     """
     url = page.url
     url_origin = None if _is_inherited_origin_url(url) else _url_origin(url)
     if url_origin is None and not _is_inherited_origin_url(url):
         # file:, data:, javascript:, an extension page: no web origin
         return "null"
+    if _is_utility_reader(page.main_frame):
+        return url_origin if url_origin is not None else "null"
     document_origin = await _isolated_frame_origin(page.main_frame)
     if document_origin is None or (url_origin is not None and document_origin != url_origin):
         return "null"
