@@ -6,8 +6,10 @@ A vault value (a login or a card) is now typed only into a document whose own or
 is https (or http on localhost, a loopback address or a literal IP address). An `about:blank` popup or tab has
 the origin of the page that opened it, so one opened by an `http://` page gets no card. Cards are no longer
 filled on `file:`, `data:`, `javascript:` or extension pages, nor on a page whose origin is opaque (served with
-`Content-Security-Policy: sandbox`); serve a local test page over `http://localhost` instead of opening it as a
-file. Login credentials already worked this way, and frames were already checked by their origin.
+`Content-Security-Policy: sandbox`), except on Firefox, where the origin can't be read from an isolated world:
+there an https page is checked by its URL's origin and an `about:blank` page is refused. Serve a local test page
+over `http://localhost` instead of opening it as a file. Login credentials already worked this way, and frames were
+already checked by their origin.
 
 ## Unreleased: log messages without terminal escape sequences
 
