@@ -215,6 +215,25 @@ async def _frame_origin(frame: Frame) -> str:
     return url_origin
 
 
+async def page_document_origin(page: Page) -> str:
+    """Verified origin of the page's top-level document, read from the document (`window.origin`), or `'null'`.
+
+    An `about:blank` page (a popup, a new tab) has the origin of the page that opened it, which its URL doesn't tell:
+    an `http://` page can open one and write a form into it. Any other page's origin must be the one its URL names
+    (a `blob:` URL names the origin that created it), else it is opaque (a sandboxed or `data:` document) or
+    unreadable: `'null'`, which no vault value is filled into.
+    """
+    url = page.url
+    url_origin = None if _is_inherited_origin_url(url) else _url_origin(url)
+    if url_origin is None and not _is_inherited_origin_url(url):
+        # file:, data:, javascript:, an extension page: no web origin
+        return "null"
+    document_origin = await _isolated_frame_origin(page.main_frame)
+    if document_origin is None or (url_origin is not None and document_origin != url_origin):
+        return "null"
+    return document_origin
+
+
 async def element_frame_origins(element: ElementHandle) -> tuple[str, ...]:
     """Verified origins of the frame owning `element` and each iframe ancestor up to (excluding) the main frame.
 
@@ -311,7 +330,9 @@ def _make_single_credential_verifier(
                     frame_origins=frame_origins,
                     allowed_iframe_origins=allowed_iframe_origins,
                 )
-            validate_credential_transport(cred_key, locator.page.url, frame_origins)
+            validate_credential_transport(
+                cred_key, locator.page.url, frame_origins, page_origin=await page_document_origin(locator.page)
+            )
         except BaseException:
             with suppress(Error):
                 await element.dispose()
@@ -322,7 +343,8 @@ def _make_single_credential_verifier(
 
 
 def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitable[None]]:
-    """Check, right before typing, that a card value goes into an https (or local http) page and frame chain.
+    """Check, right before typing, that a card value goes into an https (or local http) page and frame chain, by the
+    origins the browser reads from the documents.
 
     Card details are vault-global and may go into cross-origin payment iframes, so only the transport is checked:
     the page can have navigated to an `http://` document since the card was resolved.
@@ -331,7 +353,12 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
     async def verify(locator: Locator) -> None:
         element = await locator.element_handle()
         try:
-            validate_credential_transport(cred_key, locator.page.url, await element_frame_origins(element))
+            validate_credential_transport(
+                cred_key,
+                locator.page.url,
+                await element_frame_origins(element),
+                page_origin=await page_document_origin(locator.page),
+            )
         finally:
             with suppress(Error):
                 await element.dispose()
@@ -1737,19 +1764,36 @@ async def resolve_vault_action(
     vault: BaseVault,
     snapshot: BrowserSnapshot,
     locate: Callable[[BaseAction], Awaitable[Locator | None]],
+    page: Page | None = None,
 ) -> BaseAction:
-    """Substitute validated credentials, retaining locator metadata and masked values."""
+    """Substitute validated credentials, retaining locator metadata and masked values.
+
+    `page` is the tab the action runs in: the origin of its top-level document is read from the browser
+    (`page_document_origin`), so a value is resolved only for a document whose own origin is https or local http.
+    """
     if isinstance(action, FormFillAction):
-        attrs = LocatorAttributes(type=None, autocomplete=None, outerHTML=None)
+        attrs = LocatorAttributes(
+            type=None,
+            autocomplete=None,
+            outerHTML=None,
+            page_origin=await page_document_origin(page) if page is not None else None,
+        )
         return await vault.replace_credentials(action, attrs, snapshot)
 
     locator = await locate(action)
-    attrs = LocatorAttributes(type=None, autocomplete=None, outerHTML=None)
-    if locator is not None:
+    if locator is None:
+        attrs = LocatorAttributes(
+            type=None,
+            autocomplete=None,
+            outerHTML=None,
+            page_origin=await page_document_origin(page) if page is not None else None,
+        )
+    else:
         attrs = LocatorAttributes(
             type=await locator.get_attribute("type"),
             autocomplete=await locator.get_attribute("autocomplete"),
             outerHTML=await locator.evaluate("el => el.outerHTML"),
             frame_origins=await locator_frame_origins(locator),
+            page_origin=await page_document_origin(locator.page),
         )
     return await vault.replace_credentials(action, attrs, snapshot)

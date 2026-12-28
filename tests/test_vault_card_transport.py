@@ -16,7 +16,13 @@ from notte_core.credentials.base import (
     LocatorAttributes,
     validate_credential_transport,
 )
-from notte_core.errors import CredentialReplacementError, CrossOriginCredentialError, InsecurePageCredentialError
+from notte_core.credentials.types import ValueWithPlaceholder
+from notte_core.errors import (
+    CredentialReplacementError,
+    CrossOriginCredentialError,
+    InsecurePageCredentialError,
+    NonWebCredentialPageError,
+)
 
 from tests.mock.mock_vault import MockVault
 from tests.mock.snapshot_factory import make_snapshot
@@ -220,7 +226,6 @@ def test_login_in_cross_origin_http_frame_still_reports_cross_origin() -> None:
         ("https://shop.example.com/", ("HTTP://Evil.Test",), "evil.test"),
         ("http://localhost/", ("blob:http://evil.test/5b3c",), "evil.test"),
         ("http://localhost/", ("blob:null/5b3c",), None),
-        ("about:blank", ("null",), None),
         # an opaque frame is refused on an https page too: mixed-content blocking can be off
         ("https://shop.example.com/", ("null",), None),
         ("https://shop.example.com/", ("blob:null/5b3c",), None),
@@ -228,8 +233,6 @@ def test_login_in_cross_origin_http_frame_still_reports_cross_origin() -> None:
         ("blob:https://shop.example.com/7d1e", ("blob:https://shop.example.com",), "allowed"),
         ("blob:http://localhost/7d1e", ("null",), None),
         ("blob:http://evil.test/7d1e", (), "evil.test"),
-        ("file:///tmp/checkout.html", (), "allowed"),
-        ("about:blank", (), "allowed"),
     ],
 )
 def test_transport_variants(page_url: str, frames: tuple[str, ...], refused_host: str | None) -> None:
@@ -344,4 +347,119 @@ def test_single_field_payment_inputs_still_refused_on_http(value: str, attrs: Lo
     vault = CardVault()
     with pytest.raises(InsecurePageCredentialError):
         _ = _fill(vault, value, "http://shop.example.com/checkout", attrs)
+    assert vault.card_lookups == 0
+
+
+# Pages that are not web documents: no origin is https, whatever the browser reports for them
+NON_WEB_PAGES = [
+    "file:///tmp/checkout.html",
+    "FILE:///tmp/checkout.html",
+    "data:text/html,<input autocomplete=cc-number>",
+    " data:text/html,x",
+    "javascript:void(0)",
+    "chrome-extension://abcdefghijklmnop/pay.html",
+    "view-source:https://shop.example.com/",
+    "filesystem:https://shop.example.com/temporary/pay.html",
+    "blob:null/7d1e",
+]
+
+
+@pytest.mark.parametrize("page_url", NON_WEB_PAGES)
+@pytest.mark.parametrize("page_origin", [None, "null", "https://shop.example.com"])
+def test_card_refused_on_non_web_pages(page_url: str, page_origin: str | None) -> None:
+    with pytest.raises(NonWebCredentialPageError):
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+
+
+@pytest.mark.parametrize(
+    "page_url", ["about:blank", "ABOUT:BLANK", "about:blank#pay", "about:blank?x=1", "", "about:srcdoc"]
+)
+@pytest.mark.parametrize(
+    ("page_origin", "refused_host"),
+    [
+        # the origin of the page that opened the popup, read from the document
+        ("http://evil.test", "evil.test"),
+        ("HTTP://Evil.Test:80", "evil.test"),
+        ("http://evil.test:8080", "evil.test"),
+        ("https://shop.example.com", "allowed"),
+        ("http://127.0.0.1:8101", "allowed"),
+        ("http://localhost:3000", "allowed"),
+    ],
+)
+def test_about_blank_is_checked_by_its_document_origin(
+    page_url: str, page_origin: str | None, refused_host: str | None
+) -> None:
+    if refused_host == "allowed":
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+        return
+    with pytest.raises(InsecurePageCredentialError) as exc_info:
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+    assert exc_info.value.host == refused_host
+
+
+@pytest.mark.parametrize(
+    ("page_url", "page_origin", "refused_host"),
+    [
+        ("https://shop.example.com/checkout", "https://shop.example.com", "allowed"),
+        ("HTTPS://Shop.Example.com:443/checkout", "https://shop.example.com", "allowed"),
+        ("blob:https://shop.example.com/7d1e", "https://shop.example.com", "allowed"),
+        # a sandboxed document has an opaque origin: not known to be https
+        ("https://shop.example.com/checkout", "null", None),
+        # an origin the URL doesn't name: one of the two is wrong, so neither is trusted
+        ("https://shop.example.com/checkout", "https://other.example.com", None),
+        ("https://shop.example.com/checkout", "http://shop.example.com", None),
+        ("http://127.0.0.1:8101/checkout", "http://127.0.0.1:8102", None),
+        ("http://evil.test/checkout", "http://evil.test", "evil.test"),
+        ("blob:http://evil.test/7d1e", "http://evil.test", "evil.test"),
+    ],
+)
+def test_page_is_checked_by_its_document_origin(page_url: str, page_origin: str, refused_host: str | None) -> None:
+    if refused_host == "allowed":
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+        return
+    with pytest.raises(InsecurePageCredentialError) as exc_info:
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+    assert exc_info.value.host == refused_host
+
+
+@pytest.mark.parametrize("placeholder", CARD_PLACEHOLDERS)
+@pytest.mark.parametrize("url", ["data:text/html,x", "file:///tmp/checkout.html", "about:blank"])
+def test_card_fields_refused_on_non_https_documents_before_vault_lookup(placeholder: str, url: str) -> None:
+    vault = CardVault()
+    with pytest.raises((InsecurePageCredentialError, NonWebCredentialPageError)) as exc_info:
+        _ = _fill(vault, placeholder, url, _attrs(placeholder))
+    assert vault.card_lookups == 0
+    for message in (exc_info.value.dev_message, exc_info.value.agent_message, exc_info.value.user_message):
+        for secret in SECRET_CARD.values():
+            assert secret not in message
+        assert "/tmp/checkout" not in message
+
+
+@pytest.mark.parametrize("page_url", ["about:blank", "about:srcdoc", ""])
+@pytest.mark.parametrize("page_origin", [None, "null", "", "blob:null/7d1e", "file://"])
+def test_about_blank_without_a_web_document_origin_is_refused(page_url: str, page_origin: str | None) -> None:
+    # without the browser's reading the origin of the page that opened it is unknown; an opaque one is no web origin
+    with pytest.raises(NonWebCredentialPageError):
+        validate_credential_transport("card_number", page_url, (), page_origin=page_origin)
+
+
+def test_card_in_about_blank_popup_follows_the_opener_origin() -> None:
+    vault = CardVault()
+    attrs = _attrs(CARD_NUMBER).model_copy(update={"page_origin": "http://evil.test"})
+    with pytest.raises(InsecurePageCredentialError) as exc_info:
+        _ = _fill(vault, CARD_NUMBER, "about:blank", attrs)
+    assert exc_info.value.host == "evil.test"
+    assert vault.card_lookups == 0
+
+    filled = _fill(vault, CARD_NUMBER, "about:blank", attrs.model_copy(update={"page_origin": "https://pay.example"}))
+    assert isinstance(filled.value, ValueWithPlaceholder)
+    assert filled.value.get_secret_value() == SECRET_CARD["card_number"]
+
+
+def test_card_literals_of_non_payment_fields_stay_text_on_non_web_pages() -> None:
+    # 'John Doe' in a name field of a data: page is ordinary text, as on an http page
+    vault = CardVault()
+    attrs = LocatorAttributes(type="text", autocomplete="name", outerHTML='<input name="full_name">')
+    filled = _fill(vault, CARD_HOLDER_NAME, "data:text/html,x", attrs)
+    assert filled.value == CARD_HOLDER_NAME
     assert vault.card_lookups == 0

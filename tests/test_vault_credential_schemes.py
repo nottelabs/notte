@@ -98,17 +98,19 @@ def test_login_credentials_of_an_https_site_are_refused_on_its_http_pages() -> N
         )
 
 
-def test_card_fields_still_resolve_on_non_web_pages() -> None:
-    # card fields are vault-global and exempt from the page checks (payment widgets in iframes, ...)
+def test_card_fields_are_refused_on_non_web_pages() -> None:
+    # card fields are vault-global, but only typed into https (or local http) documents: a data: page is not one
     vault = LookupCountingVault()
-    replaced = asyncio.run(
-        vault.replace_credentials(
-            FillAction(selector="#cvv", value=CARD_CVV),
-            LocatorAttributes(type="text", autocomplete="cc-csc", outerHTML='<input autocomplete="cc-csc">'),
-            make_snapshot("data:text/html,<input autocomplete=cc-csc>"),
+    action = FillAction(selector="#cvv", value=CARD_CVV)
+    with pytest.raises(NonWebCredentialPageError):
+        _ = asyncio.run(
+            vault.replace_credentials(
+                action,
+                LocatorAttributes(type="text", autocomplete="cc-csc", outerHTML='<input autocomplete="cc-csc">'),
+                make_snapshot("data:text/html,<input autocomplete=cc-csc>"),
+            )
         )
-    )
-    assert isinstance(replaced.value, ValueWithPlaceholder)
+    assert action.value == CARD_CVV
 
 
 def test_a_backslash_host_page_does_not_get_the_credentials_of_the_site_after_the_at_sign() -> None:

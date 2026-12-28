@@ -133,21 +133,61 @@ def _cleartext_host(url: str) -> str | None:
     return host
 
 
-def validate_credential_transport(cred_key: str, page_url: str, frame_origins: Sequence[str] = ()) -> None:
-    """Refuse to fill a vault value (login or card) into a plain `http://` page or frame.
+# URLs whose document takes its origin from another document: the frame's parent, or the page that opened a popup
+_INHERITED_ORIGIN_URLS = frozenset({"", "about:blank", "about:srcdoc"})
+
+
+def _inherits_origin(url: str) -> bool:
+    return url.strip().split("#", 1)[0].split("?", 1)[0].lower() in _INHERITED_ORIGIN_URLS
+
+
+def _validate_page_transport(cred_key: str, page_url: str, page_origin: str | None) -> None:
+    """Refuse a top-level document whose origin is not https or local http (`validate_credential_transport`)."""
+    url = _without_blob(page_url)
+    inherited = _inherits_origin(url)
+    if not inherited:
+        scheme = url_scheme(url) or ""
+        if scheme not in _WEB_SCHEMES:
+            # file:, data:, javascript:, an extension page...: no web origin, whatever the browser says
+            raise NonWebCredentialPageError(cred_key, scheme)
+    normalized = normalize_origin(page_origin) if page_origin is not None else None
+    if inherited and normalized is None:
+        # about:blank (a popup, a new tab) has the origin of the page that opened it, which the URL doesn't tell:
+        # without one read from the document, or with an opaque one, it is no web page
+        raise NonWebCredentialPageError(cred_key, url_scheme(url) or "")
+    if page_origin is None:
+        origin = url
+    else:
+        origin = page_origin
+        if normalized is None or (not inherited and normalized != normalize_origin(url)):
+            # an opaque origin (sandboxed, or unreadable), or one the URL doesn't match: not known to be https
+            raise InsecurePageCredentialError(cred_key, None)
+    host = _cleartext_host(origin)
+    if host is not None:
+        raise InsecurePageCredentialError(cred_key, host)
+
+
+def validate_credential_transport(
+    cred_key: str, page_url: str, frame_origins: Sequence[str] = (), page_origin: str | None = None
+) -> None:
+    """Refuse to fill a vault value (login or card) into a document whose origin isn't https (or local http).
 
     Vaults match login credentials on the site's root domain whatever the scheme, and card details are vault-global,
     so either would otherwise be typed into an `http://` document and sent in clear text. `http://` documents on
     localhost, a loopback address or a literal IP address (local development, intranet appliances) are still filled.
+
+    The top-level document's origin is `page_origin`, read from the document by the browser (`window.origin`), when
+    the caller has it, else the one `page_url` names. A page that is not a web document (`file:`, `data:`,
+    `javascript:`, an extension page) is refused, and so is an `about:blank` one (a popup or new tab, which has the
+    origin of the page that opened it) whose origin wasn't read or isn't https or local http. A `blob:` URL is
+    checked as the origin that created it.
 
     `frame_origins` are the origins of the element's frame and each iframe ancestor (`LocatorAttributes`): each must
     be https or local http too. An opaque frame (`"null"`: sandboxed, `data:`, or one whose origin could not be
     verified) has no origin to check, so it is refused on every page: mixed-content blocking is not relied on, since
     a browser can run without it (launch flags, a browser connected over CDP).
     """
-    host = _cleartext_host(page_url)
-    if host is not None:
-        raise InsecurePageCredentialError(cred_key, host)
+    _validate_page_transport(cred_key, page_url, page_origin)
     for frame_origin in frame_origins:
         if normalize_origin(_without_blob(frame_origin)) is None:
             raise InsecurePageCredentialError(cred_key, None, in_iframe=True)
@@ -234,6 +274,9 @@ class LocatorAttributes(BaseModel):
     # Normalized origins (or `"null"` for opaque frames) from the element's frame up through its iframe ancestors.
     # Empty when the element is in the top-level document (main frame).
     frame_origins: tuple[str, ...] = ()
+    # The top-level document's origin as the browser reads it (`window.origin`, `"null"` when opaque), or None when
+    # it wasn't read: the snapshot URL's origin is then checked, and an `about:blank` page is refused.
+    page_origin: str | None = None
 
 
 class CredentialField(BaseModel, ABC, frozen=True):  # pyright: ignore[reportUnsafeMultipleInheritance]
@@ -1196,11 +1239,13 @@ class BaseVault(VaultState, ABC):
                     allowed_iframe_origins=self._allowed_iframe_origins,
                 )
 
-            # Refuse plain-http pages and frames, for login and card fields alike, before querying the vault so no
-            # secret is fetched or typed (form fill only fills the top-level document, whose URL this checks).
+            # Refuse pages and frames that aren't https (or local http), for login and card fields alike, before
+            # querying the vault so no secret is fetched or typed (form fill only fills the top-level document).
             try:
-                validate_credential_transport(cred_key, snapshot.metadata.url, attrs.frame_origins)
-            except InsecurePageCredentialError:
+                validate_credential_transport(
+                    cred_key, snapshot.metadata.url, attrs.frame_origins, page_origin=attrs.page_origin
+                )
+            except (InsecurePageCredentialError, NonWebCredentialPageError):
                 if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS and not _is_payment_target(
                     action, str(action_key), attrs
                 ):

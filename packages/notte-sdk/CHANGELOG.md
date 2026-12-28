@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: vault values are filled only into https documents, by the document's own origin
+
+A vault value (a login or a card) is now typed only into a document whose own origin, as the browser reads it,
+is https (or http on localhost, a loopback address or a literal IP address). An `about:blank` popup or tab has
+the origin of the page that opened it, so one opened by an `http://` page gets no card. Cards are no longer
+filled on `file:`, `data:`, `javascript:` or extension pages, nor on a page whose origin is opaque (served with
+`Content-Security-Policy: sandbox`); serve a local test page over `http://localhost` instead of opening it as a
+file. Login credentials already worked this way, and frames were already checked by their origin.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed
