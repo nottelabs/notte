@@ -106,7 +106,7 @@ The agent's process can read the Notte key. If the program dies before the delet
 
 ## Keep the agent for later
 
-Deleting the sandbox deletes its files. To keep the agent, create the sandbox without `auto_delete_seconds`, do not delete it, and store its id. Then call `run()` with that id from a cron job or your backend. Each command wakes the sandbox, and `auto_sleep` puts it back to sleep after 15 idle minutes.
+Deleting the sandbox deletes its files. To keep the agent, create the sandbox without `auto_delete_seconds`, do not delete it, and store its id. Then call `run()` with that id from a cron job or your backend. Start one run at a time, because two runs at once would overwrite each other's `state.json`. Each command wakes the sandbox, and `auto_sleep` puts it back to sleep after 15 idle minutes.
 
 ## Check that it worked
 
