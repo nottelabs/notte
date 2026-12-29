@@ -18,6 +18,7 @@ const pageLogos: Record<string, string> = {
   "integrations/claude-managed-agents": "claude.svg",
   "integrations/replit": "replit.svg",
   "integrations/docker-sandboxes": "docker.svg",
+  "integrations/agent37": "mono/agent37.svg",
   "integrations/boat": "boat.svg",
   "integrations/boxd": "boxd.png",
   "integrations/daytona": "daytona.png",

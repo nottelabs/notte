@@ -581,6 +581,10 @@
                   "path": "integrations/docker-sandboxes"
                 },
                 {
+                  "title": "Agent37",
+                  "path": "integrations/agent37"
+                },
+                {
                   "title": "boat",
                   "path": "integrations/boat"
                 },
