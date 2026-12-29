@@ -1,11 +1,13 @@
 """Request URLs stay on the configured API server, whatever IDs callers pass."""
 
+import ast
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 from notte_sdk import NotteClient
 from notte_sdk._generated import operations as api
-from notte_sdk.endpoints import managed_auth
+from notte_sdk.endpoints import managed_auth, personas
 from notte_sdk.endpoints.base import BaseClient, NotteEndpoint, RawResponse, path_segment
 from notte_sdk.endpoints.functions import _FunctionsEndpoints  # pyright: ignore[reportPrivateUsage]
 from notte_sdk.endpoints.sessions import SessionsClient, _steps_endpoint  # pyright: ignore[reportPrivateUsage]
@@ -53,6 +55,14 @@ def _start_auth(connection_id: str) -> NotteEndpoint[RawResponse]:
     return managed_auth._start_endpoint(connection_id, "refresh", 0)  # pyright: ignore[reportPrivateUsage, reportReturnType]
 
 
+def _create_number(persona_id: str) -> NotteEndpoint[RawResponse]:
+    return personas._create_number_endpoint(persona_id, {})  # pyright: ignore[reportPrivateUsage, reportReturnType]
+
+
+def _delete_number(persona_id: str) -> NotteEndpoint[RawResponse]:
+    return personas._delete_number_endpoint(persona_id)  # pyright: ignore[reportPrivateUsage, reportReturnType]
+
+
 def _generated_run(run_id: str) -> NotteEndpoint[RawResponse]:
     return api.download_run_payload(UUID, run_id, "input")  # pyright: ignore[reportReturnType]
 
@@ -66,6 +76,8 @@ HAND_WRITTEN: list[tuple[Callable[[str], NotteEndpoint[RawResponse]], str, str]]
     (_check, "managed_auth", f"{SERVER}/managed-auth/connections/{{}}/check"),
     (_operation, "managed_auth", f"{SERVER}/managed-auth/operations/{{}}"),
     (_start_auth, "managed_auth", f"{SERVER}/managed-auth/connections/{{}}/refresh"),
+    (_create_number, "personas", f"{SERVER}/personas/{{}}/sms/number"),
+    (_delete_number, "personas", f"{SERVER}/personas/{{}}/sms/number"),
 ]
 IDS = [factory.__name__ for factory, _, _ in HAND_WRITTEN]
 
@@ -102,6 +114,60 @@ def test_dot_empty_and_control_ids_are_rejected(
 ) -> None:
     with pytest.raises(ValueError, match="Invalid path parameter"):
         _ = factory(value)
+
+
+@pytest.mark.parametrize(("factory", "resource", "url"), HAND_WRITTEN, ids=IDS)
+@pytest.mark.parametrize(
+    ("value", "escaped"), [("%2e%2e", "%252e%252e"), ("%2E.", "%252E."), ("/", "%2F"), ("../x", "..%2Fx")]
+)
+def test_encoded_dots_and_slashes_stay_one_segment(
+    client: NotteClient,
+    factory: Callable[[str], NotteEndpoint[RawResponse]],
+    resource: str,
+    url: str,
+    value: str,
+    escaped: str,
+) -> None:
+    assert _resource(client, resource).request_path(factory(value)) == url.format(escaped)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/personas/../sms/number",
+        "/personas/./sms/number",
+        "/personas/%2e%2e/sms/number",
+        "/personas/%2E%2e/sms/number",
+        "/personas/.%2E/sms/number",
+        "/personas/%2e/sms/number",
+        "/personas/p/sms/number/..",
+        "connections/../operations/x",
+        "connections/./x",
+    ],
+)
+def test_dot_segments_are_refused_even_under_the_base(client: NotteClient, path: str) -> None:
+    # A dot segment can only come from an ID that skipped `path_segment`; resolving it would
+    # send the request to another route of the same server.
+    with pytest.raises(ValueError, match="dot segment"):
+        _ = client.managed_auth.request_path(NotteEndpoint(path=path, response=RawResponse, method="POST"))
+
+
+ENDPOINTS_DIR = Path(personas.__file__).parent
+
+
+def test_endpoint_modules_build_path_ids_with_path_segment() -> None:
+    """Hand-written endpoints encode IDs with `path_segment`, never `urllib.parse.quote` directly."""
+    offenders: list[str] = []
+    for module in sorted(ENDPOINTS_DIR.glob("*.py")):
+        if module.name == "base.py":
+            continue
+        for node in ast.walk(ast.parse(module.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module == "urllib.parse":
+                offenders += [f"{module.name}: {alias.name}" for alias in node.names if alias.name.startswith("quote")]
+            elif isinstance(node, ast.Attribute) and node.attr.startswith("quote"):
+                if isinstance(node.value, ast.Attribute) and node.value.attr == "parse":
+                    offenders.append(f"{module.name}: urllib.parse.{node.attr}")
+    assert offenders == []
 
 
 def test_generated_ids_are_escaped(client: NotteClient) -> None:
