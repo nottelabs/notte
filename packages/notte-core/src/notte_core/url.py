@@ -159,6 +159,25 @@ def redact_url(url: str) -> str:
     return head + rest[: len(rest) - len(after)] + after[userinfo_end + 1 :]
 
 
+# Presigned storage downloads (function code, replay videos) fetch the URL the API returned and nothing else, the
+# rule of the Node SDK's and the CLI's: HTTPS, or plain HTTP on a loopback host for local development, no URL
+# credentials, and no redirect. Storage serves a presigned object itself, so a redirect means the URL or the answer
+# is not what the API meant to hand out.
+PRESIGNED_REDIRECT_REFUSAL = "Refusing to follow a redirect from a presigned download URL"
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def presigned_download_refusal(url: str) -> str | None:
+    """Why `url` must not be fetched as a presigned download, or `None` when it may be. Never names its query."""
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme != "https" and not (scheme == "http" and parsed.hostname in _LOOPBACK_HOSTS):
+        return f"Refusing to download from an insecure URL: {scheme}://{parsed.netloc.rpartition('@')[2]}"
+    if "@" in parsed.netloc:
+        return "Refusing to download from a URL containing credentials"
+    return None
+
+
 def redacted_request_error(error: requests.RequestException, url: str) -> requests.RequestException:
     """`error` again, of the same type and with its response, but naming `url` through `redact_url`.
 

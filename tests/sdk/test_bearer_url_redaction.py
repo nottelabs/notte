@@ -230,7 +230,7 @@ def test_session_file_download_status_error_has_no_signature(monkeypatch: pytest
 def test_replay_download_status_error_has_no_signature(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     mp4 = f"https://{STORAGE_HOST}/replays/s-1.mp4?{QUERY}"
 
-    def get(url: str) -> requests.Response:
+    def get(url: str, **_kwargs: object) -> requests.Response:
         response = requests.Response()
         response.status_code = 403
         response.reason = "Forbidden"

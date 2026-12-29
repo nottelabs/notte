@@ -376,9 +376,12 @@ def test_public_downloads_carry_no_api_headers(monkeypatch: pytest.MonkeyPatch) 
         return created
 
     monkeypatch.setattr("notte_sdk._transport.http_client", client)
-    # Redirects are followed, as requests.get followed them.
-    assert get_text("https://files.test/code.py", timeout=5) == "def run(): ..."
+    assert get_text("https://files.test/moved.py", timeout=5) == "def run(): ..."
     assert "authorization" not in seen[0].headers
+    # A presigned download follows no redirect (test_presigned_redirects.py).
+    with pytest.raises(requests.RequestException, match="Refusing to follow a redirect"):
+        _ = get_text("https://files.test/code.py", timeout=5)
+    assert [request.url.path for request in seen] == ["/moved.py", "/code.py"]
     with pytest.raises(requests.HTTPError) as error:
         _ = get_text("https://files.test/missing.py", timeout=5)
     assert isinstance(error.value, NotteHTTPStatusError)

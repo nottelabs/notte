@@ -36,7 +36,7 @@ import httpx
 # Imported where it is defined: `httpcore.AnyIOBackend` is declared conditionally on anyio.
 from httpcore._backends.anyio import AnyIOBackend
 from notte_core.logging import logger
-from notte_core.url import redact_url
+from notte_core.url import PRESIGNED_REDIRECT_REFUSAL, presigned_download_refusal, redact_url
 from typing_extensions import final, override
 
 from notte_sdk._retry import backoff_delay, is_retryable_exception, is_retryable_status, retry_delay, root_cause
@@ -740,10 +740,27 @@ INTERRUPTED_ERRORS: tuple[type[TransportError], ...] = (
 )
 
 
+def _check_presigned_url(url: str) -> None:
+    refusal = presigned_download_refusal(url)
+    if refusal is not None:
+        raise NotteInvalidURLError(refusal)
+
+
+def _refuse_presigned_redirect(response: httpx.Response) -> None:
+    if 300 <= response.status_code < 400:
+        raise NotteRequestError(PRESIGNED_REDIRECT_REFUSAL)
+
+
 def get_text(url: str, *, timeout: float) -> str:
-    """Download a public URL (no API credentials) as text; raises `TransportError` on any failure."""
+    """Download a presigned URL (no API credentials) as text; raises `TransportError` on any failure.
+
+    The URL must be HTTPS (plain HTTP only on a loopback host) with no URL credentials, and a redirect is refused,
+    never followed (`presigned_download_refusal`).
+    """
+    _check_presigned_url(url)
     with http_client() as client:
-        response = send(client, client.build_request("GET", url, timeout=timeout))
+        response = send(client, client.build_request("GET", url, timeout=timeout), follow_redirects=False)
+    _refuse_presigned_redirect(response)
     raise_for_status(response)
     return response.text
 
@@ -1133,8 +1150,10 @@ async def _aopen_client() -> httpx.AsyncClient:
 
 async def aget_text(url: str, *, timeout: float) -> str:
     """The async twin of `get_text`."""
+    _check_presigned_url(url)
     async with await _aopen_client() as client:
-        response = await asend(client, client.build_request("GET", url, timeout=timeout))
+        response = await asend(client, client.build_request("GET", url, timeout=timeout), follow_redirects=False)
+    _refuse_presigned_redirect(response)
     await araise_for_status(response)
     return response.text
 
