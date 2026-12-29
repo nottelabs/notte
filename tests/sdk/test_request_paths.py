@@ -157,18 +157,57 @@ def test_dot_segments_are_refused_even_under_the_base(client: NotteClient, path:
 ENDPOINTS_DIR = Path(personas.__file__).parent
 
 
+def _quote_uses(source: str) -> list[str]:
+    """Every `urllib.parse.quote*` the module reaches: imported by name, or through the module or an alias of it."""
+    tree = ast.parse(source)
+    modules: set[str] = set()  # names bound to the urllib.parse module
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {alias.asname for alias in node.names if alias.name == "urllib.parse" and alias.asname}
+        elif isinstance(node, ast.ImportFrom) and node.module == "urllib":
+            modules |= {alias.asname or alias.name for alias in node.names if alias.name == "parse"}
+        elif isinstance(node, ast.ImportFrom) and node.module == "urllib.parse":
+            found += [
+                f"from urllib.parse import {alias.name}" for alias in node.names if alias.name.startswith("quote")
+            ]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr.startswith("quote"):
+            base = node.value
+            if isinstance(base, ast.Name) and base.id in modules:
+                found.append(f"{base.id}.{node.attr}")
+            elif isinstance(base, ast.Attribute) and base.attr == "parse":
+                found.append(f"urllib.parse.{node.attr}")
+    return found
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from urllib.parse import quote",
+        "from urllib.parse import quote_plus as q",
+        "import urllib.parse\nurllib.parse.quote(x)",
+        "import urllib.parse as up\nup.quote(x)",
+        "from urllib import parse\nparse.quote(x)",
+        "from urllib import parse as p\np.quote_plus(x)",
+    ],
+)
+def test_quote_scan_finds_every_import_form(source: str) -> None:
+    assert _quote_uses(source)
+
+
+def test_quote_scan_ignores_other_quotes() -> None:
+    assert _quote_uses("import shlex\nshlex.quote(x)\nfrom urllib.parse import urlsplit") == []
+
+
 def test_endpoint_modules_build_path_ids_with_path_segment() -> None:
     """Hand-written endpoints encode IDs with `path_segment`, never `urllib.parse.quote` directly."""
-    offenders: list[str] = []
-    for module in sorted(ENDPOINTS_DIR.glob("*.py")):
-        if module.name == "base.py":
-            continue
-        for node in ast.walk(ast.parse(module.read_text())):
-            if isinstance(node, ast.ImportFrom) and node.module == "urllib.parse":
-                offenders += [f"{module.name}: {alias.name}" for alias in node.names if alias.name.startswith("quote")]
-            elif isinstance(node, ast.Attribute) and node.attr.startswith("quote"):
-                if isinstance(node.value, ast.Attribute) and node.value.attr == "parse":
-                    offenders.append(f"{module.name}: urllib.parse.{node.attr}")
+    offenders = [
+        f"{module.name}: {use}"
+        for module in sorted(ENDPOINTS_DIR.glob("*.py"))
+        if module.name != "base.py"
+        for use in _quote_uses(module.read_text())
+    ]
     assert offenders == []
 
 
