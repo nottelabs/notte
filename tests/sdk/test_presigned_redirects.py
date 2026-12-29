@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import httpx
 import pytest
 import requests
 from notte_core.types import ReplayResponse
@@ -27,9 +28,6 @@ class Server:
             def do_GET(self) -> None:
                 server.hits += 1
                 respond(self)
-
-            def log_message(self, format: str, *args: object) -> None:
-                pass
 
         self._httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url: str = f"http://127.0.0.1:{self._httpd.server_address[1]}"
@@ -137,11 +135,14 @@ def test_replay_download_follows_no_redirect(servers: StartServer, tmp_path: Pat
 def test_insecure_urls_are_refused_before_any_request(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, url: str
 ) -> None:
-    def never(*_args: object, **_kwargs: object) -> None:
+    def never_get(url: str, allow_redirects: bool = True) -> requests.Response:
+        raise AssertionError(f"an insecure URL was sent (allow_redirects={allow_redirects})")
+
+    def never_client() -> httpx.Client:
         raise AssertionError("an insecure URL was sent")
 
-    monkeypatch.setattr(requests, "get", never)
-    monkeypatch.setattr("notte_sdk._transport.http_client", never)
+    monkeypatch.setattr(requests, "get", never_get)
+    monkeypatch.setattr("notte_sdk._transport.http_client", never_client)
     for download in (
         lambda: get_text(url, timeout=5),
         lambda: ReplayResponse(mp4_url=url).download(tmp_path / "replay.mp4"),
@@ -156,10 +157,10 @@ def test_insecure_urls_are_refused_before_any_request(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", INSECURE)
 async def test_async_insecure_urls_are_refused_before_any_request(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
-    def never(*_args: object, **_kwargs: object) -> None:
+    async def never_client() -> httpx.AsyncClient:
         raise AssertionError("an insecure URL was sent")
 
-    monkeypatch.setattr("notte_sdk._transport._aopen_client", never)
+    monkeypatch.setattr("notte_sdk._transport._aopen_client", never_client)
     with pytest.raises(requests.RequestException) as error:
         _ = await aget_text(url, timeout=5)
     assert "SECRET-SIG" not in str(error.value)
