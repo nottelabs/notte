@@ -154,7 +154,7 @@ class OfflineTests(unittest.TestCase):
         previous = os.getcwd()
         self.addCleanup(os.chdir, previous)
         os.chdir(Path(__file__).parent)  # The page's program reads agent.py from the working directory.
-        self.run_main(sandbox, lambda: exec(compile(program, str(DOCS_PAGE), "exec"), {}))
+        self.run_main(sandbox, lambda: exec(compile(program, str(DOCS_PAGE), "exec"), {"__name__": "__main__"}))
         reports = [json.loads(line) for line in self.output.splitlines()]
         self.assertEqual(reports, [{"run": 1, "new": ["a", "b"]}, {"run": 2, "new": ["c"]}])
         self.assertEqual(sandbox.calls[-1], "delete")

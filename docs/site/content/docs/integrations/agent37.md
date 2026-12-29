@@ -89,24 +89,33 @@ def run(sandbox_id, command):
 # The Notte key goes with each run, so this program does not write it to the sandbox's disk.
 names = [name for name in ("NOTTE_API_KEY", "NOTTE_API_URL") if os.environ.get(name)]
 env = " ".join(f"{name}={quote(os.environ[name])}" for name in names)
-code = b64encode(Path("agent.py").read_bytes()).decode()
 
-sandbox_id = api("POST", body={"auto_sleep": True, "auto_delete_seconds": 3600})["id"]
-try:
-    run(sandbox_id, f"mkdir -p ~/agent && echo {code} | base64 -d > ~/agent/agent.py")
-    run(sandbox_id, "pip install -q 'notte-sdk[playwright]'")
-    print(run(sandbox_id, f"{env} python3 ~/agent/agent.py"), end="")
-    api("POST", f"/{sandbox_id}/sleep")
-    print(run(sandbox_id, f"{env} python3 ~/agent/agent.py"), end="")
-finally:
-    api("DELETE", f"/{sandbox_id}")
+if __name__ == "__main__":
+    code = b64encode(Path("agent.py").read_bytes()).decode()
+    sandbox_id = api("POST", body={"auto_sleep": True, "auto_delete_seconds": 3600})["id"]
+    try:
+        run(sandbox_id, f"mkdir -p ~/agent && echo {code} | base64 -d > ~/agent/agent.py")
+        run(sandbox_id, "pip install -q 'notte-sdk[playwright]'")
+        print(run(sandbox_id, f"{env} python3 ~/agent/agent.py"), end="")
+        api("POST", f"/{sandbox_id}/sleep")
+        print(run(sandbox_id, f"{env} python3 ~/agent/agent.py"), end="")
+    finally:
+        api("DELETE", f"/{sandbox_id}")
 ```
 
 The agent's process can read the Notte key. If the program dies before the delete, `auto_sleep` puts the sandbox to sleep after 15 idle minutes, and `auto_delete_seconds` deletes it one to two hours later.
 
 ## Keep the agent for later
 
-Deleting the sandbox deletes its files. To keep the agent, create the sandbox without `auto_delete_seconds`, do not delete it, and store its id. Then call `run()` with that id from a cron job or your backend. Start one run at a time, because two runs at once would overwrite each other's `state.json`. Each command wakes the sandbox, and `auto_sleep` puts it back to sleep after 15 idle minutes.
+Deleting the sandbox deletes its files. To keep the agent, create the sandbox without `auto_delete_seconds`, do not delete it, and store its id. A cron job or your backend can then run it with that id:
+
+```python
+from run_agent import env, run
+
+print(run("your-sandbox-id", f"{env} python3 ~/agent/agent.py"), end="")
+```
+
+Start one run at a time, because two runs at once would overwrite each other's `state.json`. Each command wakes the sandbox, and `auto_sleep` puts it back to sleep after 15 idle minutes.
 
 ## Check that it worked
 
