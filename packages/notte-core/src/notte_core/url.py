@@ -172,6 +172,7 @@ def presigned_download_refusal(url: str) -> str | None:
     try:
         parsed = urlparse(url)
         host = parsed.hostname
+        _ = parsed.port  # validated only when read
     except ValueError:  # an unclosed IPv6 bracket, an invalid port
         return "Refusing to download from an invalid URL"
     scheme = parsed.scheme.lower()

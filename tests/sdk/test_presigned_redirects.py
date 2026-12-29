@@ -93,6 +93,8 @@ INSECURE = [
     "http://user@127.0.0.1:8080/code.py",
     "https://[::1/replay.mp4",
     "http://[::1/replay.mp4",
+    "https://files.example.test:notaport/replay.mp4",
+    "http://127.0.0.1:99999/replay.mp4",
 ]
 
 
