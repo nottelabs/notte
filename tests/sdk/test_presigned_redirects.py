@@ -91,6 +91,8 @@ INSECURE = [
     "file:///etc/passwd",
     "https://user:pass@files.example.test/code.py",  # pragma: allowlist secret
     "http://user@127.0.0.1:8080/code.py",
+    "https://[::1/replay.mp4",
+    "http://[::1/replay.mp4",
 ]
 
 
@@ -147,6 +149,19 @@ def test_insecure_urls_are_refused_before_any_request(
         assert "SECRET-SIG" not in str(error.value)
         assert "pass" not in str(error.value)
     assert not (tmp_path / "replay.mp4").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", INSECURE)
+async def test_async_insecure_urls_are_refused_before_any_request(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    def never(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("an insecure URL was sent")
+
+    monkeypatch.setattr("notte_sdk._transport._aopen_client", never)
+    with pytest.raises(requests.RequestException) as error:
+        _ = await aget_text(url, timeout=5)
+    assert "SECRET-SIG" not in str(error.value)
+    assert "pass" not in str(error.value)
 
 
 def test_https_and_loopback_http_still_download(servers: StartServer, tmp_path: Path) -> None:

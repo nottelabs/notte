@@ -169,9 +169,13 @@ _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 def presigned_download_refusal(url: str) -> str | None:
     """Why `url` must not be fetched as a presigned download, or `None` when it may be. Never names its query."""
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+    except ValueError:  # an unclosed IPv6 bracket, an invalid port
+        return "Refusing to download from an invalid URL"
     scheme = parsed.scheme.lower()
-    if scheme != "https" and not (scheme == "http" and parsed.hostname in _LOOPBACK_HOSTS):
+    if scheme != "https" and not (scheme == "http" and host in _LOOPBACK_HOSTS):
         return f"Refusing to download from an insecure URL: {scheme}://{parsed.netloc.rpartition('@')[2]}"
     if "@" in parsed.netloc:
         return "Refusing to download from a URL containing credentials"
