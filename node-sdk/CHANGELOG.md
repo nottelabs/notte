@@ -5,7 +5,9 @@
 Console messages are now also written without Unicode format characters: the bidirectional controls that
 change the order the characters around them are shown in (embeddings, overrides, isolates and marks), and
 invisible characters such as zero-width spaces and joiners, the byte order mark, the soft hyphen and tag
-characters. Letters of right-to-left scripts, emoji and variation selectors stay. An `onLog` callback,
+characters. Letters of right-to-left scripts, single emoji and variation selectors stay; an emoji built
+from joined parts or tag characters is shown as its parts (a woman technologist as a woman and a
+laptop, the flag of England as a black flag). An `onLog` callback,
 returned values and errors are unchanged. Python's SDK does the same for its log messages.
 
 ## Unreleased: pause and resume a session
