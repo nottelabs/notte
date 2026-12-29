@@ -56,7 +56,7 @@ describe('fetchPresigned', () => {
     'ftp://files.example.test/code.py',
     'file:///etc/passwd',
     'data:text/plain,internal',
-    'https://user:pass@files.example.test/code.py',
+    'https://user:pass@files.example.test/code.py', // pragma: allowlist secret
     'http://user@127.0.0.1:8080/code.py',
     '/code.py',
   ])('refuses %s before sending it', async (url) => {
