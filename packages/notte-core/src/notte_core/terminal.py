@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 
 def _is_text(c: str) -> bool:
     o = ord(c)
-    return c in "\n\t" or (o >= 0x20 and o != 0x7F and not 0x80 <= o <= 0x9F)
+    if c in "\n\t":
+        return True
+    if o < 0x20 or o == 0x7F or 0x80 <= o <= 0x9F:
+        return False
+    # Unicode format characters (category Cf) change how the text reads without
+    # being seen: bidirectional overrides, embeddings, isolates and marks reorder
+    # the characters around them, and zero-width spaces and joiners, the byte
+    # order mark, the soft hyphen and tag characters are invisible.
+    return o < 0xAD or unicodedata.category(c) != "Cf"
 
 
 def _string_terminator_end(s: str, start: int) -> int:
@@ -33,6 +43,8 @@ def strip_terminal_controls(s: str) -> str:
     writes, and every other C0 or C1 control character and DEL. Newlines and tabs
     stay. An OSC or DCS string that reaches another control character before its
     terminator loses only its introducer, so the rest of the text stays visible.
+    Unicode format characters (bidirectional controls, zero-width and other
+    invisible characters) are removed too.
     """
     if all(_is_text(c) for c in s):
         return s

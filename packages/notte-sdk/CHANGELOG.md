@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: log messages without invisible Unicode format characters
+
+Log messages are now also written without Unicode format characters: the bidirectional controls that
+change the order the characters around them are shown in (embeddings, overrides, isolates and marks), and
+invisible characters such as zero-width spaces and joiners, the byte order mark, the soft hyphen and tag
+characters. Letters of right-to-left scripts, emoji and variation selectors stay. Returned values and
+exceptions are unchanged. Node's SDK does the same for its console messages.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed
