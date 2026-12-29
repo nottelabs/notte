@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { NotteClient, TIMEOUT_HEADER } from '@/client';
 import { Encryption } from '@/encryption';
 import { offloadRunPayloads, resolveRunPayloads } from '@/run-payloads';
+import { fetchPresigned } from '@/presigned';
 import { FailedToRunCloudFunctionError, FunctionRunRejectedError, InvalidRequestError, NotteAPIError, NotteError, NotteTimeoutError } from '@/errors';
 import type {
 	DeleteFunctionResponse,
@@ -715,9 +716,12 @@ export class NotteFunction {
 
 		let response: Response;
 		try {
-			response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+			response = await fetchPresigned(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
 		} catch (error) {
 			// The url is presigned, so it is deliberately kept out of the message.
+			if (error instanceof NotteError) {
+				throw new NotteError(`Failed to download function code: ${error.message}`);
+			}
 			throw new NotteError(
 				`Failed to download function code in ${DOWNLOAD_TIMEOUT_MS / 1000} seconds: ${error instanceof Error ? error.message : String(error)}`,
 				{ cause: error },

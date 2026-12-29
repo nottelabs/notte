@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, it, expect, expectTypeOf, vi } from 'v
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { markerServer, redirectServer } from './helpers/redirect-servers';
 import { CLUSTER_OVERLOAD_RETRY_DELAY_MS, Session, type SessionOptions } from '@/session';
 import { MAX_RETRIES_HEADER, TIMEOUT_HEADER } from '@/client';
 import { DEFAULT_MAX_RETRIES } from '@/retry';
@@ -634,8 +636,44 @@ describe('Session Unit Tests', () => {
 
       const target = join(tempDir, 'replay.mp4');
       expect(await session.downloadReplay(target)).toBe(target);
-      expect(fetchMock).toHaveBeenCalledWith('https://example.com/replay.mp4');
+      expect(fetchMock).toHaveBeenCalledWith('https://example.com/replay.mp4', expect.objectContaining({ redirect: 'manual' }));
       expect([...(await readFile(target))]).toEqual([1, 2, 3]);
+    });
+
+    it('does not follow a redirect from the mp4 url, and saves nothing', async () => {
+      const target = await markerServer();
+      const storage = await redirectServer(302, () => `${target.url}/internal`);
+      try {
+        vi.mocked(sessionReplay).mockResolvedValue({
+          data: { mp4_url: `${storage.url}/replay.mp4?X-Amz-Signature=SECRET`, expires_at: '2099-01-01T00:00:00Z' },
+        } as never);
+        const session = new Session(mockClient);
+        await session.start();
+
+        const destination = join(tempDir, 'replay.mp4');
+        const rejection = session.downloadReplay(destination);
+        await expect(rejection).rejects.toThrow('Refusing to follow a redirect from a presigned download URL');
+        await expect(rejection).rejects.not.toThrow('SECRET');
+        expect(target.hits()).toBe(0);
+        expect(existsSync(destination)).toBe(false);
+      } finally {
+        await Promise.all([target.close(), storage.close()]);
+      }
+    });
+
+    it('refuses a plain HTTP mp4 url before sending it', async () => {
+      vi.mocked(sessionReplay).mockResolvedValue({
+        data: { mp4_url: 'http://files.example.test/replay.mp4?X-Amz-Signature=SECRET', expires_at: '2099-01-01T00:00:00Z' },
+      } as never);
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const session = new Session(mockClient);
+      await session.start();
+
+      await expect(session.downloadReplay(join(tempDir, 'replay.mp4'))).rejects.toThrow(
+        'Refusing to download from an insecure URL: http://files.example.test',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('throws when the replay has no mp4_url', async () => {

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { markerServer, redirectServer } from './helpers/redirect-servers';
 import type { NotteClient } from '@/client';
 import { TIMEOUT_HEADER } from '@/client';
 import {
@@ -938,6 +939,35 @@ describe('NotteFunction', () => {
 
 			await expect(fn.download()).rejects.toThrow('socket hang up');
 			await expect(fn.download()).rejects.not.toThrow(PLAIN_URL);
+		});
+
+		it('does not follow a redirect from the presigned url, and saves nothing', async () => {
+			const target = await markerServer();
+			const storage = await redirectServer(302, () => `${target.url}/internal`);
+			const destination = join(mkdtempSync(join(tmpdir(), 'notte-download-')), 'code.py');
+			try {
+				mockDownloadUrl(`${storage.url}/tenant/function/v1.py?X-Amz-Signature=SECRET`);
+
+				const rejection = fn.download({ path: destination });
+				await expect(rejection).rejects.toBeInstanceOf(NotteError);
+				await expect(rejection).rejects.toThrow('Refusing to follow a redirect from a presigned download URL');
+				await expect(rejection).rejects.not.toThrow('SECRET');
+				expect(target.hits()).toBe(0);
+				expect(existsSync(destination)).toBe(false);
+			} finally {
+				await Promise.all([target.close(), storage.close()]);
+				rmSync(dirname(destination), { recursive: true, force: true });
+			}
+		});
+
+		it('refuses a plain HTTP presigned url before sending it', async () => {
+			mockDownloadUrl('http://files.example.test/tenant/function/v1.py?X-Amz-Signature=SECRET');
+			const fetchMock = mockFetch({ ok: true, text: SCRIPT });
+
+			const rejection = fn.download();
+			await expect(rejection).rejects.toThrow('Refusing to download from an insecure URL: http://files.example.test');
+			await expect(rejection).rejects.not.toThrow('SECRET');
+			expect(fetchMock).not.toHaveBeenCalled();
 		});
 	});
 

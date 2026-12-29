@@ -130,9 +130,11 @@ describe('redirect call sites', () => {
   // A request the SDK sends with `redirect: 'manual'` follows its redirects itself, so each
   // such site must plan every hop with the shared policy. The lists pin every site: a new
   // one (a new file, or another loop in a listed file) fails here until it is checked and
-  // added. Each loop has two sites, its first request and its hop request.
+  // added. Each loop has two sites, its first request and its hop request. `presigned.ts`
+  // has one and no loop: it refuses every redirect instead of following it.
   const MANUAL_REDIRECT_SITES: Record<string, number> = {
     'api-redirects.ts': 2,
+    'presigned.ts': 1,
     'proxy/core.ts': 2,
   };
   const HOP_PLANNERS: Record<string, number> = {
@@ -160,6 +162,11 @@ describe('redirect call sites', () => {
     expect(count(/(?<![\w.]|function\s)installRedirectPolicy\(/g)).toEqual({ 'client.ts': 1, 'index.ts': 2 });
   });
 
+  it('downloads every presigned storage URL through fetchPresigned', () => {
+    // Function code and the replay MP4. A new presigned download fails here until it uses it.
+    expect(count(/(?<![\w.]|function\s)fetchPresigned\(/g)).toEqual({ 'functions.ts': 1, 'session.ts': 1 });
+  });
+
   it('lists every direct fetch', () => {
     // Every other request goes through a generated client. A direct fetch follows redirects
     // the way it is told to, so each one is checked and pinned here with the reason it is safe.
@@ -168,10 +175,8 @@ describe('redirect call sites', () => {
       'proxy/core.ts': 2,
       // Presigned run payload upload and download: `redirect: 'error'`, no API headers.
       'run-payloads.ts': 2,
-      // Presigned function archive download: no headers to carry.
-      'functions.ts': 1,
-      // Presigned replay MP4 download: no headers to carry.
-      'session.ts': 1,
+      // fetchPresigned: presigned storage downloads, HTTPS (or loopback HTTP) only, every redirect refused.
+      'presigned.ts': 1,
       // Script text run inside the browser page, not a request from the SDK.
       'page-fetch.ts': 1,
     });
