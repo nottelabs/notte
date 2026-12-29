@@ -625,7 +625,8 @@ class _ClientCore(ABC, Generic[TRoot]):
         endpoint_path = endpoint.path.lstrip("/")
         url = urljoin(path, endpoint_path)
         self._check_request_url(url, urlsplit(path).path, endpoint)
-        _check_no_dot_segments(endpoint.path)
+        # The path as resolved: a leading "//" would make urlsplit read the next segment as a host.
+        _check_no_dot_segments(endpoint_path)
         return url
 
     def _check_request_url(self, url: str, base_path: str, endpoint: NotteEndpoint[TResponse]) -> None:

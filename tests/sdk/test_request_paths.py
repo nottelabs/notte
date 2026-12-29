@@ -141,6 +141,8 @@ def test_encoded_dots_and_slashes_stay_one_segment(
         "/personas/.%2E/sms/number",
         "/personas/%2e/sms/number",
         "/personas/p/sms/number/..",
+        "//../sms/number",
+        "///./sms/number",
         "connections/../operations/x",
         "connections/./x",
     ],
