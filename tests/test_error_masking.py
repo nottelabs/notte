@@ -56,7 +56,12 @@ def test_masking_twice_keeps_a_placeholder_that_holds_its_secret() -> None:
 
 @pytest.mark.parametrize(
     ("secret", "placeholder"),
-    [("mycoolpassword-2026!", PASSWORD), ("testuser@example.org", EMAIL), ("a-mycoolpassword", PASSWORD)],
+    [
+        ("mycoolpassword-2026!", PASSWORD),
+        ("mycoolpassword1", PASSWORD),
+        ("testuser@example.org", EMAIL),
+        ("a-mycoolpassword", PASSWORD),
+    ],
 )
 def test_a_secret_holding_its_placeholder_is_masked_whole(secret: str, placeholder: str) -> None:
     mask = document_mask({secret: placeholder})
