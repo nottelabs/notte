@@ -526,65 +526,55 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
     return privacy.document(document)
 
 
-# how many times `document_mask` masks a text at most before it stops changing, and what replaces a text that does not
+# how many times `document_mask` masks a text at most while a secret is left in it, and what replaces a text that
+# still holds one then
 _MASK_PASSES = 8
 MASKED_TEXT = "[text hidden: it repeats a vault secret]"
 
 
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
-    """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain), that
-    keeps the placeholders already in a text as they are: a text masked once is not changed by masking it again, even
-    for a secret its own placeholder holds (`password` in `mycoolpassword`). A placeholder is kept only where no
-    spelling of a secret runs past it (`testuser@example.org` holds `user@example.org`: that secret is masked whole).
-    Each part of the text between the kept placeholders is masked on its own."""
+    """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain).
+
+    Masking can write a secret again: a placeholder can start one (`mycoolpassword` of `mycoolpassword1`), so
+    `mycoolpassword11` is masked as `mycoolpassword` followed by `1`. A text is masked again while a spelling of a
+    secret (typed, HTML-escaped, URL-quoted, in any letter case of its percent escapes) is left in it outside a
+    placeholder; a placeholder holding its own secret (`password` in `mycoolpassword`) is no such leftover. A text that
+    still holds one after `_MASK_PASSES` passes (a page repeating a secret's end many times) is replaced whole.
+
+    Mask a text once: masking a masked text again can wrap a placeholder that holds its own secret
+    (`mycoolmycoolpassword`). `NotteSession` masks each result and error once."""
     if not secrets:
         return _unchanged
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
     placeholders = sorted({placeholder for placeholder in secrets.values() if placeholder}, key=len, reverse=True)
-    if not placeholders:
-        return privacy.document
-    shown = re.compile("|".join(re.escape(placeholder) for placeholder in placeholders))
+    shown = re.compile("|".join(re.escape(placeholder) for placeholder in placeholders)) if placeholders else None
     # every spelling of a secret `ActPrivacy` matches as it is (typed, HTML-escaped, URL-quoted)
     literals = [literal for literal in privacy.replacements if literal]
 
-    def runs_past(text: str, start: int, end: int) -> bool:
-        """Whether a secret's spelling in `text` overlaps `[start, end)` and does not lie inside it."""
-        for literal in literals:
-            # only the window a spelling overlapping `[start, end)` can lie in is read: a text that repeats a
-            # placeholder costs each occurrence that window, never the rest of the text
-            window = (max(0, start - len(literal) + 1), end + len(literal) - 1)
-            found = text.find(literal, *window)
-            while found >= 0:
-                if found < start or found + len(literal) > end:
-                    return True
-                found = text.find(literal, found + 1, window[1])
+    def leftover(text: str) -> bool:
+        """Whether a spelling of a secret is in `text` outside the placeholders in it."""
+        for view in dict.fromkeys((text, _PERCENT_ESCAPE.sub(lambda match: match[0].upper(), text))):
+            # the placeholders in the text, in order and apart: the one that can hold a spelling starting at a
+            # position is the last starting at or before it
+            covered = [found.span() for found in shown.finditer(view)] if shown is not None else []
+            starts = [start for start, _end in covered]
+            for literal in literals:
+                found = view.find(literal)
+                while found >= 0:
+                    index = bisect_right(starts, found) - 1
+                    if index < 0 or covered[index][1] < found + len(literal):
+                        return True
+                    found = view.find(literal, found + 1)
         return False
 
-    def once(text: str) -> str:
-        parts: list[str] = []
-        written = 0
-        for found in shown.finditer(text):
-            if runs_past(text, found.start(), found.end()):
-                continue
-            parts += [privacy.document(text[written : found.start()]), found[0]]
-            written = found.end()
-        return "".join([*parts, privacy.document(text[written:])])
-
     def mask(text: str) -> str:
-        # a placeholder can start a secret (`mycoolpassword` of `mycoolpassword1`): masking that secret in
-        # `mycoolpassword11` writes it again. Masked again until nothing changes, so that no secret is left and the
-        # result is the same however often it is masked. A text still changing after `_MASK_PASSES` passes (a page
-        # repeating the secret's end many times) is replaced whole: what it says is never worth the secret.
         for _ in range(_MASK_PASSES):
-            masked = once(text)
-            if masked == text:
+            text = privacy.document(text)
+            if not leftover(text):
                 return text
-            text = masked
-        if once(text) == text:
-            return text
         # (the notice holds no secret, unless a vault value is one of its words: then nothing is left of the text)
-        return MASKED_TEXT if once(MASKED_TEXT) == MASKED_TEXT else ""
+        return "" if leftover(MASKED_TEXT) else MASKED_TEXT
 
     return mask
 

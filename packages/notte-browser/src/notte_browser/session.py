@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import weakref
 from collections import ChainMap
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
@@ -512,6 +513,9 @@ class NotteSession(AsyncResource, SyncResource):
         else:
             self.persona: BasePersona | None = None
         self.default_raise_on_failure: bool = raise_on_failure
+        # the results and errors masked already (`_masked_result`, `_raised`): each is masked once
+        self._masked_results: dict[int, weakref.ref[ExecutionResult]] = {}
+        self._masked_errors: weakref.WeakSet[BaseException] = weakref.WeakSet()
         self.trajectory = Trajectory()
         self._snapshot: BrowserSnapshot | None = None
         self._cookie_file: Path | None = Path(cookie_file) if cookie_file is not None else None
@@ -1046,7 +1050,7 @@ class NotteSession(AsyncResource, SyncResource):
         mask = self._text_mask()
         message = mask(message)
         if exception is not None:
-            exception = mask_error(exception, mask)
+            exception = mask_error(exception, mask, self._masked_errors)
 
         # --------------------------------
         # ------- Step 3: tracing --------
@@ -1075,6 +1079,8 @@ class NotteSession(AsyncResource, SyncResource):
                 url=mask(self._window.page.url) if self._window is not None else "",
                 reason=message or "unknown",
             )
+            # (from masked text)
+            self._masked_errors.add(exception)
 
         execution_result = ExecutionResult(
             # the selector the action was resolved to names the page URL too
@@ -1086,6 +1092,8 @@ class NotteSession(AsyncResource, SyncResource):
             started_at=span.started_at,
             ended_at=span.close().ended_at,
         )
+        # (masked above: recorded as it is)
+        self._mark_masked(execution_result)
         await self.trajectory.append(execution_result)
 
         _raise_on_failure = raise_on_failure if raise_on_failure is not None else self.default_raise_on_failure
@@ -1483,9 +1491,10 @@ class NotteSession(AsyncResource, SyncResource):
         return self._masked_result(element) if isinstance(element, ExecutionResult) else element
 
     def _masked_result(self, result: ExecutionResult) -> ExecutionResult:
-        """`result` with the session's vault secrets masked in what it says (`_aexecute_impl`), in place: the
-        trajectory holds the same result."""
-        if not self._scrape_secrets():
+        """`result` with the session's vault secrets masked in what it says (`_aexecute_impl`), in place and once:
+        the trajectory holds the same result."""
+        reference = self._masked_results.get(id(result))
+        if (reference is not None and reference() is result) or not self._scrape_secrets():
             return result
         mask = self._text_mask()
         result.message = mask(result.message)
@@ -1495,9 +1504,14 @@ class NotteSession(AsyncResource, SyncResource):
             # an extraction's error, which `StructuredData.get` raises (`ascrape`): the same object is returned
             structured.error = mask(structured.error)
         if result.exception is not None:
-            result.exception = cast(Exception, mask_error(result.exception, mask))
+            result.exception = cast(Exception, mask_error(result.exception, mask, self._masked_errors))
             result.exception_detail = SerializedError.from_exception(result.exception)
+        self._mark_masked(result)
         return result
+
+    def _mark_masked(self, result: ExecutionResult) -> None:
+        key = id(result)
+        self._masked_results[key] = weakref.ref(result, lambda _gone: self._masked_results.pop(key, None))
 
     def _raised(self, error: Exception) -> Exception:
         """`error`, about to leave the session, with its vault secrets masked (`mask_error`): the error itself, or the
@@ -1505,7 +1519,7 @@ class NotteSession(AsyncResource, SyncResource):
         secrets = self._scrape_secrets()
         if not secrets:
             return error
-        return cast(Exception, mask_error(error, document_mask(secrets)))
+        return cast(Exception, mask_error(error, document_mask(secrets), self._masked_errors))
 
     def _get_extractor(self) -> StructuredExtractor:
         # Resolved on first structured scrape so that sessions never load an LLM unless they need one.

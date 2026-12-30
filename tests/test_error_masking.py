@@ -6,7 +6,7 @@ from urllib.parse import quote
 import pytest
 from notte_core.act.privacy import MASKED_TEXT, document_mask
 from notte_core.credentials import EMAIL, PASSWORD
-from notte_core.errors import ActionExecutionError, NotteBaseError, mask_error
+from notte_core.errors import ActionExecutionError, FileChooserOpenedError, NotteBaseError, mask_error
 from pydantic import TypeAdapter
 
 from tests.browser.test_action_error_secret_masking import PLACEHOLDER, assert_masked, error_texts
@@ -43,16 +43,29 @@ def test_mask_error_masks_the_whole_chain_and_replaces_what_it_cannot_mask() -> 
     assert mask_error(untouched, mask) is untouched
 
 
-def test_masking_twice_keeps_a_placeholder_that_holds_its_secret() -> None:
-    """A vault value inside its own placeholder (`password` in `mycoolpassword`) is masked once, not again on every
-    pass, and an error masked twice keeps its type."""
+def test_a_placeholder_holding_its_secret_is_masked_once() -> None:
+    """A vault value inside its own placeholder (`password` in `mycoolpassword`) is masked in one pass, and an error
+    is masked once: masked again with the same record of masked errors, it is left as it is and keeps its type."""
     mask = document_mask({"password": PASSWORD})
-    once = mask("https://x.org/?p=password and password")
-    assert once == f"https://x.org/?p={PASSWORD} and {PASSWORD}"
-    assert mask(once) == once
+    assert mask("https://x.org/?p=password and password") == f"https://x.org/?p={PASSWORD} and {PASSWORD}"
+    masked: set[BaseException] = set()
     error = ActionExecutionError("fill", "https://x.org/?p=password", reason="kept nothing")
-    assert mask_error(mask_error(error, mask), mask) is error
-    assert PASSWORD in error.dev_message and "?p=password" not in error.dev_message
+    assert mask_error(mask_error(error, mask, masked), mask, masked) is error
+    assert error.dev_message == f"Failed to execute action: fill on https://x.org/?p={PASSWORD}. Reason: kept nothing"
+
+
+def test_a_lower_case_escape_of_a_secret_that_starts_with_its_placeholder_is_masked() -> None:
+    mask = document_mask({"mycoolpassword/": PASSWORD})
+    assert mask("https://x.org/?p=mycoolpassword%2f") == f"https://x.org/?p={PASSWORD}"
+    assert mask("https://x.org/?p=mycoolpassword%2F&q=1") == f"https://x.org/?p={PASSWORD}&q=1"
+
+
+def test_a_secret_matching_an_error_type_name_keeps_the_type() -> None:
+    """A vault value that is a word of an error's type name (`Error`) does not make its clean message look unmasked."""
+    mask = document_mask({"Error": PASSWORD})
+    error = FileChooserOpenedError()
+    assert mask_error(error, mask) is error
+    assert isinstance(error, FileChooserOpenedError)
 
 
 @pytest.mark.parametrize(

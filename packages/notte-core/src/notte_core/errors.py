@@ -1,6 +1,6 @@
 import contextlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, MutableSet
 from enum import Enum
 from typing import ClassVar, Literal, TypeVar, cast
 from urllib.parse import urlparse
@@ -81,15 +81,18 @@ class NotteBaseError(ValueError):
 _Error = TypeVar("_Error", bound=BaseException)
 
 
-def mask_error(error: _Error, mask: Callable[[str], str]) -> "_Error | NotteBaseError":
+def mask_error(
+    error: _Error, mask: Callable[[str], str], masked: MutableSet[BaseException] | None = None
+) -> "_Error | NotteBaseError":
     """`error` with `mask` applied to every text it carries (its messages, arguments, notes and other text
     attributes) and to the errors it was raised from or during, so that it can be returned, logged or raised again
-    without what `mask` hides. Masked in place.
+    without what `mask` hides. Masked in place, each error once: `masked` holds the errors already masked (and gets
+    the ones masked here), which are left as they are.
 
-    An error whose text still changes under `mask` once masked writes its message itself (pydantic's
-    `ValidationError`): it is not kept. Below `error`, every link to it is cut; `error` itself is replaced by a
+    An error whose text `mask` changes but that writes its message itself, not from the texts masked here (pydantic's
+    `ValidationError`), is not kept. Below `error`, every link to it is cut; `error` itself is replaced by a
     `NotteBaseError` with its masked messages, raised from the rest of its (masked) chain."""
-    if _mask_chain(error, mask, {}):
+    if _mask_chain(error, mask, {}, masked if masked is not None else set()):
         return error
     if isinstance(error, NotteBaseError):
         messages = (error.dev_message, error.user_message, error.agent_message)
@@ -104,6 +107,8 @@ def mask_error(error: _Error, mask: Callable[[str], str]) -> "_Error | NotteBase
     )
     replacement.__cause__ = error.__cause__
     replacement.__suppress_context__ = True
+    if masked is not None:
+        _add(masked, replacement)
     return replacement
 
 
@@ -114,30 +119,62 @@ def _text(error: BaseException) -> str:
         return type(error).__name__
 
 
-def _mask_chain(error: BaseException, mask: Callable[[str], str], clean: dict[int, bool]) -> bool:
+def _mask_chain(
+    error: BaseException, mask: Callable[[str], str], clean: dict[int, bool], masked: MutableSet[BaseException]
+) -> bool:
     """Mask `error` and the errors it was raised from or during (`mask_error`); whether `error`'s text is clean.
-    `clean` holds that answer for each error already masked (an error is often both the cause and the context)."""
+    `clean` holds that answer for each error seen in this chain (an error is often both the cause and the context)."""
+    if _in(masked, error):
+        clean[id(error)] = True
+        return True
     # (true while its own chain is masked: a chain that loops back to it is not masked twice)
     clean[id(error)] = True
-    attributes = cast(dict[str, object], getattr(error, "__dict__", {}))
+    shown = _text(error)
+    attributes = error.__dict__
     for name, value in list(attributes.items()):
         if isinstance(value, str):
             attributes[name] = mask(value)
         elif name == "__notes__" and isinstance(value, list):
             error.__notes__ = [mask(note) for note in cast(list[str], value)]
     error.args = tuple(mask(arg) if isinstance(arg, str) else arg for arg in error.args)
+    _add(masked, error)
     for link in ("__cause__", "__context__"):
         linked = cast(BaseException | None, getattr(error, link))
         if linked is None:
             continue
-        linked_clean = clean[id(linked)] if id(linked) in clean else _mask_chain(linked, mask, clean)
+        linked_clean = clean[id(linked)] if id(linked) in clean else _mask_chain(linked, mask, clean, masked)
         if not linked_clean:
             setattr(error, link, None)
             if link == "__context__":
                 error.__suppress_context__ = True
-    text = _text(error)
-    clean[id(error)] = mask(text) == text and mask(repr(error)) == repr(error)
+    # what it shows now is what masking it showed would: written from the texts masked above (its type's name, which
+    # holds no page text, is never compared)
+    clean[id(error)] = _text(error) == mask(shown)
+    if not clean[id(error)]:
+        _discard(masked, error)
     return clean[id(error)]
+
+
+# (an error type that compares by value without a hash cannot be remembered: it is masked each time)
+def _in(masked: MutableSet[BaseException], error: BaseException) -> bool:
+    try:
+        return error in masked
+    except TypeError:
+        return False
+
+
+def _add(masked: MutableSet[BaseException], error: BaseException) -> None:
+    try:
+        masked.add(error)
+    except TypeError:
+        pass
+
+
+def _discard(masked: MutableSet[BaseException], error: BaseException) -> None:
+    try:
+        masked.discard(error)
+    except TypeError:
+        pass
 
 
 class NotteTimeoutError(NotteBaseError):

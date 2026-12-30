@@ -165,9 +165,9 @@ async def test_a_failed_fill_does_not_return_the_secret_the_page_put_in_its_url(
     assert_masked(action_logs(logs), secret)
 
 
-def _session_with_secret(monkeypatch: pytest.MonkeyPatch, secret: str) -> NotteSession:
+def _session_with_secret(monkeypatch: pytest.MonkeyPatch, secret: str, placeholder: str = PLACEHOLDER) -> NotteSession:
     vault = MockVault()
-    monkeypatch.setattr(vault, "get_replacement_map", lambda: {secret: PLACEHOLDER})
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: {secret: placeholder})
     return NotteSession(headless=True, vault=vault)
 
 
@@ -433,3 +433,24 @@ async def test_a_failed_extraction_is_masked(monkeypatch: pytest.MonkeyPatch) ->
             _ = await session.ascrape(instructions="the price", raise_on_failure=True)
         assert_masked(error_texts(raised.value), secret)
         assert_masked([step.model_dump_json() for step in session.trajectory.execution_results()], secret)
+
+
+@pytest.mark.asyncio
+async def test_a_secret_its_placeholder_holds_is_masked_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The vault password `password` is inside its placeholder `mycoolpassword`: the result, its record, the error
+    raised and its type say `mycoolpassword` once, never `mycoolmycoolpassword`."""
+
+    async def failing_execute(*args, **kwargs) -> bool:
+        raise ActionExecutionError("click", "https://example.com/?leak=password", reason="covered")
+
+    monkeypatch.setattr(execution, "execute", failing_execute)
+    async with _session_with_secret(monkeypatch, "password", PASSWORD) as session:
+        result = await session.aexecute(WaitAction(time_ms=1), raise_on_failure=False)
+        with pytest.raises(ActionExecutionError) as raised:
+            _ = await session.aexecute(WaitAction(time_ms=1), raise_on_failure=True)
+        recorded = [step.model_dump_json() for step in session.trajectory.execution_results()]
+    expected = f"https://example.com/?leak={PASSWORD}"
+    assert isinstance(result.exception, ActionExecutionError)
+    for text in [result.message, *error_texts(result.exception), *error_texts(raised.value), *recorded]:
+        assert "mycoolmycool" not in text, text
+    assert expected in result.message and expected in raised.value.dev_message
