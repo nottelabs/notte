@@ -41,6 +41,7 @@ In each case, the browser runs on Notte, so your agent gets [proxies](/docs/stea
 ## Sandboxes
 
 - [Docker Sandboxes](/docs/integrations/docker-sandboxes): give local sandboxed coding agents Notte's browser tools.
+- [Agent37](/docs/integrations/agent37): run an agent in a sandbox that keeps its files, with a cloud browser.
 - [boat](/docs/integrations/boat): test apps running in boat sandboxes with a cloud browser.
 - [boxd](/docs/integrations/boxd): test apps running on boxd machines with a cloud browser.
 - [Daytona](/docs/integrations/daytona): test apps running in Daytona sandboxes with a cloud browser.

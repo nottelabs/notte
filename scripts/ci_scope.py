@@ -84,6 +84,7 @@ INTEGRATION_EXAMPLES: dict[str, str] = json.loads(Path(__file__).with_name("inte
 # too. Published-only, hosted MCP and raw API consumers keep periodic coverage.
 INTEGRATION_DEPENDENCIES: dict[str, set[str]] = {
     "agent-browser": {"python-source", "node-source"},
+    "agent37": {"python-source"},
     "agentcard": {"node-source"},
     "anthropic-computer-use": {"python-source", "node-source"},
     "boat": {"python-source"},
@@ -131,6 +132,7 @@ RECIPE_INPUTS = {
     "node-sdk/test/agent-browser.recipe.test.ts": {"agent-browser"},
     "tests/docs/test_agent_browser_recipe.py": {"agent-browser"},
     ".github/workflows/selector-repair.yml": {"github-actions"},
+    "docs/site/content/docs/integrations/agent37.md": {"agent37"},
     "docs/src/integrations/boxd.mdx": {"boxd"},
     "docs/src/integrations/github-actions.mdx": {"github-actions"},
     "docs/src/integrations/replit.mdx": {"replit"},

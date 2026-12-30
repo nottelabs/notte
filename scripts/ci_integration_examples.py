@@ -95,6 +95,7 @@ def projects(shard: str) -> list[tuple[str, str]]:
             "daytona",
             "boat",
             "boxd",
+            "agent37",
         }:
             raise ValueError("Unknown Python integration project")
         if registry[name] == "terraform-go" and name != "terraform-profiles":
