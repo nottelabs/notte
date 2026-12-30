@@ -529,8 +529,9 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain), that
     keeps the placeholders already in a text as they are: a text masked once is not changed by masking it again, even
-    for a secret its own placeholder holds (`password` in `mycoolpassword`). Each part of the text between them is
-    masked on its own."""
+    for a secret its own placeholder holds (`password` in `mycoolpassword`). A placeholder is kept only where no
+    spelling of a secret runs past it (`testuser@example.org` holds `user@example.org`: that secret is masked whole).
+    Each part of the text between the kept placeholders is masked on its own."""
     if not secrets:
         return _unchanged
     privacy = ActPrivacy()
@@ -539,11 +540,25 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     if not placeholders:
         return privacy.document
     shown = re.compile("|".join(re.escape(placeholder) for placeholder in placeholders))
+    # every spelling of a secret `ActPrivacy` matches as it is (typed, HTML-escaped, URL-quoted)
+    literals = [literal for literal in privacy.replacements if literal]
+
+    def runs_past(text: str, start: int, end: int) -> bool:
+        """Whether a secret's spelling in `text` overlaps `[start, end)` and does not lie inside it."""
+        for literal in literals:
+            found = text.find(literal, max(0, start - len(literal) + 1))
+            while 0 <= found < end:
+                if found < start or found + len(literal) > end:
+                    return True
+                found = text.find(literal, found + 1)
+        return False
 
     def mask(text: str) -> str:
         parts: list[str] = []
         written = 0
         for found in shown.finditer(text):
+            if runs_past(text, found.start(), found.end()):
+                continue
             parts += [privacy.document(text[written : found.start()]), found[0]]
             written = found.end()
         return "".join([*parts, privacy.document(text[written:])])

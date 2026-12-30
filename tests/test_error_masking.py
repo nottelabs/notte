@@ -1,7 +1,10 @@
 """`mask_error` masks every text an error carries, down its chain, and replaces what it cannot mask."""
 
+from urllib.parse import quote
+
+import pytest
 from notte_core.act.privacy import document_mask
-from notte_core.credentials import PASSWORD
+from notte_core.credentials import EMAIL, PASSWORD
 from notte_core.errors import ActionExecutionError, NotteBaseError, mask_error
 from pydantic import TypeAdapter
 
@@ -49,3 +52,19 @@ def test_masking_twice_keeps_a_placeholder_that_holds_its_secret() -> None:
     error = ActionExecutionError("fill", "https://x.org/?p=password", reason="kept nothing")
     assert mask_error(mask_error(error, mask), mask) is error
     assert PASSWORD in error.dev_message and "?p=password" not in error.dev_message
+
+
+@pytest.mark.parametrize(
+    ("secret", "placeholder"),
+    [("mycoolpassword-2026!", PASSWORD), ("testuser@example.org", EMAIL), ("a-mycoolpassword", PASSWORD)],
+)
+def test_a_secret_holding_its_placeholder_is_masked_whole(secret: str, placeholder: str) -> None:
+    mask = document_mask({secret: placeholder})
+    for text in (f"https://x.org/?p={secret}", f"https://x.org/?p={quote(secret, safe='')}", f"{secret} and {secret}"):
+        once = mask(text)
+        assert secret not in once and quote(secret, safe="") not in once, once
+        assert placeholder in once
+        assert mask(once) == once
+    error = ActionExecutionError("fill", f"https://x.org/?p={secret}", reason="kept nothing")
+    assert mask_error(error, mask) is error
+    assert secret not in error.dev_message
