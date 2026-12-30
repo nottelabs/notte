@@ -15,7 +15,7 @@
           "launch-presets"
         ],
         "summary": "Recommend Launch Preset",
-        "description": "Recommend session launch defaults for an exact hostname. Unmapped hosts receive the default preset. Does not contact the site, start a session, navigate, or grant access. During the pilot this returns 403 in production.",
+        "description": "Recommend session launch defaults for an exact hostname. Unmapped hosts receive the default preset. Does not contact the site, start a session, navigate, or grant access.",
         "operationId": "recommend_launch_preset",
         "security": [
           {
@@ -73,6 +73,258 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LaunchPresetRecommendation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
+    "/launch-presets/discoveries": {
+      "post": {
+        "tags": [
+          "launch-presets"
+        ],
+        "summary": "Create Launch Preset Discovery",
+        "description": "Start a discovery for an exact hostname: Notte runs test sessions on the site and looks for a launch preset that works better there than the default. The test sessions are billed to your workspace. The discovery runs in the background: read it until its status is `succeeded`, `no_improvement` or `failed`. When the workspace already has one queued, running or recently completed for the same hostname and task, that one is returned and nothing new is billed. Needs an API key, or an access token created from one; function runs cannot start one.",
+        "operationId": "create_launch_preset_discovery",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchPresetDiscoveryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchPresetDiscoveryCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      },
+      "get": {
+        "tags": [
+          "launch-presets"
+        ],
+        "summary": "List Launch Preset Discoveries",
+        "description": "List your workspace's launch preset discoveries, newest first.",
+        "operationId": "list_launch_preset_discoveries",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Most discoveries to return.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Most discoveries to return."
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LaunchPresetDiscovery"
+                  },
+                  "title": "Response List Launch Preset Discoveries Launch Presets Discoveries Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": []
+      }
+    },
+    "/launch-presets/discoveries/{discovery_id}": {
+      "get": {
+        "tags": [
+          "launch-presets"
+        ],
+        "summary": "Get Launch Preset Discovery",
+        "description": "Read a launch preset discovery of your workspace: its status and, once it succeeded, the launch preset it found.",
+        "operationId": "get_launch_preset_discovery",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "discovery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Discovery Id"
+            }
+          },
+          {
+            "name": "x-notte-request-origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Request-Origin"
+            }
+          },
+          {
+            "name": "x-notte-sdk-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Notte-Sdk-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchPresetDiscovery"
                 }
               }
             }
@@ -19625,7 +19877,7 @@
               }
             ],
             "title": "Preset Id",
-            "description": "Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production."
+            "description": "Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session."
           },
           "screenshot_type": {
             "type": "string",
@@ -26271,6 +26523,162 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Interval"
+      },
+      "LaunchPresetDiscovery": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Discovery ID."
+          },
+          "host": {
+            "type": "string",
+            "title": "Host",
+            "description": "The hostname the discovery is for."
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task",
+            "description": "The task the discovery was started with."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "no_improvement",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`queued` and `running` are in progress. `succeeded` recommends a new preset, `no_improvement` found no better one to recommend, and `failed` ended without an answer: start it again to retry."
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step",
+            "description": "Where a discovery in progress is, or why one failed. For display only: the values can change."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "A short text about the discovery, for people. For display only: the wording can change."
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id",
+            "description": "The launch preset to start sessions with (`preset_id` of a session start). Set only when the status is `succeeded`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the discovery was started."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the discovery last changed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "host",
+          "task",
+          "status",
+          "step",
+          "summary",
+          "preset_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LaunchPresetDiscovery"
+      },
+      "LaunchPresetDiscoveryCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Discovery ID."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "no_improvement",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`queued` for a new discovery; the current status when an existing one is returned."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "LaunchPresetDiscoveryCreated"
+      },
+      "LaunchPresetDiscoveryRequest": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Domain",
+            "description": "Exact hostname, without a URL scheme, port, or path."
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task",
+            "description": "What you will do on the site, in a sentence or two (at most 500 characters), so that the test sessions try it too. Leave it out to test opening the site only."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "title": "LaunchPresetDiscoveryRequest"
       },
       "LaunchPresetRecommendation": {
         "properties": {

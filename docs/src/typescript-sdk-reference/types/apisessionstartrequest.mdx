@@ -150,7 +150,7 @@ export type ApiSessionStartRequest = {
     /**
      * Preset Id
      *
-     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
+     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session.
      */
     preset_id?: string | null;
     /**
@@ -285,7 +285,7 @@ The operating system the session's browser presents: windows, macos or android. 
 </ParamField>
 
 <ParamField body="preset_id" type={"string | null | undefined"}>
-Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
+Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session.
 </ParamField>
 
 <ParamField body="screenshot_type" type={"\"raw\" | \"full\" | \"last_action\" | undefined"}>

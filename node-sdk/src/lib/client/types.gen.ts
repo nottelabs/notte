@@ -494,7 +494,7 @@ export type ApiSessionStartRequest = {
     /**
      * Preset Id
      *
-     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session. During the pilot, starting with a preset returns 403 in production.
+     * Reusable launch preset revision from POST /launch-presets/recommend. Explicit request and saved profile settings take precedence. Does not navigate or restrict the session.
      */
     preset_id?: string | null;
     /**
@@ -3102,6 +3102,102 @@ export type Interval = {
      * Unit
      */
     unit?: 'minutes' | 'hours' | 'days';
+};
+
+/**
+ * LaunchPresetDiscovery
+ */
+export type LaunchPresetDiscovery = {
+    /**
+     * Id
+     *
+     * Discovery ID.
+     */
+    id: string;
+    /**
+     * Host
+     *
+     * The hostname the discovery is for.
+     */
+    host: string;
+    /**
+     * Task
+     *
+     * The task the discovery was started with.
+     */
+    task: string | null;
+    /**
+     * Status
+     *
+     * `queued` and `running` are in progress. `succeeded` recommends a new preset, `no_improvement` found no better one to recommend, and `failed` ended without an answer: start it again to retry.
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'no_improvement' | 'failed';
+    /**
+     * Step
+     *
+     * Where a discovery in progress is, or why one failed. For display only: the values can change.
+     */
+    step: string | null;
+    /**
+     * Summary
+     *
+     * A short text about the discovery, for people. For display only: the wording can change.
+     */
+    summary: string | null;
+    /**
+     * Preset Id
+     *
+     * The launch preset to start sessions with (`preset_id` of a session start). Set only when the status is `succeeded`.
+     */
+    preset_id: string | null;
+    /**
+     * Created At
+     *
+     * When the discovery was started.
+     */
+    created_at: string;
+    /**
+     * Updated At
+     *
+     * When the discovery last changed.
+     */
+    updated_at: string;
+};
+
+/**
+ * LaunchPresetDiscoveryCreated
+ */
+export type LaunchPresetDiscoveryCreated = {
+    /**
+     * Id
+     *
+     * Discovery ID.
+     */
+    id: string;
+    /**
+     * Status
+     *
+     * `queued` for a new discovery; the current status when an existing one is returned.
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'no_improvement' | 'failed';
+};
+
+/**
+ * LaunchPresetDiscoveryRequest
+ */
+export type LaunchPresetDiscoveryRequest = {
+    /**
+     * Domain
+     *
+     * Exact hostname, without a URL scheme, port, or path.
+     */
+    domain: string;
+    /**
+     * Task
+     *
+     * What you will do on the site, in a sentence or two (at most 500 characters), so that the test sessions try it too. Leave it out to test opening the site only.
+     */
+    task?: string | null;
 };
 
 /**
@@ -12699,6 +12795,125 @@ export type RecommendLaunchPresetResponses = {
 };
 
 export type RecommendLaunchPresetResponse = RecommendLaunchPresetResponses[keyof RecommendLaunchPresetResponses];
+
+export type ListLaunchPresetDiscoveriesData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * Most discoveries to return.
+         */
+        limit?: number;
+    };
+    url: '/launch-presets/discoveries';
+};
+
+export type ListLaunchPresetDiscoveriesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListLaunchPresetDiscoveriesError = ListLaunchPresetDiscoveriesErrors[keyof ListLaunchPresetDiscoveriesErrors];
+
+export type ListLaunchPresetDiscoveriesResponses = {
+    /**
+     * Response List Launch Preset Discoveries Launch Presets Discoveries Get
+     *
+     * Successful Response
+     */
+    200: Array<LaunchPresetDiscovery>;
+};
+
+export type ListLaunchPresetDiscoveriesResponse = ListLaunchPresetDiscoveriesResponses[keyof ListLaunchPresetDiscoveriesResponses];
+
+export type CreateLaunchPresetDiscoveryData = {
+    body: LaunchPresetDiscoveryRequest;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/launch-presets/discoveries';
+};
+
+export type CreateLaunchPresetDiscoveryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateLaunchPresetDiscoveryError = CreateLaunchPresetDiscoveryErrors[keyof CreateLaunchPresetDiscoveryErrors];
+
+export type CreateLaunchPresetDiscoveryResponses = {
+    /**
+     * Successful Response
+     */
+    202: LaunchPresetDiscoveryCreated;
+};
+
+export type CreateLaunchPresetDiscoveryResponse = CreateLaunchPresetDiscoveryResponses[keyof CreateLaunchPresetDiscoveryResponses];
+
+export type GetLaunchPresetDiscoveryData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Notte-Request-Origin
+         */
+        'x-notte-request-origin'?: string | null;
+        /**
+         * X-Notte-Sdk-Version
+         */
+        'x-notte-sdk-version'?: string | null;
+    };
+    path: {
+        /**
+         * Discovery Id
+         */
+        discovery_id: string;
+    };
+    query?: never;
+    url: '/launch-presets/discoveries/{discovery_id}';
+};
+
+export type GetLaunchPresetDiscoveryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetLaunchPresetDiscoveryError = GetLaunchPresetDiscoveryErrors[keyof GetLaunchPresetDiscoveryErrors];
+
+export type GetLaunchPresetDiscoveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: LaunchPresetDiscovery;
+};
+
+export type GetLaunchPresetDiscoveryResponse = GetLaunchPresetDiscoveryResponses[keyof GetLaunchPresetDiscoveryResponses];
 
 export type SessionStartData = {
     body: ApiSessionStartRequest;
