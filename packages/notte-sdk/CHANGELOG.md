@@ -6,7 +6,7 @@ A vault value (a login, username, email, MFA code or card) is now filled only in
 in. A field that a script moved into another page's document, such as a popup that a frame opened, is refused when the
 value is checked (`CrossOriginCredentialError` for a login value, `InsecurePageCredentialError` for a card). A login,
 username, email or MFA value typed into a text field is also refused when its field moves after the check and before
-the value is written. `notte_browser.vault.element_frame_origins` now takes the page the element must belong to.
+the value is written: the fill then fails with `ActionExecutionError`. `notte_browser.vault.element_frame_origins` now takes the page the element must belong to.
 
 ## Unreleased: log messages without terminal escape sequences
 
