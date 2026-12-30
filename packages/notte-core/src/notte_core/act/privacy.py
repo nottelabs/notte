@@ -530,8 +530,9 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
 # still holds one then
 _MASK_PASSES = 8
 MASKED_TEXT = "[text hidden: it repeats a vault secret]"
-# the characters a kept placeholder stands as while a text is masked (`document_mask`): Unicode's private use area
-_STAND_INS = range(0xE000, 0xF900)
+# the characters a kept placeholder stands as while a text is masked (`document_mask`): CJK ideographs of Extension B,
+# letters (`isalnum`) with no case, so the matcher reads one as content a secret does not hold, never as a separator
+_STAND_INS = range(0x20000, 0x2A6E0)
 
 
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
@@ -564,6 +565,7 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         reverse=True,
     )
     kept = re.compile("|".join(re.escape(placeholder) for placeholder in holding)) if holding else None
+    secret_texts = list(secrets)
 
     def views(text: str) -> tuple[str, ...]:
         """`text`, and with its percent escapes in upper case as `encoded_spellings` writes them (same length)."""
@@ -586,9 +588,14 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         if kept is None:
             return privacy.document(text)
         texts = views(text)
-        # each kept placeholder stands as a character the text does not hold while the whole text is masked, so the
-        # masking reads it as written (a link around it stays one), then is written back
-        free = (chr(code) for code in range(_STAND_INS.start, _STAND_INS.stop) if chr(code) not in text)
+        # each kept placeholder stands as a character neither the text nor a secret holds while the whole text is
+        # masked, so the masking reads it as written (a link around it stays one) and no secret's match crosses it,
+        # then is written back
+        free = (
+            char
+            for char in map(chr, _STAND_INS)
+            if char not in text and not any(char in secret for secret in secret_texts)
+        )
         stand_ins: dict[str, str] = {}
         parts: list[str] = []
         written = 0

@@ -167,3 +167,10 @@ def test_a_link_around_a_kept_placeholder_stays_one() -> None:
     assert mask(f"[pay](/?p={PASSWORD}&name=Jane%20Roe) and password") == (
         f"[pay](/?p={PASSWORD}&name=John%20Doe) and {PASSWORD}"
     )
+
+
+def test_a_reformatted_secret_does_not_cross_a_kept_placeholder() -> None:
+    """`foobar` matches reformatted (`foo bar`), but not across a placeholder kept between its parts."""
+    mask = document_mask({"foobar": "cooljohnny1567", "password": PASSWORD})
+    assert mask(f"foo {PASSWORD} bar") == f"foo {PASSWORD} bar"
+    assert mask("foo bar") == "cooljohnny1567"
