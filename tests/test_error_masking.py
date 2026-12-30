@@ -87,12 +87,18 @@ def test_a_text_repeating_a_placeholder_is_masked_in_linear_time() -> None:
     assert masked == f"{PASSWORD} " * 20_000 + PASSWORD
 
 
-@pytest.mark.parametrize("text", ["mycoolpassword11", "https://x.org/?p=mycoolpassword111&q=mycoolpassword1"])
-def test_masking_never_writes_a_secret_that_extends_its_placeholder(text: str) -> None:
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("mycoolpassword11", PASSWORD),
+        ("https://x.org/?p=mycoolpassword111&q=mycoolpassword1", f"https://x.org/?p={PASSWORD}&q={PASSWORD}"),
+    ],
+)
+def test_masking_never_writes_a_secret_that_extends_its_placeholder(text: str, expected: str) -> None:
     """Masking `mycoolpassword1` in `mycoolpassword11` writes `mycoolpassword` followed by `1`: masked again, once."""
     mask = document_mask({"mycoolpassword1": PASSWORD})
     once = mask(text)
-    assert "mycoolpassword1" not in once, once
+    assert once == expected
     assert mask(once) == once
     error = ActionExecutionError("fill", f"https://x.org/?p={text}", reason="kept nothing")
     assert mask_error(error, mask) is error
@@ -103,4 +109,12 @@ def test_a_text_that_keeps_rewriting_a_secret_is_hidden_whole() -> None:
     mask = document_mask({"mycoolpassword1": PASSWORD})
     masked = mask("https://x.org/?p=mycoolpassword" + "1" * 40)
     assert masked == MASKED_TEXT
+    assert mask(masked) == masked
+
+
+def test_the_notice_that_replaces_a_text_is_stable_whatever_the_secrets() -> None:
+    """A vault value that is a word of the notice (`hidden`) leaves nothing of a text that keeps rewriting a secret."""
+    mask = document_mask({"mycoolpassword1": PASSWORD, "hidden": PASSWORD})
+    masked = mask("https://x.org/?p=mycoolpassword" + "1" * 40)
+    assert masked == ""
     assert mask(masked) == masked

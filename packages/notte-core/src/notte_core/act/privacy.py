@@ -581,7 +581,10 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             if masked == text:
                 return text
             text = masked
-        return text if once(text) == text else MASKED_TEXT
+        if once(text) == text:
+            return text
+        # (the notice holds no secret, unless a vault value is one of its words: then nothing is left of the text)
+        return MASKED_TEXT if once(MASKED_TEXT) == MASKED_TEXT else ""
 
     return mask
 
