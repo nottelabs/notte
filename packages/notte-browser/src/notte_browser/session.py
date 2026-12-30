@@ -110,7 +110,7 @@ from notte_core.resource import AsyncResource, SyncResource
 from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 from notte_core.telemetry import track_usage
-from notte_core.trajectory import Trajectory
+from notte_core.trajectory import Trajectory, TrajectoryHoldee
 from notte_core.types import (
     LocalSessionStartRequest,
     LocalSessionStartRequestDict,
@@ -512,7 +512,7 @@ class NotteSession(AsyncResource, SyncResource):
         else:
             self.persona: BasePersona | None = None
         self.default_raise_on_failure: bool = raise_on_failure
-        self.trajectory: Trajectory = Trajectory()
+        self.trajectory = Trajectory()
         self._snapshot: BrowserSnapshot | None = None
         self._cookie_file: Path | None = Path(cookie_file) if cookie_file is not None else None
         self._keep_alive: bool = keep_alive
@@ -1468,6 +1468,19 @@ class NotteSession(AsyncResource, SyncResource):
 
     def _mask_text(self, text: str) -> str:
         return self._text_mask()(text)
+
+    @property
+    def trajectory(self) -> Trajectory:
+        return self._trajectory
+
+    @trajectory.setter
+    def trajectory(self, trajectory: Trajectory) -> None:
+        # every result recorded, by the session, a subclass or act, is masked before a callback or the record reads it
+        trajectory.prepare = self._prepared
+        self._trajectory: Trajectory = trajectory
+
+    def _prepared(self, element: TrajectoryHoldee) -> TrajectoryHoldee:
+        return self._masked_result(element) if isinstance(element, ExecutionResult) else element
 
     def _masked_result(self, result: ExecutionResult) -> ExecutionResult:
         """`result` with the session's vault secrets masked in what it says (`_aexecute_impl`), in place: the

@@ -22,15 +22,17 @@ from notte_browser import execution
 from notte_browser import session as session_module
 from notte_browser.driver import Error as PlaywrightError
 from notte_browser.errors import EmptyPageContentError, capture_playwright_errors
-from notte_browser.session import NotteSession
+from notte_browser.session import LocalActDriver, NotteSession
 from notte_core.actions import BaseAction, FillAction, WaitAction
+from notte_core.actions.typedicts import WaitActionDict
 from notte_core.config import config
 from notte_core.credentials import PASSWORD
 from notte_core.errors import ActionExecutionError, NotteBaseError
 from notte_core.observation import ExecutionResult
+from notte_core.trajectory import Trajectory, TrajectoryHoldee
 from patchright.async_api import Route
 from pydantic import TypeAdapter
-from typing_extensions import override
+from typing_extensions import Unpack, override
 
 from tests.mock.mock_vault import MockVault
 
@@ -290,7 +292,7 @@ async def test_the_secret_is_masked_in_each_spelling_a_page_writes_it(
     written = spell(secret)
     assert written != secret
 
-    async def failing_execute(*args: object, **kwargs: object) -> bool:
+    async def failing_execute(*args, **kwargs) -> bool:
         raise ActionExecutionError("click", f"https://example.com/?leak={written}", reason="covered")
 
     monkeypatch.setattr(execution, "execute", failing_execute)
@@ -311,7 +313,11 @@ async def test_a_result_a_subclass_builds_is_masked(monkeypatch: pytest.MonkeyPa
     class OwnResults(NotteSession):
         @override
         async def _aexecute_impl(
-            self, action: BaseAction | None = None, *, raise_on_failure: bool | None = None, **kwargs: object
+            self,
+            action: BaseAction | None = None,
+            *,
+            raise_on_failure: bool | None = None,
+            **kwargs: Unpack[WaitActionDict],
         ) -> ExecutionResult:
             error = ActionExecutionError("download_file", url, reason="the server refused it")
             result = ExecutionResult(
@@ -332,3 +338,73 @@ async def test_a_result_a_subclass_builds_is_masked(monkeypatch: pytest.MonkeyPa
         assert PLACEHOLDER in result.message
         assert_masked(result_texts(result), secret)
         assert_masked([step.model_dump_json() for step in session.trajectory.execution_results()], secret)
+
+
+@pytest.mark.asyncio
+async def test_trajectory_callbacks_read_results_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A callback reads a result before `aexecute` returns it: also one a subclass records itself, also on a
+    trajectory assigned to the session later."""
+    secret = SECRETS[1]
+    url = f"https://example.com/?leak={quote(secret, safe='')}"
+
+    class OwnResults(NotteSession):
+        @override
+        async def _aexecute_impl(
+            self,
+            action: BaseAction | None = None,
+            *,
+            raise_on_failure: bool | None = None,
+            **kwargs: Unpack[WaitActionDict],
+        ) -> ExecutionResult:
+            error = ActionExecutionError("download_file", url, reason="the server refused it")
+            result = ExecutionResult(
+                action=WaitAction(time_ms=1),
+                success=False,
+                message=error.dev_message,
+                exception=error,
+                started_at=dt.datetime.now(),
+                ended_at=dt.datetime.now(),
+            )
+            await self.trajectory.append(result)
+            return result
+
+    seen: list[str] = []
+
+    async def record(element: TrajectoryHoldee) -> None:
+        seen.append(element.model_dump_json())
+
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: {secret: PLACEHOLDER})
+    async with OwnResults(headless=True, vault=vault) as session:
+        session.trajectory.set_callback("any", record)
+        _ = await session.aexecute(WaitAction(time_ms=1), raise_on_failure=False)
+        replaced = Trajectory()
+        replaced.set_callback("execution_result", record)
+        session.trajectory = replaced
+        _ = await session.aexecute(WaitAction(time_ms=1), raise_on_failure=False)
+    assert len(seen) == 2
+    assert all(PLACEHOLDER in text for text in seen)
+    assert_masked(seen, secret)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_act_wait_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """act's WAIT records its own result (`LocalActDriver.wait_for_change`), naming the page URL when it fails."""
+    secret = SECRETS[1]
+    async with _session_with_secret(monkeypatch, secret) as session:
+        await session.window.page.route("**/*", _serve)
+        _ = await session.window.page.goto(f"{ORIGIN}?leak={quote(secret, safe='')}", wait_until="load")
+
+        async def failing_evaluate(*args, **kwargs) -> str:
+            raise PlaywrightError(f'<div title="{secret}"> is not attached')
+
+        monkeypatch.setattr(session.window.page, "evaluate", failing_evaluate)
+        driver = LocalActDriver(session, capture_signatures=False)
+        result = await driver.wait_for_change(100, raise_on_failure=False)
+        assert isinstance(result.exception, ActionExecutionError)
+        assert PLACEHOLDER in result.message
+        assert_masked(result_texts(result), secret)
+        assert_masked([step.model_dump_json() for step in session.trajectory.execution_results()], secret)
+        with pytest.raises(ActionExecutionError) as raised:
+            _ = await driver.wait_for_change(100, raise_on_failure=True)
+        assert_masked(error_texts(raised.value), secret)
