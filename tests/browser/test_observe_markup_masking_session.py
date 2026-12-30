@@ -5,9 +5,10 @@ still executed on the elements they were observed on."""
 from urllib.parse import quote
 
 import pytest
-from notte_browser.session import NotteSession
+from notte_browser.session import LocalActDriver, NotteSession
 from notte_core.actions import FillAction, InteractionAction, SelectDropdownOptionAction
 from notte_core.credentials import EMAIL, PASSWORD
+from notte_core.credentials.base import CredentialsDict
 from notte_core.observation import Observation
 
 from tests.mock.mock_vault import MockVault
@@ -56,12 +57,12 @@ def _action(obs: Observation, label: str) -> InteractionAction:
 
 @pytest.mark.asyncio
 async def test_a_secret_the_page_echoes_in_its_markup_never_leaves_observe() -> None:
-    credentials = {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}
+    credentials: CredentialsDict = {"email": SECRET_EMAIL, "password": SECRET_PASSWORD}
     async with NotteSession(headless=True) as session:
         page = session.window.page
         _ = await page.route(URL, lambda route: route.fulfill(body=PAGE, content_type="text/html"))
         _ = await page.goto(URL)
-        session.vault = MockVault({URL: credentials})  # pyright: ignore[reportArgumentType]
+        session.vault = MockVault({URL: credentials})
         _ = await session.aobserve()
         for selector, placeholder in (("#email", EMAIL), ("#pw", PASSWORD)):
             result = await session.aexecute(FillAction(selector=selector, value=placeholder), raise_on_failure=True)
@@ -74,6 +75,12 @@ async def test_a_secret_the_page_echoes_in_its_markup_never_leaves_observe() -> 
         for leak in LEAKS:
             assert leak not in returned, leak
         assert EMAIL in obs.space.description and "Custom" in obs.space.description
+
+        # act() decides on the selectors observed, so its freshness check against a new snapshot still matches
+        observed = await LocalActDriver(session, capture_signatures=False).observe(obs)
+        nodes = session.snapshot.dom_node.interaction_nodes_by_id
+        for action in observed.actions:
+            assert action.selector == nodes[action.id].computed_attributes.selectors, action.id
 
         # the actions observe returned act on the elements they were observed on
         frame = page.frame_locator("#frame")

@@ -10,8 +10,9 @@ from notte_browser.action_space import (
     unmask_observed_selectors,
 )
 from notte_browser.dom.builder import RawNode, build_dom_tree
+from notte_browser.dom.csspaths import css_ident, css_unescape, xpath_literal
 from notte_core.actions import ClickAction
-from notte_core.dom_tree import DomNode
+from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.element_state import ElementState, SelectOption
 from notte_core.space import ActionSpace
 
@@ -125,13 +126,35 @@ def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out() -> N
     assert selector is not None and selector.css_selector == "body > button:nth-of-type(1)"
 
 
+@pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])
+def test_a_secret_in_a_tag_name_is_masked_in_its_escaped_selectors(secret: str) -> None:
+    """A tag name is written escaped in a CSS path (`\\$`) and quoted in an XPath (`concat(...)`): the secret is masked
+    in the name itself, not in its escaped spelling, which would hide it from the matcher."""
+    secrets = {secret: "{{password}}"}
+    nodes: dict[str, RawNode] = {
+        "0": _element(f"x-{secret}", f"/body/*[name()={xpath_literal(f'x-{secret}')}]", [], highlight=0, role="button"),
+        "b": _element("body", "/body", ["0"]),
+    }
+    dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
+    assert dom is not None
+    raw = dom.interaction_nodes()[0].computed_attributes.selectors
+    assert raw is not None and raw.css_selector != f'body > x-{secret}[role="button"]'
+    space, _observed = mask_observed_selectors(build_action_space(dom, secrets=secrets), secrets)
+    selector = space.interaction_actions[0].selector
+    assert isinstance(selector, NodeSelectors)
+    for text in (selector.css_selector, selector.xpath_selector):
+        assert css_unescape(text).count("{{password}}") == 1 or "{{password}}" in text, text
+        for part in (secret, css_ident(secret), xpath_literal(secret), secret.replace('"', '\\"')):
+            assert part not in text, (part, text)
+
+
 def test_a_secret_in_a_tag_name_masks_the_selectors_naming_it() -> None:
     dom = _page(_button(1, f"x-{PASSWORD}", role="button"))
     space, _observed = _selectors_of(dom)
     selector = space.interaction_actions[0].selector
     assert selector is not None
     assert PASSWORD not in selector.css_selector + selector.xpath_selector
-    assert "{{password}}" in selector.css_selector and "{{password}}" in selector.xpath_selector
+    assert "{{password}}" in css_unescape(selector.css_selector) and "{{password}}" in selector.xpath_selector
 
 
 def test_a_secret_in_an_iframe_s_selector_is_left_out_of_its_children_s() -> None:
@@ -170,6 +193,10 @@ def test_an_action_of_the_observation_is_executed_with_the_selectors_it_was_obse
         update={"selector": returned.selector.model_copy(update={"css_selector": "button#mine"})}
     )
     assert unmask_observed_selectors(given, observed) is given
+    # so is the returned action itself once the caller edits its selectors in place
+    assert isinstance(masked.selector, NodeSelectors)
+    masked.selector.css_selector = "button#mine"
+    assert unmask_observed_selectors(masked, observed) is masked
 
 
 def test_no_secret_means_nothing_is_masked() -> None:
@@ -194,6 +221,26 @@ def test_a_secret_the_page_put_in_a_select_s_options_is_masked() -> None:
         SelectOption(value="{{email}}", label="Send to {{email}}"),
         SelectOption(value="pw", label="{{password}}"),
     )
+
+
+def test_a_secret_spread_over_two_chosen_options_is_masked() -> None:
+    """A `<select multiple>` shows its chosen labels joined: a secret over two of them is masked as shown."""
+    secrets = {"Alice Smith": "John Doe"}
+    state = ElementState(
+        value="a",
+        multiple=True,
+        options=(
+            SelectOption(value="a", label="Alice", selected=True),
+            SelectOption(value="s", label="Smith", selected=True),
+        ),
+    )
+    select = _element("select", "/body/select[1]", [], highlight=0, name="who", multiple="")
+    select["state"] = state.model_dump(by_alias=True, exclude_defaults=True)
+    nodes: dict[str, RawNode] = {"0": select, "b": _element("body", "/body", ["0"])}
+    dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
+    assert dom is not None
+    description = build_action_space(dom, secrets=secrets).description
+    assert "Smith" not in description and 'value="John Doe"' in description, description
 
 
 def test_a_select_s_chosen_option_showing_a_secret_is_masked_once() -> None:

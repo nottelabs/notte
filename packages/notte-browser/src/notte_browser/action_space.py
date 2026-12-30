@@ -1,6 +1,7 @@
 import re
 from collections.abc import Mapping
 from functools import lru_cache
+from typing import TypeVar
 
 from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
 from notte_core.actions import (
@@ -206,10 +207,14 @@ def render_node(
         # a part of a secret spread over several fields, which `masked` does not match alone
         state = split_states.get(node.id, state)
     split = state is not None and state is not node.state
+    # a `<select>`'s value is its chosen option labels, joined as the page shows them: masked once, whole, from the
+    # labels as they are (`ElementState.masked` masks each label alone, which misses a secret spread over two)
+    select_value = state.rendered_value(tag, attrs.type) if state is not None and tag == "select" else None
     if state is not None and secrets:
         state = state.masked(secrets)
-    # (a `<select>`'s value is its selected option labels, which `ElementState.masked` masks)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
+    if select_value is not None and secrets:
+        live_value = _mask_secrets(select_value, secrets)
     if include_children:
         children_str = "\n".join(children_texts(node)).strip()
     else:
@@ -302,6 +307,11 @@ def _mask_tag_name(tag_name: str, secrets: Mapping[str, str] | None) -> str:
 # a masked copy of an action's selectors and the selectors it stands for, by action id (`mask_observed_selectors`)
 ObservedSelectors = dict[str, tuple[NodeSelectors, NodeSelectors]]
 
+# what locates an element: every selector field but its `notte_selector` (`_selector_identity`)
+SelectorIdentity = tuple[str | bool | list[str] | None, ...]
+
+_Action = TypeVar("_Action", bound=BaseAction)
+
 
 def mask_observed_selectors(
     space: ActionSpace, secrets: Mapping[str, str] | None
@@ -321,7 +331,8 @@ def mask_observed_selectors(
         masked = _masked_selectors(selector, secrets)
         if masked is selector:
             continue
-        observed[action.id] = (masked, selector)
+        # (a copy: a caller editing the returned selectors in place gives the action selectors of its own)
+        observed[action.id] = (masked.model_copy(deep=True), selector)
         # (`model_copy` keeps the action's private label identity)
         actions[index] = action.model_copy(update={"selector": masked})
     if not observed:
@@ -329,13 +340,13 @@ def mask_observed_selectors(
     return space.model_copy(update={"interaction_actions": actions}), observed
 
 
-def _selector_identity(selectors: NodeSelectors) -> tuple[object, ...]:
+def _selector_identity(selectors: NodeSelectors) -> SelectorIdentity:
     """What locates an element (its `notte_selector` only names its page, masked on its own when an observation
     leaves the browser)."""
     return tuple(value for name, value in selectors if name != "notte_selector")
 
 
-def unmask_observed_selectors(action: BaseAction, observed: ObservedSelectors) -> BaseAction:
+def unmask_observed_selectors(action: _Action, observed: ObservedSelectors) -> _Action:
     """`action` with the selectors its masked ones stand for, when it is an action of the observation
     `mask_observed_selectors` masked (the same id and masked selectors): it is executed as before masking, on the
     element it was observed on. Any other action is left as it is."""

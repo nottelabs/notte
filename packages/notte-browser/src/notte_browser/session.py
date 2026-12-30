@@ -223,6 +223,10 @@ class LocalActDriver:
             page = replace(page, contexts=element_contexts(snapshot.dom_node))
         else:
             page = ObservedPage.from_observation(observation)
+        # act() decides and checks on the selectors observed, not the masked ones the observation returns: its
+        # freshness check compares them with those of a new snapshot
+        observed = self.session._observed_selectors  # pyright: ignore[reportPrivateUsage]
+        page = replace(page, actions=[unmask_observed_selectors(action, observed) for action in page.actions])
         try:
             inner_scroll = await self._inner_scroll()
         except PlaywrightError:
