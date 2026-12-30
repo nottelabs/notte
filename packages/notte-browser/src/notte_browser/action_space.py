@@ -366,14 +366,24 @@ def _masked_selectors(selectors: NodeSelectors, secrets: Mapping[str, str]) -> N
     its XPath, masks that selector whole: it then leads nowhere, and executing the action falls back to its other
     selectors."""
 
+    def secret_spans(text: str) -> list[tuple[int, int]]:
+        # where `_mask_shown` masks `text`
+        if not text:
+            return []
+        found = [
+            *_shown_matcher(tuple(secrets)).shown_spans(text),
+            *_alias_spans(text, _encoded_aliases(tuple(secrets.items()))),
+        ]
+        return [(start, end) for start, end, _secret in found]
+
     def holds_secret(text: str) -> bool:
-        return _mask_shown(text, secrets) != text
+        return bool(secret_spans(text))
 
     def mask(text: str) -> str:
         return _mask_shown(text, secrets)
 
-    css = mask_css_path(selectors.css_selector, holds_secret, mask, is_tag_name)
-    parents = [mask_css_path(path, holds_secret, mask, is_tag_name) for path in selectors.iframe_parent_css_selectors]
+    css = mask_css_path(selectors.css_selector, secret_spans, mask, is_tag_name)
+    parents = [mask_css_path(path, secret_spans, mask, is_tag_name) for path in selectors.iframe_parent_css_selectors]
     xpath = mask_xpath(selectors.xpath_selector, holds_secret, mask, is_tag_name)
     others = {
         name: None if value is None else mask(value)

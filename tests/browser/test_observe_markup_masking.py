@@ -119,11 +119,17 @@ def test_a_secret_in_a_selector_s_attributes_and_classes_is_left_out_of_it() -> 
     assert first.observed_selectors is None
 
 
-def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out() -> None:
-    dom = _page(_button(1, placeholder="canary7", title="pass91", name="pay"))
-    space = _selectors_of(dom)
-    selector = space.interaction_actions[0].selector
-    assert selector is not None and selector.css_selector == "body > button:nth-of-type(1)"
+@pytest.mark.parametrize("shorter", [False, True])
+def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out(shorter: bool) -> None:
+    """A secret over two values is found in them side by side, also when a shorter secret is one of them (which
+    would otherwise be left out first, and the rest left in); the values it does not reach stay."""
+    secrets = SECRETS | ({"canary7": "{{username}}"} if shorter else {})
+    dom = _page(_button(1, placeholder="canary7", title="pass91", name="pay", **{"data-testid": "buy"}))
+    selector = (
+        mask_observed_selectors(build_action_space(dom, secrets=secrets), secrets).interaction_actions[0].selector
+    )
+    assert isinstance(selector, NodeSelectors)
+    assert selector.css_selector == 'body > button:nth-of-type(1)[name="pay"][data-testid="buy"]'
 
 
 @pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])

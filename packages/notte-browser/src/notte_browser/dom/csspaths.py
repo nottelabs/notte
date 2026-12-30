@@ -304,16 +304,21 @@ def _mask_css_tag_names(
 
 def mask_css_path(
     path: str,
-    holds_secret: Callable[[str], bool],
+    secret_spans: Callable[[str], list[tuple[int, int]]],
     mask: Callable[[str], str],
     is_tag_name: Callable[[str], bool],
 ) -> str:
     """`path`, a CSS selector `build_csspath` wrote, without the class names and attributes that show a secret
-    (`holds_secret`), one at a time, or all of them when a secret is spread over several (`[name="alice"]
-    [title="smith"]`). The path that remains still leads to the element (its steps are its XPath's). A tag name that
+    (`secret_spans`: where a text shows one), alone or spread over several (`[name="alice"][title="smith"]`): every
+    secret is found in their values as written, side by side, before any is left out, so a shorter secret inside a
+    longer one hides neither. The path that remains still leads to the element (its steps are its XPath's). A tag name that
     shows a secret (a custom element named after it) cannot be left out: it is `mask`ed, and the selector then leads
     nowhere. A selector of another form, which `build_csspath` did not write, is `mask`ed whole, unescaped, when it
     shows a secret."""
+
+    def holds_secret(text: str) -> bool:
+        return bool(secret_spans(text))
+
     start = _css_predicates_start(path)
     base, rest = path[:start], path[start:]
     predicates: list[tuple[str, str]] = []
@@ -327,10 +332,18 @@ def mask_css_path(
         predicates.append((found[0], value))
         position = found.end()
     base = _mask_css_tag_names(base, holds_secret, mask, is_tag_name)
-    kept = [(token, value) for token, value in predicates if not holds_secret(value)]
-    if holds_secret(" ".join(value for _token, value in kept)):
-        kept = []
-    return base + "".join(token for token, _value in kept)
+    # the values side by side, and where each one is in them
+    bounds: list[tuple[int, int]] = []
+    for _token, value in predicates:
+        offset = bounds[-1][1] + 1 if bounds else 0
+        bounds.append((offset, offset + len(value)))
+    spans = secret_spans(" ".join(value for _token, value in predicates))
+    kept = [
+        token
+        for (token, _value), (value_start, value_end) in zip(predicates, bounds)
+        if not any(span_start < value_end and span_end > value_start for span_start, span_end in spans)
+    ]
+    return base + "".join(kept)
 
 
 def mask_xpath(
