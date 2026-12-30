@@ -1,5 +1,6 @@
 # functions from: https://github.com/browser-use/browser-use/blob/main/browser_use/browser/context.py
 import re
+from collections.abc import Callable
 from functools import lru_cache
 
 from notte_core.logging import logger
@@ -241,3 +242,103 @@ def build_csspath(
     except Exception:
         logger.opt(exception=True).debug("Failed to build CSS path; using the fallback selector")
         return f"{css_ident(tag_name)}[highlight_index='{highlight_index}']"
+
+
+# A selector an observation returns is built from the page's markup: its tag names, and the values of the attributes
+# and the class names `build_csspath` adds to the element's CSS path. `mask_css_path` and `mask_xpath` keep a vault
+# secret the page echoed there out of it (`holds_secret` tells whether a text shows one, `mask` replaces it).
+
+# a CSS escape: a backslash and up to 6 hex digits (and one whitespace after them), or any other character
+_CSS_ESCAPE = re.compile(r"\\(?:([0-9A-Fa-f]{1,6})[ \t\n\r\f]?|(.))", re.DOTALL)
+# a class `build_csspath` adds (`_VALID_CLASS_NAME`), after its dot
+_CLASS_TOKEN = re.compile(r"\.([a-zA-Z_][a-zA-Z0-9_-]*)")
+# an attribute `build_csspath` adds: its name, then a quoted value (or none); the fallback selector quotes with `'`
+_ATTRIBUTE_TOKEN = re.compile(r"""\[([^\[\]="'\\]+)(?:=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))?\]""", re.DOTALL)
+
+
+def css_unescape(value: str) -> str:
+    """`value` (an identifier or the inside of a quoted string of a selector) with its CSS escapes read."""
+
+    def read(found: re.Match[str]) -> str:
+        if found[1] is None:
+            return found[2]
+        code = int(found[1], 16)
+        return "\ufffd" if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF else chr(code)
+
+    return _CSS_ESCAPE.sub(read, value)
+
+
+def _css_predicates_start(path: str) -> int:
+    """Where the class names and attributes `build_csspath` added to `path` start (`len(path)` when it has none): the
+    first `.` or `[` that no backslash escapes. A tag name holds neither unescaped (`css_ident`), and the path's other
+    characters (` > `, `:nth-of-type(2)`) neither."""
+    index = 0
+    while index < len(path):
+        char = path[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char in ".[":
+            return index
+        index += 1
+    return len(path)
+
+
+def _css_tag_names(path: str) -> list[str]:
+    """The tag names of a CSS path without predicates (`html > body > x-y:nth-of-type(2)`), unescaped."""
+    names: list[str] = []
+    for step in path.split(" > "):
+        end = 0
+        while end < len(step) and step[end] != ":":
+            end += 2 if step[end] == "\\" else 1
+        names.append(css_unescape(step[:end].strip()))
+    return names
+
+
+def mask_css_path(
+    path: str,
+    holds_secret: Callable[[str], bool],
+    mask: Callable[[str], str],
+    is_tag_name: Callable[[str], bool],
+) -> str:
+    """`path`, a CSS selector `build_csspath` wrote, without the class names and attributes that show a secret
+    (`holds_secret`), one at a time, or all of them when a secret is spread over several (`[name="alice"]
+    [title="smith"]`). The path that remains still leads to the element (its steps are its XPath's). A tag name that
+    shows a secret (a custom element named after it) cannot be left out: the whole selector is then `mask`ed, and
+    leads nowhere. So is a selector of another form, which `build_csspath` did not write."""
+    start = _css_predicates_start(path)
+    base, rest = path[:start], path[start:]
+    predicates: list[tuple[str, str]] = []
+    position = 0
+    while position < len(rest):
+        found = _CLASS_TOKEN.match(rest, position) or _ATTRIBUTE_TOKEN.match(rest, position)
+        if found is None:
+            return mask(path)
+        value = found[1] if found.re is _CLASS_TOKEN else css_unescape((found[2] or "  ")[1:-1])
+        predicates.append((found[0], value))
+        position = found.end()
+    if any(not is_tag_name(name) and holds_secret(name) for name in _css_tag_names(base)):
+        return mask(path)
+    kept = [(token, value) for token, value in predicates if not holds_secret(value)]
+    if holds_secret(" ".join(value for _token, value in kept)):
+        kept = []
+    return base + "".join(token for token, _value in kept)
+
+
+def mask_xpath(
+    xpath: str,
+    holds_secret: Callable[[str], bool],
+    mask: Callable[[str], str],
+    is_tag_name: Callable[[str], bool],
+) -> str:
+    """`xpath`, an element's XPath (`/html/body/x-y[2]`, `*[name()="x,y"]`), `mask`ed whole when one of its tag names
+    shows a secret (`holds_secret`); its steps hold nothing else of the page. A chain through shadow roots
+    (` >> `) is read step by step too."""
+    names: list[str] = []
+    for chain in xpath.split(" >> "):
+        for step in chain.removeprefix("xpath=").split("/"):
+            named = _NAMED_XPATH_STEP.match(step)
+            names.append(_xpath_literal_value(named.group("name")) if named is not None else step.split("[", 1)[0])
+    if any(name and not is_tag_name(name) and holds_secret(name) for name in names):
+        return mask(xpath)
+    return xpath

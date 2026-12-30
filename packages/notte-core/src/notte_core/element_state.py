@@ -113,8 +113,9 @@ class ElementState(BaseModel):
         reformatted (separators or invisible characters added or removed, full-width digits, see `SecretMatcher`)
         is replaced too.
 
-        Select options are left as they are: they are the page's own content (already in the rendered
-        description), and their values identify the option to select, so they must stay exact."""
+        So are the labels and values of a `<select>`'s options, which the page can copy a secret into (an option
+        holding the email that was typed), as its selected value is: an option that shows a secret cannot be selected
+        by the value the observation gives it (its placeholder), the other options keep their exact values."""
         literals = sorted((s for s in secrets if s), key=len, reverse=True)
         if not literals:
             return self
@@ -130,11 +131,22 @@ class ElementState(BaseModel):
         value = mask(self.value, self.value_truncated)
         # an error message can repeat what was typed ("'x@y' is not a valid email")
         error = mask(self.error, self.error_truncated)
+        options = self.options
+        if options is not None:
+            options = tuple(
+                option.model_copy(
+                    update={
+                        "value": matcher.replace(option.value, secrets),
+                        "label": matcher.replace(option.label, secrets),
+                    }
+                )
+                for option in options
+            )
         digest = self.value_digest
         if self.value_truncated or value != self.value:
             # the browser hashed the whole value: the digest could confirm a guess of a hidden or masked part
             digest = None
-        return self.model_copy(update={"value": value, "value_digest": digest, "error": error})
+        return self.model_copy(update={"value": value, "value_digest": digest, "error": error, "options": options})
 
     def digest(self) -> str:
         """A stable string of the state, for fingerprints."""

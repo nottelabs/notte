@@ -1,0 +1,210 @@
+"""What observe returns of the page's markup (attribute values, tag names, selectors, select options) shows no vault
+secret the page echoed there: each is masked like the rest of the page, and an action of the observation is still
+executed on the element it was observed on."""
+
+import pytest
+from notte_browser.action_space import (
+    ObservedSelectors,
+    build_action_space,
+    mask_observed_selectors,
+    unmask_observed_selectors,
+)
+from notte_browser.dom.builder import RawNode, build_dom_tree
+from notte_core.actions import ClickAction
+from notte_core.dom_tree import DomNode
+from notte_core.element_state import ElementState, SelectOption
+from notte_core.space import ActionSpace
+
+from .test_dom_builder import _element, _frame, _text
+
+PASSWORD = "canary7pass91"  # pragma: allowlist secret
+EMAIL = "real.user@example.com"
+CARD_NUMBER = "4111 1111 1111 1111"
+SECRETS = {PASSWORD: "{{password}}", EMAIL: "{{email}}", CARD_NUMBER: "{{card_number}}"}
+RAW = (PASSWORD, PASSWORD.upper(), EMAIL, "real.user%40example.com", "4111", "canary7")
+
+
+def _page(*elements: RawNode, root: str = "body") -> DomNode:
+    """A page whose body holds `elements` (each an interactive element, its xpath `/body/<tag>[i]`)."""
+    nodes: dict[str, RawNode] = {str(i): element for i, element in enumerate(elements)}
+    nodes["b"] = _element(root, f"/{root}", [str(i) for i in range(len(elements))])
+    dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
+    assert dom is not None
+    return dom
+
+
+def _button(index: int, tag: str = "button", **attributes: str) -> RawNode:
+    return _element(tag, f"/body/{tag}[{index}]", [], highlight=index, **attributes)
+
+
+def _shown(dom: DomNode) -> str:
+    """Every description observe returns for `dom`."""
+    space = build_action_space(dom, secrets=SECRETS)
+    return "\n".join([space.description, *(action.description for action in space.interaction_actions)])
+
+
+def _assert_masked(text: str, placeholder: str) -> None:
+    assert placeholder in text, text
+    for raw in RAW:
+        assert raw not in text, (raw, text)
+
+
+@pytest.mark.parametrize(
+    ("attribute", "value", "placeholder"),
+    [
+        ("type", PASSWORD, "{{password}}"),
+        ("type", PASSWORD.upper(), "{{password}}"),
+        ("tabindex", "4111111111111111", "{{card_number}}"),
+        ("tabindex", "４１１１１１１１１１１１１１１１", "{{card_number}}"),
+        ("aria-expanded", PASSWORD, "{{password}}"),
+        ("aria-expanded", "real.user%40example.com", "{{email}}"),
+    ],
+)
+def test_a_secret_in_an_attribute_saying_what_the_element_is_is_masked(
+    attribute: str, value: str, placeholder: str
+) -> None:
+    shown = _shown(_page(_button(1, **{attribute: value})))
+    _assert_masked(shown, placeholder)
+    assert "４" not in shown
+
+
+def test_the_words_of_those_attributes_are_left_as_they_are() -> None:
+    dom = _page(
+        _button(1, "input", type="password"),
+        _button(2, type="submit", role="switch", tabindex="0", **{"aria-expanded": "true"}),
+    )
+    secrets = SECRETS | {"switch": "{{username}}", "submit": "{{otp}}"}
+    space = build_action_space(dom, secrets=secrets)
+    assert [action.description for action in space.interaction_actions] == [
+        '<input type="password"></input>',
+        '<button type="submit" tabindex="0" role="switch" aria_expanded="true"></button>',
+    ]
+
+
+@pytest.mark.parametrize("tag", [f"x-{PASSWORD}", PASSWORD, f"{PASSWORD}-box"])
+def test_a_secret_in_a_tag_name_is_masked(tag: str) -> None:
+    shown = _shown(_page(_button(1, tag, role="button")))
+    # (as the description writes a tag name: `{` is escaped)
+    _assert_masked(shown, "&#123;&#123;password&#125;&#125;")
+
+
+def _selectors_of(dom: DomNode) -> tuple[ActionSpace, ObservedSelectors]:
+    return mask_observed_selectors(build_action_space(dom, secrets=SECRETS), SECRETS)
+
+
+def test_a_secret_in_a_selector_s_attributes_and_classes_is_left_out_of_it() -> None:
+    dom = _page(
+        _button(1),
+        _button(
+            2,
+            id=PASSWORD,
+            name=EMAIL,
+            title="real.user%40example.com",
+            placeholder="Card 4111111111111111",
+            **{"aria-label": PASSWORD.upper(), "data-testid": "pay", "class": f"btn {PASSWORD} primary"},
+        ),
+    )
+    space, observed = _selectors_of(dom)
+    action = space.interaction_actions[1]
+    assert action.selector is not None
+    assert action.selector.css_selector == 'body > button:nth-of-type(2).btn.primary[data-testid="pay"]'
+    assert action.selector.xpath_selector == "/body/button[2]"
+    # the element's node, which act() and execution read, keeps what was observed
+    raw = dom.interaction_nodes()[1].computed_attributes.selectors
+    assert raw is not None and PASSWORD in raw.css_selector
+    assert list(observed) == [action.id]
+    # an element showing nothing keeps its selectors, the same object
+    first = space.interaction_actions[0]
+    assert first.selector is dom.interaction_nodes()[0].computed_attributes.selectors
+
+
+def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out() -> None:
+    dom = _page(_button(1, placeholder="canary7", title="pass91", name="pay"))
+    space, _observed = _selectors_of(dom)
+    selector = space.interaction_actions[0].selector
+    assert selector is not None and selector.css_selector == "body > button:nth-of-type(1)"
+
+
+def test_a_secret_in_a_tag_name_masks_the_selectors_naming_it() -> None:
+    dom = _page(_button(1, f"x-{PASSWORD}", role="button"))
+    space, _observed = _selectors_of(dom)
+    selector = space.interaction_actions[0].selector
+    assert selector is not None
+    assert PASSWORD not in selector.css_selector + selector.xpath_selector
+    assert "{{password}}" in selector.css_selector and "{{password}}" in selector.xpath_selector
+
+
+def test_a_secret_in_an_iframe_s_selector_is_left_out_of_its_children_s() -> None:
+    nodes: dict[str, RawNode] = {
+        "button": _element("button", "/html/body/button", [], highlight=0, title="Pay"),
+        "frame_body": _element("body", "/html/body", ["button"]),
+        "frame": _element("html", "/html", ["frame_body"]),
+        "iframe": _element("iframe", "/body/iframe", ["frame"], title=EMAIL, name="checkout"),
+        "b": _element("body", "/body", ["iframe"]),
+    }
+    dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
+    assert dom is not None
+    space, _observed = _selectors_of(dom)
+    selector = space.interaction_actions[0].selector
+    assert selector is not None and selector.in_iframe
+    assert selector.iframe_parent_css_selectors == ['body > iframe[name="checkout"]']
+
+
+def test_an_action_of_the_observation_is_executed_with_the_selectors_it_was_observed_with() -> None:
+    dom = _page(_button(1, id=PASSWORD), _button(2, id="other"))
+    space, observed = _selectors_of(dom)
+    masked, plain = space.interaction_actions
+    raw = dom.interaction_nodes()[0].computed_attributes.selectors
+    assert raw is not None and masked.selector is not None
+    # (as the observation returns it: serialized, and its page URL masked on its own)
+    returned = ClickAction.model_validate_json(masked.model_dump_json())
+    assert returned.selector is not None
+    returned.selector = returned.selector.model_copy(update={"notte_selector": "https://{{email}}/"})
+    executed = unmask_observed_selectors(returned, observed)
+    assert isinstance(executed, ClickAction) and executed.selector is not None
+    assert executed.selector.css_selector == raw.css_selector
+    # an action the caller gave other selectors, or another id, is executed as given
+    other = returned.model_copy(update={"id": plain.id})
+    assert unmask_observed_selectors(other, observed) is other
+    given = returned.model_copy(
+        update={"selector": returned.selector.model_copy(update={"css_selector": "button#mine"})}
+    )
+    assert unmask_observed_selectors(given, observed) is given
+
+
+def test_no_secret_means_nothing_is_masked() -> None:
+    dom = _page(_button(1, id=PASSWORD, type=PASSWORD))
+    space = build_action_space(dom, secrets={})
+    assert mask_observed_selectors(space, {}) == (space, {})
+    assert PASSWORD in space.interaction_actions[0].description
+
+
+def test_a_secret_the_page_put_in_a_select_s_options_is_masked() -> None:
+    state = ElementState(
+        value="fr",
+        options=(
+            SelectOption(value="fr", label="France", selected=True),
+            SelectOption(value=EMAIL, label=f"Send to {EMAIL}"),
+            SelectOption(value="pw", label=PASSWORD.upper()),
+        ),
+    )
+    masked = state.masked(SECRETS)
+    assert masked.options == (
+        SelectOption(value="fr", label="France", selected=True),
+        SelectOption(value="{{email}}", label="Send to {{email}}"),
+        SelectOption(value="pw", label="{{password}}"),
+    )
+
+
+def test_a_select_s_chosen_option_showing_a_secret_is_masked_once() -> None:
+    """The description shows the labels of the chosen options, which the state masks: the placeholder written there
+    is not read again as another secret."""
+    secrets = {"Alice Smith": "John Doe", "JohnDoe": "cooljohnny1567"}
+    state = ElementState(value="a", options=(SelectOption(value="a", label="Alice Smith", selected=True),))
+    select = _element("select", "/body/select[1]", [_text_id := "t"], highlight=0, name="who")
+    select["state"] = state.model_dump(by_alias=True, exclude_defaults=True)
+    nodes: dict[str, RawNode] = {"0": select, _text_id: _text("Alice Smith"), "b": _element("body", "/body", ["0"])}
+    dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
+    assert dom is not None
+    description = build_action_space(dom, secrets=secrets).description
+    assert 'value="John Doe"' in description and "Alice" not in description, description
