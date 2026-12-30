@@ -71,6 +71,8 @@ export const DEFAULT_ALLOWED_PATTERNS: RegExp[] = [
   /^functions\/health$/, // /functions/health
 
   // Launch-presets endpoints
+  /^launch-presets\/discoveries$/, // /launch-presets/discoveries
+  /^launch-presets\/discoveries\/[^\/]+$/, // /launch-presets/discoveries/{discovery_id}
   /^launch-presets\/recommend$/, // /launch-presets/recommend
 
   // Mailboxes endpoints
