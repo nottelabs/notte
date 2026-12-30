@@ -1,5 +1,6 @@
 # functions from: https://github.com/browser-use/browser-use/blob/main/browser_use/browser/context.py
 import re
+from bisect import bisect_right
 from collections.abc import Callable
 from functools import lru_cache
 
@@ -359,11 +360,24 @@ def _joined_without_secrets(
     for _token, value in predicates:
         offset = bounds[-1][1] + 1 if bounds else 0
         bounds.append((offset, offset + len(value)))
-    spans = secret_spans(" ".join(value for _token, value in predicates))
+    # the matches merged into disjoint ranges in order, each value then looked up among them by bisection: a long
+    # list of values and matches costs no product of the two
+    merged: list[tuple[int, int]] = []
+    for span_start, span_end in sorted(secret_spans(" ".join(value for _token, value in predicates))):
+        if merged and span_start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], span_end))
+        else:
+            merged.append((span_start, span_end))
+    ends = [end for _start, end in merged]
+
+    def reached(value_start: int, value_end: int) -> bool:
+        index = bisect_right(ends, value_start)
+        return index < len(merged) and merged[index][0] < value_end
+
     return [
         predicate
         for predicate, shown, (value_start, value_end) in zip(predicates, alone, bounds)
-        if not shown and not any(span_start < value_end and span_end > value_start for span_start, span_end in spans)
+        if not shown and not reached(value_start, value_end)
     ]
 
 

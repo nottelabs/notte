@@ -173,6 +173,22 @@ def test_a_class_list_repeating_parts_of_a_secret_costs_a_bounded_number_of_pass
     assert len(calls) <= 401 + 1 + 4, len(calls)
 
 
+def test_values_alternating_with_secrets_are_kept_or_left_out_one_by_one() -> None:
+    """Matches over many values are told apart value by value: the values between them stay."""
+
+    def secret_spans(text: str) -> list[tuple[int, int]]:
+        spans: list[tuple[int, int]] = []
+        start = text.find("hunter2pw")
+        while start >= 0:
+            spans.append((start, start + len("hunter2pw")))
+            start = text.find("hunter2pw", start + 1)
+        return spans
+
+    path = "body > div:nth-of-type(1)" + "".join(f".hunter2pw.keep{i}" for i in range(300))
+    expected = "body > div:nth-of-type(1)" + "".join(f".keep{i}" for i in range(300))
+    assert mask_css_path(path, secret_spans, lambda text: text, lambda _name: True) == expected
+
+
 @pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])
 def test_a_secret_in_a_tag_name_is_masked_in_its_escaped_selectors(secret: str) -> None:
     """A tag name is written escaped in a CSS path (`\\$`) and quoted in an XPath (`concat(...)`): the secret is masked
