@@ -104,7 +104,7 @@ from notte_core.errors import (
 from notte_core.extraction import StructuredExtractor
 from notte_core.fetch import FetchCredentials, FetchData, build_fetch_script, response_from_evaluated
 from notte_core.logging import logger, timeit
-from notte_core.observation import ExecutionResult, Observation, Screenshot, TimedSpan
+from notte_core.observation import ExecutionResult, Observation, Screenshot, SerializedError, TimedSpan
 from notte_core.profiling import profiler
 from notte_core.resource import AsyncResource, SyncResource
 from notte_core.snapshot import BrowserSnapshot
@@ -905,7 +905,8 @@ class NotteSession(AsyncResource, SyncResource):
             else:
                 if span is not None and result.action is not None:
                     span.set_attribute("action_type", result.action.type)
-                return result
+                # here too, not only where `_aexecute_impl` builds it: a subclass can build results of its own
+                return self._masked_result(result)
             finally:
                 action_text_mask.reset(token)
             # (raised outside the `except`, which would chain it to the error it replaces)
@@ -1467,6 +1468,19 @@ class NotteSession(AsyncResource, SyncResource):
 
     def _mask_text(self, text: str) -> str:
         return self._text_mask()(text)
+
+    def _masked_result(self, result: ExecutionResult) -> ExecutionResult:
+        """`result` with the session's vault secrets masked in what it says (`_aexecute_impl`), in place: the
+        trajectory holds the same result."""
+        if not self._scrape_secrets():
+            return result
+        mask = self._text_mask()
+        result.message = mask(result.message)
+        result.action = _masked_selector(result.action, mask)
+        if result.exception is not None:
+            result.exception = cast(Exception, mask_error(result.exception, mask))
+            result.exception_detail = SerializedError.from_exception(result.exception)
+        return result
 
     def _raised(self, error: Exception) -> Exception:
         """`error`, about to leave the session, with its vault secrets masked (`mask_error`): the error itself, or the

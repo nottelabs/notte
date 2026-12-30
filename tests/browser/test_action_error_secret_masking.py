@@ -8,6 +8,7 @@ session builds what it returns (`NotteSession._aexecute_impl`), so an error buil
 
 from __future__ import annotations
 
+import datetime as dt
 import html
 import re
 from collections.abc import Awaitable, Callable, Iterator
@@ -22,13 +23,14 @@ from notte_browser import session as session_module
 from notte_browser.driver import Error as PlaywrightError
 from notte_browser.errors import EmptyPageContentError, capture_playwright_errors
 from notte_browser.session import NotteSession
-from notte_core.actions import FillAction, WaitAction
+from notte_core.actions import BaseAction, FillAction, WaitAction
 from notte_core.config import config
 from notte_core.credentials import PASSWORD
 from notte_core.errors import ActionExecutionError, NotteBaseError
 from notte_core.observation import ExecutionResult
 from patchright.async_api import Route
 from pydantic import TypeAdapter
+from typing_extensions import override
 
 from tests.mock.mock_vault import MockVault
 
@@ -298,3 +300,35 @@ async def test_the_secret_is_masked_in_each_spelling_a_page_writes_it(
     assert PLACEHOLDER in result.message
     for text in texts:
         assert written not in text and secret not in text, f"secret leaked: {text!r}"
+
+
+@pytest.mark.asyncio
+async def test_a_result_a_subclass_builds_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session subclass that builds some results itself (a download, a tool) returns them masked too."""
+    secret = SECRETS[1]
+    url = f"https://example.com/?leak={quote(secret, safe='')}"
+
+    class OwnResults(NotteSession):
+        @override
+        async def _aexecute_impl(
+            self, action: BaseAction | None = None, *, raise_on_failure: bool | None = None, **kwargs: object
+        ) -> ExecutionResult:
+            error = ActionExecutionError("download_file", url, reason="the server refused it")
+            result = ExecutionResult(
+                action=WaitAction(time_ms=1),
+                success=False,
+                message=error.dev_message,
+                exception=error,
+                started_at=dt.datetime.now(),
+                ended_at=dt.datetime.now(),
+            )
+            await self.trajectory.append(result)
+            return result
+
+    vault = MockVault()
+    monkeypatch.setattr(vault, "get_replacement_map", lambda: {secret: PLACEHOLDER})
+    async with OwnResults(headless=True, vault=vault) as session:
+        result = await session.aexecute(WaitAction(time_ms=1), raise_on_failure=False)
+        assert PLACEHOLDER in result.message
+        assert_masked(result_texts(result), secret)
+        assert_masked([step.model_dump_json() for step in session.trajectory.execution_results()], secret)
