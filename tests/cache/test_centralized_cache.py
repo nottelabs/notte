@@ -260,3 +260,119 @@ class TestPermissions:
             assert os.access(cache_dir, os.R_OK)
             assert os.access(cache_dir, os.W_OK)
             assert os.access(cache_dir, os.X_OK)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows gives each user their own temp directory")
+class TestTempCachePrivacy:
+    """The temp fallback is shared with other local users, who can create its path first."""
+
+    @pytest.fixture
+    def temp(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        shared = tmp_path / "shared-tmp"
+        shared.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(shared))
+        # The home directory is not writable, so the cache falls back to the temp directory.
+        monkeypatch.setattr(cache_module, "_is_writable", lambda path: False)
+        return shared
+
+    @staticmethod
+    def planned(temp: Path) -> Path:
+        return temp / f".notte-{os.geteuid()}" / ".cache"
+
+    @staticmethod
+    def assert_private_fresh_directory(root: Path, temp: Path) -> None:
+        assert root.parent == temp
+        assert root.name.startswith(".notte-cache-")
+        info = os.lstat(root)
+        assert not root.is_symlink()
+        assert info.st_uid == os.geteuid()
+        assert info.st_mode & 0o777 == 0o700
+
+    def test_fresh_path_is_private(self, temp: Path) -> None:
+        root = get_cache_root(force_recheck=True)
+        assert root == self.planned(temp)
+        for directory in (root.parent, root):
+            assert not directory.is_symlink()
+            assert os.lstat(directory).st_mode & 0o777 == 0o700
+        assert get_cache_root(force_recheck=True) == root
+
+    def test_owner_access_restored_under_strict_umask(self, temp: Path) -> None:
+        previous = os.umask(0o777)
+        try:
+            root = get_cache_root(force_recheck=True)
+        finally:
+            _ = os.umask(previous)
+        assert root == self.planned(temp)
+        assert os.lstat(root.parent).st_mode & 0o777 == 0o700
+        assert os.lstat(root).st_mode & 0o777 == 0o700
+
+    @pytest.mark.parametrize("component", ["top", "leaf"])
+    def test_planted_symlink_is_not_followed(self, temp: Path, tmp_path: Path, component: str) -> None:
+        target = tmp_path / "victim-folder"
+        target.mkdir(mode=0o700)
+        _ = (target / "report.txt").write_text("keep")
+        planned = self.planned(temp)
+        if component == "top":
+            planned.parent.symlink_to(target)
+        else:
+            planned.parent.mkdir(mode=0o700)
+            planned.symlink_to(target)
+
+        root = get_cache_root(force_recheck=True)
+        files = ensure_cache_directory(CacheDirectory.FILES)
+
+        self.assert_private_fresh_directory(root, temp)
+        assert files.parent == root
+        assert sorted(p.name for p in target.iterdir()) == ["report.txt"]
+        assert (target / "report.txt").read_text() == "keep"
+
+    @pytest.mark.parametrize("planted", [".notte", ".notte/.cache/{user}", ".notte-cache-fallback"])
+    def test_earlier_predictable_paths_are_not_followed(self, temp: Path, tmp_path: Path, planted: str) -> None:
+        target = tmp_path / "victim-folder"
+        target.mkdir(mode=0o700)
+        link = temp / planted.format(user=cache_module._get_username())  # pyright: ignore[reportPrivateUsage]
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+
+        root = get_cache_root(force_recheck=True)
+        _ = (ensure_cache_directory(CacheDirectory.FILES) / "report.txt").write_text("cached")
+
+        assert not str(root.resolve()).startswith(str(target.resolve()))
+        assert list(target.iterdir()) == []
+
+    @pytest.mark.parametrize("mode", [0o777, 0o1777, 0o755, 0o750])
+    @pytest.mark.parametrize("component", ["top", "leaf"])
+    def test_directory_open_to_others_is_refused(self, temp: Path, mode: int, component: str) -> None:
+        planned = self.planned(temp)
+        planted = planned.parent if component == "top" else planned
+        planned.parent.mkdir(mode=0o700)
+        if component == "leaf":
+            planned.mkdir()
+        planted.chmod(mode)
+
+        root = get_cache_root(force_recheck=True)
+
+        self.assert_private_fresh_directory(root, temp)
+        assert os.lstat(planted).st_mode & 0o7777 == mode
+
+    def test_directory_of_another_user_is_refused(self, temp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Act as another user id: the folder made here then belongs to someone else.
+        other = os.geteuid() + 1
+        planned = temp / f".notte-{other}" / ".cache"
+        planned.mkdir(parents=True, mode=0o700)
+        planned.parent.chmod(0o700)
+        monkeypatch.setattr(os, "geteuid", lambda: other)
+
+        root = get_cache_root(force_recheck=True)
+
+        assert root.parent == temp
+        assert root.name.startswith(".notte-cache-")
+        assert root != planned
+
+    def test_planted_file_is_refused(self, temp: Path) -> None:
+        planned = self.planned(temp)
+        _ = planned.parent.write_text("not a folder")
+
+        root = get_cache_root(force_recheck=True)
+
+        self.assert_private_fresh_directory(root, temp)

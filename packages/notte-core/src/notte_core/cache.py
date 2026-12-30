@@ -7,6 +7,7 @@ when home directory is not writable.
 
 import getpass
 import os
+import stat
 import tempfile
 import threading
 from enum import Enum
@@ -66,7 +67,8 @@ def get_cache_root(force_recheck: bool = False) -> Path:
     """
     Get the root cache directory for Notte.
 
-    Tries to create ~/.notte/.cache/ first, falls back to temp directory if not writable.
+    Tries to create ~/.notte/.cache/ first, falls back to a private directory in the temp
+    directory if not writable.
     The result is cached to avoid repeated filesystem checks.
 
     This function is thread-safe and can be called concurrently from multiple threads.
@@ -94,27 +96,66 @@ def get_cache_root(force_recheck: bool = False) -> Path:
             return _cache_root
 
         # Fallback to temp directory with user isolation
-        username = _get_username()
-        temp_cache = Path(tempfile.gettempdir()) / ".notte" / ".cache" / f"{username}"
-
-        try:
-            # Create with restricted permissions (owner only)
-            temp_cache.mkdir(parents=True, exist_ok=True, mode=0o700)
-            _cache_root = temp_cache
-            logger.warning(
-                (
-                    f"Home directory not writable, using temp cache: {_cache_root}. "
-                    "Note: This cache may be cleared by the system."
-                )
+        _cache_root = _temp_cache_root()
+        logger.warning(
+            (
+                f"Home directory not writable, using temp cache: {_cache_root}. "
+                "Note: This cache may be cleared by the system."
             )
-            return _cache_root
-        except (OSError, PermissionError) as e:
-            # Last resort - use temp directory without creating subdirectory
-            fallback = Path(tempfile.gettempdir()) / ".notte-cache-fallback"
-            fallback.mkdir(parents=True, exist_ok=True, mode=0o700)
-            _cache_root = fallback
-            logger.error(f"Could not create user-isolated cache directory: {e}. Using fallback: {_cache_root}")
-            return _cache_root
+        )
+        return _cache_root
+
+
+def _temp_cache_root() -> Path:
+    """A cache directory in the temp directory that no other local user can control.
+
+    The temp directory is shared on Linux and macOS, so another user can create the cache's
+    predictable path first: as a symlink to another of the victim's folders, as a folder they own,
+    or as one anyone can write to. The path is used only when every folder of it below the temp
+    directory is a real folder of the current user that nobody else can write to or list;
+    otherwise the cache goes to a new folder with a random name instead. Windows gives each user
+    their own temp directory and has no owner ids to check.
+    """
+    temp = Path(tempfile.gettempdir())
+    if os.name != "posix":
+        temp_cache = temp / ".notte" / ".cache" / _get_username()
+        temp_cache.mkdir(parents=True, exist_ok=True)
+        return temp_cache
+
+    # One top folder per user id: a shared `.notte` folder would belong to whoever made it first.
+    top = temp / f".notte-{os.geteuid()}"
+    temp_cache = top / ".cache"
+    try:
+        _ensure_private_directory(top)
+        _ensure_private_directory(temp_cache)
+        return temp_cache
+    except OSError as e:
+        fallback = Path(tempfile.mkdtemp(prefix=".notte-cache-"))
+        logger.error(f"Could not use the temp cache directory {temp_cache}: {e}. Using new directory: {fallback}")
+        return fallback
+
+
+def _ensure_private_directory(path: Path) -> None:
+    """Create `path` with mode 0700, or accept it only if it is already the current user's private folder.
+
+    The check runs after the mkdir, on the path itself (lstat, no symlink followed), so it sees
+    whatever is there, even one planted between a check and the mkdir. Once it passes, nobody
+    else can remove or replace the folder: the sticky temp directory and the folder's own mode
+    keep them out.
+    """
+    try:
+        path.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode):
+        raise OSError(f"{path} is not a directory")
+    if info.st_uid != os.geteuid():
+        raise OSError(f"{path} belongs to another user")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        raise OSError(f"{path} is open to other users (mode {stat.S_IMODE(info.st_mode):o})")
+    # The 0700 above went through the umask, which may have dropped the owner's own access.
+    path.chmod(0o700)
 
 
 def ensure_cache_directory(subdir: CacheDirectory | str | None = None) -> Path:
