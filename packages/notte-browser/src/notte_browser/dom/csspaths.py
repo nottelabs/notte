@@ -310,8 +310,8 @@ def mask_css_path(
 ) -> str:
     """`path`, a CSS selector `build_csspath` wrote, without the class names and attributes that show a secret
     (`secret_spans`: where a text shows one), alone or spread over several (`[name="alice"][title="smith"]`): every
-    secret is found in their values as written, side by side, before any is left out, so a shorter secret inside a
-    longer one hides neither. The path that remains still leads to the element (its steps are its XPath's). A tag name that
+    secret is found in each value and in their values as written, side by side, before any is left out, so a shorter
+    secret inside a longer one hides neither, and again in those left once some are left out. The path that remains still leads to the element (its steps are its XPath's). A tag name that
     shows a secret (a custom element named after it) cannot be left out: it is `mask`ed, and the selector then leads
     nowhere. A selector of another form, which `build_csspath` did not write, is `mask`ed whole, unescaped, when it
     shows a secret."""
@@ -332,18 +332,32 @@ def mask_css_path(
         predicates.append((found[0], value))
         position = found.end()
     base = _mask_css_tag_names(base, holds_secret, mask, is_tag_name)
-    # the values side by side, and where each one is in them
+    # until a pass leaves nothing more out: the values left side by side can show another secret
+    while True:
+        kept = _without_secrets(predicates, secret_spans)
+        if len(kept) == len(predicates):
+            return base + "".join(token for token, _value in kept)
+        predicates = kept
+
+
+def _without_secrets(
+    predicates: list[tuple[str, str]], secret_spans: Callable[[str], list[tuple[int, int]]]
+) -> list[tuple[str, str]]:
+    """The `(token, value)` predicates no secret reaches, found in each value alone (a secret starting with a symbol,
+    `+1415...`, is not matched after a word ending with it) and in the values side by side (a secret spread over
+    several, or a longer one around a shorter one)."""
     bounds: list[tuple[int, int]] = []
     for _token, value in predicates:
         offset = bounds[-1][1] + 1 if bounds else 0
         bounds.append((offset, offset + len(value)))
     spans = secret_spans(" ".join(value for _token, value in predicates))
-    kept = [
-        token
-        for (token, _value), (value_start, value_end) in zip(predicates, bounds)
+    for (_token, value), (value_start, _value_end) in zip(predicates, bounds):
+        spans += [(value_start + start, value_start + end) for start, end in secret_spans(value)]
+    return [
+        predicate
+        for predicate, (value_start, value_end) in zip(predicates, bounds)
         if not any(span_start < value_end and span_end > value_start for span_start, span_end in spans)
     ]
-    return base + "".join(kept)
 
 
 def mask_xpath(

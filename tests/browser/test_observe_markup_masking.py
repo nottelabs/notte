@@ -132,6 +132,30 @@ def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out(shorte
     assert selector.css_selector == 'body > button:nth-of-type(1)[name="pay"][data-testid="buy"]'
 
 
+@pytest.mark.parametrize(
+    ("secret", "attributes", "kept"),
+    [
+        # a secret starting with a symbol after a value ending with it, and one ending with a symbol before a value
+        # starting with it: each value is matched on its own too
+        ("+14155550123", {"name": "Google+", "title": "14155550123"}, '[name="Google+"]'),
+        ("+14155550123", {"name": "Google+", "title": "+14155550123"}, '[name="Google+"]'),
+        ("hunter2024!", {"name": "hunter2024!", "title": "!important"}, '[title="!important"]'),
+        # the values left side by side once one is left out show another secret
+        ("bridge99", {"placeholder": "canary7", "title": "bridge99", "name": "pass91"}, ""),
+        # nothing shown: every value stays
+        ("hunter2024!", {"name": "Google+", "title": "!important"}, '[name="Google+"][title="!important"]'),
+    ],
+)
+def test_every_value_a_secret_reaches_is_left_out(secret: str, attributes: dict[str, str], kept: str) -> None:
+    secrets = SECRETS | {secret: "{{phone}}"}
+    dom = _page(_button(1, "input", **attributes))
+    selector = (
+        mask_observed_selectors(build_action_space(dom, secrets=secrets), secrets).interaction_actions[0].selector
+    )
+    assert isinstance(selector, NodeSelectors)
+    assert selector.css_selector == "body > input:nth-of-type(1)" + kept
+
+
 @pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])
 def test_a_secret_in_a_tag_name_is_masked_in_its_escaped_selectors(secret: str) -> None:
     """A tag name is written escaped in a CSS path (`\\$`) and quoted in an XPath (`concat(...)`): the secret is masked
