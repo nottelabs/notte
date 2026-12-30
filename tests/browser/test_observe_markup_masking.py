@@ -2,6 +2,8 @@
 secret the page echoed there: each is masked like the rest of the page, and an action of the observation is still
 executed on the element it was observed on."""
 
+from collections.abc import Iterator
+
 import pytest
 from notte_browser.action_space import (
     build_action_space,
@@ -173,20 +175,35 @@ def test_a_class_list_repeating_parts_of_a_secret_costs_a_bounded_number_of_pass
     assert len(calls) <= 401 + 1 + 4, len(calls)
 
 
+class _CountedSpans(list[tuple[int, int]]):
+    """Matches that count how many times they are walked."""
+
+    walks: int = 0
+
+    def __iter__(self) -> Iterator[tuple[int, int]]:
+        type(self).walks += 1
+        return super().__iter__()
+
+
 def test_values_alternating_with_secrets_are_kept_or_left_out_one_by_one() -> None:
-    """Matches over many values are told apart value by value: the values between them stay."""
+    """Matches over many values are told apart value by value, the values between them kept, and each pass walks
+    its matches a bounded number of times, not once per value: a long class list costs no product of the two."""
 
     def secret_spans(text: str) -> list[tuple[int, int]]:
-        spans: list[tuple[int, int]] = []
+        spans = _CountedSpans()
         start = text.find("hunter2pw")
         while start >= 0:
             spans.append((start, start + len("hunter2pw")))
             start = text.find("hunter2pw", start + 1)
         return spans
 
+    _CountedSpans.walks = 0
     path = "body > div:nth-of-type(1)" + "".join(f".hunter2pw.keep{i}" for i in range(300))
     expected = "body > div:nth-of-type(1)" + "".join(f".keep{i}" for i in range(300))
     assert mask_css_path(path, secret_spans, lambda text: text, lambda _name: True) == expected
+    # the matches of each pass over the values side by side are walked once (at most 5 passes), not once per value
+    # (600 walks before)
+    assert _CountedSpans.walks <= 5, _CountedSpans.walks
 
 
 @pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])
