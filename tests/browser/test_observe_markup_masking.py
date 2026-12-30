@@ -140,6 +140,7 @@ def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out(shorte
         ("+14155550123", {"name": "Google+", "title": "14155550123"}, '[name="Google+"]'),
         ("+14155550123", {"name": "Google+", "title": "+14155550123"}, '[name="Google+"]'),
         ("hunter2024!", {"name": "hunter2024!", "title": "!important"}, '[title="!important"]'),
+        ("hunter2024!", {"name": "hunter2024", "title": "!important"}, '[title="!important"]'),
         # the values left side by side once one is left out show another secret
         ("bridge99", {"placeholder": "canary7", "title": "bridge99", "name": "pass91"}, ""),
         # nothing shown: every value stays
