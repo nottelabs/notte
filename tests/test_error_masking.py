@@ -1,5 +1,6 @@
 """`mask_error` masks every text an error carries, down its chain, and replaces what it cannot mask."""
 
+import time
 from urllib.parse import quote
 
 import pytest
@@ -73,3 +74,14 @@ def test_a_secret_holding_its_placeholder_is_masked_whole(secret: str, placehold
     error = ActionExecutionError("fill", f"https://x.org/?p={secret}", reason="kept nothing")
     assert mask_error(error, mask) is error
     assert secret not in error.dev_message
+
+
+@pytest.mark.timing
+def test_a_text_repeating_a_placeholder_is_masked_in_linear_time() -> None:
+    """A page can repeat a placeholder many times: each occurrence reads only the text around it."""
+    mask = document_mask({"mycoolpassword-2026!": PASSWORD, "testuser@example.org": EMAIL})
+    text = f"{PASSWORD} " * 20_000 + "mycoolpassword-2026!"
+    started = time.perf_counter()
+    masked = mask(text)
+    assert time.perf_counter() - started < 5
+    assert masked == f"{PASSWORD} " * 20_000 + PASSWORD

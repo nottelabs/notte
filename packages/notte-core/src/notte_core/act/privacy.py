@@ -546,11 +546,14 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     def runs_past(text: str, start: int, end: int) -> bool:
         """Whether a secret's spelling in `text` overlaps `[start, end)` and does not lie inside it."""
         for literal in literals:
-            found = text.find(literal, max(0, start - len(literal) + 1))
-            while 0 <= found < end:
+            # only the window a spelling overlapping `[start, end)` can lie in is read: a text that repeats a
+            # placeholder costs each occurrence that window, never the rest of the text
+            window = (max(0, start - len(literal) + 1), end + len(literal) - 1)
+            found = text.find(literal, *window)
+            while found >= 0:
                 if found < start or found + len(literal) > end:
                     return True
-                found = text.find(literal, found + 1)
+                found = text.find(literal, found + 1, window[1])
         return False
 
     def mask(text: str) -> str:
