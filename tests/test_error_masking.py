@@ -158,3 +158,12 @@ def test_a_secret_inside_its_quoted_placeholder_is_no_leftover() -> None:
 def test_a_secret_running_past_a_kept_placeholder_is_masked() -> None:
     mask = document_mask({"password": PASSWORD, "mycoolpassword/": PASSWORD})
     assert mask("https://x.org/?p=mycoolpassword%2f") == f"https://x.org/?p={PASSWORD}"
+
+
+def test_a_link_around_a_kept_placeholder_stays_one() -> None:
+    """A secret masked beside a kept placeholder in a link's destination is URL-quoted like the rest of the link."""
+    mask = document_mask({"password": PASSWORD, "Jane Roe": "John Doe"})
+    assert mask(f"[pay](/?p={PASSWORD}&name=Jane%20Roe)") == f"[pay](/?p={PASSWORD}&name=John%20Doe)"
+    assert mask(f"[pay](/?p={PASSWORD}&name=Jane%20Roe) and password") == (
+        f"[pay](/?p={PASSWORD}&name=John%20Doe) and {PASSWORD}"
+    )

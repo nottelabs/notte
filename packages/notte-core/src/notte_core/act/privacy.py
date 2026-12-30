@@ -530,6 +530,8 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
 # still holds one then
 _MASK_PASSES = 8
 MASKED_TEXT = "[text hidden: it repeats a vault secret]"
+# the characters a kept placeholder stands as while a text is masked (`document_mask`): Unicode's private use area
+_STAND_INS = range(0xE000, 0xF900)
 
 
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
@@ -584,14 +586,25 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         if kept is None:
             return privacy.document(text)
         texts = views(text)
+        # each kept placeholder stands as a character the text does not hold while the whole text is masked, so the
+        # masking reads it as written (a link around it stays one), then is written back
+        free = (chr(code) for code in range(_STAND_INS.start, _STAND_INS.stop) if chr(code) not in text)
+        stand_ins: dict[str, str] = {}
         parts: list[str] = []
         written = 0
         for found in kept.finditer(text):
             if runs_past(texts, found.start(), found.end()):
                 continue
-            parts += [privacy.document(text[written : found.start()]), found[0]]
+            stand_in = stand_ins.get(found[0]) or stand_ins.setdefault(found[0], next(free, ""))
+            if not stand_in:
+                # (no character left: a text holding the whole private use area is masked as it is)
+                return privacy.document(text)
+            parts += [text[written : found.start()], stand_in]
             written = found.end()
-        return "".join([*parts, privacy.document(text[written:])])
+        masked = privacy.document("".join([*parts, text[written:]]))
+        for placeholder, stand_in in stand_ins.items():
+            masked = masked.replace(stand_in, placeholder)
+        return masked
 
     def leftover(text: str) -> bool:
         """Whether a spelling of a secret is in `text` outside the placeholders in it."""
