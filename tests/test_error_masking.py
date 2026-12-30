@@ -131,3 +131,30 @@ def test_the_notice_that_replaces_a_text_is_stable_whatever_the_secrets() -> Non
     masked = mask("https://x.org/?p=mycoolpassword" + "1" * 40)
     assert masked == ""
     assert mask(masked) == masked
+
+
+def test_a_placeholder_already_in_a_text_is_kept() -> None:
+    """A message written with a placeholder (`Filled ... with mycoolpassword`) is not wrapped by the mask of a secret
+    the placeholder holds, while the secret itself is masked."""
+    mask = document_mask({"password": PASSWORD})
+    assert mask(f"Filled the field with {PASSWORD}") == f"Filled the field with {PASSWORD}"
+    assert mask(f"{PASSWORD} then password") == f"{PASSWORD} then {PASSWORD}"
+    assert mask(mask("?p=password")) == f"?p={PASSWORD}"
+
+
+def test_a_secret_equal_to_its_placeholder_changes_nothing() -> None:
+    """A holder named as its placeholder: a text with it, also URL-quoted in a link, keeps its diagnostic."""
+    mask = document_mask({"John Doe": "John Doe"})
+    assert mask("[pay](/?name=John%20Doe) failed") == "[pay](/?name=John%20Doe) failed"
+
+
+def test_a_secret_inside_its_quoted_placeholder_is_no_leftover() -> None:
+    """`Doe` is in its placeholder `John Doe`, which a link holds URL-quoted: masked once, not replaced whole."""
+    mask = document_mask({"Doe": "John Doe"})
+    masked = mask("[pay](/?name=Doe) failed")
+    assert masked == "[pay](/?name=John%20Doe) failed"
+
+
+def test_a_secret_running_past_a_kept_placeholder_is_masked() -> None:
+    mask = document_mask({"password": PASSWORD, "mycoolpassword/": PASSWORD})
+    assert mask("https://x.org/?p=mycoolpassword%2f") == f"https://x.org/?p={PASSWORD}"

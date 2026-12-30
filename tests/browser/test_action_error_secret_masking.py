@@ -454,3 +454,26 @@ async def test_a_secret_its_placeholder_holds_is_masked_once(monkeypatch: pytest
     for text in [result.message, *error_texts(result.exception), *error_texts(raised.value), *recorded]:
         assert "mycoolmycool" not in text, text
     assert expected in result.message and expected in raised.value.dev_message
+
+
+@pytest.mark.asyncio
+async def test_a_fill_with_a_secret_its_placeholder_holds_says_the_placeholder_once() -> None:
+    """The vault password `password` is inside its placeholder: a fill's message, written with the placeholder, keeps
+    it as it is, and a failing fill names the page URL with it once."""
+    vault = MockVault({ORIGIN: {"username": "cooljohnny1567", "password": "password"}})
+    async with NotteSession(headless=True, vault=vault) as session:
+        await session.window.page.route("**/*", _serve)
+        _ = await session.window.page.goto(ORIGIN, wait_until="load")
+        _ = await session.aobserve()
+        filled = await session.aexecute(FillAction(id=_node_id(session, "pw"), value=PASSWORD), raise_on_failure=False)
+        assert filled.success, filled.message
+        _ = await session.aobserve()
+        failed = await session.aexecute(
+            FillAction(id=_node_id(session, "stubborn"), value="123456"), raise_on_failure=False
+        )
+        recorded = [step.model_dump_json() for step in session.trajectory.execution_results()]
+    assert not failed.success and isinstance(failed.exception, ActionExecutionError)
+    assert f"?leak={PASSWORD}" in failed.message
+    for text in [filled.message, failed.message, *error_texts(failed.exception), *recorded]:
+        assert "mycoolmycool" not in text, text
+        assert "?leak=password" not in text, text
