@@ -326,6 +326,16 @@ class TestTempCachePrivacy:
         assert sorted(p.name for p in target.iterdir()) == ["report.txt"]
         assert (target / "report.txt").read_text() == "keep"
 
+    def test_new_directory_keeps_owner_access_under_strict_umask(self, temp: Path) -> None:
+        _ = self.planned(temp).parent.write_text("not a folder")
+        previous = os.umask(0o777)
+        try:
+            root = get_cache_root(force_recheck=True)
+        finally:
+            _ = os.umask(previous)
+
+        self.assert_private_fresh_directory(root, temp)
+
     @pytest.mark.parametrize("planted", [".notte", ".notte/.cache/{user}", ".notte-cache-fallback"])
     def test_earlier_predictable_paths_are_not_followed(self, temp: Path, tmp_path: Path, planted: str) -> None:
         target = tmp_path / "victim-folder"

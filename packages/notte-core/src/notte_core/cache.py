@@ -140,7 +140,7 @@ def _temp_cache_root() -> Path:
             temp_cache.mkdir(parents=True, exist_ok=True)
             return temp_cache
         except OSError as e:
-            fallback = Path(tempfile.mkdtemp(prefix=".notte-cache-"))
+            fallback = _new_private_directory()
             logger.error(
                 f"Could not create the temp cache directory {temp_cache}: {e}. Using new directory: {fallback}"
             )
@@ -154,9 +154,17 @@ def _temp_cache_root() -> Path:
         _ensure_private_directory(temp_cache)
         return temp_cache
     except OSError as e:
-        fallback = Path(tempfile.mkdtemp(prefix=".notte-cache-"))
+        fallback = _new_private_directory()
         logger.error(f"Could not use the temp cache directory {temp_cache}: {e}. Using new directory: {fallback}")
         return fallback
+
+
+def _new_private_directory() -> Path:
+    """A new folder with a random name in the temp directory, only the current user can use."""
+    path = Path(tempfile.mkdtemp(prefix=".notte-cache-"))
+    # mkdtemp's 0700 went through the umask, which may have dropped the owner's own access.
+    path.chmod(0o700)
+    return path
 
 
 def _ensure_private_directory(path: Path) -> None:
