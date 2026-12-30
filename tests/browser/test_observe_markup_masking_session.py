@@ -14,7 +14,7 @@ from tests.mock.mock_vault import MockVault
 
 URL = "https://private.test/"
 SECRET_PASSWORD = "canary7pass91"  # pragma: allowlist secret
-SECRET_EMAIL = "real.user@example.com"
+SECRET_EMAIL = "real.user@example.com"  # pragma: allowlist secret
 LEAKS = (SECRET_PASSWORD, SECRET_PASSWORD.upper(), SECRET_EMAIL, quote(SECRET_EMAIL), "canary7")
 
 PAGE = """
