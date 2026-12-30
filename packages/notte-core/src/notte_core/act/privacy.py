@@ -521,16 +521,34 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
     page reformatted it (a card number in groups, full-width digits) as a whole word (`ActPrivacy.document`)."""
     if not secrets or not document:
         return document
-    return document_mask(secrets)(document)
+    privacy = ActPrivacy()
+    privacy.remember_secrets(secrets)
+    return privacy.document(document)
 
 
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
-    """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain)."""
+    """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain), that
+    keeps the placeholders already in a text as they are: a text masked once is not changed by masking it again, even
+    for a secret its own placeholder holds (`password` in `mycoolpassword`). Each part of the text between them is
+    masked on its own."""
     if not secrets:
         return _unchanged
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
-    return privacy.document
+    placeholders = sorted({placeholder for placeholder in secrets.values() if placeholder}, key=len, reverse=True)
+    if not placeholders:
+        return privacy.document
+    shown = re.compile("|".join(re.escape(placeholder) for placeholder in placeholders))
+
+    def mask(text: str) -> str:
+        parts: list[str] = []
+        written = 0
+        for found in shown.finditer(text):
+            parts += [privacy.document(text[written : found.start()]), found[0]]
+            written = found.end()
+        return "".join([*parts, privacy.document(text[written:])])
+
+    return mask
 
 
 def _unchanged(text: str) -> str:

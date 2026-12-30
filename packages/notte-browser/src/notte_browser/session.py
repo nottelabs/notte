@@ -1490,6 +1490,10 @@ class NotteSession(AsyncResource, SyncResource):
         mask = self._text_mask()
         result.message = mask(result.message)
         result.action = _masked_selector(result.action, mask)
+        structured = result.data.structured if result.data is not None else None
+        if structured is not None and structured.error:
+            # an extraction's error, which `StructuredData.get` raises (`ascrape`): the same object is returned
+            structured.error = mask(structured.error)
         if result.exception is not None:
             result.exception = cast(Exception, mask_error(result.exception, mask))
             result.exception_detail = SerializedError.from_exception(result.exception)

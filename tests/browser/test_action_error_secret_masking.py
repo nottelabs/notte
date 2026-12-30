@@ -27,7 +27,8 @@ from notte_core.actions import BaseAction, FillAction, WaitAction
 from notte_core.actions.typedicts import WaitActionDict
 from notte_core.config import config
 from notte_core.credentials import PASSWORD
-from notte_core.errors import ActionExecutionError, NotteBaseError
+from notte_core.data import DataSpace, StructuredData
+from notte_core.errors import ActionExecutionError, NotteBaseError, ScrapeFailedError
 from notte_core.observation import ExecutionResult
 from notte_core.trajectory import Trajectory, TrajectoryHoldee
 from patchright.async_api import Route
@@ -408,3 +409,27 @@ async def test_a_failed_act_wait_is_masked(monkeypatch: pytest.MonkeyPatch) -> N
         with pytest.raises(ActionExecutionError) as raised:
             _ = await driver.wait_for_change(100, raise_on_failure=True)
         assert_masked(error_texts(raised.value), secret)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_extraction_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A structured scrape whose extraction failed returns, records and raises its error masked."""
+    secret = SECRETS[1]
+
+    async def failed_extraction(*args, **kwargs) -> DataSpace:
+        return DataSpace(
+            markdown="page", structured=StructuredData(success=False, error=f"no field matched {secret}", data=None)
+        )
+
+    async with _session_with_secret(monkeypatch, secret) as session:
+        await session.window.page.route("**/*", _serve)
+        _ = await session.window.page.goto(ORIGIN, wait_until="load")
+        monkeypatch.setattr("notte_browser.session.scrape_page", failed_extraction)
+        returned = await session.ascrape(instructions="the price", raise_on_failure=False)
+        assert isinstance(returned, StructuredData)
+        assert returned.error is not None and PLACEHOLDER in returned.error
+        assert_masked([returned.model_dump_json()], secret)
+        with pytest.raises(ScrapeFailedError) as raised:
+            _ = await session.ascrape(instructions="the price", raise_on_failure=True)
+        assert_masked(error_texts(raised.value), secret)
+        assert_masked([step.model_dump_json() for step in session.trajectory.execution_results()], secret)
