@@ -376,3 +376,36 @@ class TestTempCachePrivacy:
         root = get_cache_root(force_recheck=True)
 
         self.assert_private_fresh_directory(root, temp)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no world-writable home folders to check")
+def test_world_writable_home_uses_private_temp_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shared_home = tmp_path / "shared-home"
+    shared_home.mkdir()
+    shared_home.chmod(0o1777)
+    target = tmp_path / "victim-folder"
+    target.mkdir(mode=0o700)
+    (shared_home / ".notte").symlink_to(target)
+    temp = tmp_path / "shared-tmp"
+    temp.mkdir()
+    monkeypatch.setenv("HOME", str(shared_home))
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+
+    root = get_cache_root(force_recheck=True)
+
+    assert root == temp / f".notte-{os.geteuid()}" / ".cache"
+    assert list(target.iterdir()) == []
+
+
+def test_temp_cache_failure_uses_new_directory_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    _ = (temp / ".notte").write_text("not a folder")
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    monkeypatch.setattr(cache_module, "_get_username", lambda: "someone")
+    monkeypatch.setattr(cache_module, "_POSIX", False)
+
+    root = cache_module._temp_cache_root()  # pyright: ignore[reportPrivateUsage]
+
+    assert root.parent == temp
+    assert root.name.startswith(".notte-cache-")

@@ -29,6 +29,9 @@ class CacheDirectory(str, Enum):
 _cache_root: Path | None = None
 _cache_lock = threading.Lock()  # Thread-safe access to global state
 
+# Linux and macOS share the temp directory between users and have owner ids to check.
+_POSIX = os.name == "posix"
+
 
 def _get_username() -> str:
     """Get the current username for temp directory isolation.
@@ -63,6 +66,20 @@ def _is_writable(path: Path) -> bool:
         return False
 
 
+def _is_shared_home(home: Path) -> bool:
+    """Whether the home directory is a folder anyone can write to, such as `HOME=/tmp`.
+
+    Another user could then create `.notte` there first, so the cache uses the private temp
+    fallback instead.
+    """
+    if not _POSIX:
+        return False
+    try:
+        return bool(home.stat().st_mode & stat.S_IWOTH)
+    except OSError:
+        return False
+
+
 def get_cache_root(force_recheck: bool = False) -> Path:
     """
     Get the root cache directory for Notte.
@@ -90,7 +107,7 @@ def get_cache_root(force_recheck: bool = False) -> Path:
         # Try home directory first
         home_cache = Path.home() / ".notte" / ".cache"
 
-        if _is_writable(home_cache):
+        if not _is_shared_home(home_cache.parent.parent) and _is_writable(home_cache):
             _cache_root = home_cache
             logger.debug(f"Using cache directory: {_cache_root}")
             return _cache_root
@@ -117,10 +134,17 @@ def _temp_cache_root() -> Path:
     their own temp directory and has no owner ids to check.
     """
     temp = Path(tempfile.gettempdir())
-    if os.name != "posix":
+    if not _POSIX:
         temp_cache = temp / ".notte" / ".cache" / _get_username()
-        temp_cache.mkdir(parents=True, exist_ok=True)
-        return temp_cache
+        try:
+            temp_cache.mkdir(parents=True, exist_ok=True)
+            return temp_cache
+        except OSError as e:
+            fallback = Path(tempfile.mkdtemp(prefix=".notte-cache-"))
+            logger.error(
+                f"Could not create the temp cache directory {temp_cache}: {e}. Using new directory: {fallback}"
+            )
+            return fallback
 
     # One top folder per user id: a shared `.notte` folder would belong to whoever made it first.
     top = temp / f".notte-{os.geteuid()}"
