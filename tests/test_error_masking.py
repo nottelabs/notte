@@ -102,7 +102,7 @@ def test_masking_never_writes_a_secret_that_extends_its_placeholder(text: str, e
     assert mask(once) == once
     error = ActionExecutionError("fill", f"https://x.org/?p={text}", reason="kept nothing")
     assert mask_error(error, mask) is error
-    assert "mycoolpassword1" not in error.dev_message
+    assert error.dev_message == f"Failed to execute action: fill on https://x.org/?p={expected}. Reason: kept nothing"
 
 
 def test_a_text_that_keeps_rewriting_a_secret_is_hidden_whole() -> None:
