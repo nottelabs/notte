@@ -4,7 +4,6 @@ executed on the element it was observed on."""
 
 import pytest
 from notte_browser.action_space import (
-    ObservedSelectors,
     build_action_space,
     mask_observed_selectors,
     unmask_observed_selectors,
@@ -89,7 +88,7 @@ def test_a_secret_in_a_tag_name_is_masked(tag: str) -> None:
     _assert_masked(shown, "&#123;&#123;password&#125;&#125;")
 
 
-def _selectors_of(dom: DomNode) -> tuple[ActionSpace, ObservedSelectors]:
+def _selectors_of(dom: DomNode) -> ActionSpace:
     return mask_observed_selectors(build_action_space(dom, secrets=SECRETS), SECRETS)
 
 
@@ -105,7 +104,7 @@ def test_a_secret_in_a_selector_s_attributes_and_classes_is_left_out_of_it() -> 
             **{"aria-label": PASSWORD.upper(), "data-testid": "pay", "class": f"btn {PASSWORD} primary"},
         ),
     )
-    space, observed = _selectors_of(dom)
+    space = _selectors_of(dom)
     action = space.interaction_actions[1]
     assert action.selector is not None
     assert action.selector.css_selector == 'body > button:nth-of-type(2).btn.primary[data-testid="pay"]'
@@ -113,15 +112,16 @@ def test_a_secret_in_a_selector_s_attributes_and_classes_is_left_out_of_it() -> 
     # the element's node, which act() and execution read, keeps what was observed
     raw = dom.interaction_nodes()[1].computed_attributes.selectors
     assert raw is not None and PASSWORD in raw.css_selector
-    assert list(observed) == [action.id]
+    assert action.observed_selectors is not None and action.observed_selectors[1] is raw
     # an element showing nothing keeps its selectors, the same object
     first = space.interaction_actions[0]
     assert first.selector is dom.interaction_nodes()[0].computed_attributes.selectors
+    assert first.observed_selectors is None
 
 
 def test_a_secret_spread_over_a_selector_s_attributes_leaves_them_all_out() -> None:
     dom = _page(_button(1, placeholder="canary7", title="pass91", name="pay"))
-    space, _observed = _selectors_of(dom)
+    space = _selectors_of(dom)
     selector = space.interaction_actions[0].selector
     assert selector is not None and selector.css_selector == "body > button:nth-of-type(1)"
 
@@ -139,7 +139,7 @@ def test_a_secret_in_a_tag_name_is_masked_in_its_escaped_selectors(secret: str) 
     assert dom is not None
     raw = dom.interaction_nodes()[0].computed_attributes.selectors
     assert raw is not None and raw.css_selector != f'body > x-{secret}[role="button"]'
-    space, _observed = mask_observed_selectors(build_action_space(dom, secrets=secrets), secrets)
+    space = mask_observed_selectors(build_action_space(dom, secrets=secrets), secrets)
     selector = space.interaction_actions[0].selector
     assert isinstance(selector, NodeSelectors)
     for text in (selector.css_selector, selector.xpath_selector):
@@ -150,7 +150,7 @@ def test_a_secret_in_a_tag_name_is_masked_in_its_escaped_selectors(secret: str) 
 
 def test_a_secret_in_a_tag_name_masks_the_selectors_naming_it() -> None:
     dom = _page(_button(1, f"x-{PASSWORD}", role="button"))
-    space, _observed = _selectors_of(dom)
+    space = _selectors_of(dom)
     selector = space.interaction_actions[0].selector
     assert selector is not None
     assert PASSWORD not in selector.css_selector + selector.xpath_selector
@@ -167,7 +167,7 @@ def test_a_secret_in_an_iframe_s_selector_is_left_out_of_its_children_s() -> Non
     }
     dom = build_dom_tree(_frame(nodes, "b"), url="https://example.com")
     assert dom is not None
-    space, _observed = _selectors_of(dom)
+    space = _selectors_of(dom)
     selector = space.interaction_actions[0].selector
     assert selector is not None and selector.in_iframe
     assert selector.iframe_parent_css_selectors == ['body > iframe[name="checkout"]']
@@ -175,34 +175,46 @@ def test_a_secret_in_an_iframe_s_selector_is_left_out_of_its_children_s() -> Non
 
 def test_an_action_of_the_observation_is_executed_with_the_selectors_it_was_observed_with() -> None:
     dom = _page(_button(1, id=PASSWORD), _button(2, id="other"))
-    space, observed = _selectors_of(dom)
-    masked, plain = space.interaction_actions
+    masked, plain = _selectors_of(dom).interaction_actions
     raw = dom.interaction_nodes()[0].computed_attributes.selectors
-    assert raw is not None and masked.selector is not None
-    # (as the observation returns it: serialized, and its page URL masked on its own)
-    returned = ClickAction.model_validate_json(masked.model_dump_json())
-    assert returned.selector is not None
-    returned.selector = returned.selector.model_copy(update={"notte_selector": "https://{{email}}/"})
-    executed = unmask_observed_selectors(returned, observed)
-    assert isinstance(executed, ClickAction) and executed.selector is not None
-    assert executed.selector.css_selector == raw.css_selector
-    # an action the caller gave other selectors, or another id, is executed as given
-    other = returned.model_copy(update={"id": plain.id})
-    assert unmask_observed_selectors(other, observed) is other
-    given = returned.model_copy(
-        update={"selector": returned.selector.model_copy(update={"css_selector": "button#mine"})}
+    assert raw is not None and isinstance(masked.selector, NodeSelectors)
+    assert plain.observed_selectors is None
+    # (its page URL masked on its own, as `Observation.from_snapshot` copies the action to mask it)
+    returned = masked.model_copy(
+        update={"selector": masked.selector.model_copy(update={"notte_selector": "https://{{email}}/"})}
     )
-    assert unmask_observed_selectors(given, observed) is given
+    executed = unmask_observed_selectors(returned)
+    assert isinstance(executed, ClickAction) and executed.selector == raw
+    assert executed.observed_selectors is None and "observed_selectors" not in masked.model_dump_json()
+    # an action given selectors of its own is executed as given, and so is one read back from its serialized form,
+    # which carries only the masked selectors
+    given = masked.model_copy(update={"selector": masked.selector.model_copy(update={"css_selector": "button#mine"})})
+    assert unmask_observed_selectors(given) is given
+    serialized = ClickAction.model_validate_json(masked.model_dump_json())
+    assert unmask_observed_selectors(serialized) is serialized
     # so is the returned action itself once the caller edits its selectors in place
-    assert isinstance(masked.selector, NodeSelectors)
     masked.selector.css_selector = "button#mine"
-    assert unmask_observed_selectors(masked, observed) is masked
+    assert unmask_observed_selectors(masked) is masked
+
+
+def test_each_observation_s_actions_keep_their_own_selectors() -> None:
+    """Two observations of the session give the same id to elements of two pages: each action is executed on the
+    element of the observation it came from, whatever the session observed since."""
+    first_page = _page(_button(1, id=PASSWORD))
+    second_page = _page(_button(1, id=EMAIL))
+    first, second = (_selectors_of(dom).interaction_actions[0] for dom in (first_page, second_page))
+    assert isinstance(first.selector, NodeSelectors) and isinstance(second.selector, NodeSelectors)
+    # (the same masked path: only `notte_selector`, a digest of the path observed, tells them apart)
+    assert first.id == second.id and first.selector.css_selector == second.selector.css_selector
+    for action, dom in ((first, first_page), (second, second_page)):
+        executed = unmask_observed_selectors(action)
+        assert executed.selector == dom.interaction_nodes()[0].computed_attributes.selectors
 
 
 def test_no_secret_means_nothing_is_masked() -> None:
     dom = _page(_button(1, id=PASSWORD, type=PASSWORD))
     space = build_action_space(dom, secrets={})
-    assert mask_observed_selectors(space, {}) == (space, {})
+    assert mask_observed_selectors(space, {}) is space
     assert PASSWORD in space.interaction_actions[0].description
 
 

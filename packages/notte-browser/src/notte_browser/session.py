@@ -122,7 +122,6 @@ from typing_extensions import override
 
 from notte_browser import execution
 from notte_browser.action_space import (
-    ObservedSelectors,
     build_action_space,
     mask_observed_selectors,
     unmask_observed_selectors,
@@ -225,8 +224,7 @@ class LocalActDriver:
             page = ObservedPage.from_observation(observation)
         # act() decides and checks on the selectors observed, not the masked ones the observation returns: its
         # freshness check compares them with those of a new snapshot
-        observed = self.session._observed_selectors  # pyright: ignore[reportPrivateUsage]
-        page = replace(page, actions=[unmask_observed_selectors(action, observed) for action in page.actions])
+        page = replace(page, actions=[unmask_observed_selectors(action) for action in page.actions])
         try:
             inner_scroll = await self._inner_scroll()
         except PlaywrightError:
@@ -512,8 +510,6 @@ class NotteSession(AsyncResource, SyncResource):
         # `act()`: decider resolved on first use (never loads an LLM before), last actions sent as history
         self._decider: Decider | None = None
         self._act_history: ActHistory = ActHistory()
-        # the selectors the last observation returned masked, by action id, with the ones they stand for
-        self._observed_selectors: ObservedSelectors = {}
         self._keep_alive_msg: str = "🌌 Keep alive mode enabled, skipping session stop... Use `session.close()` to manually stop the session. Never `keep_alive=True` is production."
 
     def _check_event_loop(self) -> None:
@@ -723,7 +719,7 @@ class NotteSession(AsyncResource, SyncResource):
             secrets = {} if self.vault is None else self.vault.get_replacement_map()
             space = build_action_space(self.snapshot.dom_node, secrets=secrets)
             # what the page echoed of a secret in a selector (an element's id, a class) leaves the browser masked
-            space, self._observed_selectors = mask_observed_selectors(space, secrets)
+            space = mask_observed_selectors(space, secrets)
 
         # --------------------------------
         # ------- Step 3: tracing --------
@@ -738,9 +734,7 @@ class NotteSession(AsyncResource, SyncResource):
         return run_sync(self.aobserve(**pagination))
 
     async def locate(self, action: BaseAction) -> Locator | None:
-        action_with_selector = await resolve(
-            unmask_observed_selectors(action, self._observed_selectors), self._snapshot
-        )
+        action_with_selector = await resolve(unmask_observed_selectors(action), self._snapshot)
         if isinstance(action_with_selector, InteractionAction) and action_with_selector.selectors is not None:
             locator: Locator = await locate_element(self.window.page, action_with_selector.selectors)
             assert isinstance(action_with_selector, InteractionAction) and action_with_selector.selector is not None
@@ -899,7 +893,7 @@ class NotteSession(AsyncResource, SyncResource):
         Execute an action, either by passing a BaseAction as the first argument, or by passing action fields as kwargs.
         """
         # an action of the last observation is executed with the selectors it was observed with
-        step_action = unmask_observed_selectors(parse_action(action, **kwargs), self._observed_selectors)
+        step_action = unmask_observed_selectors(parse_action(action, **kwargs))
 
         message = None
         exception = None

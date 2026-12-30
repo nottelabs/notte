@@ -304,26 +304,22 @@ def _mask_tag_name(tag_name: str, secrets: Mapping[str, str] | None) -> str:
     return tag_name if is_tag_name(tag_name) else _mask_shown(tag_name, secrets)
 
 
-# a masked copy of an action's selectors and the selectors it stands for, by action id (`mask_observed_selectors`)
-ObservedSelectors = dict[str, tuple[NodeSelectors, NodeSelectors]]
-
 # what locates an element: every selector field but its `notte_selector` (`_selector_identity`)
 SelectorIdentity = tuple[str | bool | list[str] | None, ...]
 
 _Action = TypeVar("_Action", bound=BaseAction)
 
 
-def mask_observed_selectors(
-    space: ActionSpace, secrets: Mapping[str, str] | None
-) -> tuple[ActionSpace, ObservedSelectors]:
+def mask_observed_selectors(space: ActionSpace, secrets: Mapping[str, str] | None) -> ActionSpace:
     """`space` as an observation returns it: its actions' selectors without the secrets the page shows in them
-    (`_masked_selectors`), and those selectors by action id with the ones they stand for, which the session executes
-    an action of the observation with (`unmask_observed_selectors`). The actions are copied: their selectors are
-    shared with the snapshot's DOM nodes, and act() executes them as they are."""
+    (`_masked_selectors`). Each masked action keeps the selectors it stands for (`observed_selectors`, never
+    serialized), which it is executed with (`unmask_observed_selectors`): bound to the action, not the session, so
+    another observation of the session cannot give it another element's. The actions are copied: their selectors are
+    shared with the snapshot's DOM nodes."""
     if not secrets:
-        return space, {}
+        return space
     actions = list(space.interaction_actions)
-    observed: ObservedSelectors = {}
+    changed = False
     for index, action in enumerate(actions):
         selector = action.selector
         if not isinstance(selector, NodeSelectors):
@@ -331,13 +327,15 @@ def mask_observed_selectors(
         masked = _masked_selectors(selector, secrets)
         if masked is selector:
             continue
-        # (a copy: a caller editing the returned selectors in place gives the action selectors of its own)
-        observed[action.id] = (masked.model_copy(deep=True), selector)
         # (`model_copy` keeps the action's private label identity)
-        actions[index] = action.model_copy(update={"selector": masked})
-    if not observed:
-        return space, {}
-    return space.model_copy(update={"interaction_actions": actions}), observed
+        copy = action.model_copy(update={"selector": masked})
+        # (a copy of what was returned: a caller editing the returned selectors in place gives the action its own)
+        copy.set_observed_selectors((masked.model_copy(deep=True), selector))
+        actions[index] = copy
+        changed = True
+    if not changed:
+        return space
+    return space.model_copy(update={"interaction_actions": actions})
 
 
 def _selector_identity(selectors: NodeSelectors) -> SelectorIdentity:
@@ -346,16 +344,19 @@ def _selector_identity(selectors: NodeSelectors) -> SelectorIdentity:
     return tuple(value for name, value in selectors if name != "notte_selector")
 
 
-def unmask_observed_selectors(action: _Action, observed: ObservedSelectors) -> _Action:
-    """`action` with the selectors its masked ones stand for, when it is an action of the observation
-    `mask_observed_selectors` masked (the same id and masked selectors): it is executed as before masking, on the
-    element it was observed on. Any other action is left as it is."""
-    if not observed or not isinstance(action, InteractionAction) or not isinstance(action.selector, NodeSelectors):
+def unmask_observed_selectors(action: _Action) -> _Action:
+    """`action` with the selectors its masked ones stand for, when it is an action `mask_observed_selectors` masked
+    and its selectors are still the ones returned: it is executed as before masking, on the element it was observed
+    on. Any other action (one given selectors of its own, or read back from a serialized observation, which carries
+    only the masked ones) is left as it is."""
+    if not isinstance(action, InteractionAction) or not isinstance(action.selector, NodeSelectors):
         return action
-    found = observed.get(action.id)
+    found = action.observed_selectors
     if found is None or _selector_identity(found[0]) != _selector_identity(action.selector):
         return action
-    return action.model_copy(update={"selector": found[1]})
+    unmasked = action.model_copy(update={"selector": found[1]})
+    unmasked.set_observed_selectors(None)
+    return unmasked
 
 
 def _masked_selectors(selectors: NodeSelectors, secrets: Mapping[str, str]) -> NodeSelectors:
