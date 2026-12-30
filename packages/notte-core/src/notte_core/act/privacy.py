@@ -526,6 +526,11 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
     return privacy.document(document)
 
 
+# how many times `document_mask` masks a text at most before it stops changing, and what replaces a text that does not
+_MASK_PASSES = 8
+MASKED_TEXT = "[text hidden: it repeats a vault secret]"
+
+
 def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain), that
     keeps the placeholders already in a text as they are: a text masked once is not changed by masking it again, even
@@ -556,7 +561,7 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
                 found = text.find(literal, found + 1, window[1])
         return False
 
-    def mask(text: str) -> str:
+    def once(text: str) -> str:
         parts: list[str] = []
         written = 0
         for found in shown.finditer(text):
@@ -565,6 +570,18 @@ def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             parts += [privacy.document(text[written : found.start()]), found[0]]
             written = found.end()
         return "".join([*parts, privacy.document(text[written:])])
+
+    def mask(text: str) -> str:
+        # a placeholder can start a secret (`mycoolpassword` of `mycoolpassword1`): masking that secret in
+        # `mycoolpassword11` writes it again. Masked again until nothing changes, so that no secret is left and the
+        # result is the same however often it is masked. A text still changing after `_MASK_PASSES` passes (a page
+        # repeating the secret's end many times) is replaced whole: what it says is never worth the secret.
+        for _ in range(_MASK_PASSES):
+            masked = once(text)
+            if masked == text:
+                return text
+            text = masked
+        return text if once(text) == text else MASKED_TEXT
 
     return mask
 

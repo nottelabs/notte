@@ -4,7 +4,7 @@ import time
 from urllib.parse import quote
 
 import pytest
-from notte_core.act.privacy import document_mask
+from notte_core.act.privacy import MASKED_TEXT, document_mask
 from notte_core.credentials import EMAIL, PASSWORD
 from notte_core.errors import ActionExecutionError, NotteBaseError, mask_error
 from pydantic import TypeAdapter
@@ -85,3 +85,22 @@ def test_a_text_repeating_a_placeholder_is_masked_in_linear_time() -> None:
     masked = mask(text)
     assert time.perf_counter() - started < 5
     assert masked == f"{PASSWORD} " * 20_000 + PASSWORD
+
+
+@pytest.mark.parametrize("text", ["mycoolpassword11", "https://x.org/?p=mycoolpassword111&q=mycoolpassword1"])
+def test_masking_never_writes_a_secret_that_extends_its_placeholder(text: str) -> None:
+    """Masking `mycoolpassword1` in `mycoolpassword11` writes `mycoolpassword` followed by `1`: masked again, once."""
+    mask = document_mask({"mycoolpassword1": PASSWORD})
+    once = mask(text)
+    assert "mycoolpassword1" not in once, once
+    assert mask(once) == once
+    error = ActionExecutionError("fill", f"https://x.org/?p={text}", reason="kept nothing")
+    assert mask_error(error, mask) is error
+    assert "mycoolpassword1" not in error.dev_message
+
+
+def test_a_text_that_keeps_rewriting_a_secret_is_hidden_whole() -> None:
+    mask = document_mask({"mycoolpassword1": PASSWORD})
+    masked = mask("https://x.org/?p=mycoolpassword" + "1" * 40)
+    assert masked == MASKED_TEXT
+    assert mask(masked) == masked
