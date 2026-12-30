@@ -332,31 +332,38 @@ def mask_css_path(
         predicates.append((found[0], value))
         position = found.end()
     base = _mask_css_tag_names(base, holds_secret, mask, is_tag_name)
-    # until a pass leaves nothing more out: the values left side by side can show another secret
-    while True:
-        kept = _without_secrets(predicates, secret_spans)
+    # each value on its own once (a secret starting with a symbol, `+1415...`, is not matched after a word ending
+    # with it), then the values side by side (a secret spread over several, or a longer one around a shorter one),
+    # again on those left until a pass leaves nothing more out: they can show another secret side by side. A page
+    # that keeps that going (a class list repeating parts of a secret) gets no predicate kept once the passes run out
+    alone = [bool(secret_spans(value)) for _token, value in predicates]
+    kept = _joined_without_secrets(predicates, secret_spans, alone)
+    for _ in range(_MAX_JOINED_PASSES):
         if len(kept) == len(predicates):
             return base + "".join(token for token, _value in kept)
         predicates = kept
+        kept = _joined_without_secrets(predicates, secret_spans, [False] * len(predicates))
+    return base
 
 
-def _without_secrets(
-    predicates: list[tuple[str, str]], secret_spans: Callable[[str], list[tuple[int, int]]]
+# how many times the values left side by side are matched again once one is left out
+_MAX_JOINED_PASSES = 4
+
+
+def _joined_without_secrets(
+    predicates: list[tuple[str, str]], secret_spans: Callable[[str], list[tuple[int, int]]], alone: list[bool]
 ) -> list[tuple[str, str]]:
-    """The `(token, value)` predicates no secret reaches, found in each value alone (a secret starting with a symbol,
-    `+1415...`, is not matched after a word ending with it) and in the values side by side (a secret spread over
-    several, or a longer one around a shorter one)."""
+    """The `(token, value)` predicates that show no secret on their own (`alone`) and that no secret found in their
+    values side by side reaches: one matcher pass over them all."""
     bounds: list[tuple[int, int]] = []
     for _token, value in predicates:
         offset = bounds[-1][1] + 1 if bounds else 0
         bounds.append((offset, offset + len(value)))
     spans = secret_spans(" ".join(value for _token, value in predicates))
-    for (_token, value), (value_start, _value_end) in zip(predicates, bounds):
-        spans += [(value_start + start, value_start + end) for start, end in secret_spans(value)]
     return [
         predicate
-        for predicate, (value_start, value_end) in zip(predicates, bounds)
-        if not any(span_start < value_end and span_end > value_start for span_start, span_end in spans)
+        for predicate, shown, (value_start, value_end) in zip(predicates, alone, bounds)
+        if not shown and not any(span_start < value_end and span_end > value_start for span_start, span_end in spans)
     ]
 
 

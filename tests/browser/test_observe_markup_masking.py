@@ -9,7 +9,7 @@ from notte_browser.action_space import (
     unmask_observed_selectors,
 )
 from notte_browser.dom.builder import RawNode, build_dom_tree
-from notte_browser.dom.csspaths import css_ident, css_unescape, xpath_literal
+from notte_browser.dom.csspaths import css_ident, css_unescape, mask_css_path, xpath_literal
 from notte_core.actions import ClickAction
 from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.element_state import ElementState, SelectOption
@@ -155,6 +155,22 @@ def test_every_value_a_secret_reaches_is_left_out(secret: str, attributes: dict[
     )
     assert isinstance(selector, NodeSelectors)
     assert selector.css_selector == "body > input:nth-of-type(1)" + kept
+
+
+def test_a_class_list_repeating_parts_of_a_secret_costs_a_bounded_number_of_passes() -> None:
+    """Each pass over the values side by side leaves out only the pair in the middle of `P P ... P Q Q ... Q`: the
+    passes are bounded, and the selector keeps no predicate once they run out."""
+    calls: list[str] = []
+
+    def secret_spans(text: str) -> list[tuple[int, int]]:
+        calls.append(text)
+        found = text.find("canary7 pass91")
+        return [] if found < 0 else [(found, found + len("canary7 pass91"))]
+
+    path = "body > div:nth-of-type(1)" + ".canary7" * 200 + ".pass91" * 200 + '[name="pay"]'
+    assert mask_css_path(path, secret_spans, lambda text: text, lambda _name: True) == "body > div:nth-of-type(1)"
+    # each value once, then a bounded number of passes over them all
+    assert len(calls) <= 401 + 1 + 4, len(calls)
 
 
 @pytest.mark.parametrize("secret", ["ab$$cd!!9z", "a\"b'c$9xyz", "ab.cd[1]9z"])
