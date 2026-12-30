@@ -33,6 +33,7 @@ from notte_core.act import (
 )
 from notte_core.act.context import element_contexts
 from notte_core.act.freshness import ELEMENT_SIGNATURES_JS, Signatures, signature_xpaths
+from notte_core.act.privacy import document_mask
 from notte_core.act.runner import DialogAnswer, JsDialog
 from notte_core.act.settle import SUGGESTIONS_JS
 from notte_core.act.space import covered_by_dialog, shown_contexts
@@ -90,6 +91,7 @@ from notte_core.config import CookieDict, RaiseCondition, config, create_or_appe
 from notte_core.credentials.base import BaseVault, fill_values
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.data import DataSpace, StructuredData, TBaseModel
+from notte_core.dom_tree import NodeSelectors
 from notte_core.errors import (
     ActionExecutionError,
     EvaluateJsNoDataError,
@@ -97,6 +99,7 @@ from notte_core.errors import (
     InvalidActionError,
     NotteBaseError,
     RateLimitError,
+    mask_error,
 )
 from notte_core.extraction import StructuredExtractor
 from notte_core.fetch import FetchCredentials, FetchData, build_fetch_script, response_from_evaluated
@@ -134,6 +137,7 @@ from notte_browser.errors import (
     PlaywrightError,
     ScrapeFailedError,
     ScrapeIsNotAnActionError,
+    action_text_mask,
 )
 from notte_browser.evaluation_result import evaluate_page
 from notte_browser.js import script
@@ -451,6 +455,18 @@ class LocalActDriver:
         return result
 
 
+def _masked_selector(action: BaseAction, mask: Callable[[str], str]) -> BaseAction:
+    """`action` with `mask` applied to its selector's `notte_selector` (the page URL followed by element hashes), as a
+    result records it; a copy, the action itself unchanged (its selector is shared with the snapshot's DOM node)."""
+    selector = getattr(action, "selector", None)
+    if not isinstance(selector, NodeSelectors) or not selector.notte_selector:
+        return action
+    notte_selector = mask(selector.notte_selector)
+    if notte_selector == selector.notte_selector:
+        return action
+    return action.model_copy(update={"selector": selector.model_copy(update={"notte_selector": notte_selector})})
+
+
 # TODO: ACT callback
 class NotteSession(AsyncResource, SyncResource):
     @track_usage("local.session.create")
@@ -674,7 +690,15 @@ class NotteSession(AsyncResource, SyncResource):
             if span is not None:
                 span.set_attribute("url", self.window.page.url)
 
-            return await self._aobserve_impl(**pagination)
+            try:
+                return await self._aobserve_impl(**pagination)
+            except Exception as e:
+                # an error naming the page (its URL) is raised with the session's vault secrets masked
+                replacement = self._raised(e)
+                if replacement is e:
+                    raise
+            # (raised outside the `except`, which would chain it to the error it replaces)
+            raise replacement
 
     async def _aobserve_impl(self, **pagination: Unpack[PaginationParamsDict]) -> Observation:
         # --------------------------------
@@ -868,10 +892,24 @@ class NotteSession(AsyncResource, SyncResource):
         self._check_event_loop()
         # Profile with action type attribute
         async with profiler.profile("aexecute", service_name="execution") as span:
-            result = await self._aexecute_impl(action, raise_on_failure=raise_on_failure, **kwargs)
-            if span is not None and result.action is not None:
-                span.set_attribute("action_type", result.action.type)
-            return result
+            # what an action's code logs of the page is masked as its result is (`notte_browser.errors.log_text`)
+            token = action_text_mask.set(self._mask_text)
+            try:
+                result = await self._aexecute_impl(action, raise_on_failure=raise_on_failure, **kwargs)
+            except Exception as e:
+                # the error raised to the caller (`raise_on_failure`, `RaiseCondition.IMMEDIATELY`, or one the session
+                # lets through) is masked as the result is
+                replacement = self._raised(e)
+                if replacement is e:
+                    raise
+            else:
+                if span is not None and result.action is not None:
+                    span.set_attribute("action_type", result.action.type)
+                return result
+            finally:
+                action_text_mask.reset(token)
+            # (raised outside the `except`, which would chain it to the error it replaces)
+            raise replacement
 
     async def _aexecute_impl(
         self,
@@ -1001,6 +1039,14 @@ class NotteSession(AsyncResource, SyncResource):
             # If you want an error not to be propagated to the LLM Agent. Define a NotteBaseError with the agent_message field.
             # except Exception as e:
 
+        # What the result, the trajectory, the log line below and the raised error say leaves the session with its
+        # vault secrets masked: a page that received one can put it in its URL (which action errors name), in its text
+        # (a goto's answer) or in an element a Playwright error quotes. Masked here, whichever code built the text.
+        mask = self._text_mask()
+        message = mask(message)
+        if exception is not None:
+            exception = mask_error(exception, mask)
+
         # --------------------------------
         # ------- Step 3: tracing --------
         # --------------------------------
@@ -1025,12 +1071,13 @@ class NotteSession(AsyncResource, SyncResource):
             # raise below all agree on what failed.
             exception = ActionExecutionError(
                 action_id=resolved_action.type,
-                url=self._window.page.url if self._window is not None else "",
+                url=mask(self._window.page.url) if self._window is not None else "",
                 reason=message or "unknown",
             )
 
         execution_result = ExecutionResult(
-            action=resolved_action,
+            # the selector the action was resolved to names the page URL too
+            action=_masked_selector(resolved_action, mask),
             success=success,
             message=message,
             data=scraped_data,
@@ -1349,7 +1396,8 @@ class NotteSession(AsyncResource, SyncResource):
                         self.window, scrape_params, get_extractor=self._get_extractor, secrets=self._scrape_secrets()
                     )
             except Exception as e:
-                exception = e
+                # recorded, returned and raised with the session's vault secrets masked (an error naming the page)
+                exception = self._raised(e)
                 # Record failure to trajectory
                 execution_result = ExecutionResult(
                     action=scrape_action,
@@ -1362,18 +1410,24 @@ class NotteSession(AsyncResource, SyncResource):
                 )
                 await self.trajectory.append(execution_result)
                 if raise_on_failure:
-                    raise
+                    if exception is e:
+                        raise
+                else:
+                    # return meaningful data when exception occurred
+                    error_message = f"No markdown available. Exception: {exception}"
 
-                # return meaningful data when exception occurred
-                error_message = f"No markdown available. Exception: {exception}"
+                    retval = (  # pyright: ignore [reportUnknownVariableType]
+                        StructuredData(success=False, error=error_message, data=None)
+                        if is_structured_scrape
+                        else error_message
+                    )
 
-                retval = (  # pyright: ignore [reportUnknownVariableType]
-                    StructuredData(success=False, error=error_message, data=None)
-                    if is_structured_scrape
-                    else error_message
-                )
-
-                return retval  # pyright: ignore [reportUnknownVariableType]
+                    return retval  # pyright: ignore [reportUnknownVariableType]
+            if data is None:
+                # the error that replaces one whose text cannot be masked (`_raised`), raised outside the `except`,
+                # which would chain it to the error it replaces
+                assert exception is not None
+                raise exception
 
         # Record to trajectory
         execution_result = ExecutionResult(
@@ -1405,6 +1459,22 @@ class NotteSession(AsyncResource, SyncResource):
         masks, not when it starts: a fill running meanwhile records its values before typing them."""
         vault = {} if self.vault is None else self.vault.get_replacement_map()
         return ChainMap(self._act_history.privacy.secrets, vault)
+
+    def _text_mask(self) -> Callable[[str], str]:
+        """What masks the session's vault secrets (`_scrape_secrets`) in a text about the page: as typed, HTML-escaped
+        or URL-quoted anywhere (a URL), and as the page reformatted it."""
+        return document_mask(self._scrape_secrets())
+
+    def _mask_text(self, text: str) -> str:
+        return self._text_mask()(text)
+
+    def _raised(self, error: Exception) -> Exception:
+        """`error`, about to leave the session, with its vault secrets masked (`mask_error`): the error itself, or the
+        `NotteBaseError` that replaces one whose text cannot be masked, raised from its masked chain."""
+        secrets = self._scrape_secrets()
+        if not secrets:
+            return error
+        return cast(Exception, mask_error(error, document_mask(secrets)))
 
     def _get_extractor(self) -> StructuredExtractor:
         # Resolved on first structured scrape so that sessions never load an LLM unless they need one.

@@ -83,6 +83,7 @@ from notte_browser.errors import (
     PlaywrightTimeoutError,
     ScrollActionFailedError,
     capture_playwright_errors,
+    log_text,
 )
 from notte_browser.files import download_file, upload_file
 from notte_browser.form_filling import FormFiller
@@ -2375,7 +2376,7 @@ async def _pointer_click(
                 idle_ms = await idle()
                 if idle_ms is not None and idle_ms >= _CLICK_BLOCKED_IDLE_MS:
                     reason = f"{state['reason']} for {state['same_ms']:.0f}ms on an idle page"
-                    logger.warning(f"Failed to click on element: {reason}, fallback to js click")
+                    logger.warning(f"Failed to click on element: {log_text(reason)}, fallback to js click")
                     return False
     finally:
         await _dispose_handle(probe)
@@ -2477,7 +2478,7 @@ async def _interact_located(
                     # a fifth of the budget is held back for the JS fallback
                     js_click = not await _pointer_click(locator, action, budget, idle, touch=touch)
                 except PlaywrightTimeoutError as e:
-                    logger.warning(f"Failed to click on element: {e}, fallback to js click")
+                    logger.warning(f"Failed to click on element: {log_text(str(e))}, fallback to js click")
                     js_click = True
                 # With `dismiss_blocking_dialogs`, a click the pointer could not land because a dialog blocks its
                 # element is refused rather than sent by script through the dialog: `execute` dismisses the dialog and

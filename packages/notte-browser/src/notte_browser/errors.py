@@ -1,6 +1,7 @@
 import re
 import traceback
 from collections.abc import Awaitable
+from contextvars import ContextVar
 from functools import wraps
 from typing import Any, Callable, Literal, TypeVar
 from urllib.parse import urlsplit
@@ -372,6 +373,17 @@ def classify_caller_playwright_error(error: Exception, selector: str | None = No
     return None
 
 
+# the mask of the session whose action runs (`NotteSession._aexecute_impl`): what the page put in an error (its URL,
+# an element Playwright quotes) is logged with the session's vault secrets masked
+action_text_mask: ContextVar[Callable[[str], str] | None] = ContextVar("action_text_mask", default=None)
+
+
+def log_text(text: str) -> str:
+    """`text`, about the page an action runs on, as a log line may show it (`action_text_mask`)."""
+    mask = action_text_mask.get()
+    return text if mask is None else mask(text)
+
+
 def capture_playwright_errors():
     """Decorator to handle playwright errors.
 
@@ -386,7 +398,7 @@ def capture_playwright_errors():
                 return await func(*args, **kwargs)
             except NotteBaseError as e:
                 # Already our error type, just log and re-raise
-                logger.error(f"NotteBaseError: {e.dev_message if config.verbose else e.user_message}")
+                logger.error(f"NotteBaseError: {log_text(e.dev_message if config.verbose else e.user_message)}")
                 raise e
             except PlaywrightTimeoutError as e:
                 # only timeout issue if the last line is it
@@ -409,7 +421,7 @@ def capture_playwright_errors():
             except Exception as e:
                 # Catch-all for unexpected errors
                 logger.error(
-                    f"Unexpected error occurred. Please use the NotteBaseError class to handle this error. {str(e)}",
+                    f"Unexpected error occurred. Please use the NotteBaseError class to handle this error. {log_text(str(e))}",
                     exc_info=config.verbose,
                 )
                 raise NotteBaseError(

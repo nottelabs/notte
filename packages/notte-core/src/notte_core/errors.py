@@ -1,7 +1,8 @@
 import contextlib
 import re
+from collections.abc import Callable
 from enum import Enum
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, TypeVar, cast
 from urllib.parse import urlparse
 
 # Base errors and message modes
@@ -75,6 +76,68 @@ class NotteBaseError(ValueError):
                 message = self.agent_message
 
         super().__init__(message)
+
+
+_Error = TypeVar("_Error", bound=BaseException)
+
+
+def mask_error(error: _Error, mask: Callable[[str], str]) -> "_Error | NotteBaseError":
+    """`error` with `mask` applied to every text it carries (its messages, arguments, notes and other text
+    attributes) and to the errors it was raised from or during, so that it can be returned, logged or raised again
+    without what `mask` hides. Masked in place.
+
+    An error whose text still changes under `mask` once masked writes its message itself (pydantic's
+    `ValidationError`): it is not kept. Below `error`, every link to it is cut; `error` itself is replaced by a
+    `NotteBaseError` with its masked messages, raised from the rest of its (masked) chain."""
+    if _mask_chain(error, mask, {}):
+        return error
+    if isinstance(error, NotteBaseError):
+        messages = (error.dev_message, error.user_message, error.agent_message)
+    else:
+        messages = (mask(_text(error)),) * 3
+    replacement = NotteBaseError(
+        dev_message=messages[0],
+        user_message=messages[1],
+        agent_message=messages[2],
+        should_retry_later=getattr(error, "should_retry_later", False),
+        should_notify_team=getattr(error, "should_notify_team", False),
+    )
+    replacement.__cause__ = error.__cause__
+    replacement.__suppress_context__ = True
+    return replacement
+
+
+def _text(error: BaseException) -> str:
+    try:
+        return str(error)
+    except Exception:
+        return type(error).__name__
+
+
+def _mask_chain(error: BaseException, mask: Callable[[str], str], clean: dict[int, bool]) -> bool:
+    """Mask `error` and the errors it was raised from or during (`mask_error`); whether `error`'s text is clean.
+    `clean` holds that answer for each error already masked (an error is often both the cause and the context)."""
+    # (true while its own chain is masked: a chain that loops back to it is not masked twice)
+    clean[id(error)] = True
+    attributes = cast(dict[str, object], getattr(error, "__dict__", {}))
+    for name, value in list(attributes.items()):
+        if isinstance(value, str):
+            attributes[name] = mask(value)
+        elif name == "__notes__" and isinstance(value, list):
+            error.__notes__ = [mask(note) for note in cast(list[str], value)]
+    error.args = tuple(mask(arg) if isinstance(arg, str) else arg for arg in error.args)
+    for link in ("__cause__", "__context__"):
+        linked = cast(BaseException | None, getattr(error, link))
+        if linked is None:
+            continue
+        linked_clean = clean[id(linked)] if id(linked) in clean else _mask_chain(linked, mask, clean)
+        if not linked_clean:
+            setattr(error, link, None)
+            if link == "__context__":
+                error.__suppress_context__ = True
+    text = _text(error)
+    clean[id(error)] = mask(text) == text and mask(repr(error)) == repr(error)
+    return clean[id(error)]
 
 
 class NotteTimeoutError(NotteBaseError):

@@ -521,6 +521,17 @@ def mask_document(document: str, secrets: Mapping[str, str]) -> str:
     page reformatted it (a card number in groups, full-width digits) as a whole word (`ActPrivacy.document`)."""
     if not secrets or not document:
         return document
+    return document_mask(secrets)(document)
+
+
+def document_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
+    """`mask_document` with `secrets`, its patterns built once for many texts (an error's messages and its chain)."""
+    if not secrets:
+        return _unchanged
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
-    return privacy.document(document)
+    return privacy.document
+
+
+def _unchanged(text: str) -> str:
+    return text
