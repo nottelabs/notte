@@ -215,10 +215,12 @@ async def _frame_origin(frame: Frame) -> str:
     return url_origin
 
 
-async def element_frame_origins(element: ElementHandle) -> tuple[str, ...]:
-    """Verified origins of the frame owning `element` and each iframe ancestor up to (excluding) the main frame.
+async def element_frame_origins(element: ElementHandle, page: Page) -> tuple[str, ...]:
+    """Verified origins of the frame owning `element` and each iframe ancestor up to (excluding) `page`'s main frame.
 
-    Returns `()` when the element lives in the top-level document, or `('null',)` if the frame cannot be determined.
+    Returns `()` when the element lives in `page`'s top-level document, or `('null',)` if the frame cannot be
+    determined or is not in `page`: a frame can move an element it owns into another page's document (a popup it
+    opened), whose main frame has no parent either, and must not count as the top-level document of `page`.
     """
     try:
         frame = await element.owner_frame()
@@ -227,25 +229,26 @@ async def element_frame_origins(element: ElementHandle) -> tuple[str, ...]:
 
     if frame is None:
         return ("null",)
-    if frame.parent_frame is None:
-        return ()
 
-    origins: list[str] = []
+    chain: list[Frame] = []
     current: Frame = frame
     while current.parent_frame is not None:
-        origins.append(await _frame_origin(current))
+        chain.append(current)
         current = current.parent_frame
-    return tuple(origins)
+    if current is not page.main_frame:
+        return ("null",)
+    return tuple([await _frame_origin(child) for child in chain])
 
 
 async def locator_frame_origins(locator: Locator) -> tuple[str, ...]:
-    """Verified origins of the frame owning `locator` and each iframe ancestor up to (excluding) the main frame."""
+    """Verified origins of the frame owning `locator` and each iframe ancestor up to (excluding) the main frame of
+    the locator's page."""
     try:
         element = await locator.element_handle()
     except Error:
         return ("null",)
     try:
-        return await element_frame_origins(element)
+        return await element_frame_origins(element, locator.page)
     finally:
         with suppress(Error):
             await element.dispose()
@@ -303,7 +306,7 @@ def _make_single_credential_verifier(
         element = await locator.element_handle()
         try:
             _verify_top_level_origin(cred_key, lookup_url, locator.page.url)
-            frame_origins = await element_frame_origins(element)
+            frame_origins = await element_frame_origins(element, locator.page)
             if frame_origins:
                 validate_credential_frame_origins(
                     cred_key=cred_key,
@@ -331,7 +334,9 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
     async def verify(locator: Locator) -> None:
         element = await locator.element_handle()
         try:
-            validate_credential_transport(cred_key, locator.page.url, await element_frame_origins(element))
+            validate_credential_transport(
+                cred_key, locator.page.url, await element_frame_origins(element, locator.page)
+            )
         finally:
             with suppress(Error):
                 await element.dispose()

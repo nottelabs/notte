@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: vault values only go into fields of the tab being filled
+
+A vault value (a login, username, email, MFA code or card) is now written only into a field of the tab the action
+runs in. A field that a script moved into another page's document, such as a popup that a frame opened, is refused
+(`CrossOriginCredentialError` for a login value, `InsecurePageCredentialError` for a card), including when it moves
+after the check and before the value is written. `notte_browser.vault.element_frame_origins` now takes the page the
+element must belong to.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed

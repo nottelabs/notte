@@ -433,6 +433,9 @@ function isElementVisible(node, win) {{
     return rect.width > 0 && rect.height > 0;
 }}
 function isWritableInRoot(node, doc, root, isTextControl, requireVisible, win) {{
+    // `document` is the document of the frame the handle was taken in, where the field was checked: a field a script
+    // moved into another document since (a popup the frame opened) is not written.
+    if (doc !== document) return false;
     if (!node || !node.isConnected || node.ownerDocument !== doc || node.getRootNode() !== root) return false;
     if (requireVisible && !isElementVisible(node, win)) return false;
     if (isTextControl) {{
