@@ -51,16 +51,24 @@ function calledName(call: ts.CallExpression): string | undefined {
   return undefined;
 }
 
-function passesPrivateMode(call: ts.CallExpression): boolean {
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (ts.isNumericLiteral(node) && Number(node.text) === 0o600) {
-      found = true;
-    }
-    ts.forEachChild(node, visit);
-  };
-  call.arguments.forEach(visit);
-  return found;
+const isPrivateMode = (node: ts.Node | undefined): boolean =>
+  node !== undefined && ts.isNumericLiteral(node) && node.getText() === '0o600';
+
+/** Whether the call passes mode 0600 where a mode goes: `open(path, flags, 0o600)` or `{ mode: 0o600 }`. */
+function passesPrivateMode(call: ts.CallExpression, name: string): boolean {
+  if (name === 'open' || name === 'openSync') {
+    return isPrivateMode(call.arguments[2]);
+  }
+  return call.arguments.some(
+    argument =>
+      ts.isObjectLiteralExpression(argument) &&
+      argument.properties.some(
+        property =>
+          ts.isPropertyAssignment(property) &&
+          property.name.getText() === 'mode' &&
+          isPrivateMode(property.initializer),
+      ),
+  );
 }
 
 /** Every call in `source` that creates a file without passing mode 0600, as written with whitespace collapsed. */
@@ -70,7 +78,7 @@ function fileCreatingCalls(source: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const name = calledName(node);
-      if (name !== undefined && CREATES_FILE.has(name) && !passesPrivateMode(node)) {
+      if (name !== undefined && CREATES_FILE.has(name) && !passesPrivateMode(node, name)) {
         calls.push(node.getText(file).replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')'));
       }
     }
@@ -106,11 +114,17 @@ describe('files the SDK creates', () => {
       "writeFile(target, data.replace(/'/g, ''));",
       "open(other, 'wx', 0o600);",
       'await handle.writeFile(data);',
+      'writeFile(target, data.subarray(0, 384));',
+      'writeFile(target, data, { mode: 384 });',
+      'open(target, 384);',
     ].join('\n');
     expect(fileCreatingCalls(source)).toEqual([
       'writeFile(target, data)',
       "writeFile(target, '(' + data)",
       "writeFile(target, data.replace(/'/g, ''))",
+      'writeFile(target, data.subarray(0, 384))',
+      'writeFile(target, data, { mode: 384 })',
+      'open(target, 384)',
     ]);
   });
 });
