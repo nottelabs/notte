@@ -62,6 +62,8 @@ function passesPrivateMode(call: ts.CallExpression, name: string): boolean {
   return call.arguments.some(
     argument =>
       ts.isObjectLiteralExpression(argument) &&
+      // A spread could set `mode` again, so an options object with one does not count.
+      !argument.properties.some(ts.isSpreadAssignment) &&
       argument.properties.some(
         property =>
           ts.isPropertyAssignment(property) &&
@@ -117,6 +119,8 @@ describe('files the SDK creates', () => {
       'writeFile(target, data.subarray(0, 384));',
       'writeFile(target, data, { mode: 384 });',
       'open(target, 384);',
+      'writeFile(target, data, { mode: 0o600, ...options });',
+      'writeFile(target, data, { ...options, mode: 0o600 });',
     ].join('\n');
     expect(fileCreatingCalls(source)).toEqual([
       'writeFile(target, data)',
@@ -125,6 +129,8 @@ describe('files the SDK creates', () => {
       'writeFile(target, data.subarray(0, 384))',
       'writeFile(target, data, { mode: 384 })',
       'open(target, 384)',
+      'writeFile(target, data, { mode: 0o600, ...options })',
+      'writeFile(target, data, { ...options, mode: 0o600 })',
     ]);
   });
 });

@@ -74,7 +74,18 @@ def passes_private_mode(call: ast.Call, source: str) -> bool:
 
 def file_creating_calls(source: str) -> list[str]:
     calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call) and creates_file(node)]
-    return [ast.unparse(call) for call in calls if not passes_private_mode(call, source)]
+    return [ast.unparse(call) for call in calls if not (_is_os_open(call) and passes_private_mode(call, source))]
+
+
+def _is_os_open(call: ast.Call) -> bool:
+    """`os.open`: the only call whose third argument is a file mode (`open`'s is buffering)."""
+    function = call.func
+    return (
+        isinstance(function, ast.Attribute)
+        and function.attr == "open"
+        and isinstance(function.value, ast.Name)
+        and function.value.id == "os"
+    )
 
 
 def test_files_are_created_private_unless_they_hold_no_session_data() -> None:
@@ -93,8 +104,16 @@ def test_a_call_split_across_lines_is_seen() -> None:
 
 
 def test_only_the_mode_argument_counts() -> None:
-    source = "os.open(path, flags, 0o600)\nos.open(path, 384)\nos.open(path, flags, 384)\nopen(path, 'wb', 384)\n"
-    assert file_creating_calls(source) == ["os.open(path, 384)", "os.open(path, flags, 384)", "open(path, 'wb', 384)"]
+    source = (
+        "os.open(path, flags, 0o600)\nos.open(path, 384)\nos.open(path, flags, 384)\n"
+        "open(path, 'wb', 384)\nopen(path, 'wb', 0o600)\n"
+    )
+    assert file_creating_calls(source) == [
+        "os.open(path, 384)",
+        "os.open(path, flags, 384)",
+        "open(path, 'wb', 384)",
+        "open(path, 'wb', 384)",
+    ]
 
 
 def test_path_open_writes_are_seen() -> None:
