@@ -84,6 +84,26 @@ def test_replay_download_default_name(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert_replaced(link, victim, b"video")
 
 
+@pytest.mark.parametrize("suffix", ["/", "/."])
+def test_replay_download_refuses_a_folder_form(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, suffix: str) -> None:
+    def get(url: str) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response._content = b"video"
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    target = tmp_path / "replay.mp4"
+    _ = target.write_bytes(b"keep")
+    with pytest.raises(IsADirectoryError):
+        _ = ReplayResponse(mp4_url=f"https://{STORAGE_HOST}/r.mp4").download(f"{target}{suffix}")
+    with pytest.raises(IsADirectoryError):
+        _ = ReplayResponse(mp4_url=f"https://{STORAGE_HOST}/r.mp4").download(f"{tmp_path / 'videos'}{suffix}")
+    assert target.read_bytes() == b"keep"
+    assert [entry.name for entry in tmp_path.iterdir()] == ["replay.mp4"]
+
+
 def test_cookie_dump_json_refuses_a_symlink(tmp_path: Path) -> None:
     link, victim = planted(tmp_path, "cookies.json")
     cookie = Cookie(name="a", value="b", domain="example.com", path="/", httpOnly=True)

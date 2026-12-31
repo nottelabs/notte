@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, expectTypeOf, vi } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLUSTER_OVERLOAD_RETRY_DELAY_MS, Session, type SessionOptions } from '@/session';
@@ -648,6 +648,20 @@ describe('Session Unit Tests', () => {
       const { link, victim } = await planted(tempDir, 'replay.mp4');
       expect(await session.downloadReplay(link)).toBe(link);
       await expectReplaced(link, victim, new Uint8Array([1, 2, 3]));
+    });
+
+    it.each(['/', '/.'])('refuses the folder form %s and keeps an existing file', async suffix => {
+      vi.mocked(sessionReplay).mockResolvedValue({ data: replaysFixture() } as never);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+      const session = new Session(mockClient);
+      await session.start();
+      const target = join(tempDir, 'replay.mp4');
+      await writeFile(target, 'keep');
+
+      await expect(session.downloadReplay(`${target}${suffix}`)).rejects.toMatchObject({ code: 'EISDIR' });
+      await expect(session.downloadReplay(`${join(tempDir, 'videos')}${suffix}`)).rejects.toMatchObject({ code: 'EISDIR' });
+      expect(await readFile(target, 'utf8')).toBe('keep');
+      expect(await readdir(tempDir)).toEqual(['replay.mp4']);
     });
 
     it('throws when the replay has no mp4_url', async () => {

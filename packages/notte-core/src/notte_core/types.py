@@ -956,10 +956,10 @@ class ReplayResponse(SdkResponse):
         except requests.RequestException as error:
             # requests and urllib3 put the whole presigned URL, signature included, in their messages.
             raise redacted_request_error(error, self.mp4_url) from None
-        dest = Path(path)
-        # Replaces a symlink already at `dest` instead of writing to the file it points to.
-        write_replacing(dest, response.content)
-        return dest
+        # Replaces a symlink already at `path` instead of writing to the file it points to. The raw
+        # path goes to the writer, which refuses a folder form (`videos/`) that `Path` would drop.
+        write_replacing(path, response.content)
+        return Path(path)
 
 
 # Profile configuration for sessions (defined before SessionStartRequest)
