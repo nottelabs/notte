@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from notte_core.actions import DownloadFileAction, UploadFileAction
+from notte_core.config import open_private_file
 from notte_core.logging import logger
 from notte_core.raw_file import (
     DEFAULT_RAW_FILE_SELECTORS,
@@ -209,7 +210,8 @@ def _create_exclusive(candidate: Path, data: bytes) -> bool:
     removal are separate steps, so that is narrowed, not ruled out.
     """
     try:
-        output = open(candidate, "xb")  # noqa: SIM115 - closed below, removed on failure
+        # Private like the staged copy: 0600, whatever the umask.
+        output = open_private_file(candidate, exclusive=True)
     except FileExistsError:
         return False
     created = os.fstat(output.fileno())

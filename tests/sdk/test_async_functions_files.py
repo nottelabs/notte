@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 import pytest
 from notte_core._sync import run_sync
+from notte_core.config import open_private_file
 from notte_core.logging import logger
 from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk._transport import AsyncSharedHttpClient, async_http_client
@@ -822,6 +823,7 @@ async def test_local_files_are_read_and_written_off_the_event_loop(
 
     # Every local file the async client opens: uploads, downloads, run payload spools and function code.
     monkeypatch.setattr(base_module, "open", guarded(open), raising=False)
+    monkeypatch.setattr(base_module, "open_private_file", guarded(open_private_file))
     monkeypatch.setattr(files_module.tempfile, "NamedTemporaryFile", guarded(files_module.tempfile.NamedTemporaryFile))
     monkeypatch.setattr(run_payloads, "TemporaryFile", guarded(run_payloads.TemporaryFile))
     monkeypatch.setattr("notte_sdk.endpoints.functions.open", guarded(open), raising=False)
@@ -956,8 +958,8 @@ async def test_cancelled_download_waits_for_its_placement(monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_cancelled_request_download_closes_its_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    blocking = Blocking(open)
-    monkeypatch.setattr(base_module, "open", blocking, raising=False)
+    blocking = Blocking(open_private_file)
+    monkeypatch.setattr(base_module, "open_private_file", blocking)
     client = async_http_client()
     client._transport = httpx.MockTransport(Api({("GET", "storage"): b"body"}))
     monkeypatch.setattr(AsyncSharedHttpClient, "get", lambda _: client)

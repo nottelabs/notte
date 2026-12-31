@@ -1,6 +1,6 @@
 import { pollAuth, ManagedAuthError, type AuthWaitOptions, type AuthSessionResponse as SessionResponse } from '@/managed-auth';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, BrowserContext, Dialog, Page } from 'playwright-core';
@@ -867,7 +867,16 @@ export class Session {
       throw new Error(`Failed to download replay: HTTP ${response.status}`);
     }
     const target = resolve(path);
-    await writeFile(target, new Uint8Array(await response.arrayBuffer()));
+    const data = new Uint8Array(await response.arrayBuffer());
+    // Readable by its owner only, like downloaded session files: a replay shows
+    // everything the session displayed.
+    const handle = await open(target, 'w', 0o600);
+    try {
+      await handle.chmod(0o600); // an existing file keeps its mode, and `open` went through the umask
+      await handle.writeFile(data);
+    } finally {
+      await handle.close();
+    }
     return target;
   }
 

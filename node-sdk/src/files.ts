@@ -383,11 +383,13 @@ export class RemoteFileStorage {
     const body = await files.stream(fileId);
     // Unpredictable name plus O_EXCL: a pre-planted symlink is never followed.
     // Not named after the destination: a long chosen name must still fit.
+    // Mode 0600: session files can hold what the page showed, so only their
+    // owner may read them, while downloading and after the link or rename below.
     const temporary = join(localDir, `.notte-download-${randomBytes(8).toString('hex')}.part`);
     try {
       await pipeline(
         Readable.fromWeb(body as unknown as NodeReadableStream<Uint8Array>),
-        createWriteStream(temporary, { flags: 'wx' }),
+        createWriteStream(temporary, { flags: 'wx', mode: 0o600 }),
       );
       if (options.force) {
         await rename(temporary, destination);

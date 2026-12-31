@@ -38,7 +38,7 @@ from notte_core.actions import InteractionAction as InteractionAction
 from notte_core.config import BrowserType as BrowserType
 from notte_core.config import PerceptionType as PerceptionType
 from notte_core.config import PlaywrightProxySettings as PlaywrightProxySettings
-from notte_core.config import config
+from notte_core.config import config, open_private_file, write_private_file
 from notte_core.credentials.base import Credential as Credential
 from notte_core.credentials.base import CredentialsDict as CredentialsDict
 from notte_core.credentials.base import CreditCardDict as CreditCardDict
@@ -885,8 +885,9 @@ class Cookie(_RawRequestObject):
             stacklevel=2,
         )
         path = Path(path)
-        cookies_dump = [cookie.model_dump() for cookie in cookies]
-        return path.write_text(json.dumps(cookies_dump), encoding="utf-8")
+        content = json.dumps([cookie.model_dump() for cookie in cookies])
+        write_private_file(path, content)  # cookie files hold live logins
+        return len(content)
 
 
 class SetCookiesRequest(SdkRequest):
@@ -955,7 +956,8 @@ class ReplayResponse(SdkResponse):
             # requests and urllib3 put the whole presigned URL, signature included, in their messages.
             raise redacted_request_error(error, self.mp4_url) from None
         dest = Path(path)
-        _ = dest.write_bytes(response.content)
+        with open_private_file(dest) as output:  # a replay shows everything the session displayed
+            _ = output.write(response.content)
         return dest
 
 
