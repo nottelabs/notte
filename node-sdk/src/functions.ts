@@ -1,7 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { NotteClient, TIMEOUT_HEADER } from '@/client';
 import { Encryption } from '@/encryption';
+import { writeFileReplacing } from '@/local-file';
 import { offloadRunPayloads, resolveRunPayloads } from '@/run-payloads';
 import { FailedToRunCloudFunctionError, FunctionRunRejectedError, InvalidRequestError, NotteAPIError, NotteError, NotteTimeoutError } from '@/errors';
 import type {
@@ -730,7 +731,7 @@ export class NotteFunction {
 
 		const code = await response.text();
 		if (path !== undefined) {
-			await writeFile(path, code, 'utf8');
+			await writeFileReplacing(path, code);
 		}
 
 		return code;

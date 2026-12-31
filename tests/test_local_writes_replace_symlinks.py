@@ -1,0 +1,212 @@
+"""A file the SDK writes at a default or caller-given name never writes through a symlink there.
+
+A symlink already at that name (planted in a cloned repository or a shared job folder) is replaced
+by the new file: the file it points to keeps its content. An existing regular file is still
+overwritten, and a failed write leaves the name as it was.
+"""
+
+import ast
+import asyncio
+import os
+import stat
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import requests
+from notte_core.types import Cookie, ReplayResponse
+from notte_sdk.endpoints.base import NotteEndpoint
+from pydantic import BaseModel
+
+from tests.sdk.test_async_functions_files import LINK, STORAGE_HOST, same_exchange
+from tests.sdk.test_async_resources import exchange_async, exchange_sync
+
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="symlinks need privileges on Windows")
+
+VICTIM = b"do not touch"
+
+
+def planted(tmp_path: Path, name: str) -> tuple[Path, Path]:
+    """A `name` in a work folder that is a symlink to a file outside it."""
+    outside = tmp_path / "outside"
+    outside.mkdir(exist_ok=True)
+    victim = outside / f"victim-{name}"
+    _ = victim.write_bytes(VICTIM)
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    link = work / name
+    if os.path.lexists(link):
+        link.unlink()
+    link.symlink_to(victim)
+    return link, victim
+
+
+def assert_replaced(link: Path, victim: Path, content: bytes) -> None:
+    assert victim.read_bytes() == VICTIM
+    assert not link.is_symlink()
+    assert link.read_bytes() == content
+    assert stat.S_IMODE(link.stat().st_mode) == 0o600
+    assert [entry.name for entry in link.parent.iterdir() if entry.name.startswith(".notte-")] == []
+
+
+# ---------------------------------------------------------------------------
+# Every SDK writer goes through it
+
+
+def test_replay_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def get(url: str) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response._content = b"\x00mp4 bytes"
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    link, victim = planted(tmp_path, "replay.mp4")
+    assert ReplayResponse(mp4_url=f"https://{STORAGE_HOST}/r.mp4").download(link) == link
+    assert_replaced(link, victim, b"\x00mp4 bytes")
+
+
+def test_replay_download_default_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def get(url: str) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response._content = b"video"
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    link, victim = planted(tmp_path, "replay.mp4")
+    monkeypatch.chdir(link.parent)
+    _ = ReplayResponse(mp4_url=f"https://{STORAGE_HOST}/r.mp4").download()
+    assert_replaced(link, victim, b"video")
+
+
+def test_cookie_dump_json_refuses_a_symlink(tmp_path: Path) -> None:
+    link, victim = planted(tmp_path, "cookies.json")
+    cookie = Cookie(name="a", value="b", domain="example.com", path="/", httpOnly=True)
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="symlink"):
+        _ = Cookie.dump_json([cookie], link)
+    assert victim.read_bytes() == VICTIM
+
+
+@pytest.mark.asyncio
+async def test_function_code_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    routes = {("GET", "/functions/f-1"): LINK, ("GET", "storage"): b"print('hi')\n"}
+
+    async def flow(c: Any, wait: Any) -> Any:
+        link, victim = planted(tmp_path, "code.py")
+        _ = await wait(c.Function("f-1").download(str(link)))
+        return [victim.read_bytes(), link.is_symlink(), link.read_bytes()]
+
+    exchange = await same_exchange(monkeypatch, routes, flow)
+    assert exchange.outcome == ("ok", [VICTIM, False, b"print('hi')\n"])
+
+
+@pytest.mark.asyncio
+async def test_request_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    routes = {("GET", "storage"): b"x" * 20000}
+
+    async def flow(c: Any, wait: Any) -> Any:
+        link, victim = planted(tmp_path, "file.bin")
+        _ = await wait(c.sessions.request_download(f"https://{STORAGE_HOST}/file.bin", str(link)))
+        return [victim.read_bytes(), link.is_symlink(), link.read_bytes() == b"x" * 20000]
+
+    exchange = await same_exchange(monkeypatch, routes, flow)
+    assert exchange.outcome == ("ok", [VICTIM, False, True])
+
+
+@pytest.mark.asyncio
+async def test_failed_request_download_keeps_the_existing_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def failing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=Broken())
+
+    routes = {("GET", "storage"): failing}
+
+    async def flow(c: Any, wait: Any) -> Any:
+        target = tmp_path / "file.bin"
+        _ = target.write_bytes(b"previous")
+        try:
+            _ = await wait(c.sessions.request_download(f"https://{STORAGE_HOST}/file.bin", str(target)))
+        except Exception as error:
+            return [type(error).__name__, target.read_bytes(), sorted(p.name for p in tmp_path.iterdir())]
+        return "no error"
+
+    exchange = await same_exchange(monkeypatch, routes, flow)
+    assert exchange.outcome[0] == "ok"
+    assert exchange.outcome[1][1:] == [b"previous", ["file.bin"]]
+
+
+class Broken(httpx.SyncByteStream, httpx.AsyncByteStream):
+    """A body that fails after its first chunk."""
+
+    def __iter__(self) -> Any:
+        yield b"partial"
+        raise httpx.ReadError("connection reset")
+
+    async def __aiter__(self) -> Any:
+        yield b"partial"
+        raise httpx.ReadError("connection reset")
+
+
+def test_request_file_output(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    endpoint = NotteEndpoint(path="s-1/replay", response=BaseModel, method="GET")
+    content = b"\x00\x00\x00\x18ftypmp42"
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=content)
+
+    link, victim = planted(tmp_path, "sync.mp4")
+    _ = exchange_sync(monkeypatch, handle, lambda client: client.sessions._request_file(endpoint, "mp4", str(link)))
+    assert_replaced(link, victim, content)
+    link, victim = planted(tmp_path, "async.mp4")
+    _ = asyncio.run(
+        exchange_async(monkeypatch, handle, lambda client: client.sessions._request_file(endpoint, "mp4", str(link)))
+    )
+    assert_replaced(link, victim, content)
+
+
+# ---------------------------------------------------------------------------
+# A new writer must not open a caller's path by name
+
+ROOT = Path(__file__).resolve().parents[1]
+# Each of these writes a name nobody else controls, or opens it so that a symlink is refused.
+ALLOWED = {
+    "packages/notte-core/src/notte_core/local_file.py": "the helper itself",
+    "packages/notte-core/src/notte_core/config.py": "cookie files: O_EXCL|O_NOFOLLOW in a private folder, then replaced",
+    "packages/notte-core/src/notte_core/telemetry.py": "fixed names in the user's own cache folder",
+    "packages/notte-core/src/notte_core/cache.py": "a probe file in the user's own home cache folder",
+    "packages/notte-sdk/src/notte_sdk/endpoints/files.py": "O_EXCL, which refuses a symlink",
+    "packages/notte-browser/src/notte_browser/files.py": "O_EXCL ('xb'), which refuses a symlink",
+}
+
+
+def _writes_by_name(call: ast.Call) -> bool:
+    """`open(name, "w"...)`, `path.write_bytes(...)`/`write_text(...)` or `os.open(name, O_WRONLY...)` without O_EXCL."""
+    function = call.func
+    if isinstance(function, ast.Attribute) and function.attr in {"write_bytes", "write_text"}:
+        return True
+    if isinstance(function, ast.Name) and function.id == "open":
+        mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"), None)
+        return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and bool(set(mode.value) & set("wa+"))
+    if isinstance(function, ast.Attribute) and function.attr == "open" and ast.unparse(function.value) == "os":
+        flags = ast.unparse(call.args[1]) if len(call.args) > 1 else ""
+        return ("O_WRONLY" in flags or "O_RDWR" in flags) and "O_EXCL" not in flags
+    return False
+
+
+def test_no_writer_opens_a_path_by_name() -> None:
+    found: list[str] = []
+    for path in sorted((ROOT / "packages").glob("*/src/**/*.py")):
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in ALLOWED:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        found += [
+            f"{relative}:{node.lineno}"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and _writes_by_name(node)
+        ]
+    # Write through `notte_core.local_file` (`write_replacing`, `replace_file`) instead.
+    assert found == []

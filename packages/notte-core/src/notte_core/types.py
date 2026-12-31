@@ -38,12 +38,13 @@ from notte_core.actions import InteractionAction as InteractionAction
 from notte_core.config import BrowserType as BrowserType
 from notte_core.config import PerceptionType as PerceptionType
 from notte_core.config import PlaywrightProxySettings as PlaywrightProxySettings
-from notte_core.config import config
+from notte_core.config import config, write_private_file
 from notte_core.credentials.base import Credential as Credential
 from notte_core.credentials.base import CredentialsDict as CredentialsDict
 from notte_core.credentials.base import CreditCardDict as CreditCardDict
 from notte_core.data import DataSpace as DataSpace
 from notte_core.dom_tree import NodeSelectors as NodeSelectors
+from notte_core.local_file import write_replacing
 from notte_core.observation import ExecutionResult as ExecutionResult
 from notte_core.observation import Observation as Observation
 from notte_core.schema import convert_response_format_to_pydantic_model
@@ -885,8 +886,9 @@ class Cookie(_RawRequestObject):
             stacklevel=2,
         )
         path = Path(path)
-        cookies_dump = [cookie.model_dump() for cookie in cookies]
-        return path.write_text(json.dumps(cookies_dump), encoding="utf-8")
+        content = json.dumps([cookie.model_dump() for cookie in cookies])
+        write_private_file(path, content)  # cookie files hold live logins
+        return len(content)
 
 
 class SetCookiesRequest(SdkRequest):
@@ -955,7 +957,8 @@ class ReplayResponse(SdkResponse):
             # requests and urllib3 put the whole presigned URL, signature included, in their messages.
             raise redacted_request_error(error, self.mp4_url) from None
         dest = Path(path)
-        _ = dest.write_bytes(response.content)
+        # Replaces a symlink already at `dest` instead of writing to the file it points to.
+        write_replacing(dest, response.content)
         return dest
 
 

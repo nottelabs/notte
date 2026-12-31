@@ -8,6 +8,7 @@ from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, ClassVar, Self, Unpack, final, overload
 
 from notte_core.errors import NotteBaseError
+from notte_core.local_file import write_replacing
 from notte_core.logging import logger
 from notte_core.telemetry import track_usage
 from notte_core.types import (
@@ -460,8 +461,7 @@ def _require_python_code(response: GetFunctionResponse) -> None:
 
 
 def _write_code(path: str, code: str) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        _ = f.write(code)
+    write_replacing(path, code)
 
 
 def _run_variables(

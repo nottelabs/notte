@@ -22,6 +22,7 @@ import {
 import type { Cookie, ReplayResponse, SecretProxy, SecretProxySummary, SessionDebugResponse } from '@/index';
 import { openBrowser } from '@/utils';
 import { executionResult, mockNotteClient, sessionResponse } from './helpers/session-mocks';
+import { expectReplaced, planted } from './helpers/local-file';
 
 vi.mock('@/lib/client/sdk.gen', () => ({
   sessionStart: vi.fn(),
@@ -636,6 +637,17 @@ describe('Session Unit Tests', () => {
       expect(await session.downloadReplay(target)).toBe(target);
       expect(fetchMock).toHaveBeenCalledWith('https://example.com/replay.mp4');
       expect([...(await readFile(target))]).toEqual([1, 2, 3]);
+    });
+
+    it.skipIf(process.platform === 'win32')('replaces a symlink at the path instead of writing to its target', async () => {
+      vi.mocked(sessionReplay).mockResolvedValue({ data: replaysFixture() } as never);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+      const session = new Session(mockClient);
+      await session.start();
+
+      const { link, victim } = await planted(tempDir, 'replay.mp4');
+      expect(await session.downloadReplay(link)).toBe(link);
+      await expectReplaced(link, victim, new Uint8Array([1, 2, 3]));
     });
 
     it('throws when the replay has no mp4_url', async () => {

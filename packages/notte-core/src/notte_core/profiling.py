@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Callable, ParamSpec, TypeVar, cast
 
 from notte_core.cache import CacheDirectory, ensure_cache_directory
 from notte_core.config import config
+from notte_core.local_file import write_replacing
 from notte_core.logging import logger
 
 if TYPE_CHECKING:
@@ -1088,8 +1089,7 @@ class NotteProfiler:
         svg_lines.append("</svg>")
 
         try:
-            with open(output_file, "w", encoding="utf-8") as f:
-                _ = f.write("\n".join(svg_lines))
+            write_replacing(output_file, "\n".join(svg_lines))
         except Exception as e:
             logger.error(f"Error generating flamegraph: {e}")
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NotteClient } from '@/client';
 import { TIMEOUT_HEADER } from '@/client';
+import { expectReplaced, planted } from './helpers/local-file';
 import {
 	FUNCTION_RUN_ENDPOINTS,
 	FUNCTION_RUN_TIMEOUT_MS,
@@ -911,6 +912,20 @@ describe('NotteFunction', () => {
 				expect(readFileSync(target, 'utf8')).toBe(SCRIPT);
 			} finally {
 				rmSync(target, { force: true });
+			}
+		});
+
+		it.skipIf(process.platform === 'win32')('replaces a symlink at the path instead of writing to its target', async () => {
+			mockDownloadUrl(PLAIN_URL);
+			mockFetch({ ok: true, text: SCRIPT });
+			const root = mkdtempSync(join(tmpdir(), 'notte-download-'));
+
+			try {
+				const { link, victim } = await planted(root, 'code.py');
+				await expect(fn.download({ path: link })).resolves.toBe(SCRIPT);
+				await expectReplaced(link, victim, SCRIPT);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
 			}
 		});
 
