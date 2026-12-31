@@ -51,7 +51,7 @@ import type { ExecuteAction } from '@/actions';
 import { executeWithCaptcha, type CaptchaExecutionResponse } from '@/captcha';
 import { buildFetchScript, responseFromEvaluated, type PageFetchOptions, type PageFetchResponse } from '@/page-fetch';
 import { createOrAppendCookiesToFile, readCookiesFile } from '@/cookies';
-import { writeFileReplacing } from '@/local-file';
+import { refuseFolderName, writeFileReplacing } from '@/local-file';
 import {
   buildScrapeBody,
   processScrapeResponse,
@@ -866,11 +866,12 @@ export class Session {
     if (!response.ok) {
       throw new Error(`Failed to download replay: HTTP ${response.status}`);
     }
-    const content = new Uint8Array(await response.arrayBuffer());
-    // Replaces a symlink already at `path` instead of writing to the file it points to. The raw
-    // path goes to the writer, which refuses a folder form (`videos/`) that `resolve` would drop.
-    await writeFileReplacing(path, content);
-    return resolve(path);
+    // A folder form (`videos/`) is refused before `resolve` drops its suffix.
+    refuseFolderName(path);
+    const target = resolve(path);
+    // Replaces a symlink already at `target` instead of writing to the file it points to.
+    await writeFileReplacing(target, new Uint8Array(await response.arrayBuffer()));
+    return target;
   }
 
   // #######################################################################

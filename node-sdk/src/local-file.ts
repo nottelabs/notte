@@ -30,6 +30,17 @@ export async function makePrivateDirectory(path: string): Promise<void> {
 }
 
 /**
+ * Throw `EISDIR` when `path` names a folder (`videos/`, `replay.mp4/.`, `..`).
+ * Check the name as the caller gave it: `resolve` drops those suffixes.
+ */
+export function refuseFolderName(path: string): void {
+  const name = basename(path);
+  if (name === '' || name === '.' || name === '..' || path.endsWith(sep) || path.endsWith('/')) {
+    throw Object.assign(new Error(`${path} names a folder, not a file`), { code: 'EISDIR' });
+  }
+}
+
+/**
  * Replace `path` with a file holding `content`, readable and writable by its
  * owner only (text is written as UTF-8). On Linux and macOS the file is
  * created inside a private staging folder in the same folder, so it gets no
@@ -38,10 +49,8 @@ export async function makePrivateDirectory(path: string): Promise<void> {
  * gets the folder's permissions.
  */
 export async function writeFileReplacing(path: string, content: Uint8Array | string): Promise<void> {
+  refuseFolderName(path);
   const name = basename(path);
-  if (name === '' || name === '.' || name === '..' || path.endsWith(sep) || path.endsWith('/')) {
-    throw Object.assign(new Error(`${path} names a folder, not a file`), { code: 'EISDIR' });
-  }
   // Resolve the folder once for both names: `join` would collapse a `..` after
   // a symlinked folder itself, unlike the kernel does for `path`.
   const directory = await realpath(dirname(path));
