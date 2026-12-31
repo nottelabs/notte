@@ -124,3 +124,27 @@ async def test_async_sdk_request_download_is_private(tmp_path: Path, monkeypatch
 
     assert target.read_bytes() == b"data"
     assert mode(target) == 0o600
+
+
+def test_existing_file_that_cannot_be_made_private_keeps_its_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "replay.mp4"
+    _ = target.write_bytes(b"old replay")
+
+    def refuse(fd: int, mode: int) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "fchmod", refuse)
+    with pytest.raises(PermissionError):
+        _ = replay_response(monkeypatch).download(target)
+
+    assert target.read_bytes() == b"old replay"
+
+
+def test_files_are_private_under_a_umask_that_masks_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ = os.umask(0o277)
+    saved = replay_response(monkeypatch).download(tmp_path / "replay.mp4")
+
+    assert mode(saved) == 0o600
+    assert saved.read_bytes() == b"mp4 bytes"

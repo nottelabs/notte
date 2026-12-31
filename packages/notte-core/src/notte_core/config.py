@@ -318,11 +318,14 @@ def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) 
     which refuses any existing entry, a symlink included (`FileExistsError`).
     Windows has no mode bits: the file gets the folder's permissions there.
     """
-    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0) | (os.O_EXCL if exclusive else os.O_TRUNC)
+    # Not O_TRUNC: an existing file is emptied only once it is private, so a file the
+    # caller may write but not chmod (another user's) keeps its content.
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0) | (os.O_EXCL if exclusive else 0)
     descriptor = os.open(path, flags, 0o600)
     try:
         if hasattr(os, "fchmod"):  # an existing file keeps its mode, and the 0600 above went through the umask
             os.fchmod(descriptor, 0o600)
+        os.ftruncate(descriptor, 0)
         return os.fdopen(descriptor, "wb")
     except BaseException:
         os.close(descriptor)

@@ -1,5 +1,5 @@
 import { pollAuth, ManagedAuthError, type AuthWaitOptions, type AuthSessionResponse as SessionResponse } from '@/managed-auth';
-import { existsSync } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -870,9 +870,11 @@ export class Session {
     const data = new Uint8Array(await response.arrayBuffer());
     // Readable by its owner only, like downloaded session files: a replay shows
     // everything the session displayed.
-    const handle = await open(target, 'w', 0o600);
+    // Not truncated by `open`: an existing replay is emptied only once it is private.
+    const handle = await open(target, constants.O_WRONLY | constants.O_CREAT, 0o600);
     try {
       await handle.chmod(0o600); // an existing file keeps its mode, and `open` went through the umask
+      await handle.truncate(0);
       await handle.writeFile(data);
     } finally {
       await handle.close();

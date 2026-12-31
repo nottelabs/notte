@@ -370,8 +370,8 @@ describe('RemoteFileStorage', () => {
       await expect(readFile(destination, 'utf8')).resolves.toBe('new content');
     });
 
-    async function downloadUnderUmask(storage: RemoteFileStorage, options: { force?: boolean } = {}) {
-      const previous = process.umask(0o022);
+    async function downloadUnderUmask(storage: RemoteFileStorage, options: { force?: boolean } = {}, umask = 0o022) {
+      const previous = process.umask(umask);
       try {
         return await storage.download('file-id', tmpPath, options);
       } finally {
@@ -389,6 +389,18 @@ describe('RemoteFileStorage', () => {
 
         expect((await stat(destination)).mode & 0o777).toBe(0o600);
         expect(await readdir(tmpPath)).toEqual(['input.txt']);
+      },
+    );
+
+    it.skipIf(process.platform === 'win32').each([false, true])(
+      'saves the file readable and writable by its owner under a umask that masks the owner (force: %s)',
+      async force => {
+        mockDownload(fileMetadata(), 'private');
+
+        const destination = await downloadUnderUmask(new RemoteFileStorage(client, 'session-id'), { force }, 0o277);
+
+        expect((await stat(destination)).mode & 0o777).toBe(0o600);
+        await expect(readFile(destination, 'utf8')).resolves.toBe('private');
       },
     );
 

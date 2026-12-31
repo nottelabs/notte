@@ -7,12 +7,14 @@ import { describe, expect, it } from 'vitest';
 // owner only (mode 0600), whatever the umask. This check fails when a new call
 // that creates a file does not pass that mode, so it is decided on purpose.
 const SOURCE = join(__dirname, '..', 'src');
-const CREATES_FILE = /\b(writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|copyFile|copyFileSync|open|openSync)\(/;
+// A call on an opened `handle` writes to a file whose mode `open` already set.
+const CREATES_FILE =
+  /(?<![\w$])(?<!handle\.)(writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|copyFile|copyFileSync|open|openSync)\(/g;
 
 // Calls that write something other than session data, with the reason.
 const NOT_SESSION_DATA: Record<string, string> = {
   // The caller's own function source, written where they asked like any source file.
-  'functions.ts: await writeFile(path, code, \'utf8\');': 'function source code',
+  "functions.ts: writeFile(path, code, 'utf8')": 'function source code',
 };
 
 function sourceFiles(directory: string): string[] {
@@ -25,25 +27,65 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
+/** Source with comments blanked out, so commented-out code and examples are not calls. Strings are kept. */
+function withoutComments(source: string): string {
+  let out = '';
+  let index = 0;
+  while (index < source.length) {
+    const char = source[index]!;
+    if (char === "'" || char === '"' || char === '`') {
+      let end = index + 1;
+      while (end < source.length && source[end] !== char) end += source[end] === '\\' ? 2 : 1;
+      out += source.slice(index, end + 1);
+      index = end + 1;
+    } else if (source.startsWith('//', index) || source.startsWith('/*', index)) {
+      const close = source.startsWith('//', index) ? source.indexOf('\n', index) : source.indexOf('*/', index) + 2;
+      const end = close <= index + 1 ? source.length : close;
+      out += source.slice(index, end).replace(/[^\n]/g, ' ');
+      index = end;
+    } else {
+      out += char;
+      index++;
+    }
+  }
+  return out;
+}
+
+/** The whole call starting at `start` (the opening parenthesis), across lines, whitespace collapsed. */
+function callAt(source: string, name: string, start: number): string {
+  let depth = 0;
+  for (let index = start; index < source.length; index++) {
+    if (source[index] === '(') depth++;
+    if (source[index] === ')' && --depth === 0) {
+      return `${name}${source.slice(start, index + 1)}`.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')');
+    }
+  }
+  return `${name}${source.slice(start)}`;
+}
+
 describe('files the SDK creates', () => {
   it('are created with mode 0600 unless they hold no session data', () => {
     const unexpected: string[] = [];
     for (const file of sourceFiles(SOURCE)) {
-      for (const line of readFileSync(file, 'utf8').split('\n')) {
-        const code = line.trim();
-        if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) {
-          continue;
-        }
-        // An opened handle writes to a file whose mode `open` already set.
-        if (!CREATES_FILE.test(code.replace(/\bhandle\.writeFile\(/g, '')) || code.includes('0o600')) {
-          continue;
-        }
-        const key = `${relative(SOURCE, file)}: ${code}`;
-        if (!(key in NOT_SESSION_DATA)) {
+      const source = withoutComments(readFileSync(file, 'utf8'));
+      for (const match of source.matchAll(CREATES_FILE)) {
+        const call = callAt(source, match[1]!, match.index! + match[0].length - 1);
+        const key = `${relative(SOURCE, file)}: ${call}`;
+        if (!call.includes('0o600') && !(key in NOT_SESSION_DATA)) {
           unexpected.push(key);
         }
       }
     }
     expect(unexpected).toEqual([]);
+  });
+
+  it('sees a call split across lines', () => {
+    const source = withoutComments(
+      "const glob = 'src/**/*.ts';\nawait writeFile(\n  target,\n  data,\n);\n// writeFile(commented)\n/* open(x) */\n",
+    );
+    const calls = [...source.matchAll(CREATES_FILE)].map(match =>
+      callAt(source, match[1]!, match.index! + match[0].length - 1),
+    );
+    expect(calls).toEqual(['writeFile(target, data)']);
   });
 });
