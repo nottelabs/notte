@@ -35,7 +35,9 @@ export async function makePrivateDirectory(path: string): Promise<void> {
  */
 export function refuseFolderName(path: string): void {
   const name = basename(path);
-  if (name === '' || name === '.' || name === '..' || path.endsWith(sep) || path.endsWith('/')) {
+  // A path that is its own folder is a root (`/`, a Windows drive or share root such as `\\server\share`).
+  const isRoot = dirname(path) === path;
+  if (name === '' || name === '.' || name === '..' || isRoot || path.endsWith(sep) || path.endsWith('/')) {
     throw Object.assign(new Error(`${path} names a folder, not a file`), { code: 'EISDIR' });
   }
 }
