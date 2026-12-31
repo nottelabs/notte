@@ -9,8 +9,8 @@ import ast
 import asyncio
 import os
 import stat
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -20,7 +20,7 @@ from notte_sdk.endpoints.base import NotteEndpoint
 from notte_sdk.errors import NotteStreamError
 from pydantic import BaseModel
 
-from tests.sdk.test_async_functions_files import LINK, STORAGE_HOST, same_exchange
+from tests.sdk.test_async_functions_files import LINK, STORAGE_HOST, Api
 from tests.sdk.test_async_resources import exchange_async, exchange_sync
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="symlinks need privileges on Windows")
@@ -112,30 +112,31 @@ def test_cookie_dump_json_refuses_a_symlink(tmp_path: Path) -> None:
     assert victim.read_bytes() == VICTIM
 
 
-@pytest.mark.asyncio
-async def test_function_code_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    routes = {("GET", "/functions/f-1"): LINK, ("GET", "storage"): b"print('hi')\n"}
+def test_function_code_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    api = Api({("GET", "/functions/f-1"): LINK, ("GET", "storage"): b"print('hi')\n"})
+    link, victim = planted(tmp_path, "sync.py")
+    exchange = exchange_sync(monkeypatch, api, lambda client: client.Function("f-1").download(str(link)))
+    assert exchange.outcome[0] == "ok", exchange.outcome
+    assert_replaced(link, victim, b"print('hi')\n")
+    link, victim = planted(tmp_path, "async.py")
+    exchange = asyncio.run(exchange_async(monkeypatch, api, lambda client: client.Function("f-1").download(str(link))))
+    assert exchange.outcome[0] == "ok", exchange.outcome
+    assert_replaced(link, victim, b"print('hi')\n")
 
-    async def flow(c: Any, wait: Any) -> Any:
-        link, victim = planted(tmp_path, "code.py")
-        _ = await wait(c.Function("f-1").download(str(link)))
-        return [victim.read_bytes(), link.is_symlink(), link.read_bytes()]
 
-    exchange = await same_exchange(monkeypatch, routes, flow)
-    assert exchange.outcome == ("ok", [VICTIM, False, b"print('hi')\n"])
-
-
-@pytest.mark.asyncio
-async def test_request_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    routes = {("GET", "storage"): b"x" * 20000}
-
-    async def flow(c: Any, wait: Any) -> Any:
-        link, victim = planted(tmp_path, "file.bin")
-        _ = await wait(c.sessions.request_download(f"https://{STORAGE_HOST}/file.bin", str(link)))
-        return [victim.read_bytes(), link.is_symlink(), link.read_bytes() == b"x" * 20000]
-
-    exchange = await same_exchange(monkeypatch, routes, flow)
-    assert exchange.outcome == ("ok", [VICTIM, False, True])
+def test_request_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    api = Api({("GET", "storage"): b"x" * 20000})
+    url = f"https://{STORAGE_HOST}/file.bin"
+    link, victim = planted(tmp_path, "sync.bin")
+    exchange = exchange_sync(monkeypatch, api, lambda client: client.sessions.request_download(url, str(link)))
+    assert exchange.outcome == ("ok", True)
+    assert_replaced(link, victim, b"x" * 20000)
+    link, victim = planted(tmp_path, "async.bin")
+    exchange = asyncio.run(
+        exchange_async(monkeypatch, api, lambda client: client.sessions.request_download(url, str(link)))
+    )
+    assert exchange.outcome == ("ok", True)
+    assert_replaced(link, victim, b"x" * 20000)
 
 
 def test_failed_request_download_keeps_the_existing_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -161,11 +162,11 @@ def test_failed_request_download_keeps_the_existing_file(monkeypatch: pytest.Mon
 class Broken(httpx.SyncByteStream, httpx.AsyncByteStream):
     """A body that fails after more than one download chunk (8 KiB), so the writer has written."""
 
-    def __iter__(self) -> Any:
+    def __iter__(self) -> Iterator[bytes]:
         yield b"x" * 20000
         raise httpx.ReadError("connection reset")
 
-    async def __aiter__(self) -> Any:
+    async def __aiter__(self) -> AsyncIterator[bytes]:
         yield b"x" * 20000
         raise httpx.ReadError("connection reset")
 
