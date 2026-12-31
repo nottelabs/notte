@@ -45,6 +45,7 @@ from notte_sdk.errors import (
     NotteAPIError,
     NotteConnectionError,
     NotteInvalidURLError,
+    NotteReadTimeoutError,
     NotteRequestError,
     NotteRequestTimeoutError,
     NotteSSLError,
@@ -409,6 +410,60 @@ async def test_retry_deadline_is_a_requests_timeout(monkeypatch: pytest.MonkeyPa
     assert result.outcome == ("error", NotteRequestTimeoutError, "SDK request retry deadline exceeded")
     assert issubclass(result.outcome[1], requests.Timeout)
     assert len(result.requests) == 1
+
+
+def downloads_pending() -> httpx.Response:
+    """A 503 the API sends after holding the request, as a file list does while browser downloads run."""
+    return httpx.Response(
+        503,
+        json={"message": "Browser downloads in this session are still in progress.", "status": 503},
+        headers={"Retry-After": "5", "X-Error-Class": "SessionDownloadsPendingApiError"},
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method,expected",
+    [
+        ("GET", (NotteAPIError, "SessionDownloadsPendingApiError")),
+        ("DELETE", (NotteAPIError, "SessionDownloadsPendingApiError")),
+        # The retried write may have run: its timeout is what the caller gets.
+        ("POST", (NotteReadTimeoutError, None)),
+    ],
+)
+async def test_a_retried_read_that_times_out_raises_the_apis_answer(
+    monkeypatch: pytest.MonkeyPatch, method: str, expected: tuple[type[Exception], str | None]
+) -> None:
+    result = await same(
+        monkeypatch,
+        sequence(downloads_pending, httpx.ReadTimeout("timed out")),
+        lambda api: api._request(endpoint(method, "sessions/s-1/files")),
+        max_retries=1,
+    )
+    assert len(result.requests) == 2
+    assert (result.outcome[1], result.error_class) == expected
+    if expected[0] is NotteAPIError:
+        assert "still in progress" in result.outcome[2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_a_read_out_of_time_after_a_retry_raises_the_apis_answer(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    # The Retry-After sleep overshoots the request's 60 s budget before the retry is sent.
+    result = await same(
+        monkeypatch,
+        sequence(downloads_pending),
+        lambda api: api._request(endpoint(method, "sessions/s-1/files")),
+        max_retries=5,
+        clock=lambda: Clock(step=70),
+    )
+    assert len(result.requests) == 1
+    if method == "GET":
+        assert (result.outcome[1], result.error_class) == (NotteAPIError, "SessionDownloadsPendingApiError")
+    else:
+        assert result.outcome == ("error", NotteRequestTimeoutError, "SDK request retry deadline exceeded")
 
 
 @pytest.mark.asyncio
