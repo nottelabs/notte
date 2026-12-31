@@ -7,8 +7,8 @@ writable by their owner only, whatever the umask, as cookie files already were: 
 `ReplayResponse.download`, the cookies `Cookie.dump_json` writes, files a local browser downloads where the
 file system has no hard links, and files written by the client's `request_download`. Session file
 downloads (`RemoteFileStorage.download`) already were. Saving over an existing file makes it private too.
-On Windows a file gets its folder's permissions, and on macOS ACL entries a folder passes to new files still
-apply: keep downloads in a folder only you can read when that matters.
+On Windows a file gets its folder's permissions, and on macOS ACL entries still apply, those a folder passes to
+new files and those a replaced file already had: keep downloads in a folder only you can read when that matters.
 `Cookie.dump_json` now writes like the session's cookie file: it refuses a path that is a symlink with
 `ValueError`. Node's SDK does the same for its downloads and replays.
 

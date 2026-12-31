@@ -318,7 +318,8 @@ def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) 
     which refuses any existing entry, a symlink included (`FileExistsError`).
     Windows has no mode bits: the file gets the folder's permissions there. On macOS a new
     file also gets the ACL entries its folder passes to new files, which mode bits do not
-    remove: a folder that grants others access to new files keeps doing so.
+    remove: a folder that grants others access to new files keeps doing so, and an existing file
+    keeps the ACL entries it has.
     """
     # Not O_TRUNC: an existing file is emptied only once it is private, so a file the
     # caller may write but not chmod (another user's) keeps its content.
