@@ -15,6 +15,7 @@ import httpx
 import pytest
 import requests
 from notte_browser import files as browser_files
+from notte_core.config import open_private_file
 from notte_core.types import Cookie, ReplayResponse
 from notte_sdk import AsyncNotteClient, NotteClient
 from notte_sdk.endpoints import base
@@ -148,3 +149,15 @@ def test_files_are_private_under_a_umask_that_masks_the_owner(tmp_path: Path, mo
 
     assert mode(saved) == 0o600
     assert saved.read_bytes() == b"mp4 bytes"
+
+
+def test_failed_exclusive_open_leaves_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(fd: int, mode: int) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "fchmod", refuse)
+    target = tmp_path / "statement.pdf"
+    with pytest.raises(PermissionError):
+        _ = open_private_file(target, exclusive=True)
+
+    assert not target.exists()

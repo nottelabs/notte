@@ -34,10 +34,9 @@ function withoutComments(source: string): string {
   while (index < source.length) {
     const char = source[index]!;
     if (char === "'" || char === '"' || char === '`') {
-      let end = index + 1;
-      while (end < source.length && source[end] !== char) end += source[end] === '\\' ? 2 : 1;
-      out += source.slice(index, end + 1);
-      index = end + 1;
+      const end = endOfString(source, index);
+      out += source.slice(index, end);
+      index = end;
     } else if (source.startsWith('//', index) || source.startsWith('/*', index)) {
       const close = source.startsWith('//', index) ? source.indexOf('\n', index) : source.indexOf('*/', index) + 2;
       const end = close <= index + 1 ? source.length : close;
@@ -51,10 +50,24 @@ function withoutComments(source: string): string {
   return out;
 }
 
-/** The whole call starting at `start` (the opening parenthesis), across lines, whitespace collapsed. */
+/** The index just past the string literal starting at `start`. */
+function endOfString(source: string, start: number): number {
+  let end = start + 1;
+  while (end < source.length && source[end] !== source[start]) end += source[end] === '\\' ? 2 : 1;
+  return end + 1;
+}
+
+/**
+ * The whole call starting at `start` (the opening parenthesis), across lines, whitespace collapsed.
+ * Parentheses inside string literals do not count.
+ */
 function callAt(source: string, name: string, start: number): string {
   let depth = 0;
   for (let index = start; index < source.length; index++) {
+    if (source[index] === "'" || source[index] === '"' || source[index] === '`') {
+      index = endOfString(source, index) - 1;
+      continue;
+    }
     if (source[index] === '(') depth++;
     if (source[index] === ')' && --depth === 0) {
       return `${name}${source.slice(start, index + 1)}`.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')');
@@ -87,5 +100,19 @@ describe('files the SDK creates', () => {
       callAt(source, match[1]!, match.index! + match[0].length - 1),
     );
     expect(calls).toEqual(['writeFile(target, data)']);
+  });
+
+  it('ignores parentheses inside strings', () => {
+    const source = withoutComments(
+      "await writeFile(target, '(' + data);\nawait open(other, 'wx', 0o600);\nwriteFile(target, data + ')', { mode: 0o600 });\n",
+    );
+    const calls = [...source.matchAll(CREATES_FILE)].map(match =>
+      callAt(source, match[1]!, match.index! + match[0].length - 1),
+    );
+    expect(calls).toEqual([
+      "writeFile(target, '(' + data)",
+      "open(other, 'wx', 0o600)",
+      "writeFile(target, data + ')', { mode: 0o600 })",
+    ]);
   });
 });

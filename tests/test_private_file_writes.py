@@ -32,9 +32,12 @@ NOT_SESSION_DATA = {
 }
 
 
-def _mode(call: ast.Call) -> str | None:
-    """The literal mode string of an `open(...)` call, or None when it has none."""
-    candidates = [call.args[1]] if len(call.args) > 1 else []
+def _mode(call: ast.Call, position: int = 1) -> str | None:
+    """The literal mode string of an `open(...)` call, or None when it has none.
+
+    The mode is the second argument of `open(path, mode)` and the first of `path.open(mode)`.
+    """
+    candidates = [call.args[position]] if len(call.args) > position else []
     candidates += [keyword.value for keyword in call.keywords if keyword.arg == "mode"]
     for node in candidates:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -56,6 +59,9 @@ def creates_file(call: ast.Call) -> bool:
             return True
         if owner == "io" and function.attr == "open":
             return any(flag in (_mode(call) or "r") for flag in "wxa+?")
+        if function.attr == "open" and owner != "os":  # Path.open(mode); Image.open(data) and the like read
+            mode = _mode(call, position=0)
+            return mode not in {None, "?"} and any(flag in mode for flag in "wxa+")
     return False
 
 
@@ -85,3 +91,8 @@ def test_files_are_created_private_unless_they_hold_no_session_data() -> None:
 def test_a_call_split_across_lines_is_seen() -> None:
     source = 'with open(\n    path,\n    "wb",\n) as output:\n    pass\n# open(path, "wb")\n'
     assert file_creating_calls(source) == ["open(path, 'wb')"]
+
+
+def test_path_open_writes_are_seen() -> None:
+    source = 'path.open("wb")\npath.open(mode="a")\npath.open()\npath.open("rb")\n'
+    assert file_creating_calls(source) == ["path.open('wb')", "path.open(mode='a')"]

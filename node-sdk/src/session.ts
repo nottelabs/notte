@@ -868,8 +868,9 @@ export class Session {
     }
     const target = resolve(path);
     const data = new Uint8Array(await response.arrayBuffer());
-    // Readable by its owner only, like downloaded session files: a replay shows
-    // everything the session displayed.
+    // Mode 0600, like downloaded session files: a replay shows everything the
+    // session displayed. On macOS, ACL entries the folder passes to new files
+    // still apply.
     // Not truncated by `open`: an existing replay is emptied only once it is private.
     const handle = await open(target, constants.O_WRONLY | constants.O_CREAT, 0o600);
     try {

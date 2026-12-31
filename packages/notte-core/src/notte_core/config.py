@@ -316,7 +316,9 @@ def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) 
     never left readable by other local users, whatever the umask. A new file is created
     with mode 0600; an existing one is truncated and made 0600 too, unless `exclusive`,
     which refuses any existing entry, a symlink included (`FileExistsError`).
-    Windows has no mode bits: the file gets the folder's permissions there.
+    Windows has no mode bits: the file gets the folder's permissions there. On macOS a new
+    file also gets the ACL entries its folder passes to new files, which mode bits do not
+    remove: a folder that grants others access to new files keeps doing so.
     """
     # Not O_TRUNC: an existing file is emptied only once it is private, so a file the
     # caller may write but not chmod (another user's) keeps its content.
@@ -328,8 +330,20 @@ def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) 
         os.ftruncate(descriptor, 0)
         return os.fdopen(descriptor, "wb")
     except BaseException:
+        if exclusive:
+            _remove_if_created(path, descriptor)  # the name stays free for the next attempt
         os.close(descriptor)
         raise
+
+
+def _remove_if_created(path: str | os.PathLike[str], descriptor: int) -> None:
+    """Remove the file this call created at `path`, unless another writer has replaced it since."""
+    try:
+        created, current = os.fstat(descriptor), os.lstat(path)
+        if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+            os.unlink(path)
+    except OSError:
+        pass  # the original error is the one to report
 
 
 def write_private_file(path: Path, content: str) -> None:

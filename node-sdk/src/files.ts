@@ -382,8 +382,10 @@ export class RemoteFileStorage {
     const body = await files.stream(fileId);
     // Unpredictable name plus O_EXCL: a pre-planted symlink is never followed.
     // Not named after the destination: a long chosen name must still fit.
-    // Mode 0600: session files can hold what the page showed, so only their
-    // owner may read them, while downloading and after the link or rename below.
+    // Mode 0600: session files can hold what the page showed, so other users
+    // get no access from the mode bits, while downloading and after the link
+    // or rename below. On macOS, ACL entries the folder passes to new files
+    // still apply.
     const temporary = join(localDir, `.notte-download-${randomBytes(8).toString('hex')}.part`);
     try {
       const handle = await open(temporary, 'wx', 0o600);
