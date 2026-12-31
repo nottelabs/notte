@@ -2,12 +2,12 @@
 
 ## Unreleased: downloads replace a symlink instead of writing through it
 
-`session.downloadReplay()` and `fn.download({ path })` now write to a new file next to the destination and then move
-it into place. A symlink already at that name, for example a `replay.mp4` left in a cloned repository or a shared
-folder, is replaced by the new file instead of having the file it points to overwritten. An existing regular file is
-still overwritten as before, and a download that fails leaves it as it was. The new file is readable and writable by
-its owner only (mode `0600` on Linux and macOS), and writing needs write access to the destination's folder.
-Python's SDK writes its downloads the same way.
+`session.downloadReplay()` and `fn.download({ path })` now write to a new file next to the destination and then move it
+into place. A symlink already at that name, for example a `replay.mp4` left in a cloned repository or a shared folder,
+is replaced by the new file instead of having the file it points to overwritten. An existing regular file is still
+overwritten as before, and a download that fails leaves it as it was. The new file is readable and writable by its owner
+only (mode `0600` on Linux and macOS, without the ACL entries a shared folder passes to new files on macOS), and writing
+needs write access to the destination's folder. Python's SDK writes replays and downloaded function code the same way.
 
 ## Unreleased: pause and resume a session
 

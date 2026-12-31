@@ -10,13 +10,32 @@
  * regular file is still overwritten. A write that fails leaves the name as it
  * was.
  */
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { open, realpath, rename, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, open, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+/** Make a folder `mkdtemp` just created private, so files created inside get no other access. */
+export async function makePrivateDirectory(path: string): Promise<void> {
+  await chmod(path, 0o700); // mkdtemp's 0700 went through the umask, which may have dropped search access
+  if (process.platform === 'darwin') {
+    // Mode bits do not override macOS ACL entries, and a new folder inherits
+    // its parent's inheritable ones (a shared folder granting others read on
+    // new files): remove them all, so the file created inside inherits none.
+    await execFileAsync('/bin/chmod', ['-N', path]);
+  }
+}
 
 /**
  * Replace `path` with a file holding `content`, readable and writable by its
- * owner only (text is written as UTF-8).
+ * owner only (text is written as UTF-8). On Linux and macOS the file is
+ * created inside a private staging folder in the same folder, so it gets no
+ * ACL entries from the folder and nobody else can open it while it is
+ * written. Windows has no mode bits: the file is created next to `path` and
+ * gets the folder's permissions.
  */
 export async function writeFileReplacing(path: string, content: Uint8Array | string): Promise<void> {
   const name = basename(path);
@@ -27,19 +46,30 @@ export async function writeFileReplacing(path: string, content: Uint8Array | str
   // a symlinked folder itself, unlike the kernel does for `path`.
   const directory = await realpath(dirname(path));
   // Not named after the destination: a long chosen name must still fit.
-  // Unpredictable name plus O_EXCL ('wx'): nothing planted there is opened.
-  const temporary = join(directory, `.notte-${randomBytes(8).toString('hex')}.part`);
-  const handle = await open(temporary, 'wx', 0o600);
+  const staging = process.platform === 'win32' ? undefined : await mkdtemp(join(directory, '.notte-'));
   try {
-    try {
-      await handle.chmod(0o600); // the mode `open` used still went through the umask
-      await handle.writeFile(content);
-    } finally {
-      await handle.close();
+    if (staging !== undefined) {
+      await makePrivateDirectory(staging);
     }
-    await rename(temporary, join(directory, name));
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
+    // Unpredictable name plus O_EXCL ('wx'): nothing planted there is opened.
+    const temporary =
+      staging === undefined ? join(directory, `.notte-${randomBytes(8).toString('hex')}.part`) : join(staging, 'file');
+    const handle = await open(temporary, 'wx', 0o600);
+    try {
+      try {
+        await handle.chmod(0o600); // the mode `open` used still went through the umask
+        await handle.writeFile(content);
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, join(directory, name));
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+  } finally {
+    if (staging !== undefined) {
+      await rmdir(staging);
+    }
   }
 }

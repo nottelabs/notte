@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,7 +57,32 @@ describe.skipIf(process.platform === 'win32')('writeFileReplacing', () => {
     await expect(writeFileReplacing(`${root}/${name}`, 'x')).rejects.toThrow('names a folder');
     expect(await readdir(root)).toEqual(['folder']);
   });
+  it.each(['/', '/.'])('refuses the folder form %s of an existing file', async suffix => {
+    const target = join(root, 'out.bin');
+    await writeFile(target, 'keep');
+    await expect(writeFileReplacing(`${target}${suffix}`, 'x')).rejects.toThrow('names a folder');
+    expect(await readFile(target, 'utf8')).toBe('keep');
+    expect(await readdir(root)).toEqual(['out.bin']);
+  });
+
+  it.skipIf(process.platform !== 'darwin')('gives a replaced file no ACL entries from its folder', async () => {
+    const target = join(root, 'out.bin');
+    await writeFileReplacing(target, 'private');
+    // A folder that grants everyone read on new files, added after the file was made private.
+    execFileSync('/bin/chmod', ['+a', 'everyone allow read,file_inherit', root]);
+    await writeFile(join(root, 'probe'), '');
+    expect(aclOf(join(root, 'probe'))).toContain('everyone'); // the folder does pass the entry to new files
+    await rm(join(root, 'probe'));
+    await writeFileReplacing(target, 'replaced');
+    expect(await readFile(target, 'utf8')).toBe('replaced');
+    expect(aclOf(target)).toBe('');
+  });
 });
+
+/** The ACL lines `ls -le` prints under the file's own line (empty without ACL entries). */
+function aclOf(path: string): string {
+  return execFileSync('/bin/ls', ['-le', path], { encoding: 'utf8' }).split('\n').slice(1).join('\n').trim();
+}
 
 describe('SDK writers', () => {
   // Each of these opens its name so that a symlink there is refused ('wx', O_EXCL) or replaced.

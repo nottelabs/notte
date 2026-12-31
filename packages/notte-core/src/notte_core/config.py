@@ -1,8 +1,6 @@
 import errno
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import threading
 import tomllib
@@ -16,6 +14,7 @@ from typing_extensions import TypedDict, override
 
 from notte_core import set_logger_mode
 from notte_core.errors import ErrorMode
+from notte_core.local_file import make_private_directory
 from notte_core.logging import logger
 
 DEFAULT_CONFIG_PATH = Path(__file__).parent / "config.toml"
@@ -330,7 +329,7 @@ def write_private_file(path: Path, content: str) -> None:
             fd, name = tempfile.mkstemp(dir=directory, prefix=".notte-cookies.", suffix=".tmp")
             temp = Path(name)
         else:
-            _make_private_directory(staging)
+            make_private_directory(staging)
             temp = staging / "cookies.json"
             fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
@@ -345,12 +344,3 @@ def write_private_file(path: Path, content: str) -> None:
     finally:
         if staging is not None:
             staging.rmdir()
-
-
-def _make_private_directory(path: Path) -> None:
-    path.chmod(0o700)  # mkdtemp's 0700 went through the umask, which may have dropped search access
-    if sys.platform == "darwin":
-        # Mode bits do not override macOS ACL entries, and a new folder inherits its parent's
-        # inheritable ones (a shared folder granting others read on new files): remove them all,
-        # so the file created inside inherits none.
-        _ = subprocess.run(["/bin/chmod", "-N", str(path)], check=True, capture_output=True)

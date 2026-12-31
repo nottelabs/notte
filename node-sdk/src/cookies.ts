@@ -2,15 +2,14 @@
  * Cookie file helpers, the counterpart of `SetCookiesRequest.from_json` and
  * `notte_core.config.create_or_append_cookies_to_file` in Python.
  */
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { constants, realpathSync } from 'node:fs';
-import { chmod, lstat, mkdtemp, open, readFile, realpath, rename, rm, rmdir } from 'node:fs/promises';
+import { lstat, mkdtemp, open, readFile, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import type { Cookie } from '@/lib/client/types.gen';
 import { InvalidRequestError } from '@/errors';
 import { terminal } from '@/terminal';
+import { makePrivateDirectory } from '@/local-file';
 
 /** Read a JSON cookie file (a list of cookies, like `session.getCookies()` returns). */
 export async function readCookiesFile(cookieFile: string): Promise<Cookie[]> {
@@ -126,18 +125,6 @@ async function writePrivateFile(path: string, content: string): Promise<void> {
     if (staging !== undefined) {
       await rmdir(staging);
     }
-  }
-}
-
-const execFileAsync = promisify(execFile);
-
-async function makePrivateDirectory(path: string): Promise<void> {
-  await chmod(path, 0o700); // mkdtemp's 0700 went through the umask, which may have dropped search access
-  if (process.platform === 'darwin') {
-    // Mode bits do not override macOS ACL entries, and a new folder inherits
-    // its parent's inheritable ones (a shared folder granting others read on
-    // new files): remove them all, so the file created inside inherits none.
-    await execFileAsync('/bin/chmod', ['-N', path]);
   }
 }
 

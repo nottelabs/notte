@@ -17,6 +17,7 @@ import pytest
 import requests
 from notte_core.types import Cookie, ReplayResponse
 from notte_sdk.endpoints.base import NotteEndpoint
+from notte_sdk.errors import NotteStreamError
 from pydantic import BaseModel
 
 from tests.sdk.test_async_functions_files import LINK, STORAGE_HOST, same_exchange
@@ -117,36 +118,35 @@ async def test_request_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     assert exchange.outcome == ("ok", [VICTIM, False, True])
 
 
-@pytest.mark.asyncio
-async def test_failed_request_download_keeps_the_existing_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_failed_request_download_keeps_the_existing_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def failing(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, stream=Broken())
 
-    routes = {("GET", "storage"): failing}
-
-    async def flow(c: Any, wait: Any) -> Any:
-        target = tmp_path / "file.bin"
+    target = tmp_path / "file.bin"
+    url = f"https://{STORAGE_HOST}/file.bin"
+    for run in (
+        lambda: exchange_sync(monkeypatch, failing, lambda client: client.sessions.request_download(url, str(target))),
+        lambda: asyncio.run(
+            exchange_async(monkeypatch, failing, lambda client: client.sessions.request_download(url, str(target)))
+        ),
+    ):
         _ = target.write_bytes(b"previous")
-        try:
-            _ = await wait(c.sessions.request_download(f"https://{STORAGE_HOST}/file.bin", str(target)))
-        except Exception as error:
-            return [type(error).__name__, target.read_bytes(), sorted(p.name for p in tmp_path.iterdir())]
-        return "no error"
-
-    exchange = await same_exchange(monkeypatch, routes, flow)
-    assert exchange.outcome[0] == "ok"
-    assert exchange.outcome[1][1:] == [b"previous", ["file.bin"]]
+        exchange = run()
+        assert exchange.outcome[:2] == ("error", NotteStreamError)
+        # The bytes written before the failure went to the temporary file, which is removed.
+        assert target.read_bytes() == b"previous"
+        assert [entry.name for entry in tmp_path.iterdir()] == ["file.bin"]
 
 
 class Broken(httpx.SyncByteStream, httpx.AsyncByteStream):
-    """A body that fails after its first chunk."""
+    """A body that fails after more than one download chunk (8 KiB), so the writer has written."""
 
     def __iter__(self) -> Any:
-        yield b"partial"
+        yield b"x" * 20000
         raise httpx.ReadError("connection reset")
 
     async def __aiter__(self) -> Any:
-        yield b"partial"
+        yield b"x" * 20000
         raise httpx.ReadError("connection reset")
 
 
