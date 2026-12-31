@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, open, readFile, readdir, rm, stat, symlink, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -427,6 +427,35 @@ describe('RemoteFileStorage', () => {
       await downloadUnderUmask(new RemoteFileStorage(client, 'session-id'));
 
       expect(partialMode).toBe(0o600);
+    });
+
+    it.skipIf(process.platform === 'win32')('releases the response when the file cannot be made private', async () => {
+      mocks.listSessionFiles.mockResolvedValue(page([fileMetadata()]));
+      let cancelled = false;
+      mocks.downloadSessionFile.mockImplementation(async () => ({
+        data: new ReadableStream<Uint8Array>({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      }));
+      const probe = await open(join(tmpPath, 'probe'), 'w');
+      const fileHandle = Object.getPrototypeOf(probe) as FileHandle;
+      await probe.close();
+      await rm(join(tmpPath, 'probe'));
+      const chmodSpy = vi
+        .spyOn(fileHandle, 'chmod')
+        .mockRejectedValue(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
+      try {
+        await expect(new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath)).rejects.toThrow(
+          'operation not permitted',
+        );
+      } finally {
+        chmodSpy.mockRestore();
+      }
+
+      expect(cancelled).toBe(true);
+      expect(await readdir(tmpPath)).toEqual([]);
     });
 
     it.skipIf(process.platform === 'win32')('makes a replaced readable file private', async () => {

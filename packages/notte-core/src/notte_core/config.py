@@ -338,7 +338,13 @@ def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) 
 
 
 def _remove_if_created(path: str | os.PathLike[str], descriptor: int) -> None:
-    """Remove the file this call created at `path`, unless another writer has replaced it since."""
+    """Remove the file this call created at `path`, unless another writer has replaced it since.
+
+    The check and the removal are separate steps (POSIX has no conditional unlink), so a
+    replacement made between them is narrowed, not ruled out, as in the download writers'
+    own cleanup. Only a writer that can rename entries in that folder could make it, and
+    such a writer can already replace the download itself.
+    """
     try:
         created, current = os.fstat(descriptor), os.lstat(path)
         if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):

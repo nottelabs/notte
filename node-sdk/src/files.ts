@@ -1,4 +1,4 @@
-import { link, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
+import { link, mkdir, open, readFile, rename, rm, stat, type FileHandle } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -388,11 +388,18 @@ export class RemoteFileStorage {
     // still apply.
     const temporary = join(localDir, `.notte-download-${randomBytes(8).toString('hex')}.part`);
     try {
-      const handle = await open(temporary, 'wx', 0o600);
+      let handle: FileHandle;
       try {
-        await handle.chmod(0o600); // the mode `open` used still went through the umask
+        handle = await open(temporary, 'wx', 0o600);
+        try {
+          await handle.chmod(0o600); // the mode `open` used still went through the umask
+        } catch (error) {
+          await handle.close();
+          throw error;
+        }
       } catch (error) {
-        await handle.close();
+        // `pipeline` has not taken the response yet: release it, keeping this error.
+        await body.cancel().catch(() => undefined);
         throw error;
       }
       // The stream closes the handle when it ends or fails.
