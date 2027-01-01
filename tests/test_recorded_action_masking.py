@@ -163,7 +163,26 @@ def test_a_secret_encoded_twice_is_masked() -> None:
     css = f'a[href="/u?e={quote(quote(SECRET_EMAIL.upper()))}"]'
     recorded = mask_recorded_action(ClickAction(id="B1", selector=_selectors(css)), SECRETS)
     assert _leaks(recorded.model_dump_json()) == []
-    assert "%2540" not in recorded.model_dump_json()
+    assert isinstance(recorded, ClickAction) and recorded.selector is not None
+    assert recorded.selector.css_selector == f'a[href="/u?e={EMAIL}"]'
+
+
+def test_a_long_secret_in_another_letter_case_is_masked_inside_a_word() -> None:
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label=f"x{SECRET.upper()}y"), SECRETS)
+    assert isinstance(recorded, ClickAction) and recorded.text_label == f"x{PASSWORD}y"
+    # a short one is left to the matcher, which masks it exactly as typed anywhere, in another letter case at most as
+    # a whole word: it would rewrite unrelated words
+    short = {"abc12": "{{code}}"}
+    for label, expected in (("xABC12y", "xABC12y"), ("xabc12y", "x{{code}}y")):
+        recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), short)
+        assert isinstance(recorded, ClickAction) and recorded.text_label == expected, label
+
+
+def test_an_encoded_secret_around_overlapping_secrets_is_masked_whole() -> None:
+    # the encoded spelling of the long secret is found before the short ones inside it are replaced
+    secrets = {"abcdefgh": "{{one}}", "fghijklmn": "{{two}}", "abcdefghijklmn!HiddenSuffix2027": "{{password}}"}
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="x abcdefghijklmn%21HiddenSuffix2027 y"), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label == "x {{password}} y"
 
 
 def test_a_field_of_fixed_values_is_never_masked() -> None:

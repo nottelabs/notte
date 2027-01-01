@@ -41,6 +41,13 @@ _CSS_ESCAPE = re.compile(r"\\(?:([0-9A-Fa-f]{1,6})[ \t\n\r\f]?|(.))", re.DOTALL)
 _MAX_DECODED_LAYERS = 4
 _MAX_DECODED_VIEWS = 32
 
+# from how many characters a secret is masked in any letter case wherever it is, not only as a whole word
+_MIN_ANYWHERE = 8
+
+
+class _NoStandIn(Exception):
+    """No character is left to stand for a placeholder while a text is masked."""
+
 
 def _css_unescape(value: str) -> str:
     def read(found: re.Match[str]) -> str:
@@ -96,68 +103,95 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
                 position = found.start() + 1
         return False
 
-    def joined_overlaps(text: str) -> str:
+    # every spelling of every secret the matcher knows (typed, URL-quoted, HTML-escaped, ...), in any letter case
+    spellings = [
+        (re.compile(re.escape(literal), re.IGNORECASE), placeholder)
+        for literal, placeholder in privacy.replacements.items()
+        if literal
+    ]
+
+    def joined_overlaps(text: str, stand: Callable[[str], str]) -> str:
         """`text` with each run of overlapping secrets (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`) replaced whole
         by their placeholders: the matcher takes its matches apart, so the first would leave the rest of the second
-        visible. A secret inside another (or inside its own placeholder) is not such a run."""
+        visible. Every spelling of each secret is found in the text as written, before anything is replaced, so an
+        encoded secret around shorter ones is one run, masked whole. A run one secret covers is replaced by its
+        placeholder when that secret has `_MIN_ANYWHERE` characters or more, in any letter case and wherever it is
+        (`xSUP3RS3CRETPASSy`); a shorter one is left to the matcher, which masks it in another letter case only as a
+        whole word, so that a short value does not rewrite unrelated words. Each placeholder is written as `stand`
+        gives it (a stand-in the matcher reads past, written back after it)."""
         spans: list[tuple[int, int, str]] = []
-        for pattern, _length, placeholder in patterns:
+        for pattern, placeholder in spellings:
             position = 0
             while (found := pattern.search(text, position)) is not None:
                 spans.append((found.start(), found.end(), placeholder))
                 position = found.start() + 1
-        if len(spans) < 2:
+        if not spans:
             return text
-        spans.sort()
+        # the longest span first among those starting together, so it is the run's cover
+        spans.sort(key=lambda span: (span[0], span[0] - span[1]))
         # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of
         # many overlapping spans, a short secret repeated, costs no product)
         parts: list[str] = []
         written = 0
 
-        def close(start: int, end: int, longest: int, members: dict[str, None]) -> None:
+        def close(start: int, end: int, longest: tuple[int, str], members: dict[str, None]) -> None:
             nonlocal written
-            # only a run no single secret covers: the matcher masks the others whole
-            if longest == end - start:
-                return
-            parts.extend((text[written:start], "".join(members)))
+            length, cover = longest
+            if length == end - start:
+                # one secret covers the run
+                if length < _MIN_ANYWHERE:
+                    return
+                replacement = stand(cover)
+            else:
+                replacement = "".join(map(stand, members))
+            parts.extend((text[written:start], replacement))
             written = end
 
-        run_start, run_end, longest = spans[0][0], spans[0][1], spans[0][1] - spans[0][0]
-        members: dict[str, None] = {spans[0][2]: None}
+        run_start, run_end, first = spans[0]
+        longest = (run_end - run_start, first)
+        members: dict[str, None] = {first: None}
         for start, end, placeholder in spans[1:]:
             if start < run_end:
                 run_end = max(run_end, end)
-                longest = max(longest, end - start)
+                if end - start > longest[0]:
+                    longest = (end - start, placeholder)
                 members[placeholder] = None
                 continue
             close(run_start, run_end, longest, members)
-            run_start, run_end, longest, members = start, end, end - start, {placeholder: None}
+            run_start, run_end, longest, members = start, end, (end - start, placeholder), {placeholder: None}
         close(run_start, run_end, longest, members)
         return "".join([*parts, text[written:]]) if parts else text
 
     def shown(text: str) -> str:
-        if kept is None:
-            return privacy.shown(joined_overlaps(text), masked=True)
-        # each such placeholder stands as a character neither the text nor a secret holds while the text is masked,
-        # then is written back; one a secret runs past is masked with the rest
+        """`privacy.shown` on `text` once its overlapping secrets are joined (`joined_overlaps`). Each placeholder the
+        text already holds that holds one of its own secrets (`kept`), and each one the join writes, stands as a
+        character neither the text nor a secret holds while the text is masked, then is written back: the matcher
+        would wrap it. A kept placeholder a secret runs past is masked with the rest."""
         free = (
             char
             for char in map(chr, range(0xE000, 0xF900))
             if char not in text and not any(char in secret for secret in lowered)
         )
         stand_ins: dict[str, str] = {}
-        parts: list[str] = []
-        written = 0
-        for found in kept.finditer(text):
-            if runs_past(text, found.start(), found.end()):
-                continue
-            stand_in = stand_ins.get(found[0]) or stand_ins.setdefault(found[0], next(free, ""))
+
+        def stand(placeholder: str) -> str:
+            stand_in = stand_ins.get(placeholder) or stand_ins.setdefault(placeholder, next(free, ""))
             if not stand_in:
-                return privacy.shown(joined_overlaps(text), masked=True)
-            parts += [text[written : found.start()], stand_in]
-            written = found.end()
-        # overlapping secrets are joined once the kept placeholders stand in: those inside one are not touched
-        masked = privacy.shown(joined_overlaps("".join([*parts, text[written:]])), masked=True)
+                # (no character left: a text holding the whole private use area)
+                raise _NoStandIn
+            return stand_in
+
+        try:
+            parts: list[str] = []
+            written = 0
+            for found in kept.finditer(text) if kept is not None else ():
+                if runs_past(text, found.start(), found.end()):
+                    continue
+                parts += [text[written : found.start()], stand(found[0])]
+                written = found.end()
+            masked = privacy.shown(joined_overlaps("".join([*parts, text[written:]]), stand), masked=True)
+        except _NoStandIn:
+            return privacy.shown(joined_overlaps(text, lambda placeholder: placeholder), masked=True)
         for placeholder, stand_in in stand_ins.items():
             masked = masked.replace(stand_in, placeholder)
         return masked
