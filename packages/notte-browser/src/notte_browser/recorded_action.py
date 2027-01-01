@@ -138,7 +138,14 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             return text
         # and where the matcher masks the text as written (a secret it reads reformatted, `abcdefgh-HiddenSuffix2027`):
         # found before anything is replaced, so a shorter secret inside it cannot break it up
-        spans += [(start, end, placeholder, True) for start, end, placeholder in privacy.shown_spans(text, masked=True)]
+        # A span that leaves its text as it is (text shaped like a placeholder, `{{name}}`, which the matcher keeps) masks
+        # nothing and is left out: it would cover a secret the page put inside braces. The session's own placeholders
+        # are kept by their stand-ins (`shown`).
+        spans += [
+            (start, end, placeholder, True)
+            for start, end, placeholder in privacy.shown_spans(text, masked=True)
+            if text[start:end] != placeholder
+        ]
         # the longest span first among those starting together, a span masked alone first among equals: the run's cover
         spans.sort(key=lambda span: (span[0], span[0] - span[1], not span[3]))
         # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of

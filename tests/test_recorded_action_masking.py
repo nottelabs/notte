@@ -229,3 +229,15 @@ def test_a_short_secret_is_held_to_its_own_length_not_its_encoding() -> None:
     # still left to the matcher
     recorded = mask_recorded_action(ClickAction(id="B1", text_label="xA%2BB%2BCy"), {"a+b+c": "{{code}}"})
     assert isinstance(recorded, ClickAction) and recorded.text_label == "xA%2BB%2BCy"
+
+
+def test_a_secret_inside_braces_is_masked() -> None:
+    # text shaped like a placeholder protects nothing inside it; the session's own placeholders are kept
+    secrets = {SECRET: PASSWORD, "abc12": "{{code}}", "coolpass": "{{coolpass-x}}"}
+    for label, expected in (
+        (f"{{{{{SECRET}}}}}", f"{{{{{PASSWORD}}}}}"),
+        ("{{abc12}}", "{{{{code}}}}"),
+        ("{{code}} and {{coolpass-x}}", "{{code}} and {{coolpass-x}}"),
+    ):
+        recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), secrets)
+        assert isinstance(recorded, ClickAction) and recorded.text_label == expected, label
