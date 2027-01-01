@@ -153,9 +153,59 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             if not runs_past(text, found.start(), found.end())
         ]
 
+    def plan(
+        spans: list[tuple[int, int, str, bool]],
+    ) -> tuple[list[tuple[int, int, list[str]]], list[tuple[int, int]]]:
+        """What masking a text does with its secret spans (`secret_spans`), as `joined_overlaps` then the matcher do it:
+        the runs of overlapping spans it replaces whole, with their placeholders (`(start, end, placeholders)`), and
+        the spans the matcher masks inside the runs it leaves (a run one short secret covers, in another letter case
+        inside a word: left as it is, but a secret the matcher reads in it is masked).
+
+        A run is replaced when no single span covers it (overlapping secrets), or when the span that covers it is
+        masked alone (`_MIN_ANYWHERE`, or one the matcher masks). Each run is read as it grows, in one pass: its
+        bounds, its longest span and its placeholders in order (a run of many overlapping spans costs no product)."""
+        replaced: list[tuple[int, int, list[str]]] = []
+        left: list[tuple[int, int]] = []
+        if not spans:
+            return replaced, left
+        # the longest span first among those starting together, a span masked alone first among equals: the run's cover
+        spans = sorted(spans, key=lambda span: (span[0], span[0] - span[1], not span[3]))
+
+        def close(
+            start: int, end: int, longest: tuple[int, str, bool], members: dict[str, None], alone: list[tuple[int, int]]
+        ) -> None:
+            length, cover, cover_alone = longest
+            if length != end - start:
+                replaced.append((start, end, list(members)))
+            elif cover_alone:
+                replaced.append((start, end, [cover]))
+            else:
+                left.extend(alone)
+
+        run_start, run_end, first, first_alone = spans[0]
+        longest = (run_end - run_start, first, first_alone)
+        members: dict[str, None] = {first: None}
+        alone_spans: list[tuple[int, int]] = [(run_start, run_end)] if first_alone else []
+        for start, end, placeholder, alone in spans[1:]:
+            if start < run_end:
+                run_end = max(run_end, end)
+                if (end - start, alone) > longest[::2]:
+                    longest = (end - start, placeholder, alone)
+                members[placeholder] = None
+                if alone:
+                    alone_spans.append((start, end))
+                continue
+            close(run_start, run_end, longest, members, alone_spans)
+            run_start, run_end, members = start, end, {placeholder: None}
+            longest = (end - start, placeholder, alone)
+            alone_spans = [(start, end)] if alone else []
+        close(run_start, run_end, longest, members, alone_spans)
+        return replaced, left
+
     def masked_characters(text: str) -> int:
-        """How many characters of `text` its secrets cover, outside the placeholders kept as they are: how much of it
-        `shown` masks, counted on the text itself (a secret that runs past a placeholder counts whole)."""
+        """How many characters of `text` masking it replaces (`plan`), outside the placeholders kept as they are,
+        counted on the text itself (a secret that runs past a placeholder counts whole): only what is masked, never a
+        match left as it is (a short secret in another letter case inside a word)."""
         # in order and apart: the one a span can lie in is the last starting at or before it
         kept_spans = protected(text)
         kept_starts = [start for start, _end in kept_spans]
@@ -164,11 +214,9 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             index = bisect_right(kept_starts, start) - 1
             return index >= 0 and end <= kept_spans[index][1]
 
-        covered = sorted(
-            (start, end) for start, end, _placeholder, _alone in secret_spans(text) if not inside_kept(start, end)
-        )
-        total, reach = 0, 0
-        for start, end in covered:
+        replaced, left = plan([span for span in secret_spans(text) if not inside_kept(span[0], span[1])])
+        total, reach = sum(end - start for start, end, _placeholders in replaced), 0
+        for start, end in sorted(left):
             if end > reach:
                 total += end - max(start, reach)
                 reach = end
@@ -181,47 +229,18 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         encoded secret around shorter ones is one run, masked whole. A run one secret covers is replaced by its
         placeholder when that secret has `_MIN_ANYWHERE` characters or more, in any letter case and wherever it is
         (`xSUP3RS3CRETPASSy`); a shorter one is left to the matcher, which masks it in another letter case only as a
-        whole word, so that a short value does not rewrite unrelated words. Each placeholder is written as `stand`
-        gives it (a stand-in the matcher reads past, written back after it)."""
+        whole word, so that a short value does not rewrite unrelated words (`plan`). Each placeholder is written as
+        `stand` gives it (a stand-in the matcher reads past, written back after it)."""
         # all found before anything is replaced, so a shorter secret inside a longer one cannot break it up
-        spans = secret_spans(text)
-        if not spans:
+        replaced, _left = plan(secret_spans(text))
+        if not replaced:
             return text
-        # the longest span first among those starting together, a span masked alone first among equals: the run's cover
-        spans.sort(key=lambda span: (span[0], span[0] - span[1], not span[3]))
-        # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of
-        # many overlapping spans, a short secret repeated, costs no product)
         parts: list[str] = []
         written = 0
-
-        def close(start: int, end: int, longest: tuple[int, str, bool], members: dict[str, None]) -> None:
-            nonlocal written
-            length, cover, alone = longest
-            if length == end - start:
-                # one secret covers the run
-                if not alone:
-                    return
-                replacement = stand(cover)
-            else:
-                replacement = "".join(map(stand, members))
-            parts.extend((text[written:start], replacement))
+        for start, end, placeholders in replaced:
+            parts.extend((text[written:start], "".join(map(stand, placeholders))))
             written = end
-
-        run_start, run_end, first, first_alone = spans[0]
-        longest = (run_end - run_start, first, first_alone)
-        members: dict[str, None] = {first: None}
-        for start, end, placeholder, alone in spans[1:]:
-            if start < run_end:
-                run_end = max(run_end, end)
-                if (end - start, alone) > longest[::2]:
-                    longest = (end - start, placeholder, alone)
-                members[placeholder] = None
-                continue
-            close(run_start, run_end, longest, members)
-            run_start, run_end, members = start, end, {placeholder: None}
-            longest = (end - start, placeholder, alone)
-        close(run_start, run_end, longest, members)
-        return "".join([*parts, text[written:]]) if parts else text
+        return "".join([*parts, text[written:]])
 
     def shown(text: str) -> str:
         """`privacy.shown` on `text` once its overlapping secrets are joined (`joined_overlaps`). Each of the session's
@@ -285,8 +304,12 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             best, best_masked = current, 0
             for view in views(current):
                 covered = masked_characters(view)
-                if covered > best_masked:
-                    best, best_masked = shown(view), covered
+                if covered <= best_masked:
+                    continue
+                masked = shown(view)
+                # (a spelling whose masking changes nothing is never kept: every pass would keep it again)
+                if masked != view:
+                    best, best_masked = masked, covered
             if best_masked <= 0:
                 return current
             current = best

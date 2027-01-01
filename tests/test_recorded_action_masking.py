@@ -265,3 +265,14 @@ def test_a_secret_running_past_a_placeholder_is_masked() -> None:
     recorded = mask_recorded_action(ClickAction(id="B1", text_label="cooljohnny1567ABCD"), secrets)
     assert isinstance(recorded, ClickAction) and recorded.text_label is not None
     assert "1567ABCD" not in recorded.text_label and recorded.text_label.endswith(PASSWORD)
+
+
+def test_matches_left_as_they_are_do_not_outweigh_a_masked_spelling() -> None:
+    # the short secret's case-changed matches inside words are left as they are; the email, URL-quoted twice, is
+    # masked in its decoded spelling whatever they weigh
+    secrets = {"a+b+c": "{{code}}", SECRET_EMAIL: EMAIL}
+    label = "xA%2BB%2BCy " * 8 + quote(quote(SECRET_EMAIL.upper()))
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label is not None
+    assert _leaks(recorded.text_label) == [] and "REAL.USER" not in recorded.text_label
+    assert recorded.text_label.endswith(EMAIL)
