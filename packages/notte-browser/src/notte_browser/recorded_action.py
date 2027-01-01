@@ -103,12 +103,20 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
                 position = found.start() + 1
         return False
 
-    # every spelling of every secret the matcher knows (typed, URL-quoted, HTML-escaped, ...), in any letter case
-    spellings = [
-        (re.compile(re.escape(literal), re.IGNORECASE), placeholder)
-        for literal, placeholder in privacy.replacements.items()
-        if literal
-    ]
+    # every spelling of every secret the matcher knows (typed, URL-quoted, HTML-escaped, ...), in any letter case,
+    # and whether it is masked wherever it is: by the length of its secret, never of its spelling (`a+b+c` URL-quoted
+    # is longer than the secret)
+    spellings: list[tuple[re.Pattern[str], str, bool]] = []
+    for secret, placeholder in secrets.items():
+        if not secret:
+            continue
+        spelled = ActPrivacy()
+        spelled.remember_secrets({secret: placeholder})
+        spellings += [
+            (re.compile(re.escape(literal), re.IGNORECASE), placeholder, len(secret) >= _MIN_ANYWHERE)
+            for literal in spelled.replacements
+            if literal
+        ]
 
     def joined_overlaps(text: str, stand: Callable[[str], str]) -> str:
         """`text` with each run of overlapping secrets (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`) replaced whole
@@ -119,27 +127,31 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         (`xSUP3RS3CRETPASSy`); a shorter one is left to the matcher, which masks it in another letter case only as a
         whole word, so that a short value does not rewrite unrelated words. Each placeholder is written as `stand`
         gives it (a stand-in the matcher reads past, written back after it)."""
-        spans: list[tuple[int, int, str]] = []
-        for pattern, placeholder in spellings:
+        # `(start, end, placeholder, alone)`: `alone` when the span is masked even where no other secret overlaps it
+        spans: list[tuple[int, int, str, bool]] = []
+        for pattern, placeholder, anywhere in spellings:
             position = 0
             while (found := pattern.search(text, position)) is not None:
-                spans.append((found.start(), found.end(), placeholder))
+                spans.append((found.start(), found.end(), placeholder, anywhere))
                 position = found.start() + 1
         if not spans:
             return text
-        # the longest span first among those starting together, so it is the run's cover
-        spans.sort(key=lambda span: (span[0], span[0] - span[1]))
+        # and where the matcher masks the text as written (a secret it reads reformatted, `abcdefgh-HiddenSuffix2027`):
+        # found before anything is replaced, so a shorter secret inside it cannot break it up
+        spans += [(start, end, placeholder, True) for start, end, placeholder in privacy.shown_spans(text, masked=True)]
+        # the longest span first among those starting together, a span masked alone first among equals: the run's cover
+        spans.sort(key=lambda span: (span[0], span[0] - span[1], not span[3]))
         # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of
         # many overlapping spans, a short secret repeated, costs no product)
         parts: list[str] = []
         written = 0
 
-        def close(start: int, end: int, longest: tuple[int, str], members: dict[str, None]) -> None:
+        def close(start: int, end: int, longest: tuple[int, str, bool], members: dict[str, None]) -> None:
             nonlocal written
-            length, cover = longest
+            length, cover, alone = longest
             if length == end - start:
                 # one secret covers the run
-                if length < _MIN_ANYWHERE:
+                if not alone:
                     return
                 replacement = stand(cover)
             else:
@@ -147,18 +159,19 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             parts.extend((text[written:start], replacement))
             written = end
 
-        run_start, run_end, first = spans[0]
-        longest = (run_end - run_start, first)
+        run_start, run_end, first, first_alone = spans[0]
+        longest = (run_end - run_start, first, first_alone)
         members: dict[str, None] = {first: None}
-        for start, end, placeholder in spans[1:]:
+        for start, end, placeholder, alone in spans[1:]:
             if start < run_end:
                 run_end = max(run_end, end)
-                if end - start > longest[0]:
-                    longest = (end - start, placeholder)
+                if (end - start, alone) > longest[::2]:
+                    longest = (end - start, placeholder, alone)
                 members[placeholder] = None
                 continue
             close(run_start, run_end, longest, members)
-            run_start, run_end, longest, members = start, end, (end - start, placeholder), {placeholder: None}
+            run_start, run_end, members = start, end, {placeholder: None}
+            longest = (end - start, placeholder, alone)
         close(run_start, run_end, longest, members)
         return "".join([*parts, text[written:]]) if parts else text
 

@@ -214,3 +214,18 @@ def test_a_long_run_of_overlapping_secrets_is_masked_in_linear_time() -> None:
     assert isinstance(recorded, ClickAction) and recorded.text_label is not None
     assert "aa" not in recorded.text_label
     assert elapsed < 5, elapsed
+
+
+def test_a_reformatted_secret_around_a_shorter_one_is_masked_whole() -> None:
+    # the matcher reads the password reformatted (a separator inside); the shorter secret inside it must not break it up
+    secrets = {"abcdefgh": "{{one}}", "abcdefghHiddenSuffix2027": "{{password}}"}
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="x abcdefgh-HiddenSuffix2027 y"), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label is not None
+    assert "HiddenSuffix2027" not in recorded.text_label
+
+
+def test_a_short_secret_is_held_to_its_own_length_not_its_encoding() -> None:
+    # URL-quoted, the five-character secret is longer than the threshold; in another letter case, inside a word, it is
+    # still left to the matcher
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="xA%2BB%2BCy"), {"a+b+c": "{{code}}"})
+    assert isinstance(recorded, ClickAction) and recorded.text_label == "xA%2BB%2BCy"
