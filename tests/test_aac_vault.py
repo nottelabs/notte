@@ -530,11 +530,13 @@ class TestAacVaultExecutable:
             ("/bin/aac.exe", "D:/bin/aac.exe"),
             ("C:\\bin\\aac.exe", "C:\\bin\\aac.exe"),
             ("\\\\server\\share\\aac.exe", "\\\\server\\share\\aac.exe"),
+            ("\\\\server\\share", "\\\\server\\share"),
+            ("C:", None),
             ("C:aac.exe", None),
             ("bin\\aac.exe", None),
             ("aac.exe", None),
         ],
-        ids=["rooted", "rooted-slash", "drive", "unc", "drive-relative", "relative", "bare"],
+        ids=["rooted", "rooted-slash", "drive", "unc", "unc-root", "drive-only", "drive-relative", "relative", "bare"],
     )
     def test_windows_pins_a_rooted_path_to_the_current_drive(
         self, monkeypatch: pytest.MonkeyPatch, path: str, expected: str | None
@@ -544,9 +546,14 @@ class TestAacVaultExecutable:
         monkeypatch.setattr(os, "getcwd", lambda: "D:\\work")
         assert aac_module._qualified(path) == expected  # pyright: ignore[reportPrivateUsage]
 
-    def test_windows_refuses_a_drive_relative_aac_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_windows_refuses_a_drive_relative_aac_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
-        assert aac_module.resolve_executable("C:aac") is None
+        # a file a bare-name lookup would find: None below means refused, not missing
+        candidate = FakeAac(tmp_path, "", name="C:aac.exe")
+        monkeypatch.setenv("PATH", str(tmp_path))
+        assert aac_module.resolve_executable("C:aac.exe") is None
+        monkeypatch.setattr(aac_module, "_has_directory", lambda path: False)
+        assert aac_module.resolve_executable("C:aac.exe") == str(candidate.path)
 
     def test_windows_treats_a_backslash_as_a_path_separator(
         self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch

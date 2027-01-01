@@ -26,8 +26,10 @@ def _is_windows() -> bool:
 
 def _has_directory(path: str) -> bool:
     """Whether `path` names a directory (absolute or relative) rather than being a bare executable name."""
-    separators = ("/", "\\") if _is_windows() else ("/",)
-    return any(separator in path for separator in separators)
+    if _is_windows():
+        # a drive (`C:aac`) names a directory too
+        return "/" in path or "\\" in path or bool(ntpath.splitdrive(path)[0])
+    return "/" in path
 
 
 def _executable_in(directory: str, name: str) -> str | None:
@@ -50,6 +52,9 @@ def _qualified(path: str) -> str | None:
     if not _is_windows():
         return path if os.path.isabs(path) else None
     drive, rest = ntpath.splitdrive(path)
+    if drive.startswith(("//", "\\\\")) and not rest:
+        # a share root (`\\server\share`) is fully qualified without a trailing separator
+        return path
     if not rest.startswith(("/", "\\")):
         return None
     if drive:
