@@ -318,7 +318,10 @@ For agent-driven browser automation, follow https://notte.cc/skill.md before imp
 
 ## Launch-Presets
 
-- [POST Recommend Launch Preset](https://docs.notte.cc/api-reference/launch-presets/recommend-launch-preset.md): Recommend session launch defaults for an exact hostname. Unmapped hosts receive the default preset. Does not contact the site, start a session, navigate, or grant access. During the pilot this returns 403 in production.
+- [POST Create Launch Preset Discovery](https://docs.notte.cc/api-reference/launch-presets/create-launch-preset-discovery.md): Start a discovery for an exact hostname: Notte runs test sessions on the site and looks for a launch preset that works better there than the default. The test sessions are billed to your workspace. The discovery runs in the background: read it until its status is `succeeded`, `no_improvement` or `failed`. When the workspace already has one queued, running or recently completed for the same hostname and task, that one is returned and nothing new is billed. Needs an API key, or an access token created from one; function runs cannot start one.
+- [GET Get Launch Preset Discovery](https://docs.notte.cc/api-reference/launch-presets/get-launch-preset-discovery.md): Read a launch preset discovery of your workspace: its status and, once it succeeded, the launch preset it found.
+- [GET List Launch Preset Discoveries](https://docs.notte.cc/api-reference/launch-presets/list-launch-preset-discoveries.md): List your workspace's launch preset discoveries, newest first.
+- [POST Recommend Launch Preset](https://docs.notte.cc/api-reference/launch-presets/recommend-launch-preset.md): Recommend session launch defaults for an exact hostname. Unmapped hosts receive the default preset. Does not contact the site, start a session, navigate, or grant access.
 
 ## Mailboxes
 
