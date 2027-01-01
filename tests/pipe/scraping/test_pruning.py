@@ -1,6 +1,10 @@
 import difflib
+from collections.abc import Callable
 from pathlib import Path
 
+import html2text
+import pytest
+from markdownify import markdownify
 from notte_core.pruning import MaskedDocument, mask_markdown, unmask_markdown, unmask_pydantic
 from pydantic import BaseModel
 
@@ -253,6 +257,21 @@ def test_unmask_pydantic_list() -> None:
     assert result.items[0].description == "A test model"
 
 
+def test_unmask_pydantic_keeps_backslashes_and_quotes_of_urls() -> None:
+    link = r'https://example.com/?q=\new "A title"'
+    image = r"https://example.com/i.png?q=\x"
+    masked_doc = MaskedDocument(content="test", links={"link1": link}, images={"img1.png": image})
+    model = _TestModel(
+        title="Test", description="[a](link1) ![b](img1.png)", image_url="img1.png", link_url="link1", nested=None
+    )
+
+    result = unmask_pydantic(masked_doc, model)
+
+    assert result.description == f"[a]({link}) ![b]({image})"
+    assert result.image_url == image
+    assert result.link_url == link
+
+
 def test_mask_same_link_twice() -> None:
     """Test masking a link that appears twice in the content."""
     content = """
@@ -338,3 +357,47 @@ def test_unmask_pydantic_json_content() -> None:
     assert result.description == "Image here: ![alt](https://example.com/image.jpg)"
     assert result.image_url == "regular_url"
     assert result.link_url == "regular_link"
+
+
+@pytest.mark.parametrize("to_markdown", [html2text.html2text, markdownify], ids=["html2text", "markdownify"])
+def test_urls_with_parentheses_are_masked_whole(to_markdown: Callable[[str], str]) -> None:
+    page = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    image = "https://upload.wikimedia.org/Mercury_(true_color).jpg"
+    markdown = to_markdown(f'<p><a href="{page}">Mercury</a> (planet) <img src="{image}" alt="Photo"></p>')
+
+    masked = mask_markdown(markdown)
+
+    # html2text wraps long lines
+    assert " ".join(masked.content.split()) == "[Mercury](link1) (planet) ![Photo](img1.png)"
+    assert masked.links == {"link1": page}
+    assert masked.images == {"img1.png": image}
+    assert " ".join(unmask_markdown(masked).split()) == f"[Mercury]({page}) (planet) ![Photo]({image})"
+
+
+@pytest.mark.parametrize("to_markdown", [html2text.html2text, markdownify], ids=["html2text", "markdownify"])
+def test_backslashes_of_the_page_stay_in_urls(to_markdown: Callable[[str], str]) -> None:
+    page = r"https://example.com/?q=\[x]"
+    image = r"https://example.com/i.png?q=\[x]"
+
+    masked = mask_markdown(to_markdown(f'<p><a href="{page}">a</a> <img src="{image}" alt="b"></p>'))
+
+    assert masked.links == {"link1": page}
+    assert masked.images == {"img1.png": image}
+
+
+def test_url_with_parentheses_keeps_a_title_with_escaped_quotes() -> None:
+    page = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    markdown = markdownify(f'<a href="{page}" title="A &quot;planet&quot;">Mercury</a>')
+
+    masked = mask_markdown(markdown)
+
+    assert masked.content == "[Mercury](link1)"
+    assert masked.links == {"link1": f'{page} "A \\"planet\\""'}
+    assert unmask_markdown(masked) == markdown
+
+
+def test_url_with_unpaired_parenthesis_ends_at_the_first_closing_one() -> None:
+    masked = mask_markdown("[a](https://example.com/(a) and [b](https://example.com/b) (c))")
+
+    assert masked.content == "[a](link1) and [b](link2) (c))"
+    assert masked.links == {"link1": "https://example.com/(a", "link2": "https://example.com/b"}
