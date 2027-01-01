@@ -150,6 +150,12 @@ def test_overlapping_secrets_are_masked_whole() -> None:
     secrets = {"abcdefgh": "{{one}}", "fghijklmn": "{{two}}"}
     recorded = mask_recorded_action(ClickAction(id="B1", text_label="x abcdefghijklmn y"), secrets)
     assert isinstance(recorded, ClickAction) and recorded.text_label == "x {{one}}{{two}} y"
+    # a placeholder that holds both is kept as it is, and the secrets around it are still joined
+    holding = {"abcdefgh": "{{abcdefghijklmn}}", "fghijklmn": "{{two}}"}
+    label = "{{abcdefghijklmn}} abcdefghijklmn"
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), holding)
+    assert isinstance(recorded, ClickAction)
+    assert recorded.text_label == "{{abcdefghijklmn}} {{abcdefghijklmn}}{{two}}"
 
 
 def test_a_secret_encoded_twice_is_masked() -> None:

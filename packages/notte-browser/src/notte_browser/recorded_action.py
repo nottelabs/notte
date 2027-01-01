@@ -127,9 +127,8 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         return "".join([*parts, text[written:]]) if parts else text
 
     def shown(text: str) -> str:
-        text = joined_overlaps(text)
         if kept is None:
-            return privacy.shown(text, masked=True)
+            return privacy.shown(joined_overlaps(text), masked=True)
         # each such placeholder stands as a character neither the text nor a secret holds while the text is masked,
         # then is written back; one a secret runs past is masked with the rest
         free = (
@@ -145,10 +144,11 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
                 continue
             stand_in = stand_ins.get(found[0]) or stand_ins.setdefault(found[0], next(free, ""))
             if not stand_in:
-                return privacy.shown(text, masked=True)
+                return privacy.shown(joined_overlaps(text), masked=True)
             parts += [text[written : found.start()], stand_in]
             written = found.end()
-        masked = privacy.shown("".join([*parts, text[written:]]), masked=True)
+        # overlapping secrets are joined once the kept placeholders stand in: those inside one are not touched
+        masked = privacy.shown(joined_overlaps("".join([*parts, text[written:]])), masked=True)
         for placeholder, stand_in in stand_ins.items():
             masked = masked.replace(stand_in, placeholder)
         return masked
