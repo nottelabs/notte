@@ -57,16 +57,22 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     )
     kept = re.compile("|".join(map(re.escape, holding))) if holding else None
     lowered = [secret.lower() for secret in secrets if secret]
+    # each secret in any letter case, matched on the text as written (its positions are the text's)
+    patterns = [(re.compile(re.escape(secret), re.IGNORECASE), len(secret)) for secret in secrets if secret]
 
     def runs_past(text: str, start: int, end: int) -> bool:
-        """Whether a secret (in any letter case) overlaps `text[start:end]` and does not lie inside it."""
-        folded = text.lower()
-        for secret in lowered:
-            found = folded.find(secret, max(0, start - len(secret) + 1), end + len(secret) - 1)
-            while found >= 0:
-                if found < start or found + len(secret) > end:
+        """Whether a secret (in any letter case) overlaps `text[start:end]` and does not lie inside it. Only the
+        window a secret overlapping it can lie in is read: a text repeating a placeholder costs no product."""
+        for pattern, length in patterns:
+            window_end = min(len(text), end + length - 1)
+            position = max(0, start - length + 1)
+            while position < window_end:
+                found = pattern.search(text, position, window_end)
+                if found is None:
+                    break
+                if found.start() < start or found.end() > end:
                     return True
-                found = folded.find(secret, found + 1, end + len(secret) - 1)
+                position = found.start() + 1
         return False
 
     def shown(text: str) -> str:

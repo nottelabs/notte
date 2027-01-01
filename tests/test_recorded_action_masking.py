@@ -2,6 +2,7 @@
 back in its label, name, description or selectors replaced by their placeholders, however the page or the selector
 encoded them."""
 
+import time
 from urllib.parse import quote, quote_plus
 
 import pytest
@@ -128,3 +129,17 @@ def test_other_page_values_of_an_action_are_masked() -> None:
     goto = GotoAction(url=f"https://vault-test.example/u?e={quote(SECRET_EMAIL)}")
     for action in (select, goto):
         assert _leaks(mask_recorded_action(action, SECRETS).model_dump_json()) == []
+
+
+@pytest.mark.timing
+def test_a_text_repeating_a_placeholder_is_masked_in_linear_time() -> None:
+    # a page can repeat a placeholder that holds its own secret many times: each repetition is checked on its own
+    # window, never on the whole text
+    secrets = {"coolpass": PASSWORD}
+    label = f"{PASSWORD} " * 100_000 + "coolpass"
+    started = time.perf_counter()
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), secrets)
+    elapsed = time.perf_counter() - started
+    assert isinstance(recorded, ClickAction) and recorded.text_label is not None
+    assert recorded.text_label == f"{PASSWORD} " * 100_000 + PASSWORD
+    assert elapsed < 5, elapsed
