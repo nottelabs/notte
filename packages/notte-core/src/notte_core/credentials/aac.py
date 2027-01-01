@@ -46,10 +46,11 @@ def resolve_executable(path: str) -> str | None:
     Windows looks a bare name up in the current directory before PATH, so a planted `aac.exe` in the
     working folder would receive the token. A bare name is searched only in PATH's absolute entries
     (`.`, empty and relative entries also mean the current directory); a path the caller gives,
-    absolute or relative, is used as given and made absolute once.
+    absolute or relative, is used as given and made absolute once (against the current directory).
     """
     if _has_directory(path):
-        full = os.path.abspath(path)
+        # joined, not normalized: collapsing `..` before a symlink would name another file
+        full = os.path.join(os.getcwd(), path)
         return _executable_in(os.path.dirname(full), os.path.basename(full))
     for directory in (os.environ.get("PATH") or os.defpath).split(os.pathsep):
         if not os.path.isabs(directory):

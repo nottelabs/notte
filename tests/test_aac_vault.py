@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -45,9 +46,8 @@ class FakeAac:
         self.calls_file: Path = tmp_path / "calls.jsonl"
         output_file = tmp_path / "stdout.txt"
         _ = output_file.write_text(stdout)
-        _ = self.path.write_text(
-            # the interpreter by path: tests change PATH
-            f"#!{sys.executable}\n"
+        script = tmp_path / f"{name}.py"
+        _ = script.write_text(
             "import json, os, sys, time\n"
             f"with open({str(self.calls_file)!r}, 'a') as f:\n"
             "    f.write(json.dumps({'args': sys.argv[1:], 'home': os.environ.get('HOME'), 'token': os.environ.get('AAC_TOKEN')}) + '\\n')\n"
@@ -61,6 +61,8 @@ class FakeAac:
             f"sys.stdout.write(open({str(output_file)!r}).read())\n"
             f"sys.exit({exit_code})\n"
         )
+        # the interpreter by path (tests change PATH), quoted for paths with spaces
+        _ = self.path.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
         self.path.chmod(self.path.stat().st_mode | stat.S_IXUSR)
 
     def _records(self) -> list[dict[str, list[str] | str | None]]:
@@ -475,7 +477,8 @@ class TestAacVaultExecutable:
         planted = [
             FakeAac(work, "", name=planted_name) for planted_name in ("aac.exe", "aac.cmd", "aac.bat", "aac.com")
         ]
-        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL), name="aac.exe")
+        # created with the requested spelling: the test filesystem may be case-sensitive
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL), name=name if "." in name else name + ".exe")
         monkeypatch.setenv("PATH", os.pathsep.join([".", str(install)]))
         spawned = self._spawned(monkeypatch)
         with AacVault(token="ABC-DEF-123", aac_path=name) as vault:
@@ -495,7 +498,21 @@ class TestAacVaultExecutable:
         with AacVault(token="ABC-DEF-123", aac_path=relative) as vault:
             monkeypatch.chdir(layout[0])
             self._request(vault)
-        assert spawned == [str(chosen.path)]
+        assert all(os.path.isabs(executable) for executable in spawned)
+        assert [Path(executable).resolve() for executable in spawned] == [chosen.path.resolve()]
+
+    def test_an_explicit_path_through_a_symlink_keeps_its_meaning(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        install, work = layout
+        nested = install / "nested"
+        nested.mkdir()
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL))
+        (work / "link").symlink_to(nested)
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123", aac_path="link/../aac") as vault:
+            self._request(vault)
+        assert [Path(executable).resolve() for executable in spawned] == [real.path.resolve()]
 
     def test_windows_treats_a_backslash_as_a_path_separator(
         self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch

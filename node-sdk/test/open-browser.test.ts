@@ -60,13 +60,24 @@ describe('browser opener', () => {
   });
 
   it('skips PATH entries that mean the current directory', async () => {
+    // executables where `.`, an empty entry and `bin` resolve: the current directory and ./bin
     const relative = join(root, 'bin');
     await mkdir(relative);
-    await writeFile(join(relative, 'xdg-open'), '#!/bin/sh\n');
-    await chmod(join(relative, 'xdg-open'), 0o755);
-    const PATH = ['.', '', 'bin', install].join(delimiter);
-    expect(browserOpenCommand(VIEWER_URL, 'linux', { PATH })?.command).toBe(join(install, 'xdg-open'));
-    expect(browserOpenCommand(VIEWER_URL, 'linux', { PATH: ['.', '', 'bin'].join(delimiter) })).toBeUndefined();
+    for (const planted of [join(root, 'xdg-open'), join(relative, 'xdg-open')]) {
+      await writeFile(planted, '#!/bin/sh\n');
+      await chmod(planted, 0o755);
+    }
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      for (const entry of ['.', '', 'bin']) {
+        const PATH = [entry, install].join(delimiter);
+        expect(browserOpenCommand(VIEWER_URL, 'linux', { PATH })?.command).toBe(join(install, 'xdg-open'));
+      }
+      expect(browserOpenCommand(VIEWER_URL, 'linux', { PATH: ['.', '', 'bin'].join(delimiter) })).toBeUndefined();
+    } finally {
+      process.chdir(cwd);
+    }
   });
 
   it('skips a file that is not executable', async () => {
