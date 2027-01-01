@@ -3,7 +3,7 @@
  */
 import { spawn } from 'node:child_process';
 import { constants, accessSync, statSync } from 'node:fs';
-import { delimiter, isAbsolute, join, win32 } from 'node:path';
+import { delimiter, isAbsolute, sep } from 'node:path';
 
 function formatError(error: unknown): string {
 	if (typeof error === 'object' && error !== null) {
@@ -34,7 +34,8 @@ function findOnPath(name: string, env: NodeJS.ProcessEnv = process.env): string 
 		if (!isAbsolute(directory)) {
 			continue;
 		}
-		const candidate = join(directory, name);
+		// concatenated, not joined: collapsing `..` before a symlink would name another file
+		const candidate = directory.endsWith(sep) ? directory + name : directory + sep + name;
 		try {
 			if (statSync(candidate).isFile()) {
 				accessSync(candidate, constants.X_OK);
@@ -45,6 +46,15 @@ function findOnPath(name: string, env: NodeJS.ProcessEnv = process.env): string 
 		}
 	}
 	return undefined;
+}
+
+/**
+ * Whether `root` is a fully qualified Windows path: a drive and a root
+ * (`C:\Windows`) or a share (`\\server\share`). A rooted path without a drive
+ * (`\Windows`) names a folder on whatever drive is current.
+ */
+function isFullyQualifiedWindowsPath(root: string): boolean {
+	return /^[A-Za-z]:[\\/]/.test(root) || /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.test(root);
 }
 
 /**
@@ -62,10 +72,10 @@ function browserOpenCommand(
 	}
 	if (platform === 'win32') {
 		const systemRoot = [env.SystemRoot, env.windir].find(
-			(root): root is string => root !== undefined && win32.isAbsolute(root),
+			(root): root is string => root !== undefined && isFullyQualifiedWindowsPath(root),
 		);
 		return {
-			command: win32.join(systemRoot ?? 'C:\\Windows', 'System32', 'rundll32.exe'),
+			command: `${(systemRoot ?? 'C:\\Windows').replace(/[\\/]+$/, '')}\\System32\\rundll32.exe`,
 			args: ['url.dll,FileProtocolHandler', url],
 		};
 	}

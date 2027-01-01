@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, win32 } from 'node:path';
 import { browserOpenCommand, openBrowser } from '@/utils';
@@ -49,10 +49,15 @@ describe('browser opener', () => {
     expect(browserOpenCommand(VIEWER_URL, 'win32', { SystemRoot: 'D:\\Win' })?.command).toBe(
       'D:\\Win\\System32\\rundll32.exe',
     );
-    // a relative system root would resolve against the current directory
-    expect(browserOpenCommand(VIEWER_URL, 'win32', { SystemRoot: 'Win' })?.command).toBe(
-      'C:\\Windows\\System32\\rundll32.exe',
+    expect(browserOpenCommand(VIEWER_URL, 'win32', { SystemRoot: '\\\\server\\share\\Win\\' })?.command).toBe(
+      '\\\\server\\share\\Win\\System32\\rundll32.exe',
     );
+    // a relative root resolves against the current directory, a drive-less one against the current drive
+    for (const SystemRoot of ['Win', '\\Windows', '/Windows', 'D:Windows']) {
+      expect(browserOpenCommand(VIEWER_URL, 'win32', { SystemRoot })?.command).toBe(
+        'C:\\Windows\\System32\\rundll32.exe',
+      );
+    }
   });
 
   it('starts open from /usr/bin on macOS', () => {
@@ -78,6 +83,14 @@ describe('browser opener', () => {
     } finally {
       process.chdir(cwd);
     }
+  });
+
+  it('keeps the meaning of a PATH entry that goes through a symlink', async () => {
+    const nested = join(install, 'nested');
+    await mkdir(nested);
+    await symlink(nested, join(root, 'link'));
+    const PATH = join(root, 'link') + '/..';
+    expect(browserOpenCommand(VIEWER_URL, 'linux', { PATH })?.command).toBe(`${PATH}/xdg-open`);
   });
 
   it('skips a file that is not executable', async () => {
