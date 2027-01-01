@@ -257,3 +257,11 @@ def test_a_secret_inside_another_secrets_placeholder_is_kept() -> None:
     secrets = {"alice": "cooljohnny1567", "john": "John Doe"}
     recorded = mask_recorded_action(ClickAction(id="B1", text_label="cooljohnny1567 and john"), secrets)
     assert isinstance(recorded, ClickAction) and recorded.text_label == "cooljohnny1567 and John Doe"
+
+
+def test_a_secret_running_past_a_placeholder_is_masked() -> None:
+    # the password starts inside the username's placeholder: it is masked with the end of the placeholder
+    secrets = {"alice": "cooljohnny1567", "1567ABCD": PASSWORD}
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="cooljohnny1567ABCD"), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label is not None
+    assert "1567ABCD" not in recorded.text_label and recorded.text_label.endswith(PASSWORD)

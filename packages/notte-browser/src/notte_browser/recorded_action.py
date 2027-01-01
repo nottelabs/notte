@@ -10,6 +10,7 @@ import html
 import re
 import types
 import typing
+from bisect import bisect_right
 from collections.abc import Callable, Mapping
 from typing import Literal, cast, get_args, get_origin
 from urllib.parse import unquote, unquote_plus
@@ -122,6 +123,57 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             if literal
         ]
 
+    def secret_spans(text: str) -> list[tuple[int, int, str, bool]]:
+        """Where `text` shows a secret, as written: `(start, end, placeholder, alone)`, overlapping ones included, with
+        `alone` when the span is masked even where no other secret overlaps it. Every spelling of each secret in any
+        letter case, and where the matcher masks the text (a secret it reads reformatted, `abcdefgh-HiddenSuffix2027`)."""
+        spans: list[tuple[int, int, str, bool]] = []
+        for pattern, placeholder, anywhere in spellings:
+            position = 0
+            while (found := pattern.search(text, position)) is not None:
+                spans.append((found.start(), found.end(), placeholder, anywhere))
+                position = found.start() + 1
+        # A span that leaves its text as it is (text shaped like a placeholder, `{{name}}`, which the matcher keeps)
+        # masks nothing and is left out: it would cover a secret the page put inside braces. The session's own
+        # placeholders are kept by their stand-ins (`shown`).
+        spans += [
+            (start, end, placeholder, True)
+            for start, end, placeholder in privacy.shown_spans(text, masked=True)
+            if text[start:end] != placeholder
+        ]
+        return spans
+
+    def protected(text: str) -> list[tuple[int, int]]:
+        """Where `text` holds one of the session's placeholders that no secret runs past: kept as they are."""
+        if kept is None:
+            return []
+        return [
+            (found.start(), found.end())
+            for found in kept.finditer(text)
+            if not runs_past(text, found.start(), found.end())
+        ]
+
+    def masked_characters(text: str) -> int:
+        """How many characters of `text` its secrets cover, outside the placeholders kept as they are: how much of it
+        `shown` masks, counted on the text itself (a secret that runs past a placeholder counts whole)."""
+        # in order and apart: the one a span can lie in is the last starting at or before it
+        kept_spans = protected(text)
+        kept_starts = [start for start, _end in kept_spans]
+
+        def inside_kept(start: int, end: int) -> bool:
+            index = bisect_right(kept_starts, start) - 1
+            return index >= 0 and end <= kept_spans[index][1]
+
+        covered = sorted(
+            (start, end) for start, end, _placeholder, _alone in secret_spans(text) if not inside_kept(start, end)
+        )
+        total, reach = 0, 0
+        for start, end in covered:
+            if end > reach:
+                total += end - max(start, reach)
+                reach = end
+        return total
+
     def joined_overlaps(text: str, stand: Callable[[str], str]) -> str:
         """`text` with each run of overlapping secrets (`abcdefgh` and `fghijklmn` in `abcdefghijklmn`) replaced whole
         by their placeholders: the matcher takes its matches apart, so the first would leave the rest of the second
@@ -131,25 +183,10 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         (`xSUP3RS3CRETPASSy`); a shorter one is left to the matcher, which masks it in another letter case only as a
         whole word, so that a short value does not rewrite unrelated words. Each placeholder is written as `stand`
         gives it (a stand-in the matcher reads past, written back after it)."""
-        # `(start, end, placeholder, alone)`: `alone` when the span is masked even where no other secret overlaps it
-        spans: list[tuple[int, int, str, bool]] = []
-        for pattern, placeholder, anywhere in spellings:
-            position = 0
-            while (found := pattern.search(text, position)) is not None:
-                spans.append((found.start(), found.end(), placeholder, anywhere))
-                position = found.start() + 1
+        # all found before anything is replaced, so a shorter secret inside a longer one cannot break it up
+        spans = secret_spans(text)
         if not spans:
             return text
-        # and where the matcher masks the text as written (a secret it reads reformatted, `abcdefgh-HiddenSuffix2027`):
-        # found before anything is replaced, so a shorter secret inside it cannot break it up
-        # A span that leaves its text as it is (text shaped like a placeholder, `{{name}}`, which the matcher keeps) masks
-        # nothing and is left out: it would cover a secret the page put inside braces. The session's own placeholders
-        # are kept by their stand-ins (`shown`).
-        spans += [
-            (start, end, placeholder, True)
-            for start, end, placeholder in privacy.shown_spans(text, masked=True)
-            if text[start:end] != placeholder
-        ]
         # the longest span first among those starting together, a span masked alone first among equals: the run's cover
         spans.sort(key=lambda span: (span[0], span[0] - span[1], not span[3]))
         # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of
@@ -208,11 +245,9 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         try:
             parts: list[str] = []
             written = 0
-            for found in kept.finditer(text) if kept is not None else ():
-                if runs_past(text, found.start(), found.end()):
-                    continue
-                parts += [text[written : found.start()], stand(found[0])]
-                written = found.end()
+            for start, end in protected(text):
+                parts += [text[written:start], stand(text[start:end])]
+                written = end
             masked = privacy.shown(joined_overlaps("".join([*parts, text[written:]]), stand), masked=True)
         except _NoStandIn:
             return privacy.shown(joined_overlaps(text, lambda placeholder: placeholder), masked=True)
@@ -239,24 +274,19 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             frontier = following
         return found
 
-    def bare(text: str) -> int:
-        """How many characters of `text` are outside the session's placeholders."""
-        return len(text) if kept is None else len(kept.sub("", text))
-
     def mask(text: str) -> str:
         """`text` masked in the spelling that masks the most of it: as written, or decoded (`views`). Masking a shorter
         secret first in one spelling can break up a longer one that another spelling shows whole (`abcdefgh` in a
-        password URL-quoted twice), so each spelling is masked whole and the one with the most characters masked is
-        kept, the least decoded among equals. The result is masked again, so that a secret another spelling shows is
+        password URL-quoted twice), so each spelling is masked whole and the one whose secrets cover the most of it
+        (`masked_characters`) is kept, the least decoded among equals. The result is masked again, so that a secret another spelling shows is
         masked too, until a pass masks nothing more (at most `_MAX_PASSES`)."""
         current = text
         for _ in range(_MAX_PASSES):
             best, best_masked = current, 0
             for view in views(current):
-                masked = shown(view)
-                covered = bare(view) - bare(masked)
+                covered = masked_characters(view)
                 if covered > best_masked:
-                    best, best_masked = masked, covered
+                    best, best_masked = shown(view), covered
             if best_masked <= 0:
                 return current
             current = best
