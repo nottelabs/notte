@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ntpath
 import os
 import shutil
 import subprocess
@@ -39,6 +40,23 @@ def _executable_in(directory: str, name: str) -> str | None:
     return None
 
 
+def _qualified(path: str) -> str | None:
+    """`path` with its root and, on Windows, its drive or share; None when it depends on the current directory.
+
+    A Windows path rooted without a drive (`\\bin\\aac.exe`, which Python before 3.13 calls absolute) is pinned
+    to the current drive now, so a later change of drive cannot make it name another file. A drive-relative path
+    (`C:aac`) depends on that drive's current directory and gets None, like a relative one.
+    """
+    if not _is_windows():
+        return path if os.path.isabs(path) else None
+    drive, rest = ntpath.splitdrive(path)
+    if not rest.startswith(("/", "\\")):
+        return None
+    if drive:
+        return path
+    return ntpath.splitdrive(os.getcwd())[0] + path
+
+
 def resolve_executable(path: str) -> str | None:
     """Absolute path of the executable to start for `path`, or None when there is none.
 
@@ -49,11 +67,17 @@ def resolve_executable(path: str) -> str | None:
     absolute or relative, is used as given and made absolute once (against the current directory).
     """
     if _has_directory(path):
-        # joined, not normalized: collapsing `..` before a symlink would name another file
-        full = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
+        full = _qualified(path)
+        if full is None:
+            if _is_windows() and ntpath.splitdrive(path)[0]:
+                # `C:aac`: relative to another drive's current directory
+                return None
+            # joined, not normalized: collapsing `..` before a symlink would name another file
+            full = os.path.join(os.getcwd(), path)
         return _executable_in(os.path.dirname(full), os.path.basename(full))
-    for directory in (os.environ.get("PATH") or os.defpath).split(os.pathsep):
-        if not os.path.isabs(directory):
+    for entry in (os.environ.get("PATH") or os.defpath).split(os.pathsep):
+        directory = _qualified(entry)
+        if directory is None:
             continue
         found = _executable_in(directory, path)
         if found is not None:

@@ -523,6 +523,31 @@ class TestAacVaultExecutable:
         monkeypatch.setattr(os, "getcwd", deleted)
         assert aac_module.resolve_executable(str(fake_aac.path)) == str(fake_aac.path)
 
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("\\bin\\aac.exe", "D:\\bin\\aac.exe"),
+            ("/bin/aac.exe", "D:/bin/aac.exe"),
+            ("C:\\bin\\aac.exe", "C:\\bin\\aac.exe"),
+            ("\\\\server\\share\\aac.exe", "\\\\server\\share\\aac.exe"),
+            ("C:aac.exe", None),
+            ("bin\\aac.exe", None),
+            ("aac.exe", None),
+        ],
+        ids=["rooted", "rooted-slash", "drive", "unc", "drive-relative", "relative", "bare"],
+    )
+    def test_windows_pins_a_rooted_path_to_the_current_drive(
+        self, monkeypatch: pytest.MonkeyPatch, path: str, expected: str | None
+    ) -> None:
+        # Python before 3.13 calls `\bin\aac.exe` absolute; after a change of drive it would name another file
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        monkeypatch.setattr(os, "getcwd", lambda: "D:\\work")
+        assert aac_module._qualified(path) == expected  # pyright: ignore[reportPrivateUsage]
+
+    def test_windows_refuses_a_drive_relative_aac_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        assert aac_module.resolve_executable("C:aac") is None
+
     def test_windows_treats_a_backslash_as_a_path_separator(
         self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
