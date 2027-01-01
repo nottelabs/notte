@@ -16,30 +16,37 @@ from urllib.parse import unquote, unquote_plus
 
 from notte_core.act.privacy import ActPrivacy
 from notte_core.actions import BaseAction
+from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.dom_tree import NodeSelectors
+from pydantic.fields import FieldInfo
+
+# what a field of an action holds that a record masks: a text, a form's values by field, selectors
+_Masked = str | dict[str, str | ValueWithPlaceholder] | NodeSelectors
 
 # the fields that name the action, not the page: never masked (nor a field of fixed values, `_is_fixed`)
 _KEPT_FIELDS = frozenset({"type", "category", "id"})
 
 
-def _is_fixed(annotation: object) -> bool:
+def _is_fixed(field: FieldInfo) -> bool:
     """Whether a field takes only fixed values (`Literal`, alone or with `None`): a control (`wait_until`, a mouse
     button), never page text, which a placeholder would make invalid."""
+    annotation = field.annotation
     if get_origin(annotation) is Literal:
         return True
     # `X | None`, or `Optional[X]` (`typing.Union`, one type with `types.UnionType` from Python 3.14)
     if get_origin(annotation) in (types.UnionType, getattr(typing, "Union")):
-        return all(_is_fixed(arg) or arg is type(None) for arg in get_args(annotation))
+        return all(get_origin(arg) is Literal or arg is type(None) for arg in get_args(annotation))
     return False
 
 
 # a CSS escape: a backslash and up to 6 hex digits (and one whitespace after them), or any other character
 _CSS_ESCAPE = re.compile(r"\\(?:([0-9A-Fa-f]{1,6})[ \t\n\r\f]?|(.))", re.DOTALL)
 
-# how many encoding layers are read off a text at most (a value URL-quoted in an attribute a selector escapes), and
-# how many decoded spellings of one text are read at most
+# how many encoding layers are read off a text at most (a value URL-quoted in an attribute a selector escapes), how
+# many decoded spellings of one text are read at most, and how many times a text is masked again (`_text_mask`)
 _MAX_DECODED_LAYERS = 4
 _MAX_DECODED_VIEWS = 32
+_MAX_PASSES = 4
 
 # from how many characters a secret is masked in any letter case wherever it is, not only as a whole word
 _MIN_ANYWHERE = 8
@@ -72,14 +79,11 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
     secret cannot be masked in its encoded spelling. The placeholders already in a text are kept as they are."""
     privacy = ActPrivacy()
     privacy.remember_secrets(secrets)
-    # the placeholders that hold one of their own secrets (`coolpass` in `mycoolpassword`): a text masked already (a
-    # label observe returned) holds them, and masking them again would wrap them (`mymycoolpasswordword`)
-    holding = sorted(
-        {placeholder for secret, placeholder in secrets.items() if secret and placeholder and secret in placeholder},
-        key=len,
-        reverse=True,
-    )
-    kept = re.compile("|".join(map(re.escape, holding))) if holding else None
+    # the session's placeholders: a text masked already (a label observe returned) holds them, and a secret inside one
+    # (`coolpass` in its own `mycoolpassword`, a cardholder's `john` in the username's `cooljohnny1567`) must not be
+    # masked there
+    kept_placeholders = sorted({placeholder for placeholder in secrets.values() if placeholder}, key=len, reverse=True)
+    kept = re.compile("|".join(map(re.escape, kept_placeholders))) if kept_placeholders else None
     lowered = [secret.lower() for secret in secrets if secret]
     # each secret in any letter case, matched on the text as written (its positions are the text's)
     patterns = [
@@ -183,8 +187,8 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         return "".join([*parts, text[written:]]) if parts else text
 
     def shown(text: str) -> str:
-        """`privacy.shown` on `text` once its overlapping secrets are joined (`joined_overlaps`). Each placeholder the
-        text already holds that holds one of its own secrets (`kept`), and each one the join writes, stands as a
+        """`privacy.shown` on `text` once its overlapping secrets are joined (`joined_overlaps`). Each of the session's
+        placeholders the text already holds (`kept`), and each one the join writes, stands as a
         character neither the text nor a secret holds while the text is masked, then is written back: the matcher
         would wrap it. A kept placeholder a secret runs past is masked with the rest."""
         free = (
@@ -216,25 +220,47 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
             masked = masked.replace(stand_in, placeholder)
         return masked
 
-    def mask(text: str, layers: int = _MAX_DECODED_LAYERS) -> str:
-        """`shown`, then the same on the first decoded spelling that shows a secret, read through as many layers as
-        `layers` allows, also through a layer that shows none (a secret URL-quoted twice: `%2540`)."""
-        masked = shown(text)
-        frontier = [masked]
-        seen = {masked}
-        for depth in range(1, layers + 1):
+    def views(text: str) -> list[str]:
+        """`text`, then its decoded spellings, breadth first: through as many layers as `_MAX_DECODED_LAYERS`, also
+        through a layer that shows no secret (a secret URL-quoted twice: `%2540`), at most `_MAX_DECODED_VIEWS`."""
+        found = [text]
+        seen = {text}
+        frontier = [text]
+        for _ in range(_MAX_DECODED_LAYERS):
             following: list[str] = []
             for view in frontier:
                 for decode in _DECODINGS:
                     decoded = decode(view)
-                    if decoded in seen or len(seen) > _MAX_DECODED_VIEWS:
+                    if decoded in seen or len(found) >= _MAX_DECODED_VIEWS:
                         continue
                     seen.add(decoded)
-                    if shown(decoded) != decoded:
-                        return mask(decoded, layers - depth)
+                    found.append(decoded)
                     following.append(decoded)
             frontier = following
-        return masked
+        return found
+
+    def bare(text: str) -> int:
+        """How many characters of `text` are outside the session's placeholders."""
+        return len(text) if kept is None else len(kept.sub("", text))
+
+    def mask(text: str) -> str:
+        """`text` masked in the spelling that masks the most of it: as written, or decoded (`views`). Masking a shorter
+        secret first in one spelling can break up a longer one that another spelling shows whole (`abcdefgh` in a
+        password URL-quoted twice), so each spelling is masked whole and the one with the most characters masked is
+        kept, the least decoded among equals. The result is masked again, so that a secret another spelling shows is
+        masked too, until a pass masks nothing more (at most `_MAX_PASSES`)."""
+        current = text
+        for _ in range(_MAX_PASSES):
+            best, best_masked = current, 0
+            for view in views(current):
+                masked = shown(view)
+                covered = bare(view) - bare(masked)
+                if covered > best_masked:
+                    best, best_masked = masked, covered
+            if best_masked <= 0:
+                return current
+            current = best
+        return current
 
     return mask
 
@@ -268,22 +294,23 @@ def mask_recorded_action(action: BaseAction, secrets: Mapping[str, str]) -> Base
     if not secrets:
         return action
     mask = _text_mask(secrets)
-    update: dict[str, object] = {}
+    update: dict[str, _Masked] = {}
     for name, field in type(action).model_fields.items():
-        if name in _KEPT_FIELDS or _is_fixed(field.annotation):
+        if name in _KEPT_FIELDS or _is_fixed(field):
             continue
-        value: object = getattr(action, name)
-        masked: object = value
+        value = getattr(action, name)
         if isinstance(value, str):
-            masked = mask(value)
+            masked: _Masked = mask(value)
         elif isinstance(value, dict):
             # a form's values by field: a vault value (`ValueWithPlaceholder`, not a `str`) stays as it is
             masked = {
                 key: mask(item) if isinstance(item, str) else item
-                for key, item in cast(dict[object, object], value).items()
+                for key, item in cast(dict[str, str | ValueWithPlaceholder], value).items()
             }
         elif isinstance(value, NodeSelectors):
             masked = _masked_selectors(value, mask)
+        else:
+            continue
         if masked != value:
             update[name] = masked
     if not update:

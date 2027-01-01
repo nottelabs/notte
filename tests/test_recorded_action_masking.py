@@ -18,8 +18,8 @@ SECRET_CARD = "4111111111111111"  # pragma: allowlist secret
 SECRETS = {SECRET: PASSWORD, SECRET_EMAIL: EMAIL, SECRET_CARD: "4242 4242 4242 4242"}
 
 
-def _selectors(css: str = "html > body > button", **fields: object) -> NodeSelectors:
-    values: dict[str, object] = {
+def _selectors(css: str = "html > body > button", **fields: str | list[str] | bool | None) -> NodeSelectors:
+    values: dict[str, str | list[str] | bool | None] = {
         "css_selector": css,
         "xpath_selector": "html/body/button[1]",
         "in_iframe": False,
@@ -241,3 +241,19 @@ def test_a_secret_inside_braces_is_masked() -> None:
     ):
         recorded = mask_recorded_action(ClickAction(id="B1", text_label=label), secrets)
         assert isinstance(recorded, ClickAction) and recorded.text_label == expected, label
+
+
+def test_an_encoded_password_around_a_shorter_secret_is_masked_whole() -> None:
+    # URL-quoted twice: masking the shorter secret in the text as written would break up the password its decoded
+    # spelling shows whole
+    secrets = {"abcdefgh": "{{one}}", "abcdefghijklmn!HiddenSuffix2027": "{{password}}"}
+    text = "x abcdefghijklmn%2521HiddenSuffix2027 y"
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label=text), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label == "x {{password}} y"
+
+
+def test_a_secret_inside_another_secrets_placeholder_is_kept() -> None:
+    # observe masked the username already; the cardholder's name inside its placeholder is not masked again
+    secrets = {"alice": "cooljohnny1567", "john": "John Doe"}
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="cooljohnny1567 and john"), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label == "cooljohnny1567 and John Doe"
