@@ -184,3 +184,14 @@ def test_the_plain_values_of_a_form_are_masked() -> None:
     assert _leaks(recorded.model_dump_json()) == []
     # the action itself is left as it is
     assert form.value["email"] == SECRET_EMAIL
+
+
+@pytest.mark.timing
+def test_a_long_run_of_overlapping_secrets_is_masked_in_linear_time() -> None:
+    # every position starts a match of a short secret: one run of overlapping spans as long as the text
+    started = time.perf_counter()
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="a" * 200_000), {"aa": "{{x}}", "aaa": "{{y}}"})
+    elapsed = time.perf_counter() - started
+    assert isinstance(recorded, ClickAction) and recorded.text_label is not None
+    assert "aa" not in recorded.text_label
+    assert elapsed < 5, elapsed

@@ -109,21 +109,30 @@ def _text_mask(secrets: Mapping[str, str]) -> Callable[[str], str]:
         if len(spans) < 2:
             return text
         spans.sort()
-        runs: list[tuple[int, int, list[tuple[int, int, str]]]] = []
-        for start, end, placeholder in spans:
-            if runs and start < runs[-1][1]:
-                run_start, run_end, members = runs[-1]
-                runs[-1] = (run_start, max(run_end, end), [*members, (start, end, placeholder)])
-            else:
-                runs.append((start, end, [(start, end, placeholder)]))
+        # each run as it grows, in one pass: its bounds, its longest span and its placeholders in order (a run of
+        # many overlapping spans, a short secret repeated, costs no product)
         parts: list[str] = []
         written = 0
-        for start, end, members in runs:
+
+        def close(start: int, end: int, longest: int, members: dict[str, None]) -> None:
+            nonlocal written
             # only a run no single secret covers: the matcher masks the others whole
-            if any(member_end - member_start == end - start for member_start, member_end, _ in members):
-                continue
-            parts += [text[written:start], "".join(dict.fromkeys(placeholder for _, _, placeholder in members))]
+            if longest == end - start:
+                return
+            parts.extend((text[written:start], "".join(members)))
             written = end
+
+        run_start, run_end, longest = spans[0][0], spans[0][1], spans[0][1] - spans[0][0]
+        members: dict[str, None] = {spans[0][2]: None}
+        for start, end, placeholder in spans[1:]:
+            if start < run_end:
+                run_end = max(run_end, end)
+                longest = max(longest, end - start)
+                members[placeholder] = None
+                continue
+            close(run_start, run_end, longest, members)
+            run_start, run_end, longest, members = start, end, end - start, {placeholder: None}
+        close(run_start, run_end, longest, members)
         return "".join([*parts, text[written:]]) if parts else text
 
     def shown(text: str) -> str:
