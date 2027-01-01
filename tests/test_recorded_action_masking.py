@@ -1,0 +1,130 @@
+"""`mask_recorded_action`: the copy of an action a result and the trajectory record, with vault secrets the page showed
+back in its label, name, description or selectors replaced by their placeholders, however the page or the selector
+encoded them."""
+
+from urllib.parse import quote, quote_plus
+
+import pytest
+from notte_browser.recorded_action import mask_recorded_action
+from notte_core.actions import ClickAction, FillAction, GotoAction, SelectDropdownOptionAction
+from notte_core.credentials import EMAIL, PASSWORD
+from notte_core.credentials.types import ValueWithPlaceholder
+from notte_core.dom_tree import NodeSelectors
+
+SECRET = "Sup3rS3cretPass"  # pragma: allowlist secret
+SECRET_EMAIL = "real.user@example.com"  # pragma: allowlist secret
+SECRET_CARD = "4111111111111111"  # pragma: allowlist secret
+SECRETS = {SECRET: PASSWORD, SECRET_EMAIL: EMAIL, SECRET_CARD: "4242 4242 4242 4242"}
+
+
+def _selectors(css: str = "html > body > button", **fields: object) -> NodeSelectors:
+    values: dict[str, object] = {
+        "css_selector": css,
+        "xpath_selector": "html/body/button[1]",
+        "in_iframe": False,
+        "in_shadow_root": False,
+        "iframe_parent_css_selectors": [],
+        "notte_selector": "https://vault-test.example/:1:2",
+        **fields,
+    }
+    return NodeSelectors.model_validate(values)
+
+
+def _leaks(text: str) -> list[str]:
+    spellings = (
+        SECRET,
+        SECRET.upper(),
+        SECRET.lower(),
+        SECRET_EMAIL,
+        SECRET_EMAIL.upper(),
+        "real.user",
+        SECRET_CARD,
+        "4111 1111",
+        "4111+1111",
+        "4111%201111",
+    )
+    return [spelling for spelling in spellings if spelling in text]
+
+
+# how a page or a selector can write the secret in an element (its id, class, attribute, tag name, frame, URL)
+@pytest.mark.parametrize(
+    "css",
+    [
+        f'html > body > button.btn.{SECRET}[id="{SECRET}"]',
+        f"html > body > button.btn.{SECRET.upper()}",
+        f"html > body > button.btn.{SECRET[:5]}.{SECRET[5:]}",
+        f"html > body > x-{SECRET.lower()}",
+        f'a[href="/u?e={quote(SECRET_EMAIL)}"]',
+        f'a[href="/u?e={quote(SECRET_EMAIL.upper())}"]',
+        f'a[href="/u?e={quote(quote(SECRET_EMAIL))}"]',
+        f'a[href="/p?c={quote("4111 1111 1111 1111")}"]',
+        f'a[href="/p?c={quote_plus("4111 1111 1111 1111")}"]',
+        'button[title="real.user&#64;example.com"]',
+        'button[title="real\\.user\\40 example.com"]',
+        f'button[aria-label="Sign in as {SECRET_EMAIL}"]',
+    ],
+)
+def test_every_spelling_of_a_secret_in_a_selector_is_masked(css: str) -> None:
+    action = ClickAction(id="B1", selector=_selectors(css))
+    recorded = mask_recorded_action(action, SECRETS)
+    assert _leaks(recorded.model_dump_json()) == []
+    assert recorded is not action
+
+
+def test_every_text_of_the_action_is_masked_and_the_action_itself_is_kept() -> None:
+    selectors = _selectors(
+        f'html > body > button[id="{SECRET}"]',
+        xpath_selector=f"html/body/x-{SECRET.lower()}[1]",
+        iframe_parent_css_selectors=[f'html > body > iframe[id="{SECRET}"]'],
+        notte_selector=f"https://vault-test.example/?account={quote(SECRET_EMAIL)}:1:2",
+        playwright_selector=f'internal:role=button[name="{SECRET}"i]',
+        python_selector=f'page.get_by_role("button", name="{SECRET}")',
+    )
+    action = ClickAction(
+        id="B1", selector=selectors, text_label=SECRET, accessible_name=f"Pay as {SECRET_EMAIL}", description=SECRET
+    )
+    before = action.model_dump_json()
+    recorded = mask_recorded_action(action, SECRETS)
+    assert _leaks(recorded.model_dump_json()) == []
+    assert isinstance(recorded, ClickAction) and recorded.selector is not None
+    assert recorded.text_label == PASSWORD and recorded.accessible_name == f"Pay as {EMAIL}"
+    assert recorded.selector.css_selector == f'html > body > button[id="{PASSWORD}"]'
+    assert recorded.id == "B1"
+    # the action, and the selectors it shares with the snapshot's node, are left as they are
+    assert action.model_dump_json() == before
+    assert action.selector is selectors and selectors.css_selector == f'html > body > button[id="{SECRET}"]'
+
+
+def test_an_action_without_a_secret_is_recorded_as_it_is() -> None:
+    action = ClickAction(id="B1", selector=_selectors('html > body > button[id="go"]'), text_label="Go")
+    assert mask_recorded_action(action, SECRETS) is action
+    assert mask_recorded_action(action, {}) is action
+
+
+def test_placeholders_already_in_a_text_are_kept() -> None:
+    # a secret inside its own placeholder (`coolpass` in `mycoolpassword`): the label observe masked stays as it is
+    secrets = {"coolpass": PASSWORD}
+    action = ClickAction(id="B1", selector=_selectors(f"button.{PASSWORD}"), text_label=PASSWORD)
+    recorded = mask_recorded_action(action, secrets)
+    assert isinstance(recorded, ClickAction) and recorded.selector is not None
+    assert recorded.text_label == PASSWORD and recorded.selector.css_selector == f"button.{PASSWORD}"
+    # unless another secret runs past it: the page wrote `mycoolpass` and a secret after it
+    other = {"coolpass": PASSWORD, "swordXY9": "{{other}}"}
+    shown = mask_recorded_action(ClickAction(id="B1", text_label=f"{PASSWORD}XY9"), other)
+    assert isinstance(shown, ClickAction) and shown.text_label is not None and "swordXY9" not in shown.text_label
+
+
+def test_a_vault_value_is_recorded_as_its_placeholder() -> None:
+    value = ValueWithPlaceholder(SECRET, PASSWORD)
+    action = FillAction(id="I2", selector=_selectors("input#pw"), value=value)
+    recorded = mask_recorded_action(action, SECRETS)
+    assert isinstance(recorded, FillAction) and recorded.value is value
+    assert _leaks(recorded.model_dump_json()) == []
+
+
+def test_other_page_values_of_an_action_are_masked() -> None:
+    # an option act picked whose value the page set to the secret, a goto to a link holding it
+    select = SelectDropdownOptionAction(id="S1", value=SECRET_EMAIL, selector=_selectors("select"))
+    goto = GotoAction(url=f"https://vault-test.example/u?e={quote(SECRET_EMAIL)}")
+    for action in (select, goto):
+        assert _leaks(mask_recorded_action(action, SECRETS).model_dump_json()) == []
