@@ -50,7 +50,7 @@ def resolve_executable(path: str) -> str | None:
     """
     if _has_directory(path):
         # joined, not normalized: collapsing `..` before a symlink would name another file
-        full = os.path.join(os.getcwd(), path)
+        full = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
         return _executable_in(os.path.dirname(full), os.path.basename(full))
     for directory in (os.environ.get("PATH") or os.defpath).split(os.pathsep):
         if not os.path.isabs(directory):

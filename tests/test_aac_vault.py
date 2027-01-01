@@ -514,6 +514,15 @@ class TestAacVaultExecutable:
             self._request(vault)
         assert [Path(executable).resolve() for executable in spawned] == [real.path.resolve()]
 
+    def test_an_absolute_path_needs_no_current_directory(
+        self, fake_aac: FakeAac, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def deleted() -> str:
+            raise FileNotFoundError("the working directory was removed")
+
+        monkeypatch.setattr(os, "getcwd", deleted)
+        assert aac_module.resolve_executable(str(fake_aac.path)) == str(fake_aac.path)
+
     def test_windows_treats_a_backslash_as_a_path_separator(
         self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
