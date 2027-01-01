@@ -7,7 +7,7 @@ from urllib.parse import quote, quote_plus
 
 import pytest
 from notte_browser.recorded_action import mask_recorded_action
-from notte_core.actions import ClickAction, FillAction, GotoAction, SelectDropdownOptionAction
+from notte_core.actions import ClickAction, FillAction, FormFillAction, GotoAction, SelectDropdownOptionAction
 from notte_core.credentials import EMAIL, PASSWORD
 from notte_core.credentials.types import ValueWithPlaceholder
 from notte_core.dom_tree import NodeSelectors
@@ -143,3 +143,38 @@ def test_a_text_repeating_a_placeholder_is_masked_in_linear_time() -> None:
     assert isinstance(recorded, ClickAction) and recorded.text_label is not None
     assert recorded.text_label == f"{PASSWORD} " * 100_000 + PASSWORD
     assert elapsed < 5, elapsed
+
+
+def test_overlapping_secrets_are_masked_whole() -> None:
+    # the matcher takes its matches apart: the first secret must not leave the rest of the second visible
+    secrets = {"abcdefgh": "{{one}}", "fghijklmn": "{{two}}"}
+    recorded = mask_recorded_action(ClickAction(id="B1", text_label="x abcdefghijklmn y"), secrets)
+    assert isinstance(recorded, ClickAction) and recorded.text_label == "x {{one}}{{two}} y"
+
+
+def test_a_secret_encoded_twice_is_masked() -> None:
+    # its first decoding still shows no secret (`%40`, upper case), its second does
+    css = f'a[href="/u?e={quote(quote(SECRET_EMAIL.upper()))}"]'
+    recorded = mask_recorded_action(ClickAction(id="B1", selector=_selectors(css)), SECRETS)
+    assert _leaks(recorded.model_dump_json()) == []
+    assert "%2540" not in recorded.model_dump_json()
+
+
+def test_a_field_of_fixed_values_is_never_masked() -> None:
+    # a secret that reads like a control value (`commit`) leaves the control as it is, and the record valid
+    goto = GotoAction(url="https://vault-test.example/commit", wait_until="commit")
+    recorded = mask_recorded_action(goto, {"commit": PASSWORD})
+    assert isinstance(recorded, GotoAction) and recorded.wait_until == "commit"
+    assert recorded.url == f"https://vault-test.example/{PASSWORD}"
+    assert GotoAction.model_validate_json(recorded.model_dump_json()) == recorded
+
+
+def test_the_plain_values_of_a_form_are_masked() -> None:
+    value = ValueWithPlaceholder(SECRET, PASSWORD)
+    form = FormFillAction(value={"email": SECRET_EMAIL, "current_password": value})
+    recorded = mask_recorded_action(form, SECRETS)
+    assert isinstance(recorded, FormFillAction)
+    assert recorded.value["email"] == EMAIL and recorded.value["current_password"] is value
+    assert _leaks(recorded.model_dump_json()) == []
+    # the action itself is left as it is
+    assert form.value["email"] == SECRET_EMAIL
