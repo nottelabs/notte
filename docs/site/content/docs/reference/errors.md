@@ -67,7 +67,7 @@ Status `401`. Message: `access token expired at <time>; mint a new one`. Access 
 
 ### `NotteApiAccessTokenInvalidError`
 
-Status `401`. Message: `invalid or revoked access token`. The token was revoked or is malformed. Mint a new one.
+Status `401`. Message: `invalid or revoked access token; mint a new one with your API key (POST /access-tokens)`. The token was revoked or is malformed. Mint a new one.
 
 ### `NotteApiAccessTokenNotAllowedError`
 

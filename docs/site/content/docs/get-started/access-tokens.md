@@ -242,7 +242,7 @@ The token has expired (`detail`: `access token expired at <time>; mint a new one
 
 ### `401` with `NotteApiAccessTokenInvalidError`
 
-The token is unknown or revoked (`detail`: `invalid or revoked access token`). Mint a new token.
+The token is unknown or revoked (`detail`: `invalid or revoked access token; mint a new one with your API key (POST /access-tokens)`). Mint a new token with the API key.
 
 ### `403` with `NotteApiAccessTokenNotAllowedError`
 
