@@ -956,14 +956,16 @@ async def test_cancelled_download_waits_for_its_placement(monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_cancelled_request_download_closes_its_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    blocking = Blocking(open)
-    monkeypatch.setattr(base_module, "open", blocking, raising=False)
+    blocking = Blocking(base_module.ReplacingFile)
+    monkeypatch.setattr(base_module, "ReplacingFile", blocking)
     client = async_http_client()
     client._transport = httpx.MockTransport(Api({("GET", "storage"): b"body"}))
     monkeypatch.setattr(AsyncSharedHttpClient, "get", lambda _: client)
     notte = AsyncNotteClient(api_key=KEY, server_url=SERVER)
     call = notte.sessions.request_download(f"https://{STORAGE_HOST}/file", str(tmp_path / "file"))
-    assert (await blocking.cancel_while_creating(call)).closed
+    assert (await blocking.cancel_while_creating(call)).output.closed
+    # The temporary file it created is removed, and nothing is written at the destination.
+    assert list(tmp_path.iterdir()) == []
     await client.aclose()
 
 

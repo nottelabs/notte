@@ -15,6 +15,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 from notte_core import __version__ as notte_core_version
+from notte_core.local_file import ReplacingFile, replace_file, write_replacing
 from notte_core.logging import logger
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -264,8 +265,8 @@ def _open_uploads(files: Mapping[str, UploadFile]) -> Generator[dict[str, Any]]:
         yield uploads
 
 
-def _close(handle: IO[bytes]) -> None:
-    handle.close()
+def _discard(file: ReplacingFile) -> None:
+    file.discard()
 
 
 class _UploadBuffer(io.BytesIO):
@@ -291,8 +292,7 @@ def _read_uploads(files: Mapping[str, UploadFile]) -> dict[str, Any]:
 
 
 def _write_file(path: str, content: bytes) -> None:
-    with open(path, "wb") as f:
-        _ = f.write(content)
+    write_replacing(path, content)
 
 
 class _ClientCore(ABC, Generic[TRoot]):
@@ -1020,7 +1020,7 @@ class BaseClient(_ClientCore["NotteClient"]):
         with stream(self.http, request) as r:
             raise_for_status(r)
 
-            with open(file_path, "wb") as f:
+            with replace_file(file_path) as f:
                 for chunk in r.iter_bytes(chunk_size=self.DEFAULT_FILE_CHUNK_SIZE):
                     _ = f.write(chunk)
 
@@ -1194,12 +1194,14 @@ class AsyncBaseClient(_ClientCore["AsyncNotteClient"]):
         request = http.build_request("GET", url, timeout=self.DEFAULT_REQUEST_TIMEOUT_SECONDS)
         async with astream(http, request) as r:
             await araise_for_status(r)
-            # A cancellation while the file opens still closes it.
-            f = await athread_owned(_close, open, file_path, "wb")
+            # A cancellation while the file opens still removes it.
+            f = await athread_owned(_discard, ReplacingFile, file_path)
             try:
-                await awrite_chunks(r.aiter_bytes(chunk_size=self.DEFAULT_FILE_CHUNK_SIZE), f)
-            finally:
-                await athread_finally(f.close)
+                await awrite_chunks(r.aiter_bytes(chunk_size=self.DEFAULT_FILE_CHUNK_SIZE), f.output)
+            except BaseException:
+                await athread_finally(f.discard)
+                raise
+            await athread_finally(f.commit)
 
         return True
 

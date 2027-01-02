@@ -1,6 +1,5 @@
 import { pollAuth, ManagedAuthError, type AuthWaitOptions, type AuthSessionResponse as SessionResponse } from '@/managed-auth';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, BrowserContext, Dialog, Page } from 'playwright-core';
@@ -52,6 +51,7 @@ import type { ExecuteAction } from '@/actions';
 import { executeWithCaptcha, type CaptchaExecutionResponse } from '@/captcha';
 import { buildFetchScript, responseFromEvaluated, type PageFetchOptions, type PageFetchResponse } from '@/page-fetch';
 import { createOrAppendCookiesToFile, readCookiesFile } from '@/cookies';
+import { refuseFolderName, writeFileReplacing } from '@/local-file';
 import {
   buildScrapeBody,
   processScrapeResponse,
@@ -866,8 +866,11 @@ export class Session {
     if (!response.ok) {
       throw new Error(`Failed to download replay: HTTP ${response.status}`);
     }
+    // A folder form (`videos/`) is refused before `resolve` drops its suffix.
+    refuseFolderName(path);
     const target = resolve(path);
-    await writeFile(target, new Uint8Array(await response.arrayBuffer()));
+    // Replaces a symlink already at `target` instead of writing to the file it points to.
+    await writeFileReplacing(target, new Uint8Array(await response.arrayBuffer()));
     return target;
   }
 
