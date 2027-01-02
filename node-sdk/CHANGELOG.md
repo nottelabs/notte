@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: presigned downloads follow no redirect
+
+`fn.download()` and `session.downloadReplay()` fetch the presigned storage URL the API returned and nothing
+else: the URL must be HTTPS, or plain HTTP on a loopback host for local development, with no URL credentials,
+and a redirect is refused with a `NotteError` instead of followed. Python's SDK follows the same rule for its
+function code download and `ReplayResponse.download()`. Storage serves the object itself, so downloads are
+unchanged.
+
 ## Unreleased: pause and resume a session
 
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the

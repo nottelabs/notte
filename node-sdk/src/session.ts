@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, BrowserContext, Dialog, Page } from 'playwright-core';
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_RETRIES_HEADER, NotteClient, REQUEST_ORIGIN, TIMEOUT_HEADER } from '@/client';
 import { SDK_VERSION } from '@/version';
+import { fetchPresigned } from '@/presigned';
 import { clientUserAgent } from '@/client-info';
 import type {
   AgentFunctionCodeResponse,
@@ -862,7 +863,7 @@ export class Session {
     if (!replay.mp4_url) {
       throw new Error('No mp4_url available for download');
     }
-    const response = await fetch(replay.mp4_url);
+    const response = await fetchPresigned(replay.mp4_url);
     if (!response.ok) {
       throw new Error(`Failed to download replay: HTTP ${response.status}`);
     }
