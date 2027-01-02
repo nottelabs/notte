@@ -57,11 +57,13 @@ WORKSPACE_PACKAGES = {
 # Scripts that never run in CI's runtime suites; their offline tests are in the unit suite.
 # generate_types_all.py only rewrites notte_core/types.py, whose own change selects runtime coverage;
 # pre-commit (python_static) and its unit test fail when the committed file no longer matches.
+# generate_confusables.py only rewrites notte_core/credentials/confusables.py, which selects its own coverage.
 OFFLINE_SCRIPTS = {
     "scripts/release_version.py",
     "scripts/build_release.py",
     "scripts/complete_bot_pr.py",
     "scripts/generate_types_all.py",
+    "scripts/generate_confusables.py",
     "scripts/openapi_snapshot_guard.py",
 }
 OPENAPI_TOOLS = {

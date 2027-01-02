@@ -4,7 +4,7 @@ import math
 import unicodedata
 
 import pytest
-from notte_core.credentials.matching import MAX_SPLIT_PATHS, MAX_SPLIT_STEPS, SecretMatcher
+from notte_core.credentials.matching import MAX_SPLIT_PATHS, MAX_SPLIT_STEPS, SecretMatcher, formatted_keeps_symbols
 from notte_core.element_state import ElementState
 
 CARD = "4111111111111111"
@@ -878,3 +878,143 @@ def test_replace_shown_masks_a_secret_the_page_shows_as_a_whole_word() -> None:
     texts = ("ref 41111111111141119", "Order 84721", "2 for $12, $28", "PIN 84 72", "Volume list", "li", "12 !@#$")
     for text in texts:
         assert matcher.replace_shown(text, replacements) == text
+
+
+LOOKALIKE = "Password1234"  # pragma: allowlist secret
+LOOKALIKE_PLACEHOLDER = "[PasswordPlaceholder]"
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        # Cyrillic а and о, Greek ο: NFKD leaves them as they are
+        "P\u0430ssw\u043erd1234",
+        "Passw\u03bfrd1234",
+        # in capitals, the letters with a lookalike replaced: Cyrillic Р, А and Ѕ, Greek Ο
+        "\u0420\u0410\u0405\u0405W\u039fRD1234",
+        # Armenian օ, Cherokee Ꭺ
+        "Passw\u0585rd1234",
+        "P\u13aassword1234",
+        # combined with the reformatting a page already does: separators, full width, invisible characters
+        "P\u0430ss w\u043erd 1234",
+        "\uff30\u0430\uff53\uff53\u200bw\u043erd\uff11\uff12\uff13\uff14",
+        # an accented lookalike (Cyrillic а with a diaeresis)
+        "P\u04d3ssword1234",
+    ],
+)
+def test_a_secret_shown_with_lookalike_letters_matches(shown: str) -> None:
+    """A page can echo a secret with some letters swapped for their lookalikes from another script: on screen and in a
+    screenshot it reads as the secret (Unicode's confusables, UTS #39)."""
+    matcher = SecretMatcher([LOOKALIKE])
+    assert matcher.contains_secret(shown)
+    assert matcher.replace(f"echo: {shown}.", {LOOKALIKE: LOOKALIKE_PLACEHOLDER}) == f"echo: {LOOKALIKE_PLACEHOLDER}."
+    assert ElementState(value=shown, error=f"{shown} is wrong").masked({LOOKALIKE: LOOKALIKE_PLACEHOLDER}) == (
+        ElementState(value=LOOKALIKE_PLACEHOLDER, error=f"{LOOKALIKE_PLACEHOLDER} is wrong")
+    )
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        # Greek Η and Cyrillic Н look like H, though their small letters look like n: read by their shape
+        ("Hello2024", "\u0397ello2024"),
+        ("Hello2024", "\u041dELLO2024"),
+        ("Hello2024", "\u0389ello2024"),
+        # Cyrillic and Greek capitals that look like B, K, M, T, X
+        ("BKMTX2024", "\u0412\u039a\u041c\u03a4\u0425" + "2024"),
+        # Cyrillic І is I (its capital), Greek Ι too
+        ("Info2024x", "\u0406nfo2024x"),
+        ("Info2024x", "\u0399nfo2024x"),
+    ],
+)
+def test_a_capital_lookalike_is_read_by_its_shape(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.contains_secret(shown)
+    assert matcher.replace(shown, {secret: "[S]"}) == "[S]"
+
+
+def test_a_secret_in_another_script_still_matches_in_another_letter_case() -> None:
+    """Reading capitals by their shape does not stop a Greek or Cyrillic secret from matching itself in another case:
+    the text is read both ways."""
+    for secret, shown in (
+        ("\u03b7\u03b8\u03bf\u03c2\u03ba\u03b1\u03b9", "\u0397\u0398\u039f\u03a3\u039a\u0391\u0399"),
+        ("\u043d\u043e\u0432\u043e\u0441\u0442\u044c", "\u041d\u041e\u0412\u041e\u0421\u0422\u042c"),
+    ):
+        assert SecretMatcher([secret]).replace(shown, {secret: "[S]"}) == "[S]"
+        assert SecretMatcher([shown]).replace(secret, {shown: "[S]"}) == "[S]"
+
+
+def test_a_secret_stored_with_lookalike_letters_matches_its_latin_spelling() -> None:
+    stored = "P\u0430ssw\u043erd1234"
+    matcher = SecretMatcher([stored])
+    assert matcher.replace("Password1234", {stored: "[S]"}) == "[S]"
+    assert matcher.replace(stored, {stored: "[S]"}) == "[S]"
+
+
+def test_a_lookalike_symbol_stays_a_separator() -> None:
+    """A box-drawing bar looks like l, but a page also writes one between the groups of a card number: it is read as
+    a separator, not a letter."""
+    matcher = SecretMatcher([CARD])
+    assert matcher.replace("4111\u25021111\u25021111\u25021111", {CARD: CARD_PLACEHOLDER}) == CARD_PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        # a secret holding Greek or Cyrillic capitals that look like Latin ones, shown with the Latin letters
+        ("\u0397ello2024", "Hello2024"),
+        ("\u041d\u0415LL\u041e2024", "HELLO2024"),
+        ("\u0412\u039a\u041c\u03a4\u0425" + "2024", "BKMTX2024"),
+    ],
+)
+def test_a_secret_stored_with_capital_lookalikes_matches_its_latin_spelling(secret: str, shown: str) -> None:
+    matcher = SecretMatcher([secret])
+    assert matcher.replace(shown, {secret: "[S]"}) == "[S]"
+    assert matcher.replace(secret.lower(), {secret: "[S]"}) == "[S]"
+    state = ElementState(value="x" * 194 + shown[:-2], value_truncated=True)
+    assert state.masked({secret: "[S]"}).value == "x" * 194 + "[S]"
+
+
+def test_a_long_separator_secret_stored_with_capital_lookalikes_matches_its_latin_spelling() -> None:
+    secret = "\u0397ELLO----2024"  # pragma: allowlist secret
+    assert SecretMatcher([secret]).replace("hello----2024", {secret: "[S]"}) == "[S]"
+
+
+@pytest.mark.parametrize("shown", ["Password9999", "P\u0430ssword9999", "P\u0430sswrd1234", "Pa\u0436sword1234"])
+def test_lookalikes_of_other_text_do_not_match(shown: str) -> None:
+    assert not SecretMatcher([LOOKALIKE]).contains_secret(shown)
+
+
+def test_a_secret_shown_with_lookalikes_on_its_own_is_masked_as_a_whole_word() -> None:
+    matcher = SecretMatcher([LOOKALIKE])
+    replacements = {LOOKALIKE: LOOKALIKE_PLACEHOLDER}
+    assert matcher.replace_shown("Hi P\u0430ssw\u043erd1234!", replacements) == f"Hi {LOOKALIKE_PLACEHOLDER}!"
+    # a longer word is no secret
+    assert matcher.replace_shown("Hi P\u0430ssw\u043erd12345", replacements) == "Hi P\u0430ssw\u043erd12345"
+
+
+def test_a_secret_with_a_long_separator_run_matches_its_lookalikes() -> None:
+    secret = "alpha----omega"  # pragma: allowlist secret
+    matcher = SecretMatcher([secret])
+    for shown in ("\u0430lph\u0430----\u043emeg\u0430", "\u0391LPH\u0391----\u039fMEG\u0391"):
+        assert matcher.replace(shown, {secret: "[S]"}) == "[S]", shown
+
+
+def test_a_cut_value_ending_inside_a_secret_with_lookalikes_is_masked() -> None:
+    state = ElementState(value="x" * 190 + "P\u0430ssw\u043erd12", value_truncated=True)
+    assert state.masked({LOOKALIKE: LOOKALIKE_PLACEHOLDER}).value == "x" * 190 + LOOKALIKE_PLACEHOLDER
+    by_shape = ElementState(value="x" * 192 + "\u0397ello20", value_truncated=True)
+    assert by_shape.masked({"Hello2024": "[H]"}).value == "x" * 192 + "[H]"
+
+
+def test_a_secret_split_over_fields_with_lookalikes_is_found_in_each() -> None:
+    assert SecretMatcher([FILLED]).split_indices(["Qu\u043ekk\u0430", "L\u0430ntern", "7342"]) == {0, 1, 2}
+
+
+def test_a_lookalike_letter_this_python_may_not_know_counts_as_a_letter_of_the_secret() -> None:
+    """A letter of the lookalike table that this Python's Unicode data does not know yet (U+16EAA, assigned in Unicode
+    17, unknown to Python 3.11 and 3.12) is a letter of the secret, also where its letters are counted unfolded: the
+    secret is matched with symbols as separators, as its ASCII spelling is."""
+    secret = "a\U00016eaa12"  # pragma: allowlist secret
+    assert formatted_keeps_symbols(secret) is False
+    assert SecretMatcher([secret]).replace("a/i/1/2", {secret: "[S]"}) == "[S]"

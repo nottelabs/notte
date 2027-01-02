@@ -523,3 +523,49 @@ async def test_observation_masks_a_card_shown_with_characters_that_render_as_not
     assert "4111 1111 1111 1111" not in obs.space.description
     # an unrelated card is kept
     assert OTHER_FILLER_CARD in states
+
+
+# The page echoes the secret with letters swapped for their lookalikes from another script: Cyrillic `с` and `е`,
+# Greek `ο` in a field, Cyrillic capitals in an uppercased one, and the same in its own text. On screen it reads as
+# the secret.
+LOOKALIKE_NOTE = "s3\u0441r3t-r\u0435c\u03bfvery-phrase"
+UPPER_LOOKALIKE_NOTE = "S3\u0421R3T-R\u0415C\u039fVERY-PHRASE"
+OTHER_LOOKALIKE_NOTE = "s3\u0441r3t-r\u0435c\u03bfvery-code"
+LOOKALIKE_PAGE = f"""<html><head><meta charset="utf-8"></head><body style="margin:0;background:#ffffff">
+<input id="lookalike" value="{LOOKALIKE_NOTE}" style="{_BOX}">
+<input id="upper-lookalike" value="{UPPER_LOOKALIKE_NOTE}" style="{_BOX}">
+<input id="other-note" value="{OTHER_LOOKALIKE_NOTE}" style="{_KEEP}">
+<p id="echo">Your phrase is {LOOKALIKE_NOTE}.</p>
+</body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_masks_a_secret_shown_with_lookalike_letters(session: NotteSession) -> None:
+    page = session.window.page
+    await page.set_content(LOOKALIKE_PAGE)
+    mask = session.window.screenshot_mask
+    assert isinstance(mask, VaultSecretsScreenshotMask)
+    locators = await mask.mask(page)
+    assert [await locator.get_attribute("id") for locator in locators] == ["lookalike", "upper-lookalike"]
+    shot = await mask.capture(page, lambda locators: page.screenshot(mask=locators, type="png"))
+    green, blue, magenta = _colors(shot)
+    assert green == 0
+    assert magenta >= 2 * 200 * 25
+    assert blue >= 200 * 25
+
+
+@pytest.mark.asyncio
+async def test_observation_masks_a_secret_shown_with_lookalike_letters(session: NotteSession) -> None:
+    page = session.window.page
+    url = "https://vault-lookalike.example/"
+    _ = await page.route(url, lambda route: route.fulfill(body=LOOKALIKE_PAGE, content_type="text/html"))
+    _ = await page.goto(url)
+    obs = await session.aobserve()
+    states = obs.model_dump_json(include={"element_states"})
+    for shown in (LOOKALIKE_NOTE, UPPER_LOOKALIKE_NOTE):
+        assert shown not in states
+        assert shown not in obs.space.description
+    assert states.count("{{note}}") == 2
+    assert "Your phrase is {{note}}." in obs.space.description
+    # another value written with the same lookalikes is not the secret
+    assert OTHER_LOOKALIKE_NOTE in states
