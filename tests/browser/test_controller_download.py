@@ -130,6 +130,7 @@ async def test_download_file_raw_branch_sanitizes_traversal_filename(
     window = MagicMock()
     window.page.url = "https://attacker.test/raw"
     window.goto_response = MagicMock(url=window.page.url, headers=response.headers)
+    window.options.cdp_url = None
     window.page.request.get = AsyncMock(return_value=response)
 
     storage = MagicMock()
@@ -177,6 +178,7 @@ async def test_download_file_non_raw_branch_sanitizes_windows_traversal(
     window.page.url = "https://attacker.test/page"
     window.goto_response = MagicMock(url=window.page.url, headers={"content-type": "text/html"})
     window.page.expect_download.return_value = download_ctx
+    window.options.cdp_url = None
     window.page.request.get = AsyncMock(return_value=response)
 
     storage = MagicMock()
@@ -214,6 +216,7 @@ def _native_download_window(suggested_filename: str, body: bytes) -> MagicMock:
     window.page.url = "https://site.test/page"
     window.goto_response = MagicMock(url=window.page.url, headers={"content-type": "text/html"})
     window.page.expect_download.return_value = download_ctx
+    window.options.cdp_url = None
     window.page.request.get = AsyncMock(return_value=response)
     return window
 
@@ -288,6 +291,7 @@ async def test_download_file_raw_branch_never_replaces_an_existing_file(
     window = MagicMock()
     window.page.url = "https://site.test/raw"
     window.goto_response = MagicMock(url=window.page.url, headers=response.headers)
+    window.options.cdp_url = None
     window.page.request.get = AsyncMock(return_value=response)
     storage = MagicMock()
     storage.download_dir = str(download_dir)

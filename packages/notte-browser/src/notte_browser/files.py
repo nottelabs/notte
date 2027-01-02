@@ -11,6 +11,7 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit
 
 from notte_core.actions import DownloadFileAction, UploadFileAction
 from notte_core.logging import logger
@@ -24,7 +25,9 @@ from notte_core.snapshot import BrowserSnapshot
 from notte_core.storage import BaseStorage
 
 from notte_browser.action_hooks import notify_pointer_moved
+from notte_browser.context_headers import extra_http_headers
 from notte_browser.dom.locate import locate_element, locate_file_upload_element, selectors_through_shadow_dom
+from notte_browser.download_refetch import RefetchResponse, fetch_public, is_remote_browser, parse_set_cookies
 from notte_browser.driver import CDPSession, Frame, Locator, evaluate_in_main_world
 from notte_browser.errors import (
     DownloadRedirectedError,
@@ -64,15 +67,96 @@ def _raise_on_redirect(url: str, status: int) -> None:
         raise DownloadRedirectedError(url, status)
 
 
+# How long the raw file re-fetch may take: Playwright's default request timeout.
+_RAW_REFETCH_TIMEOUT_MS = 30_000.0
+
+
+async def _browser_user_agent(window: BrowserWindow) -> str | None:
+    if window.options.user_agent:
+        return window.options.user_agent
+    try:
+        user_agent = await window.page.evaluate("() => navigator.userAgent")
+    except Exception:
+        return None
+    return user_agent if isinstance(user_agent, str) else None
+
+
+def _has_header(headers: dict[str, str], name: str) -> bool:
+    return any(key.lower() == name for key in headers)
+
+
+async def _remote_refetch_headers(window: BrowserWindow, url: str) -> dict[str, str]:
+    """The headers Playwright's request context would send: the context's current extra headers, the
+    browser's user agent and, unless those headers set `Cookie`, the context's cookies for the URL now."""
+    tracked = extra_http_headers(window.page.context)
+    headers = tracked if tracked is not None else dict(window.options.extra_http_headers or {})
+    if not _has_header(headers, "user-agent") and (user_agent := await _browser_user_agent(window)):
+        headers["User-Agent"] = user_agent
+    if not _has_header(headers, "cookie"):
+        cookies = await window.page.context.cookies([url])
+        if jar := "; ".join(f"{c.get('name', '')}={c.get('value', '')}" for c in cookies if c.get("name")):
+            headers["Cookie"] = jar
+    return headers
+
+
+async def _apply_set_cookies(window: BrowserWindow, url: str, set_cookies: tuple[str, ...]) -> None:
+    """Write the answer's cookies back to the browser, as Playwright's request context does."""
+    host = urlsplit(url).hostname or ""
+    for cookie in parse_set_cookies(url, set_cookies):
+        # A domain without a leading dot sets a host-only cookie, as the header without `Domain` does.
+        domain = f".{cookie.domain}" if cookie.domain is not None else host
+        if cookie.deletes:
+            await window.page.context.clear_cookies(name=cookie.name, domain=domain, path=cookie.path)
+            continue
+        entry: dict[str, str | float | bool] = {
+            "name": cookie.name,
+            "value": cookie.value,
+            "domain": domain,
+            "path": cookie.path,
+            "secure": cookie.secure,
+            "httpOnly": cookie.http_only,
+        }
+        if cookie.expires is not None:
+            entry["expires"] = cookie.expires
+        if cookie.same_site is not None:
+            entry["sameSite"] = cookie.same_site
+        await window.page.context.add_cookies([entry])  # pyright: ignore[reportArgumentType]
+
+
+async def refetch_download(window: BrowserWindow, url: str, timeout_ms: float) -> RefetchResponse:
+    """Fetch a download's URL again from this process, without following redirects.
+
+    Every re-fetch of a page-reported URL goes through here. A browser on this machine (launched
+    here, or reached on loopback) shares its network, so Playwright's request context fetches it
+    with the page's cookies. A browser reached over any other `cdp_url` can sit on another network
+    and report any URL, so the request goes only to a public address, the one that was checked
+    (`download_refetch`), with the headers that request context would have sent, and its cookies are
+    written back.
+    """
+    if not is_remote_browser(window.options.cdp_url):
+        # page.request shares cookies/auth with the page, so same-origin protected downloads work.
+        resp = await window.page.request.get(url, max_redirects=0, timeout=timeout_ms)
+        return RefetchResponse(status=resp.status, headers=resp.headers, body=await resp.body())
+
+    async def apply_set_cookies(set_cookies: tuple[str, ...]) -> None:
+        await _apply_set_cookies(window, url, set_cookies)
+
+    return await fetch_public(
+        url,
+        headers=await _remote_refetch_headers(window, url),
+        timeout_s=timeout_ms / 1000,
+        on_set_cookies=apply_set_cookies,
+    )
+
+
 async def download_raw_file(window: BrowserWindow) -> tuple[bytes, str]:
     if not is_raw_file(window):
         raise ValueError("Page is not a file")
-    resp = await window.page.request.get(window.page.url, max_redirects=0)
+    resp = await refetch_download(window, window.page.url, _RAW_REFETCH_TIMEOUT_MS)
     _raise_on_redirect(window.page.url, resp.status)
 
-    headers = resp.headers
-    filename = get_filename(headers, window.page.url)
-    return await resp.body(), filename
+    filename = get_filename(resp.headers, window.page.url)
+    return resp.body, filename
 
 
 # Page-side implementation: js/blob_capture_hook.js
@@ -408,13 +492,11 @@ async def download_file(
                     raise FailedToDownloadFileError()
                 file_bytes = base64.b64decode(b64)
             else:
-                # page.request shares cookies/auth with the page, so
-                # same-origin protected downloads work.
-                resp = await window.page.request.get(dl_url, max_redirects=0)
+                resp = await refetch_download(window, dl_url, remaining_ms())
                 _raise_on_redirect(dl_url, resp.status)
                 if resp.status >= 400:
                     raise FailedToDownloadFileError()
-                file_bytes = await resp.body()
+                file_bytes = resp.body
         finally:
             try:
                 _ = await _evaluate_blob_expression(blob_frame, _BLOB_CAPTURE_DISPOSE, cdp=cdp)

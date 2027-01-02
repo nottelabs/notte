@@ -35,6 +35,8 @@ from notte_core.url import is_valid_url
 from pydantic import BaseModel
 from typing_extensions import override
 
+# Imported for its effect: every context's extra headers are recorded before any window can set them.
+from notte_browser import context_headers as _context_headers  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from notte_browser.dom.parsing import parse_dom
 from notte_browser.driver import Browser, BrowserContext, CDPSession, Locator, Page, Playwright, Request, Response
 from notte_browser.errors import (
