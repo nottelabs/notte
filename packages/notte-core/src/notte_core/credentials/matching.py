@@ -31,7 +31,7 @@ from array import array
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property, lru_cache
-from typing import NamedTuple, TypeAlias
+from typing import NamedTuple, TypeAlias, TypeVar
 from urllib.parse import quote, quote_plus
 
 # the most visible separators allowed between two characters of a secret (e.g. " - " between card number groups)
@@ -141,6 +141,314 @@ def _url_quoted(value: str) -> tuple[str, ...]:
         quote(value, safe=";/?:@&=+$,#!'()*"),
         quote_plus(value, safe="*").replace("~", "%7E"),
     )
+
+
+# how many layers of encoding `decoded_views` takes off (a link inside a return link inside a JSON string is three)
+MAX_DECODE_LAYERS = 8
+
+# one escape a page, a browser or a serializer writes a character in: a run of URL percent escapes (UTF-8 bytes) and
+# JavaScript's `escape()` (`%u0040`), an HTML character reference (hex, decimal or named, with or without its `;`), a
+# JSON or JavaScript string escape (`\u0040`, `\u{40}`, `\x40`, `\n`) and a backslash before punctuation (markdown,
+# JSON's `\/`, a string escaped twice: `\\u0040`)
+_ESCAPE = (
+    r"(?P<percent>(?:%[0-9A-Fa-f]{2})+)"
+    r"|%[uU](?P<percent_u>[0-9A-Fa-f]{4})"
+    r"|(?P<reference>&#[xX][0-9A-Fa-f]{1,8};?|&#[0-9]{1,10};?|&[A-Za-z][A-Za-z0-9]{0,31};?)"
+    r"|\\u\{(?P<code_point>[0-9A-Fa-f]{1,8})\}"
+    r"|\\u(?P<unit>[0-9A-Fa-f]{4})(?:\\u(?P<low>[Dd][C-Fc-f][0-9A-Fa-f]{2}))?"
+    r"|\\x(?P<byte>[0-9A-Fa-f]{2})"
+    r"|\\(?P<punctuation>[!-/:-@\[-`{-~])"
+    r"|\\(?P<control>[nrtbf])"
+)
+# what a JSON or JavaScript control escape stands for
+_CONTROLS = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
+_ESCAPES = re.compile(_ESCAPE)
+# with a browser's form encoding too: `+` is a space (`URLSearchParams`, a submitted form)
+_FORM_ESCAPES = re.compile(_ESCAPE + r"|(?P<plus>\+)")
+_MAY_BE_ESCAPED = frozenset("%&\\")
+
+# markdown syntax that renders as nothing between two characters of the page's text: emphasis, strong, strikethrough
+# and code delimiters (`**4****1**` for one `<b>` per digit), a link's or image's brackets with its destination and
+# title (`[4](/a "t")[1](/b)`), and an inline HTML tag a converter kept (`<sup>4</sup>`). A backslash escape is the
+# page's own character, never syntax. Each form stops at what cannot be part of it, possessively: a `](` that never
+# closes scans only to the end of its line once
+# (an underscore inside a word is the page's own, as CommonMark reads it: `user_id`)
+_PARENTHESES = r"\((?:[^()\s\\]|\\\S|\((?:[^()\s\\]|\\\S)*+\))*+\)"
+_MARKUP = re.compile(
+    "|".join(
+        [
+            r"(?P<escape>\\[!-/:-@\[-`{-~])",
+            r"(?P<emphasis>[*~`]++|(?<!\w)_++|(?<!_)_++(?!\w))",
+            r"(?P<link_opening>!?\[)",
+            r"(?P<tag_opening><[A-Za-z][A-Za-z0-9-]*+(?:\s[^<>\n]*+)?/?>)",
+            r"(?P<link_closing>\]\((?:<[^<>\n]*+>|(?:[^()\s\\]|\\\S|"
+            + _PARENTHESES
+            + r")*+)"
+            + r"(?:\s++(?:\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|\((?:[^()\\\n]|\\.)*+\)))?\s*+\)|\])",
+            r"(?P<tag_closing></[A-Za-z][A-Za-z0-9-]*+\s*+>)",
+        ]
+    )
+)
+
+
+# the bytes that start a UTF-8 character: (its length, the lowest and highest such byte)
+_UTF8_LEADS = ((1, 0x00, 0x7F), (2, 0xC2, 0xDF), (3, 0xE0, 0xEF), (4, 0xF0, 0xF4))
+
+
+_Item = TypeVar("_Item")
+# a position in a text, as `DecodedView` maps them: 4 bytes (a page's text is far shorter than 2**31 characters)
+_POSITION = "i"
+
+
+class DecodedView(NamedTuple):
+    """A text read with some of its layers of encoding or markup taken off: `text`, and for each of its characters
+    the range of the original text it was decoded from (`starts[i]` to `ends[i]`)."""
+
+    text: str
+    starts: "array[int]"
+    ends: "array[int]"
+
+    def original(self, start: int, end: int) -> tuple[int, int]:
+        """The range of the original text that `text[start:end]` (not empty) was decoded from: all of it, whatever
+        escapes or markup lie between its characters."""
+        return self.starts[start], self.ends[end - 1]
+
+
+def _identity_view(text: str) -> DecodedView:
+    return DecodedView(text, array(_POSITION, range(len(text))), array(_POSITION, range(1, len(text) + 1)))
+
+
+# what one match of an escape or of markup stands for: pieces of text, each with the part of the match (from its start)
+# it was decoded from; None when the match stands for nothing and is kept as it is
+_Decoded: TypeAlias = "list[tuple[str, int, int]] | None"
+
+
+def _rewrite(view: DecodedView, pattern: re.Pattern[str], decode: Callable[[re.Match[str]], _Decoded]) -> DecodedView:
+    """`view` with each match of `pattern` replaced by what `decode` returns for it, every character of a piece mapped
+    to the whole of what that part of the match was decoded from."""
+    parts: list[str] = []
+    starts, ends = array(_POSITION), array(_POSITION)
+    last = 0
+    for match in pattern.finditer(view.text):
+        pieces = decode(match)
+        if pieces is None:
+            continue
+        start = match.start()
+        parts.append(view.text[last:start])
+        starts.extend(view.starts[last:start])
+        ends.extend(view.ends[last:start])
+        for piece, piece_start, piece_end in pieces:
+            parts.append(piece)
+            starts.extend([view.starts[start + piece_start]] * len(piece))
+            ends.extend([view.ends[start + piece_end - 1]] * len(piece))
+        last = match.end()
+    if not parts:
+        return view
+    parts.append(view.text[last:])
+    starts.extend(view.starts[last:])
+    ends.extend(view.ends[last:])
+    return DecodedView("".join(parts), starts, ends)
+
+
+def _code_point(code: int) -> str | None:
+    if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF:
+        return chr(code)
+    return None
+
+
+def _percent_decoded(escapes: str) -> list[tuple[str, int, int]] | None:
+    """A run of percent escapes (`%72%C3%A9`) decoded as UTF-8, each character from its own escapes; a byte that starts
+    no valid character is left as its escape. None when none is decoded."""
+    data = bytes.fromhex(escapes.replace("%", ""))
+    pieces: list[tuple[str, int, int]] = []
+    decoded = False
+    index = 0
+    while index < len(data):
+        lead = data[index]
+        size = next((size for size, low, high in _UTF8_LEADS if low <= lead <= high), 0)
+        try:
+            if size:
+                pieces.append((data[index : index + size].decode("utf-8"), 3 * index, 3 * (index + size)))
+                decoded = True
+        except UnicodeDecodeError:
+            size = 0
+        if not size:
+            pieces.append((escapes[3 * index : 3 * index + 3], 3 * index, 3 * index + 3))
+            size = 1
+        index += size
+    return pieces if decoded else None
+
+
+def _decode_escape(match: re.Match[str]) -> _Decoded:
+    """What one escape (`_ESCAPE`) stands for, or None when it stands for nothing (an unknown entity, an invalid code
+    point)."""
+    if (escapes := match["percent"]) is not None:
+        return _percent_decoded(escapes)
+    whole = len(match[0])
+    decoded: str | None
+    if (reference := match["reference"]) is not None:
+        numeric = reference.startswith("&#")
+        decoded = html.unescape(reference + ";" if numeric and not reference.endswith(";") else reference)
+        if decoded == reference or "\ufffd" in decoded:
+            return None
+        # a named reference without its `;` decodes only its longest known start (`&copytext;` is `©text;`): the
+        # rest stays the page's own characters
+        kept = 0
+        while kept < min(len(decoded), len(reference)) - 1 and decoded[-1 - kept] == reference[-1 - kept]:
+            kept += 1
+        if kept and not numeric:
+            head = len(reference) - kept
+            return [
+                (decoded[:-kept], 0, head),
+                *((char, head + i, head + i + 1) for i, char in enumerate(reference[head:])),
+            ]
+    elif (unit := match["unit"]) is not None:
+        high, low = int(unit, 16), match["low"]
+        if low is None:
+            decoded = _code_point(high)
+        elif 0xD800 <= high <= 0xDBFF:
+            decoded = chr(0x10000 + (high - 0xD800) * 0x400 + int(low, 16) - 0xDC00)
+        else:
+            first, second = _code_point(high), _code_point(int(low, 16))
+            return None if first is None or second is None else [(first, 0, 6), (second, 6, 12)]
+    elif (punctuation := match["punctuation"]) is not None:
+        decoded = punctuation
+    elif (control := match["control"]) is not None:
+        decoded = _CONTROLS[control]
+    elif match.lastgroup == "plus":
+        decoded = " "
+    else:
+        digits = match["percent_u"] or match["code_point"] or match["byte"]
+        decoded = _code_point(int(digits, 16))
+    return None if decoded is None else [(decoded, 0, whole)]
+
+
+def _strip_markup(view: DecodedView) -> DecodedView:
+    return _rewrite(view, _MARKUP, lambda match: None if match["escape"] is not None else [])
+
+
+def _layers(view: DecodedView, form: bool) -> Iterator[DecodedView]:
+    """`view` with one more layer of escapes taken off each time, up to `MAX_DECODE_LAYERS` (`%2540` is `%40`, then
+    `@`), as long as a pass still changes it: every layer, since a secret can itself hold what looks like an escape
+    (`p%40ss` shown as `p%2540ss` in a link). Built one at a time, so only the last one is kept."""
+    pattern = _FORM_ESCAPES if form else _ESCAPES
+    for _layer in range(MAX_DECODE_LAYERS):
+        if not _MAY_BE_ESCAPED.intersection(view.text) and not (form and "+" in view.text):
+            return
+        decoded = _rewrite(view, pattern, _decode_escape)
+        if decoded is view:
+            return
+        view = decoded
+        yield view
+
+
+def decoded_layers(text: str, *, form: bool = False) -> Iterator[DecodedView]:
+    """`text` with one more layer of escapes taken off each time (`decoded_views`, without markup; with `form`, `+`
+    read as a space too), built one at a time: none when it holds no escape. For a line of the page matched together
+    with others, layer by layer."""
+    if _MAY_BE_ESCAPED.intersection(text) or (form and "+" in text):
+        yield from _layers(_identity_view(text), form=form)
+
+
+def decoded_views(text: str, *, markup: bool = False) -> Iterator[DecodedView]:
+    """The ways a page, a browser or a converter can have written a secret into `text` other than as it is: with every
+    layer of URL percent escapes, HTML character references and JSON or JavaScript string escapes taken off, in any
+    order and letter case (`real_user%2540example.com`, `real_user&#x40;example.com`, `real_user\\u0040example.com`),
+    once also with `+` read as a space (form encoding); with `markup`, `text` being markdown, also with the syntax
+    that renders as nothing taken out first (`**4****1****1**`, `[4](/a)[1](/b)`). Only views that differ from `text`
+    and from each other, each mapping its characters back to `text` (`DecodedView.original`). They are built one at a
+    time, as they are read: a page's text holds at most a few of them in memory at once, whatever its layers."""
+    escaped = bool(_MAY_BE_ESCAPED.intersection(text))
+    if not escaped and "+" not in text and not (markup and _MARKUP.search(text)):
+        return
+    identity = _identity_view(text)
+    bases = [identity]
+    if markup:
+        stripped = _strip_markup(identity)
+        if stripped is not identity:
+            bases.append(stripped)
+    # the views already read, by their text's hash and length: their texts and maps are not kept
+    seen = {(hash(text), len(text))}
+
+    def unseen(views: Iterable[DecodedView]) -> Iterator[DecodedView]:
+        for view in views:
+            key = (hash(view.text), len(view.text))
+            if key not in seen:
+                seen.add(key)
+                yield view
+
+    for base in bases:
+        yield from unseen([base])
+        plus = "+" in base.text
+        for view in unseen(_layers(base, form=False)):
+            plus = plus or "+" in view.text
+            yield view
+        # form encoding when a `+` shows in any layer (`%2B` is a `+`, which a form decodes as a space)
+        if plus:
+            yield from unseen(_layers(base, form=True))
+
+
+def decoded_spans(
+    text: str, find: Callable[[str], Iterable[tuple[int, int, _Item]]], *, markup: bool = False
+) -> list[tuple[int, int, _Item]]:
+    """The spans `find` returns (`(start, end, item)`) on each of `decoded_views(text)`, as ranges of `text`: a span
+    covers all the escapes and markup its characters were decoded from."""
+    spans: list[tuple[int, int, _Item]] = []
+    widen: Callable[[int, int], tuple[int, int]] | None = None
+    for view in decoded_views(text, markup=markup):
+        if markup and widen is None:
+            widen = _markup_widener(text)
+        for start, end, item in find(view.text):
+            if end > start:
+                original = view.original(start, end)
+                spans.append((*(widen(*original) if widen else original), item))
+    return spans
+
+
+def _markup_widener(text: str) -> Callable[[int, int], tuple[int, int]]:
+    """For markdown `text`: a range widened over the syntax right after or before it that closes or opens what the
+    range leaves open, so that masking it leaves no half of a link, tag or emphasis behind (`1234[56](/a)[78](/b)` is
+    masked whole, not up to `](/b)`). Links and tags are counted apart (openings minus closings inside the range), and
+    an odd number of emphasis runs inside it takes the run right after it (else before it). A range with its syntax
+    balanced (`[abcdef keep](/url)`, `**Keep**abc`) is left as it is."""
+    kinds = ("link", "tag", "emphasis")
+    # by kind: where each of its tokens starts, the running count before each (+1 an opening, -1 a closing, +1 any
+    # emphasis run), and the tokens by where they end (openings) and start (closings)
+    starts: dict[str, list[int]] = {kind: [] for kind in kinds}
+    counts: dict[str, list[int]] = {kind: [0] for kind in kinds}
+    openings: dict[str, dict[int, int]] = {kind: {} for kind in kinds}
+    closings: dict[str, dict[int, int]] = {kind: {} for kind in kinds}
+    for match in _MARKUP.finditer(text):
+        group = match.lastgroup
+        if group is None or group == "escape":
+            continue
+        kind, _, side = group.partition("_")
+        step = -1 if side == "closing" else 1
+        starts[kind].append(match.start())
+        counts[kind].append(counts[kind][-1] + step)
+        if side != "closing":
+            openings[kind][match.end()] = match.start()
+        if side != "opening":
+            closings[kind][match.start()] = match.end()
+
+    def inside(kind: str, start: int, end: int) -> int:
+        return counts[kind][bisect_left(starts[kind], end)] - counts[kind][bisect_left(starts[kind], start)]
+
+    def widen(start: int, end: int) -> tuple[int, int]:
+        for kind in ("link", "tag"):
+            depth = inside(kind, start, end)
+            while depth > 0 and end in closings[kind]:
+                end, depth = closings[kind][end], depth - 1
+            while depth < 0 and start in openings[kind]:
+                start, depth = openings[kind][start], depth + 1
+        if inside("emphasis", start, end) % 2:
+            if end in closings["emphasis"]:
+                end = closings["emphasis"][end]
+            elif start in openings["emphasis"]:
+                start = openings["emphasis"][start]
+        return start, end
+
+    return widen
 
 
 def formatted_prefix(secret: str) -> str:
