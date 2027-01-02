@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { stripTerminalControls, terminal } from '@/terminal';
 
 // Clear the screen, set the title, write the clipboard (OSC 52), hide a link
-// (OSC 8), an 8-bit CSI and OSC, a carriage return, a DEL and a bell.
+// (OSC 8), an 8-bit CSI and OSC, a carriage return, a DEL and a bell, and
+// Unicode format characters that reorder text (bidi override, isolate, mark)
+// or are invisible (zero-width space and joiner, byte order mark, a tag).
 const HOSTILE =
-  'safe\u001b[2J\u001b[Htext\u001b]0;pwned\u0007\u001b]52;c;ZWNobw==\u001b\\' +
+  'safe\u001b[2J\u202e\u2066\u200f\u200b\u200d\ufeff\u{E0041}\u001b[Htext\u001b]0;pwned\u0007\u001b]52;c;ZWNobw==\u001b\\' +
   '\u001b]8;;https://attacker.example/\u001b\\click\u001b]8;;\u001b\\\u009b31m\u009d0;c1title\u009c\rover\u007f\u0007\ttabbed';
 const HOSTILE_STRIPPED = 'safetextclickover\ttabbed';
 
@@ -28,6 +30,15 @@ describe('stripTerminalControls', () => {
     ['a\u0085\u008d\u009ab\u007f\u0007\rc', 'abc'],
     // An OSC with no terminator loses only its introducer; the rest stays visible.
     ['a\u001b]8;;rest\nnext', 'a8;;rest\nnext'],
+    ['invoice\u202efdp.exe', 'invoicefdp.exe'],
+    ['a\u202ab\u202bc\u202cd\u202de\u202ef', 'abcdef'],
+    ['\u2066admin@notte.cc\u2069 \u2067x\u2068y\u2069', 'admin@notte.cc xy'],
+    ['a\u200eb\u200fc\u061cd', 'abcd'],
+    ['co\u200bde\u200c1\u200d2\u20603\ufeff4', 'code1234'],
+    ['pay\u00adpal\u180e', 'paypal'],
+    ['hi\u{E0001}\u{E0041}\u{E007F}', 'hi'],
+    ['a\u001b]0;t\u202e\u0007b', 'ab'],
+    ['\u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u2764\ufe0f', '\u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u2764\ufe0f'],
   ])('strips %j', (input, want) => {
     expect(stripTerminalControls(input)).toBe(want);
   });
@@ -42,7 +53,7 @@ describe('terminal', () => {
       const [message, error, object, number] = warn.mock.calls[0]!;
       expect(message).toBe(`Execution failed with message: '${HOSTILE_STRIPPED}'`);
       expect(String(error)).toContain(`Error: ${HOSTILE_STRIPPED}`);
-      expect(String(error)).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+      expect(String(error)).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cf}/u);
       expect(object).toBe(value);
       expect(number).toBe(3);
     } finally {

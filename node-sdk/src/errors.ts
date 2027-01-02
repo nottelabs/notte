@@ -411,8 +411,16 @@ export function sleep(ms: number): Promise<void> {
 // It lives here because this module has no runtime imports; `@/terminal`
 // re-exports it with the console helpers that use it.
 
+// Unicode format characters change how the text reads without being seen:
+// bidirectional overrides, embeddings, isolates and marks reorder the
+// characters around them, and zero-width spaces and joiners, the byte order
+// mark, the soft hyphen and tag characters are invisible.
+const FORMAT_CHARACTER = /^\p{Cf}$/u;
+
 function isText(code: number): boolean {
-  return code === 0x0a || code === 0x09 || (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f));
+  if (code === 0x0a || code === 0x09) return true;
+  if (code < 0x20 || code === 0x7f || (code >= 0x80 && code <= 0x9f)) return false;
+  return code < 0xad || !FORMAT_CHARACTER.test(String.fromCodePoint(code));
 }
 
 /** Index just past the BEL or ST ending a control string at `from`, or -1 if the text ends or another control comes first. */
@@ -432,6 +440,8 @@ function stringTerminatorEnd(cs: number[], from: number): number {
  * writes, and every other C0 or C1 control character and DEL. Newlines and
  * tabs stay. An OSC or DCS string that reaches another control character
  * before its terminator loses only its introducer, so the rest stays visible.
+ * Unicode format characters (bidirectional controls, zero-width and other
+ * invisible characters) are removed too.
  */
 export function stripTerminalControls(text: string): string {
   const cs = Array.from(text, (ch) => ch.codePointAt(0) ?? 0);

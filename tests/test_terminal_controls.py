@@ -14,13 +14,34 @@ from notte_core.terminal import strip_terminal_controls
 from notte_sdk.endpoints.functions import _RunEvents  # pyright: ignore[reportPrivateUsage]
 
 # Clear the screen, set the title, write the clipboard (OSC 52), hide a link
-# (OSC 8), an 8-bit CSI and OSC, a carriage return, a DEL and a bell.
+# (OSC 8), an 8-bit CSI and OSC, a carriage return, a DEL and a bell, and
+# Unicode format characters that reorder text (bidi override, isolate, mark) or
+# are invisible (zero-width space and joiner, byte order mark, a tag).
 HOSTILE = (
-    "safe\x1b[2J\x1b[Htext\x1b]0;pwned\x07\x1b]52;c;ZWNobw==\x1b\\"
+    "safe\x1b[2J\u202e\u2066\u200f\u200b\u200d\ufeff\U000e0041\x1b[Htext\x1b]0;pwned\x07\x1b]52;c;ZWNobw==\x1b\\"
     "\x1b]8;;https://attacker.example/\x1b\\click\x1b]8;;\x1b\\\x9b31m\x9d0;c1title\x9c\rover\x7f\x07\ttabbed"
 )
 HOSTILE_STRIPPED = "safetextclickover\ttabbed"
-LEFTOVERS = ["\x1b", "\x07", "\r", "\x7f", "\x9b", "\x9c", "\x9d", "attacker.example", "ZWNobw==", "pwned", "c1title"]
+LEFTOVERS = [
+    "\x1b",
+    "\x07",
+    "\r",
+    "\x7f",
+    "\x9b",
+    "\x9c",
+    "\x9d",
+    "attacker.example",
+    "ZWNobw==",
+    "pwned",
+    "c1title",
+    "\u202e",
+    "\u2066",
+    "\u200f",
+    "\u200b",
+    "\u200d",
+    "\ufeff",
+    "\U000e0041",
+]
 
 
 @pytest.mark.parametrize(
@@ -42,6 +63,18 @@ LEFTOVERS = ["\x1b", "\x07", "\r", "\x7f", "\x9b", "\x9c", "\x9d", "attacker.exa
         ("a\x85\x8d\x9ab\x7f\x07\rc", "abc"),
         # An OSC with no terminator loses only its introducer; the rest stays visible.
         ("a\x1b]8;;rest\nnext", "a8;;rest\nnext"),
+        ("invoice\u202efdp.exe", "invoicefdp.exe"),
+        ("a\u202ab\u202bc\u202cd\u202de\u202ef", "abcdef"),
+        ("\u2066admin@notte.cc\u2069 \u2067x\u2068y\u2069", "admin@notte.cc xy"),
+        ("a\u200eb\u200fc\u061cd", "abcd"),
+        ("co\u200bde\u200c1\u200d2\u20603\ufeff4", "code1234"),
+        ("pay\u00adpal\u180e", "paypal"),
+        ("hi\U000e0001\U000e0041\U000e007f", "hi"),
+        ("a\x1b]0;t\u202e\x07b", "ab"),
+        (
+            "\u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u2764\ufe0f",
+            "\u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u2764\ufe0f",
+        ),
     ],
 )
 def test_strip_terminal_controls(text: str, want: str) -> None:
