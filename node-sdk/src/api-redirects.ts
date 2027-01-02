@@ -43,6 +43,12 @@ const wrapped = new WeakMap<typeof fetch, typeof fetch>();
  */
 const TERMINAL = Symbol.for('notte-sdk.terminal');
 
+/** `error`, marked so the generated SSE client ends the stream with it instead of retrying. */
+export function terminal<E extends Error>(error: E): E {
+  Object.defineProperty(error, TERMINAL, { value: true });
+  return error;
+}
+
 /**
  * Make `client` follow its redirects under the shared policy. Install it after every request
  * interceptor that replaces the call's `fetch`, so it wraps theirs.
@@ -98,8 +104,7 @@ async function followRedirects(
   const runtimeHandoff = !!apiUrl && isRuntimeHandoff(request.method, initialUrl, new URL(apiUrl, initialUrl));
   const refuse = (reason: string) => {
     const error = options.refuse?.(reason) ?? new Error(reason);
-    Object.defineProperty(error, TERMINAL, { value: true });
-    return error;
+    return terminal(error);
   };
   let currentUrl = initialUrl;
   let method = request.method;

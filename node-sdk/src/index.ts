@@ -21,6 +21,9 @@ export type {
 // default, so it follows redirects under the same policy as NotteClient.
 import { client } from '@/lib/client/client.gen';
 import { ALL_REDIRECTS, installRedirectPolicy } from '@/api-redirects';
+import { createCheckedClient, installPathCheck } from '@/path-segment';
+// First, so a call with an ID that is not one path segment is refused before anything else.
+installPathCheck(client);
 installRedirectPolicy(client, { statuses: ALL_REDIRECTS });
 export { client };
 
@@ -150,7 +153,6 @@ export type { NotteProxyConfig } from '@/proxy/types';
 export { NotteProxyAuthError } from '@/proxy/types';
 
 // Create a configured client instance (legacy support)
-import { createClient as createGeneratedClient } from '@/lib/client/client';
 import { DEFAULT_NOTTE_API_URL as DEFAULT_API_URL } from '@/client';
 import { InvalidRequestError } from '@/errors';
 import { isLoopbackHttp } from '@/redirect-policy';
@@ -166,7 +168,7 @@ export const createClient = (config?: { baseUrl?: string; token?: string }) => {
       );
     }
   }
-  const client = createGeneratedClient({ baseUrl });
+  const client = createCheckedClient({ baseUrl });
   // Before any other interceptor, so they see the response at the end of the chain.
   installRedirectPolicy(client, { statuses: ALL_REDIRECTS });
 
