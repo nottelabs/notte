@@ -18,6 +18,7 @@ from notte_core.actions import (
 from notte_core.config import BrowserBackend, config
 from notte_core.credentials.base import (
     CARD_FIELDS,
+    FORM_FILL_CREDENTIAL_KEYS,
     BaseVault,
     CredentialField,
     LocatorAttributes,
@@ -27,7 +28,11 @@ from notte_core.credentials.base import (
 )
 from notte_core.credentials.matching import SecretMatcher
 from notte_core.credentials.types import ValueWithPlaceholder
-from notte_core.errors import CrossOriginCredentialError
+from notte_core.errors import (
+    CredentialFieldValidationError,
+    CrossOriginCredentialError,
+    FormFillCredentialKeyError,
+)
 from notte_core.snapshot import BrowserSnapshot
 from typing_extensions import override
 
@@ -339,6 +344,62 @@ def _make_card_transport_verifier(cred_key: str) -> Callable[[Locator], Awaitabl
     return verify
 
 
+# The attributes a credential field's check reads, from one element at once: its type, autocomplete and markup, and
+# the text of each of its labels (`<label for>` or a wrapping `<label>`, then `aria-labelledby`), each on its own
+_FIELD_KIND_ATTRIBUTES_JS = """el => {
+    const text = (node) => String(node.textContent || '').replace(/\\s+/g, ' ').trim();
+    const labels = Array.from(el.labels || [], text);
+    const root = el.getRootNode();
+    for (const id of String(el.getAttribute('aria-labelledby') || '').split(/\\s+/)) {
+        const node = id && typeof root.getElementById === 'function' ? root.getElementById(id) : null;
+        if (node) labels.push(text(node));
+    }
+    return [el.getAttribute('type'), el.getAttribute('autocomplete'), el.outerHTML, labels.filter(Boolean)];
+}"""
+
+
+def _check_field_kind(
+    cred_class: type[CredentialField], verify: CredentialLocatorVerifier
+) -> CredentialLocatorVerifier:
+    """`verify`, then a check that the element the value goes into is a field of the credential's kind.
+
+    A form fill finds each key's element by selectors and label text, which can land on another kind of input (a
+    text input named `current_password_hint`, a `gift_card_number`): the element is validated as a single fill's is
+    (`CredentialField.validate_element`) before anything is typed into it, its labels counting as its name.
+    """
+
+    async def verified(locator: Locator) -> ElementHandle | None:
+        handle = await verify(locator)
+        # the verified handle the value is written into, else the element the locator resolves to now. Its
+        # attributes are read in one call, so they never mix two elements of a page that re-renders the field.
+        checked = handle
+        try:
+            if checked is None:
+                checked = await locator.element_handle()
+            found: tuple[str | None, str | None, str, list[str]] = tuple(
+                await checked.evaluate(_FIELD_KIND_ATTRIBUTES_JS)
+            )
+            element_type, autocomplete, outer_html, labels = found
+            attrs = LocatorAttributes(
+                type=element_type, autocomplete=autocomplete, outerHTML=outer_html, labels=tuple(labels)
+            )
+            placeholder = cred_class.placeholder_value
+            if not cred_class(value=placeholder).validate_element(attrs):
+                raise CredentialFieldValidationError(placeholder, cred_class.alias, attrs.type, attrs.outerHTML)
+        except BaseException:
+            if handle is not None:
+                with suppress(Error):
+                    await handle.dispose()
+            raise
+        finally:
+            if handle is None and checked is not None:
+                with suppress(Error):
+                    await checked.dispose()
+        return handle
+
+    return verified
+
+
 def make_form_fill_field_verifiers(
     action: FormFillAction,
     allowed_iframe_origins: Collection[str],
@@ -348,7 +409,8 @@ def make_form_fill_field_verifiers(
 
     Each verifier checks the target element right before writing so navigation during multi-field form filling
     cannot route a credential to another document: a login credential is bound to its verified `ElementHandle`, a
-    card value (`CARD_FIELDS`, any origin) only has its page's transport checked.
+    card value (`CARD_FIELDS`, any origin) only has its page's transport checked. Every element must then be a field
+    of its credential's kind, and a vault value under a form fill key of another kind fails before anything is typed.
     """
     verifiers: dict[str, CredentialLocatorVerifier] = {}
     for field_name, value in action.value.items():
@@ -357,12 +419,17 @@ def make_form_fill_field_verifiers(
         cred_class = CredentialField.from_placeholder(value.placeholder_value)
         if cred_class is None:
             continue
+        allowed_keys = FORM_FILL_CREDENTIAL_KEYS.get(cred_class, frozenset())
+        if field_name not in allowed_keys:
+            raise FormFillCredentialKeyError(cred_class.alias, field_name, allowed_keys)
+        verifier: CredentialLocatorVerifier
         if cred_class in CARD_FIELDS:
-            verifiers[field_name] = _make_card_transport_verifier(cred_class.alias)
-            continue
-        verifiers[field_name] = _make_single_credential_verifier(
-            cred_class.alias, value.source_url or fallback_page_url, allowed_iframe_origins
-        )
+            verifier = _make_card_transport_verifier(cred_class.alias)
+        else:
+            verifier = _make_single_credential_verifier(
+                cred_class.alias, value.source_url or fallback_page_url, allowed_iframe_origins
+            )
+        verifiers[field_name] = _check_field_kind(cred_class, verifier)
     return verifiers
 
 

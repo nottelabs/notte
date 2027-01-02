@@ -32,6 +32,7 @@ from notte_core.errors import (
     CredentialFieldValidationError,
     CredentialReplacementError,
     CrossOriginCredentialError,
+    FormFillCredentialKeyError,
     InsecurePageCredentialError,
     MissingCredentialFieldError,
     NoCredentialsFoundError,
@@ -234,6 +235,9 @@ class LocatorAttributes(BaseModel):
     # Normalized origins (or `"null"` for opaque frames) from the element's frame up through its iframe ancestors.
     # Empty when the element is in the top-level document (main frame).
     frame_origins: tuple[str, ...] = ()
+    # The text of the element's labels (`<label for>`, a wrapping `<label>`, `aria-labelledby`), each on its own: the
+    # field's visible name, read as an identifying attribute by the card field checks
+    labels: tuple[str, ...] = ()
 
 
 class CredentialField(BaseModel, ABC, frozen=True):  # pyright: ignore[reportUnsafeMultipleInheritance]
@@ -325,7 +329,10 @@ class PasswordField(CredentialField, frozen=True):
 
     @override
     def validate_element(self, attrs: LocatorAttributes) -> bool:
-        return attrs.type == "password"
+        # HTML matches the `type` keyword ASCII case-insensitively (`type="PASSWORD"`), without trimming it: a padded
+        # or non-ASCII lookalike value (`" password "`, `paſsword`) renders a text input
+        element_type = attrs.type or ""
+        return element_type.isascii() and element_type.lower() == "password"
 
 
 # The attributes that say which field an element is, besides its `autocomplete` token: what the page submits it as and
@@ -497,8 +504,10 @@ class CardCredentialField(CredentialField, ABC, frozen=True):
         if self.field_autocomplete in autocomplete:
             return True
         values = [_field_words(found.get(name, "")) for name in _IDENTIFYING_ATTRIBUTES]
-        # One attribute naming another kind of card or only part of this field is enough to refuse the element,
-        # whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
+        # each label of the element is one more identifying attribute ("Card expiration date" on `name="exp-date"`)
+        values += [_field_words(label) for label in attrs.labels]
+        # One attribute or label naming another kind of card or only part of this field is enough to refuse the
+        # element, whatever its other attributes say (`name="gift_card_cvv" placeholder="CVV"`).
         if any(_names_other_card(words) or self.names_part_of_field(words) for words in values):
             return False
         return any(self.names_field(words) for words in values)
@@ -614,6 +623,21 @@ _CREDIT_CARD_KEY = "credit_card"
 # Placeholders that are also ordinary values (e.g. 'John Doe', or the '4242 4242 4242 4242' test card): when the vault
 # cannot resolve them, they are filled as written instead of failing the action
 FILLED_AS_IS_WHEN_UNRESOLVED: tuple[type[CredentialField], ...] = (CardHolderField, CardNumberField)
+# The `FormFillAction` keys each credential may go under. A form fill finds every element from its key alone, so the key
+# says which field a value is typed into: a password is never typed into `first_name`, nor a card number into
+# `company`. A credential kind without an entry goes under no key.
+FORM_FILL_CREDENTIAL_KEYS: dict[type[CredentialField], frozenset[str]] = {
+    EmailField: frozenset({"email", "username"}),
+    UserNameField: frozenset({"username", "email"}),
+    # `password` is normalized to `current_password` when the action is validated
+    PasswordField: frozenset({"password", "current_password", "new_password"}),
+    MFAField: frozenset({"totp"}),
+    CardHolderField: frozenset({"cc_name"}),
+    CardNumberField: frozenset({"cc_number"}),
+    CardCVVField: frozenset({"cc_cvv"}),
+    # the full `MM/YY` expiration, never a month or a year field
+    CardFullExpirationField: frozenset({"cc_exp"}),
+}
 
 
 recursive_data = list["recursive_data"] | dict[str, "recursive_data"] | str | Any
@@ -1164,6 +1188,27 @@ class BaseVault(VaultState, ABC):
 
         values_to_replace = action.value if isinstance(action, FormFillAction) else {"key": action.value}
 
+        # Every key is checked before any value is resolved: a placeholder under another kind of key fails the action
+        # with nothing read from the vault and nothing written into the action, whatever the order of its keys.
+        mismatched_plain_text: set[str] = set()
+        if isinstance(action, FormFillAction):
+            for action_key, original_action_value in values_to_replace.items():
+                if isinstance(original_action_value, ValueWithPlaceholder):
+                    continue
+                cred_class = CredentialField.from_placeholder(original_action_value)
+                if cred_class is None:
+                    continue
+                # A form fill's key names the field its value is typed into, as a single fill's element does: a
+                # placeholder under a key of another kind of field is never resolved.
+                allowed_keys = FORM_FILL_CREDENTIAL_KEYS.get(cred_class, frozenset())
+                if str(action_key) in allowed_keys:
+                    continue
+                if cred_class in PLAIN_TEXT_PLACEHOLDER_FIELDS:
+                    # 'John Doe' as a full name, '4242 4242 4242 4242' as a phone: the ordinary text, never the card
+                    mismatched_plain_text.add(str(action_key))
+                    continue
+                raise FormFillCredentialKeyError(cred_class.alias, str(action_key), allowed_keys)
+
         for action_key, original_action_value in values_to_replace.items():
             if isinstance(original_action_value, ValueWithPlaceholder):
                 # already replaced: replacing again would treat the real value as a placeholder
@@ -1176,6 +1221,10 @@ class BaseVault(VaultState, ABC):
 
             placeholder_value = cred_class.placeholder_value
             cred_key = cred_class.alias
+
+            if str(action_key) in mismatched_plain_text:
+                # the ordinary text under a key of another kind of field (checked above)
+                continue
 
             if (
                 not isinstance(action, FormFillAction)
@@ -1222,7 +1271,8 @@ class BaseVault(VaultState, ABC):
                 continue
 
             cred_instance = cred_class(value=cred_value)
-            # validate because element chosen by llm (form fill elements are chosen by regex)
+            # validate because element chosen by llm (a form fill's element is checked when it is found, right before
+            # typing: `make_form_fill_field_verifiers`)
             if not isinstance(action, FormFillAction) and not cred_instance.validate_element(attrs):
                 # A known placeholder targets an element that fails the field's validation
                 # (e.g. a password placeholder on a <label> instead of the password input).
