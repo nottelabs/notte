@@ -1,5 +1,4 @@
-import { createWriteStream } from 'node:fs';
-import { link, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { link, mkdir, open, readFile, rename, rm, stat, type FileHandle } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -383,12 +382,28 @@ export class RemoteFileStorage {
     const body = await files.stream(fileId);
     // Unpredictable name plus O_EXCL: a pre-planted symlink is never followed.
     // Not named after the destination: a long chosen name must still fit.
+    // Mode 0600: session files can hold what the page showed, so other users
+    // get no access from the mode bits, while downloading and after the link
+    // or rename below. On macOS, ACL entries the folder passes to new files
+    // still apply.
     const temporary = join(localDir, `.notte-download-${randomBytes(8).toString('hex')}.part`);
     try {
-      await pipeline(
-        Readable.fromWeb(body as unknown as NodeReadableStream<Uint8Array>),
-        createWriteStream(temporary, { flags: 'wx' }),
-      );
+      let handle: FileHandle;
+      try {
+        handle = await open(temporary, 'wx', 0o600);
+        try {
+          await handle.chmod(0o600); // the mode `open` used still went through the umask
+        } catch (error) {
+          await handle.close();
+          throw error;
+        }
+      } catch (error) {
+        // `pipeline` has not taken the response yet: release it, keeping this error.
+        await body.cancel().catch(() => undefined);
+        throw error;
+      }
+      // The stream closes the handle when it ends or fails.
+      await pipeline(Readable.fromWeb(body as unknown as NodeReadableStream<Uint8Array>), handle.createWriteStream());
       if (options.force) {
         await rename(temporary, destination);
       } else {

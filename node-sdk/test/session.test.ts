@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, expectTypeOf, vi } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, open, readFile, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLUSTER_OVERLOAD_RETRY_DELAY_MS, Session, type SessionOptions } from '@/session';
@@ -635,6 +635,60 @@ describe('Session Unit Tests', () => {
       const target = join(tempDir, 'replay.mp4');
       expect(await session.downloadReplay(target)).toBe(target);
       expect(fetchMock).toHaveBeenCalledWith('https://example.com/replay.mp4');
+      expect([...(await readFile(target))]).toEqual([1, 2, 3]);
+    });
+
+    it.skipIf(process.platform === 'win32')('saves the mp4 readable by its owner only', async () => {
+      vi.mocked(sessionReplay).mockResolvedValue({ data: replaysFixture() } as never);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+      const session = new Session(mockClient);
+      await session.start();
+
+      const target = join(tempDir, 'replay.mp4');
+      const previous = process.umask(0o022);
+      try {
+        await session.downloadReplay(target);
+      } finally {
+        process.umask(previous);
+      }
+
+      expect((await stat(target)).mode & 0o777).toBe(0o600);
+    });
+
+    it.skipIf(process.platform === 'win32')('keeps an existing mp4 it cannot make private', async () => {
+      vi.mocked(sessionReplay).mockResolvedValue({ data: replaysFixture() } as never);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+      const session = new Session(mockClient);
+      await session.start();
+      const target = join(tempDir, 'replay.mp4');
+      await writeFile(target, 'old');
+      const probe = await open(target, 'r');
+      const fileHandle = Object.getPrototypeOf(probe) as FileHandle;
+      await probe.close();
+      const chmod = vi.spyOn(fileHandle, 'chmod').mockRejectedValue(
+        Object.assign(new Error('operation not permitted'), { code: 'EPERM' }),
+      );
+      try {
+        await expect(session.downloadReplay(target)).rejects.toThrow('operation not permitted');
+      } finally {
+        chmod.mockRestore();
+      }
+
+      await expect(readFile(target, 'utf8')).resolves.toBe('old');
+    });
+
+    it.skipIf(process.platform === 'win32')('makes a replaced readable mp4 private', async () => {
+      vi.mocked(sessionReplay).mockResolvedValue({ data: replaysFixture() } as never);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+      const session = new Session(mockClient);
+      await session.start();
+      const target = join(tempDir, 'replay.mp4');
+      await writeFile(target, 'old');
+      await chmod(target, 0o644);
+
+      await session.downloadReplay(target);
+
+      expect((await stat(target)).mode & 0o777).toBe(0o600);
       expect([...(await readFile(target))]).toEqual([1, 2, 3]);
     });
 

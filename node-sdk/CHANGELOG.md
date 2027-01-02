@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: downloaded files and replays are private to their owner on Linux and macOS
+
+`RemoteFileStorage.download` and `session.downloadReplay` now create their file with mode `0600` on Linux
+and macOS, readable and writable by their owner only, whatever the umask, as cookie files already were. This
+covers the partial `.part` file while a download runs, the downloaded file with or without `force`, and a
+file they replace, which becomes private too. On Windows a file gets its folder's permissions, as any new
+file there does, and on macOS ACL entries still apply, those a folder passes to new files and those a replaced file
+already had: keep downloads in a folder only you can read when that matters. Python's SDK already wrote session file downloads this way and now does the same for replays.
+
 ## Unreleased: pause and resume a session
 
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the

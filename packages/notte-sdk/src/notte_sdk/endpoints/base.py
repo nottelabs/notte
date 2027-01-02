@@ -15,6 +15,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 from notte_core import __version__ as notte_core_version
+from notte_core.config import open_private_file
 from notte_core.logging import logger
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -291,7 +292,7 @@ def _read_uploads(files: Mapping[str, UploadFile]) -> dict[str, Any]:
 
 
 def _write_file(path: str, content: bytes) -> None:
-    with open(path, "wb") as f:
+    with open_private_file(path) as f:
         _ = f.write(content)
 
 
@@ -1020,7 +1021,7 @@ class BaseClient(_ClientCore["NotteClient"]):
         with stream(self.http, request) as r:
             raise_for_status(r)
 
-            with open(file_path, "wb") as f:
+            with open_private_file(file_path) as f:
                 for chunk in r.iter_bytes(chunk_size=self.DEFAULT_FILE_CHUNK_SIZE):
                     _ = f.write(chunk)
 
@@ -1195,7 +1196,7 @@ class AsyncBaseClient(_ClientCore["AsyncNotteClient"]):
         async with astream(http, request) as r:
             await araise_for_status(r)
             # A cancellation while the file opens still closes it.
-            f = await athread_owned(_close, open, file_path, "wb")
+            f = await athread_owned(_close, open_private_file, file_path)
             try:
                 await awrite_chunks(r.aiter_bytes(chunk_size=self.DEFAULT_FILE_CHUNK_SIZE), f)
             finally:

@@ -9,7 +9,7 @@ import tomllib
 import weakref
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal, Required, Self, Unpack
+from typing import IO, Any, Literal, Required, Self, Unpack
 
 from pydantic import BaseModel, Field, computed_field
 from typing_extensions import TypedDict, override
@@ -307,6 +307,50 @@ def _symlink_error(path: Path) -> ValueError:
 def _refuse_symlink(path: Path) -> None:
     if path.is_symlink():
         raise _symlink_error(path)
+
+
+def open_private_file(path: str | os.PathLike[str], *, exclusive: bool = False) -> IO[bytes]:
+    """Open `path` for writing bytes, as a file only its owner can read or write.
+
+    Session files (downloads, replays, cookies) can hold what a page showed, so they are
+    never left readable by other local users, whatever the umask. A new file is created
+    with mode 0600; an existing one is truncated and made 0600 too, unless `exclusive`,
+    which refuses any existing entry, a symlink included (`FileExistsError`).
+    Windows has no mode bits: the file gets the folder's permissions there. On macOS a new
+    file also gets the ACL entries its folder passes to new files, which mode bits do not
+    remove: a folder that grants others access to new files keeps doing so, and an existing file
+    keeps the ACL entries it has.
+    """
+    # Not O_TRUNC: an existing file is emptied only once it is private, so a file the
+    # caller may write but not chmod (another user's) keeps its content.
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0) | (os.O_EXCL if exclusive else 0)
+    descriptor = os.open(path, flags, 0o600)
+    try:
+        if hasattr(os, "fchmod"):  # an existing file keeps its mode, and the 0600 above went through the umask
+            os.fchmod(descriptor, 0o600)
+        os.ftruncate(descriptor, 0)
+        return os.fdopen(descriptor, "wb")
+    except BaseException:
+        if exclusive:
+            _remove_if_created(path, descriptor)  # the name stays free for the next attempt
+        os.close(descriptor)
+        raise
+
+
+def _remove_if_created(path: str | os.PathLike[str], descriptor: int) -> None:
+    """Remove the file this call created at `path`, unless another writer has replaced it since.
+
+    The check and the removal are separate steps (POSIX has no conditional unlink), so a
+    replacement made between them is narrowed, not ruled out, as in the download writers'
+    own cleanup. Only a writer that can rename entries in that folder could make it, and
+    such a writer can already replace the download itself.
+    """
+    try:
+        created, current = os.fstat(descriptor), os.lstat(path)
+        if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+            os.unlink(path)
+    except OSError:
+        pass  # the original error is the one to report
 
 
 def write_private_file(path: Path, content: str) -> None:

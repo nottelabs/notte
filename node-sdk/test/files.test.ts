@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, open, readFile, readdir, rm, stat, symlink, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -368,6 +368,105 @@ describe('RemoteFileStorage', () => {
 
       await expect(storage.download('file-id', tmpPath, { force: true })).resolves.toBe(destination);
       await expect(readFile(destination, 'utf8')).resolves.toBe('new content');
+    });
+
+    async function downloadUnderUmask(storage: RemoteFileStorage, options: { force?: boolean } = {}, umask = 0o022) {
+      const previous = process.umask(umask);
+      try {
+        return await storage.download('file-id', tmpPath, options);
+      } finally {
+        process.umask(previous);
+      }
+    }
+
+    it.skipIf(process.platform === 'win32').each([false, true])(
+      'saves the file readable by its owner only (force: %s)',
+      async force => {
+        mockDownload(fileMetadata(), 'private');
+        const storage = new RemoteFileStorage(client, 'session-id');
+
+        const destination = await downloadUnderUmask(storage, { force });
+
+        expect((await stat(destination)).mode & 0o777).toBe(0o600);
+        expect(await readdir(tmpPath)).toEqual(['input.txt']);
+      },
+    );
+
+    it.skipIf(process.platform === 'win32').each([false, true])(
+      'saves the file readable and writable by its owner under a umask that masks the owner (force: %s)',
+      async force => {
+        mockDownload(fileMetadata(), 'private');
+
+        const destination = await downloadUnderUmask(new RemoteFileStorage(client, 'session-id'), { force }, 0o277);
+
+        expect((await stat(destination)).mode & 0o777).toBe(0o600);
+        await expect(readFile(destination, 'utf8')).resolves.toBe('private');
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')('keeps the partial file private while it downloads', async () => {
+      mocks.listSessionFiles.mockResolvedValue(page([fileMetadata()]));
+      let partialMode: number | undefined;
+      mocks.downloadSessionFile.mockImplementation(async () => ({
+        data: new ReadableStream<Uint8Array>({
+          // The write stream opens its file after the first chunk arrives.
+          async pull(controller) {
+            const [partial] = (await readdir(tmpPath)).filter(name => name.endsWith('.part'));
+            if (partial === undefined) {
+              controller.enqueue(new TextEncoder().encode('pri'));
+              await new Promise(resolve => setTimeout(resolve, 5));
+              return;
+            }
+            partialMode = (await stat(join(tmpPath, partial))).mode & 0o777;
+            controller.enqueue(new TextEncoder().encode('vate'));
+            controller.close();
+          },
+        }),
+      }));
+
+      await downloadUnderUmask(new RemoteFileStorage(client, 'session-id'));
+
+      expect(partialMode).toBe(0o600);
+    });
+
+    it.skipIf(process.platform === 'win32')('releases the response when the file cannot be made private', async () => {
+      mocks.listSessionFiles.mockResolvedValue(page([fileMetadata()]));
+      let cancelled = false;
+      mocks.downloadSessionFile.mockImplementation(async () => ({
+        data: new ReadableStream<Uint8Array>({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      }));
+      const probe = await open(join(tmpPath, 'probe'), 'w');
+      const fileHandle = Object.getPrototypeOf(probe) as FileHandle;
+      await probe.close();
+      await rm(join(tmpPath, 'probe'));
+      const chmodSpy = vi
+        .spyOn(fileHandle, 'chmod')
+        .mockRejectedValue(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
+      try {
+        await expect(new RemoteFileStorage(client, 'session-id').download('file-id', tmpPath)).rejects.toThrow(
+          'operation not permitted',
+        );
+      } finally {
+        chmodSpy.mockRestore();
+      }
+
+      expect(cancelled).toBe(true);
+      expect(await readdir(tmpPath)).toEqual([]);
+    });
+
+    it.skipIf(process.platform === 'win32')('makes a replaced readable file private', async () => {
+      mockDownload(fileMetadata(), 'new content');
+      const destination = join(tmpPath, 'input.txt');
+      await writeFile(destination, 'old content');
+      await chmod(destination, 0o644);
+
+      await downloadUnderUmask(new RemoteFileStorage(client, 'session-id'), { force: true });
+
+      expect((await stat(destination)).mode & 0o777).toBe(0o600);
     });
 
     it('does not follow a predictable temporary symlink', async () => {
