@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from notte_core.actions import DownloadFileAction, UploadFileAction
+from notte_core.file_names import inert_file_name
 from notte_core.logging import logger
 from notte_core.raw_file import (
     DEFAULT_RAW_FILE_SELECTORS,
@@ -126,10 +127,17 @@ def _should_persist_download(*, manually_fetched: bool, captures_browser_downloa
 
 
 def _resolve_download_path(download_dir: str, filename: str) -> Path:
-    """Sanitize a download filename and ensure the resolved path stays inside `download_dir`."""
+    """Where a download the page named `filename` goes in `download_dir`.
+
+    Only its last element is used, and the resolved path must stay inside
+    `download_dir`. The page chose the name, so a name a shell, build tool,
+    project loader or file manager would act on (`.zshrc`, `Makefile`,
+    `vite.config.ts`) is saved as `<name>.download` instead (`inert_file_name`).
+    """
     safe_name = sanitize_download_filename(filename)
     if safe_name is None:
         raise FailedToDownloadFileError()
+    safe_name = inert_file_name(safe_name)
     download_root = Path(download_dir).resolve()
     file_path = Path(download_dir) / safe_name
     resolved = file_path.resolve()

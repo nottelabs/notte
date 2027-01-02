@@ -166,9 +166,9 @@ class FileStorageClient(FilesOperations):
         """Save a session file in `local_dir` and return its path.
 
         Without `filename` the file keeps the name the server returned, reduced to its
-        last element; a name a shell, build tool, project loader or file manager would
-        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        last element; a name that is not a document, data, media or archive file, or that a tool
+        reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+        `run.sh`, `package.json`, `AGENTS.md`) raises `ValueError`: pass `filename` to
         choose one (a single path element). An existing file is kept unless `force` is set.
         """
         metadata = self.metadata(session_id, file_id)
@@ -213,9 +213,9 @@ class AsyncFileStorageClient(AsyncFilesOperations):
         """Save a session file in `local_dir` and return its path.
 
         Without `filename` the file keeps the name the server returned, reduced to its
-        last element; a name a shell, build tool, project loader or file manager would
-        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        last element; a name that is not a document, data, media or archive file, or that a tool
+        reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+        `run.sh`, `package.json`, `AGENTS.md`) raises `ValueError`: pass `filename` to
         choose one (a single path element). An existing file is kept unless `force` is set.
         """
         metadata = await self.metadata(session_id, file_id)
@@ -303,9 +303,9 @@ class RemoteFileStorage(_SessionStorage[FileStorageClient]):
         """Save a session file in `local_dir` and return its path.
 
         Without `filename` the file keeps the name the server returned, reduced to its
-        last element; a name a shell, build tool, project loader or file manager would
-        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        last element; a name that is not a document, data, media or archive file, or that a tool
+        reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+        `run.sh`, `package.json`, `AGENTS.md`) raises `ValueError`: pass `filename` to
         choose one (a single path element). An existing file is kept unless `force` is set.
         """
         return self.client.download(self.session_id, file_id, local_dir, force=force, filename=filename)
@@ -368,9 +368,9 @@ class AsyncRemoteFileStorage(_SessionStorage[AsyncFileStorageClient]):
         """Save a session file in `local_dir` and return its path.
 
         Without `filename` the file keeps the name the server returned, reduced to its
-        last element; a name a shell, build tool, project loader or file manager would
-        act on (a hidden file such as `.zshrc`, `Makefile`, `package.json`, a Windows
-        program or shortcut, Python source) raises `ValueError`: pass `filename` to
+        last element; a name that is not a document, data, media or archive file, or that a tool
+        reads on its own (a hidden file such as `.zshrc`, `Makefile`, `vite.config.ts`,
+        `run.sh`, `package.json`, `AGENTS.md`) raises `ValueError`: pass `filename` to
         choose one (a single path element). An existing file is kept unless `force` is set.
         """
         return await self.client.download(self.session_id, file_id, local_dir, force=force, filename=filename)
