@@ -12,6 +12,10 @@ from notte_core.highlighter import BoundingBox
 from notte_core.logging import logger
 from notte_core.node_type import NodeRole, NodeType
 
+# what follows the page URL in a `notte_selector`: each element on the path from the root appends
+# `:<hash(xpath)>:<hash(css_path)>` to it
+NOTTE_SELECTOR_HASHES: re.Pattern[str] = re.compile(r"(?::-?\d+:-?\d+)+$")
+
 
 class NodeSelectors(BaseModel):
     css_selector: str
@@ -380,8 +384,7 @@ class DomNode:
             return self.role
         return self.role.value
 
-    # each element on the path from the root appends `:<hash(xpath)>:<hash(css_path)>` to the page url
-    _NOTTE_SELECTOR_HASHES: ClassVar[re.Pattern[str]] = re.compile(r"(?::-?\d+:-?\d+)+$")
+    _NOTTE_SELECTOR_HASHES: ClassVar[re.Pattern[str]] = NOTTE_SELECTOR_HASHES
 
     def get_url(self) -> str | None:
         attr = self.computed_attributes.selectors

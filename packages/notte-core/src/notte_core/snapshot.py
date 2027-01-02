@@ -59,14 +59,14 @@ class BrowserSnapshot(BaseModel):
         nodes = self.dom_node.interaction_nodes_by_id
         return {node_id: node.state for node_id, node in nodes.items() if node.state is not None}
 
-    def fingerprint(self, states: Mapping[str, ElementState] | None = None) -> str:
+    def fingerprint(self, states: Mapping[str, ElementState] | None = None, *, url: str | None = None) -> str:
         """A cheap marker of the page state: URL, and the id, label and live state of every
         interaction node. It changes when the page offers other actions or a field value changes,
         so a decision taken on this snapshot can be checked against a newer one before acting.
-        `states` replaces the nodes' own state (e.g. with secrets masked)."""
+        `states` replaces the nodes' own state and `url` the page URL (e.g. with secrets masked)."""
         nodes = self.dom_node.interaction_nodes_by_id
         return page_fingerprint(
-            self.metadata.url,
+            self.metadata.url if url is None else url,
             # `inner_text()` is the action label (what interaction nodes used to carry as `text`).
             (
                 (node_id, node.inner_text(), node.state if states is None else states.get(node_id))
