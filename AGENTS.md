@@ -203,9 +203,14 @@ text-like inputs, textareas and selects (the selected option labels). The live v
 replaces the served `value` attribute, is masked with the vault's replacement map
 (`build_action_space(..., secrets=...)`), and is never rendered for password fields.
 A contenteditable element (whatever its role) holds what was typed as its text, not as a value: that text
-and a select's rendered option labels are masked the same way. Other page text, attributes and action labels are
-not: a short vault value would alter roles, types and unrelated words.
-Per-action descriptions stay without it. Act shows state from `page.states`, so its
+and a select's option labels and values (in the description and in `element_states`) are masked the same way.
+Other page text, attribute values, tag names and action labels are masked as shown text: a vault value as a whole
+word, from `SecretMatcher`'s minimum length, so a short one does not alter unrelated words. A `type`, `role` or
+`aria_expanded` that is a word of its own vocabulary (`dom/vocabulary.py`), and an HTML, SVG or MathML tag name,
+stay as they are, also when a secret reads the same. The selectors an observation returns leave out the class
+names and attribute values that show a secret (`mask_observed_selectors`); the session executes an action of that
+observation with the selectors it was observed with (`unmask_observed_selectors`), and act() uses its own.
+Per-action descriptions stay without the live state. Act shows state from `page.states`, so its
 html labels and page text drop the inline state (`without_live_state`).
 
 `packages/notte-browser/src/notte_browser/js/buildDomNode.js` reads elements through

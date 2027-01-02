@@ -1,5 +1,7 @@
 # functions from: https://github.com/browser-use/browser-use/blob/main/browser_use/browser/context.py
 import re
+from bisect import bisect_right
+from collections.abc import Callable
 from functools import lru_cache
 
 from notte_core.logging import logger
@@ -241,3 +243,166 @@ def build_csspath(
     except Exception:
         logger.opt(exception=True).debug("Failed to build CSS path; using the fallback selector")
         return f"{css_ident(tag_name)}[highlight_index='{highlight_index}']"
+
+
+# A selector an observation returns is built from the page's markup: its tag names, and the values of the attributes
+# and the class names `build_csspath` adds to the element's CSS path. `mask_css_path` and `mask_xpath` keep a vault
+# secret the page echoed there out of it (`holds_secret` tells whether a text shows one, `mask` replaces it).
+
+# a CSS escape: a backslash and up to 6 hex digits (and one whitespace after them), or any other character
+_CSS_ESCAPE = re.compile(r"\\(?:([0-9A-Fa-f]{1,6})[ \t\n\r\f]?|(.))", re.DOTALL)
+# a class `build_csspath` adds (`_VALID_CLASS_NAME`), after its dot
+_CLASS_TOKEN = re.compile(r"\.([a-zA-Z_][a-zA-Z0-9_-]*)")
+# an attribute `build_csspath` adds: its name, then a quoted value (or none); the fallback selector quotes with `'`
+_ATTRIBUTE_TOKEN = re.compile(r"""\[([^\[\]="'\\]+)(?:=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))?\]""", re.DOTALL)
+
+
+def css_unescape(value: str) -> str:
+    """`value` (an identifier or the inside of a quoted string of a selector) with its CSS escapes read."""
+
+    def read(found: re.Match[str]) -> str:
+        if found[1] is None:
+            return found[2]
+        code = int(found[1], 16)
+        return "\ufffd" if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF else chr(code)
+
+    return _CSS_ESCAPE.sub(read, value)
+
+
+def _css_predicates_start(path: str) -> int:
+    """Where the class names and attributes `build_csspath` added to `path` start (`len(path)` when it has none): the
+    first `.` or `[` that no backslash escapes. A tag name holds neither unescaped (`css_ident`), and the path's other
+    characters (` > `, `:nth-of-type(2)`) neither."""
+    index = 0
+    while index < len(path):
+        char = path[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char in ".[":
+            return index
+        index += 1
+    return len(path)
+
+
+def _mask_css_tag_names(
+    path: str, holds_secret: Callable[[str], bool], mask: Callable[[str], str], is_tag_name: Callable[[str], bool]
+) -> str:
+    """A CSS path without predicates (`html > body > x-y:nth-of-type(2)`) with each tag name that shows a secret
+    `mask`ed, read unescaped and written escaped again (`css_ident`): masking the escaped spelling would leave a
+    secret holding `$` or `"` in it, written `\\$`."""
+    steps: list[str] = []
+    for step in path.split(" > "):
+        end = 0
+        while end < len(step) and step[end] != ":":
+            end += 2 if step[end] == "\\" else 1
+        name = css_unescape(step[:end].strip())
+        if not is_tag_name(name) and holds_secret(name):
+            step = css_ident(mask(name)) + step[end:]
+        steps.append(step)
+    return " > ".join(steps)
+
+
+def mask_css_path(
+    path: str,
+    secret_spans: Callable[[str], list[tuple[int, int]]],
+    mask: Callable[[str], str],
+    is_tag_name: Callable[[str], bool],
+) -> str:
+    """`path`, a CSS selector `build_csspath` wrote, without the class names and attributes that show a secret
+    (`secret_spans`: where a text shows one), alone or spread over several (`[name="alice"][title="smith"]`): every
+    secret is found in each value and in their values as written, side by side, before any is left out, so a shorter
+    secret inside a longer one hides neither, and again in those left once some are left out. The path that remains still leads to the element (its steps are its XPath's). A tag name that
+    shows a secret (a custom element named after it) cannot be left out: it is `mask`ed, and the selector then leads
+    nowhere. A selector of another form, which `build_csspath` did not write, is `mask`ed whole, unescaped, when it
+    shows a secret."""
+
+    def holds_secret(text: str) -> bool:
+        return bool(secret_spans(text))
+
+    start = _css_predicates_start(path)
+    base, rest = path[:start], path[start:]
+    predicates: list[tuple[str, str]] = []
+    position = 0
+    while position < len(rest):
+        found = _CLASS_TOKEN.match(rest, position) or _ATTRIBUTE_TOKEN.match(rest, position)
+        if found is None:
+            decoded = css_unescape(path)
+            return mask(decoded) if holds_secret(decoded) else path
+        value = found[1] if found.re is _CLASS_TOKEN else css_unescape((found[2] or "  ")[1:-1])
+        predicates.append((found[0], value))
+        position = found.end()
+    base = _mask_css_tag_names(base, holds_secret, mask, is_tag_name)
+    # each value on its own once (a secret starting with a symbol, `+1415...`, is not matched after a word ending
+    # with it), then the values side by side (a secret spread over several, or a longer one around a shorter one),
+    # again on those left until a pass leaves nothing more out: they can show another secret side by side. A page
+    # that keeps that going (a class list repeating parts of a secret) gets no predicate kept once the passes run out
+    alone = [bool(secret_spans(value)) for _token, value in predicates]
+    kept = _joined_without_secrets(predicates, secret_spans, alone)
+    for _ in range(_MAX_JOINED_PASSES):
+        if len(kept) == len(predicates):
+            return base + "".join(token for token, _value in kept)
+        predicates = kept
+        kept = _joined_without_secrets(predicates, secret_spans, [False] * len(predicates))
+    return base
+
+
+# how many times the values left side by side are matched again once one is left out
+_MAX_JOINED_PASSES = 4
+
+
+def _joined_without_secrets(
+    predicates: list[tuple[str, str]], secret_spans: Callable[[str], list[tuple[int, int]]], alone: list[bool]
+) -> list[tuple[str, str]]:
+    """The `(token, value)` predicates that show no secret on their own (`alone`) and that no secret found in their
+    values side by side reaches: one matcher pass over them all."""
+    bounds: list[tuple[int, int]] = []
+    for _token, value in predicates:
+        offset = bounds[-1][1] + 1 if bounds else 0
+        bounds.append((offset, offset + len(value)))
+    # the matches merged into disjoint ranges in order, each value then looked up among them by bisection: a long
+    # list of values and matches costs no product of the two
+    merged: list[tuple[int, int]] = []
+    for span_start, span_end in sorted(secret_spans(" ".join(value for _token, value in predicates))):
+        if merged and span_start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], span_end))
+        else:
+            merged.append((span_start, span_end))
+    ends = [end for _start, end in merged]
+
+    def reached(value_start: int, value_end: int) -> bool:
+        index = bisect_right(ends, value_start)
+        return index < len(merged) and merged[index][0] < value_end
+
+    return [
+        predicate
+        for predicate, shown, (value_start, value_end) in zip(predicates, alone, bounds)
+        if not shown and not reached(value_start, value_end)
+    ]
+
+
+def mask_xpath(
+    xpath: str,
+    holds_secret: Callable[[str], bool],
+    mask: Callable[[str], str],
+    is_tag_name: Callable[[str], bool],
+) -> str:
+    """`xpath`, an element's XPath (`/html/body/x-y[2]`, `*[name()="x,y"]`), with each tag name that shows a secret
+    (`holds_secret`) `mask`ed, read from its literal and written as one again (`*[name()="..."]`): its steps hold
+    nothing else of the page, and it then leads nowhere. A chain through shadow roots (` >> `) is read step by step
+    too."""
+    chains: list[str] = []
+    for chain in xpath.split(" >> "):
+        prefix = "xpath=" if chain.startswith("xpath=") else ""
+        steps: list[str] = []
+        for step in chain.removeprefix("xpath=").split("/"):
+            named = _NAMED_XPATH_STEP.match(step)
+            if named is not None:
+                name, rest = _xpath_literal_value(named.group("name")), named.group("rest")
+            else:
+                name, rest = step.split("[", 1)[0], step[len(step.split("[", 1)[0]) :]
+            if name and not is_tag_name(name) and holds_secret(name):
+                step = f"*[name()={xpath_literal(mask(name))}]{rest}"
+            steps.append(step)
+        chains.append(prefix + "/".join(steps))
+    return " >> ".join(chains)

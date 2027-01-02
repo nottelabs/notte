@@ -121,7 +121,11 @@ from pydantic import BaseModel, RootModel, ValidationError
 from typing_extensions import override
 
 from notte_browser import execution
-from notte_browser.action_space import build_action_space
+from notte_browser.action_space import (
+    build_action_space,
+    mask_observed_selectors,
+    unmask_observed_selectors,
+)
 from notte_browser.captcha import captcha_solver_available
 from notte_browser.dom.locate import locate_element
 from notte_browser.driver import Dialog, Frame, JSHandle, Locator, Page
@@ -218,6 +222,9 @@ class LocalActDriver:
             page = replace(page, contexts=element_contexts(snapshot.dom_node))
         else:
             page = ObservedPage.from_observation(observation)
+        # act() decides and checks on the selectors observed, not the masked ones the observation returns: its
+        # freshness check compares them with those of a new snapshot
+        page = replace(page, actions=[unmask_observed_selectors(action) for action in page.actions])
         try:
             inner_scroll = await self._inner_scroll()
         except PlaywrightError:
@@ -711,6 +718,8 @@ class NotteSession(AsyncResource, SyncResource):
             # element states the observation carries (and serializes)
             secrets = {} if self.vault is None else self.vault.get_replacement_map()
             space = build_action_space(self.snapshot.dom_node, secrets=secrets)
+            # what the page echoed of a secret in a selector (an element's id, a class) leaves the browser masked
+            space = mask_observed_selectors(space, secrets)
 
         # --------------------------------
         # ------- Step 3: tracing --------
@@ -725,7 +734,7 @@ class NotteSession(AsyncResource, SyncResource):
         return run_sync(self.aobserve(**pagination))
 
     async def locate(self, action: BaseAction) -> Locator | None:
-        action_with_selector = await resolve(action, self._snapshot)
+        action_with_selector = await resolve(unmask_observed_selectors(action), self._snapshot)
         if isinstance(action_with_selector, InteractionAction) and action_with_selector.selectors is not None:
             locator: Locator = await locate_element(self.window.page, action_with_selector.selectors)
             assert isinstance(action_with_selector, InteractionAction) and action_with_selector.selector is not None
@@ -883,7 +892,8 @@ class NotteSession(AsyncResource, SyncResource):
         """
         Execute an action, either by passing a BaseAction as the first argument, or by passing action fields as kwargs.
         """
-        step_action = parse_action(action, **kwargs)
+        # an action of the last observation is executed with the selectors it was observed with
+        step_action = unmask_observed_selectors(parse_action(action, **kwargs))
 
         message = None
         exception = None

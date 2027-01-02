@@ -1,17 +1,28 @@
 import re
 from collections.abc import Mapping
 from functools import lru_cache
+from typing import TypeVar
 
 from notte_core.act.space import BLOCK_START, LINE_BREAKS, render_attribute_value, render_tag_name
-from notte_core.actions import ActionParameter, ClickAction, FillAction, InteractionAction, SelectDropdownOptionAction
+from notte_core.actions import (
+    ActionParameter,
+    BaseAction,
+    ClickAction,
+    FillAction,
+    InteractionAction,
+    SelectDropdownOptionAction,
+)
 from notte_core.config import config
 from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans, shown_formatted
-from notte_core.dom_tree import DomAttributes, DomNode
+from notte_core.dom_tree import DomAttributes, DomNode, NodeSelectors
 from notte_core.element_state import ElementState, mask_split_secrets
 from notte_core.errors import InvalidInternalCheckError
 from notte_core.logging import logger
 from notte_core.node_type import NodeRole, NodeType
 from notte_core.space import ActionSpace
+
+from notte_browser.dom.csspaths import mask_css_path, mask_xpath
+from notte_browser.dom.vocabulary import is_tag_name, is_vocabulary
 
 
 def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None = None) -> ActionSpace:
@@ -26,9 +37,10 @@ def build_action_space(dom_node: DomNode, *, secrets: Mapping[str, str] | None =
     With `secrets` (a value -> placeholder map, the vault's `get_replacement_map()`; `{}` without a vault), the
     controls with an id are rendered with what they hold (`B2[:]<input type="checkbox" checked></input>`,
     `I1[:]<input type="text" value="a@b.co"></input>`), each secret replaced by its placeholder. Without it,
-    they are rendered without their live state. A secret the page shows outside a field (its text, attributes, a
-    disabled or off-screen control, the actions' labels) is replaced by its placeholder too, as a whole word
-    (`SecretMatcher.replace_shown`).
+    they are rendered without their live state. A secret the page shows outside a field (its text, attributes, tag
+    names, a disabled or off-screen control, the actions' labels) is replaced by its placeholder too, as a whole word
+    (`SecretMatcher.replace_shown`). The actions keep the selectors they are executed with: an observation leaving the
+    browser masks them (`mask_observed_selectors`).
     """
     description = render_interactions(
         dom_node,
@@ -110,7 +122,7 @@ INCLUDE_ATTRIBUTES: frozenset[str] = frozenset(
 OFFSCREEN_NAME_ATTRIBUTES: frozenset[str] = frozenset(["aria_label", "title", "alt", "placeholder", "value"])
 
 
-# the attributes that say what an element is, never masked as page text
+# the attributes that say what an element is: a value of their own vocabulary (`is_vocabulary`) is never masked
 _STRUCTURAL_ATTRIBUTES = frozenset(["type", "role", "tabindex", "aria_expanded"])
 
 # the states rendered as bare flags, like `disabled`: a control without an id (disabled or off-screen) carries only
@@ -195,12 +207,14 @@ def render_node(
         # a part of a secret spread over several fields, which `masked` does not match alone
         state = split_states.get(node.id, state)
     split = state is not None and state is not node.state
+    # a `<select>`'s value is its chosen option labels, joined as the page shows them: masked once, whole, from the
+    # labels as they are (`ElementState.masked` masks each label alone, which misses a secret spread over two)
+    select_value = state.rendered_value(tag, attrs.type) if state is not None and tag == "select" else None
     if state is not None and secrets:
         state = state.masked(secrets)
     live_value = None if state is None else state.rendered_value(tag, attrs.type)
-    if live_value is not None and tag == "select":
-        # a `<select>`'s value is its selected option labels, which `ElementState.masked` keeps exact
-        live_value = _mask_secrets(live_value, secrets)
+    if select_value is not None and secrets:
+        live_value = _mask_secrets(select_value, secrets)
     if include_children:
         children_str = "\n".join(children_texts(node)).strip()
     else:
@@ -235,9 +249,10 @@ def render_node(
     attrs_relevant = attrs.relevant_attrs(include_attributes=include_attributes)
     if secrets:
         # masked before the cut, which could otherwise leave the start of a secret visible; what says what the
-        # element is (its type, role) is left as it is, as it decides which actions it offers
+        # element is (its type, role) is left as it is when it is a word of its vocabulary, as it decides which
+        # actions it offers
         attrs_relevant = {
-            key: _mask_shown(value, secrets) if isinstance(value, str) and key not in _STRUCTURAL_ATTRIBUTES else value
+            key: _mask_structure(key, value, secrets) if isinstance(value, str) else value
             for key, value in attrs_relevant.items()
         }
     if max_len_per_attribute is not None:
@@ -270,8 +285,117 @@ def render_node(
                 attrs_str += f" {flag}"
     if state is not None and live_value:
         attrs_str += f' value="{_attribute_value(live_value, max_len_per_attribute, state.value_truncated)}"'
-    tag_name = render_tag_name(attrs.tag_name)
+    tag_name = render_tag_name(_mask_tag_name(attrs.tag_name, secrets))
     return f"<{tag_name}{attrs_str}>{children_str}</{tag_name}>"
+
+
+def _mask_structure(attribute: str, value: str, secrets: Mapping[str, str] | None) -> str:
+    """An attribute `value` with the secrets it shows masked (`_mask_shown`): also in the attributes that say what the
+    element is, unless it is a word of their vocabulary (`type="button"`, `role="tab"`), which a secret could read the
+    same as (a password `button`)."""
+    if attribute in _STRUCTURAL_ATTRIBUTES and is_vocabulary(attribute, value):
+        return value
+    return _mask_shown(value, secrets)
+
+
+def _mask_tag_name(tag_name: str, secrets: Mapping[str, str] | None) -> str:
+    """A tag name, which the page chose (`<x-alice-smith>`), with the secrets it shows masked; an element of HTML,
+    SVG or MathML keeps its name."""
+    return tag_name if is_tag_name(tag_name) else _mask_shown(tag_name, secrets)
+
+
+# what locates an element: every selector field but its `notte_selector` (`_selector_identity`)
+SelectorIdentity = tuple[str | bool | list[str] | None, ...]
+
+_Action = TypeVar("_Action", bound=BaseAction)
+
+
+def mask_observed_selectors(space: ActionSpace, secrets: Mapping[str, str] | None) -> ActionSpace:
+    """`space` as an observation returns it: its actions' selectors without the secrets the page shows in them
+    (`_masked_selectors`). Each masked action keeps the selectors it stands for (`observed_selectors`, never
+    serialized), which it is executed with (`unmask_observed_selectors`): bound to the action, not the session, so
+    another observation of the session cannot give it another element's. The actions are copied: their selectors are
+    shared with the snapshot's DOM nodes."""
+    if not secrets:
+        return space
+    actions = list(space.interaction_actions)
+    changed = False
+    for index, action in enumerate(actions):
+        selector = action.selector
+        if not isinstance(selector, NodeSelectors):
+            continue
+        masked = _masked_selectors(selector, secrets)
+        if masked is selector:
+            continue
+        # (`model_copy` keeps the action's private label identity)
+        copy = action.model_copy(update={"selector": masked})
+        # (a copy of what was returned: a caller editing the returned selectors in place gives the action its own)
+        copy.set_observed_selectors((masked.model_copy(deep=True), selector))
+        actions[index] = copy
+        changed = True
+    if not changed:
+        return space
+    return space.model_copy(update={"interaction_actions": actions})
+
+
+def _selector_identity(selectors: NodeSelectors) -> SelectorIdentity:
+    """What locates an element (its `notte_selector` only names its page, masked on its own when an observation
+    leaves the browser)."""
+    return tuple(value for name, value in selectors if name != "notte_selector")
+
+
+def unmask_observed_selectors(action: _Action) -> _Action:
+    """`action` with the selectors its masked ones stand for, when it is an action `mask_observed_selectors` masked
+    and its selectors are still the ones returned: it is executed as before masking, on the element it was observed
+    on. Any other action (one given selectors of its own, or read back from a serialized observation, which carries
+    only the masked ones) is left as it is."""
+    if not isinstance(action, InteractionAction) or not isinstance(action.selector, NodeSelectors):
+        return action
+    found = action.observed_selectors
+    if found is None or _selector_identity(found[0]) != _selector_identity(action.selector):
+        return action
+    unmasked = action.model_copy(update={"selector": found[1]})
+    unmasked.set_observed_selectors(None)
+    return unmasked
+
+
+def _masked_selectors(selectors: NodeSelectors, secrets: Mapping[str, str]) -> NodeSelectors:
+    """A copy of an element's `selectors` (its node keeps them as observed, to act on) without the secrets the page
+    shows in them: the class names and attribute values a secret is shown in are left out of its CSS path and those
+    of its iframes, which still lead to the element (`mask_css_path`). A secret in a tag name of one of them, or of
+    its XPath, masks that selector whole: it then leads nowhere, and executing the action falls back to its other
+    selectors."""
+
+    def secret_spans(text: str) -> list[tuple[int, int]]:
+        # where `_mask_shown` masks `text`
+        if not text:
+            return []
+        found = [
+            *_shown_matcher(tuple(secrets)).shown_spans(text),
+            *_alias_spans(text, _encoded_aliases(tuple(secrets.items()))),
+        ]
+        return [(start, end) for start, end, _secret in found]
+
+    def holds_secret(text: str) -> bool:
+        return bool(secret_spans(text))
+
+    def mask(text: str) -> str:
+        return _mask_shown(text, secrets)
+
+    css = mask_css_path(selectors.css_selector, secret_spans, mask, is_tag_name)
+    parents = [mask_css_path(path, secret_spans, mask, is_tag_name) for path in selectors.iframe_parent_css_selectors]
+    xpath = mask_xpath(selectors.xpath_selector, holds_secret, mask, is_tag_name)
+    others = {
+        name: None if value is None else mask(value)
+        for name, value in (
+            ("playwright_selector", selectors.playwright_selector),
+            ("python_selector", selectors.python_selector),
+        )
+    }
+    update = {"css_selector": css, "iframe_parent_css_selectors": parents, "xpath_selector": xpath, **others}
+    if all(getattr(selectors, name) == value for name, value in update.items()):
+        return selectors
+    return selectors.model_copy(update=update)
 
 
 def _mask_secrets(text: str, secrets: Mapping[str, str] | None) -> str:
@@ -519,7 +643,7 @@ def render_interactions(
         if len(components) > 0:
             # more than 1 component => modals here add some special text to separate them
             rendered_component = f"""
-### Content of '{_one_line(component_node.get_role_str())}' component with text '{_one_line(_mask_shown(component_node.text, secrets))}'
+### Content of '{_one_line(_mask_structure("role", component_node.get_role_str(), secrets))}' component with text '{_one_line(_mask_shown(component_node.text, secrets))}'
 {rendered_component}
 """
         component_node_strs.append(rendered_component)

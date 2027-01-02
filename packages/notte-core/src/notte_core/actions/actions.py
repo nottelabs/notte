@@ -1194,6 +1194,9 @@ class InteractionAction(BaseAction, metaclass=ABCMeta):
     # a digest of the label and accessible name the page showed, when masking vault secrets changed them: never
     # serialized, so freshness checks can tell apart two elements whose masked labels read the same
     _label_identity: str | None = PrivateAttr(default=None)
+    # the selectors an observation returned masked (vault secrets the page echoed left out) and the selectors they
+    # stand for: never serialized, so the action is executed on the element it was observed on
+    _observed_selectors: tuple[NodeSelectors, NodeSelectors] | None = PrivateAttr(default=None)
 
     INTERACTION_ACTION_REGISTRY: ClassVar[dict[str, typeAlias["InteractionAction"]]] = {}
 
@@ -1203,6 +1206,13 @@ class InteractionAction(BaseAction, metaclass=ABCMeta):
 
     def set_label_identity(self, label: str, accessible_name: str | None) -> None:
         self._label_identity = hashlib.sha256(f"{label}\0{accessible_name or ''}".encode()).hexdigest()
+
+    @property
+    def observed_selectors(self) -> tuple[NodeSelectors, NodeSelectors] | None:
+        return self._observed_selectors
+
+    def set_observed_selectors(self, selectors: tuple[NodeSelectors, NodeSelectors] | None) -> None:
+        self._observed_selectors = selectors
 
     @field_validator("id", mode="before")
     @classmethod

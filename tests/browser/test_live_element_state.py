@@ -334,8 +334,11 @@ def test_element_state_masking() -> None:
     )
     masked = state.masked({"123456": "999779", "": "ignored"})
     assert masked.value == "code 999779"
-    # option values identify the option to select: they stay exact
-    assert masked.options == state.options
+    # the page can put a secret in an option: masked there too, the other options keep their exact values
+    assert masked.options == (
+        SelectOption(value="999779", label="Use 999779", selected=True),
+        SelectOption(value="x", label="x"),
+    )
     assert state.masked({}) is state
 
 
