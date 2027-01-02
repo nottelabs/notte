@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: vault values over plain HTTP only on loopback
+
+Vault logins and cards are typed into a page or frame served over plain `http://` only when it comes from
+the browser's own machine: `localhost`, `*.localhost`, `127.0.0.0/8` or `::1`. Other literal IP addresses,
+private ones such as `192.168.1.20` included, are now refused like any other `http://` host, with
+`InsecurePageCredentialError`, before the vault is queried. Serve an intranet page over HTTPS to fill it.
+This is the rule the SDKs and the CLI already apply to plain HTTP.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed
