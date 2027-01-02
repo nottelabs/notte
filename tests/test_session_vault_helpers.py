@@ -20,6 +20,8 @@ from tests.test_session_persona_helpers import StubPersona
 class FakeWindow:
     def __init__(self, url: str) -> None:
         self.url = url
+        # no browser tab: the vault checks the snapshot URL's origin
+        self.page = None
 
     async def snapshot(self):
         return make_snapshot(self.url)

@@ -745,7 +745,9 @@ class NotteSession(AsyncResource, SyncResource):
         if self._window is not None:
             self.snapshot = await self.window.snapshot()
         snapshot = self.snapshot
-        return await resolve_vault_action(action, self.vault, snapshot, self.locate)
+        return await resolve_vault_action(
+            action, self.vault, snapshot, self.locate, page=self.window.page if self._window is not None else None
+        )
 
     # BEGIN GENERATED OVERLOADS: aexecute (scripts/generate_action_overloads.py)
     @overload

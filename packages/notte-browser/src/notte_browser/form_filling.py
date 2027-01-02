@@ -3,7 +3,7 @@ import random
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from contextlib import suppress
 
-from notte_core.errors import CrossOriginCredentialError, InsecurePageCredentialError
+from notte_core.errors import CrossOriginCredentialError, InsecurePageCredentialError, NonWebCredentialPageError
 from notte_core.logging import logger
 
 from notte_browser.action_hooks import notify_pointer_moved
@@ -580,7 +580,7 @@ class FormFiller:
                             failed_fields.append(field_type)
                             result[field_type] = "input_fill_failed"
 
-            except (CrossOriginCredentialError, InsecurePageCredentialError):
+            except (CrossOriginCredentialError, InsecurePageCredentialError, NonWebCredentialPageError):
                 raise
             except Exception as e:
                 logger.warning(f"Failed to fill {field_type} field: {str(e)}")

@@ -352,11 +352,12 @@ class CredentialFieldValidationError(CredentialReplacementError):
 
 
 class NonWebCredentialPageError(CredentialReplacementError):
-    """Raised when a login credential placeholder is used on a page that is not an http(s) page (`file:`, `data:`,
-    `about:`, a browser extension page, ...).
+    """Raised when a vault placeholder (login or card) is used on a page that is not an http(s) page (`file:`,
+    `data:`, `about:`, a browser extension page, ...).
 
     Login credentials are keyed by the site of an http(s) page: any other page has no site the credential belongs
-    to, so the vault is not queried. Messages only report the scheme, never the URL or credential values.
+    to, so the vault is not queried. Card details are only typed into https (or local http) documents, and such a
+    page is not one. Messages only report the scheme, never the URL or credential values.
     """
 
     def __init__(self, cred_key: str, scheme: str) -> None:
@@ -365,13 +366,13 @@ class NonWebCredentialPageError(CredentialReplacementError):
         shown = f"{scheme}:" if scheme else "a URL without a scheme"
         super().__init__(
             dev_message=(
-                f"Refused to fill vault credential {cred_key!r} on a {shown} page. Login credentials are only "
-                "filled on http(s) pages: open the site's login page in the main tab."
+                f"Refused to fill vault credential {cred_key!r} on a {shown} page. Vault credentials and cards are "
+                "only filled on http(s) pages: open the site's page in the main tab."
             ),
             user_message=f"Refused to fill vault credential {cred_key!r} on a {shown} page (not an http(s) page).",
             agent_message=(
                 f"Blocked filling credential {cred_key!r}: the current page is not a website (http or https). "
-                "Navigate to the site's login page and retry."
+                "Navigate to the site's page and retry."
             ),
         )
 
@@ -381,8 +382,8 @@ class InsecurePageCredentialError(CredentialReplacementError):
 
     Vault values are only filled over HTTPS, so they are never sent in clear text. `http://` documents on
     localhost, a loopback address or a literal IP address are exempt. `host` is the http host refused, or None
-    for an opaque (sandboxed) frame, whose transport cannot be checked. Messages only name the
-    host, never credential values or URL paths.
+    for an opaque (sandboxed) frame or page, or a page whose origin is unknown (`about:blank`), whose transport
+    cannot be checked. Messages only name the host, never credential values or URL paths.
     """
 
     def __init__(self, cred_key: str, host: str | None, *, in_iframe: bool = False) -> None:
@@ -390,7 +391,9 @@ class InsecurePageCredentialError(CredentialReplacementError):
         self.host: str | None = host
         self.in_iframe: bool = in_iframe
         # an opaque frame is not known to be http: its connection can't be checked, so it isn't known to be https
-        if not in_iframe:
+        if not in_iframe and host is None:
+            where, problem = "the page (an opaque or unknown origin)", "can't be checked for https"
+        elif not in_iframe:
             where, problem = f"the page (http://{host})", "isn't https"
         elif host is None:
             where, problem = "an opaque (sandboxed) iframe", "can't be checked for https"
