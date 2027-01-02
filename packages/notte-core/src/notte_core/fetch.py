@@ -47,11 +47,20 @@ def build_fetch_script(
     data: FetchData | None = None,
     timeout: float | None = None,
     credentials: FetchCredentials = "include",
+    allow_insecure: bool = False,
 ) -> str:
     """Return the JavaScript that performs the request and serialises the response.
 
     The script is an async IIFE, which `evaluate_js` awaits. It returns a JSON
     string so the value survives the evaluate round-trip unchanged.
+
+    The request carries the page's cookies, headers and body, so by default it
+    never goes over plaintext HTTP: an `http:` URL (after resolving it against
+    the page) is refused, and redirects are not followed, because the browser
+    would send the redirected request before its URL can be checked and an
+    `https:` request redirected to `http:` would go out in cleartext. A
+    redirected response raises instead. `allow_insecure=True` allows `http:`
+    URLs and follows redirects, as the Node SDK's `allowInsecure` does.
     """
     if json_body is not None and data is not None:
         raise ValueError("pass either json or data, not both")
@@ -87,7 +96,9 @@ def build_fetch_script(
         "method": method.upper(),
         "headers": request_headers,
         "credentials": credentials,
-        "redirect": "follow",
+        # "manual": the browser stops at the first redirect and returns an opaque response, so nothing is sent
+        # to the redirect's target, which could be plain HTTP; "follow" would send it before any check runs
+        "redirect": "follow" if allow_insecure else "manual",
     }
     if body is not None:
         if init["method"] in {"GET", "HEAD"}:
@@ -106,7 +117,25 @@ def build_fetch_script(
         "(async () => {"
         f"const init = {json.dumps(init)};"
         f"{abort}"
-        f"const response = await fetch({json.dumps(request_url)}, init);"
+        # resolve against the document's base URL, as fetch() does (a `<base href>` changes it), so a relative or
+        # `//host` URL gets the scheme fetch() would use, and fetch the resolved URL so the check and the request
+        # read the same one. Read it through Node.prototype: on `document` itself, an element such as
+        # `<img name="baseURI">` shadows the property
+        "const baseURI = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get.call(document);"
+        f"const target = new URL({json.dumps(request_url)}, baseURI);"
+        f"const allowInsecure = {'true' if allow_insecure else 'false'};"
+        "if (target.protocol === 'http:' && !allowInsecure) {"
+        "  throw new Error('Refusing to fetch ' + target.origin + ' over plaintext HTTP; pass allow_insecure=True to override');"
+        "}"
+        "const response = await fetch(target.toString(), init);"
+        "if (response.type === 'opaqueredirect') {"
+        "  throw new Error('The request to ' + target.origin + ' was redirected; redirects are not followed because the"
+        " redirected request could go over plaintext HTTP. Fetch the final URL directly or pass allow_insecure=True');"
+        "}"
+        "if (!allowInsecure && new URL(response.url).protocol === 'http:') {"
+        "  throw new Error('Refusing to read a response served over plaintext HTTP from ' + new URL(response.url).origin"
+        " + '; pass allow_insecure=True to override');"
+        "}"
         # ship the raw bytes as base64: `response.text()` would decode with
         # replacement and lose any non-UTF-8 or binary body for good
         "const bytes = new Uint8Array(await response.arrayBuffer());"

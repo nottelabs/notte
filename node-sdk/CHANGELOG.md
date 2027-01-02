@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: `redirect: 'follow'` needs `allowInsecure`
+
+`session.fetch()` already refused plaintext and redirects by default. An explicit `redirect: 'follow'` still
+followed redirects and checked the final URL only afterwards, once the browser had sent the redirected request,
+in cleartext when it went to `http:`. `redirect: 'follow'` now throws `InvalidRequestError` unless
+`allowInsecure: true` is set. Python's `session.fetch()` now refuses plaintext and redirects the same way.
+The plaintext check now resolves a relative URL against the document's base URL (`document.baseURI`), as
+`fetch()` does, instead of the page's own URL. A `<base href>` can name another origin, so a relative URL is not
+always same-origin; the docs no longer say it is.
+
 ## Unreleased: pause and resume a session
 
 `session.pause()` stops a session's browser where it is and `session.resume()` continues from there, with the

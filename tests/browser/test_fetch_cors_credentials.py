@@ -2,6 +2,7 @@
 
 Such an API does not let a credentialed request read its response: with the default `credentials="include"`
 the browser blocks the response and `fetch()` rejects with "TypeError: Failed to fetch". `credentials="omit"` reads it.
+The local server is plain HTTP, so every call passes `allow_insecure=True`.
 """
 
 import socket
@@ -52,12 +53,12 @@ async def session(site: int, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[N
 async def test_a_credentialed_fetch_to_a_wildcard_cors_api_fails(session: NotteSession, site: int) -> None:
     # the same server on another host name is another origin
     with pytest.raises(ActionExecutionError, match="Failed to fetch"):
-        _ = await session.afetch(f"http://localhost:{site}/api")
+        _ = await session.afetch(f"http://localhost:{site}/api", allow_insecure=True)
 
 
 @pytest.mark.asyncio
 async def test_an_uncredentialed_fetch_reads_a_wildcard_cors_api(session: NotteSession, site: int) -> None:
-    response = await session.afetch(f"http://localhost:{site}/api", credentials="omit")
+    response = await session.afetch(f"http://localhost:{site}/api", credentials="omit", allow_insecure=True)
 
     assert response.status_code == 200
     assert response.json() == {"total": 2}
@@ -66,6 +67,6 @@ async def test_an_uncredentialed_fetch_reads_a_wildcard_cors_api(session: NotteS
 @pytest.mark.asyncio
 async def test_a_same_origin_fetch_works_in_every_credentials_mode(session: NotteSession) -> None:
     for credentials in ("include", "same-origin", "omit"):
-        response = await session.afetch("/api", credentials=credentials)
+        response = await session.afetch("/api", credentials=credentials, allow_insecure=True)
 
         assert response.json() == {"total": 2}
