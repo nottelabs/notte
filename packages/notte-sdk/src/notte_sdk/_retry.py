@@ -20,6 +20,13 @@ What is retried:
   sent: idempotent methods only.
 
 Nothing else is retried: 500, other 5xx codes, and 4xx always surface as is.
+
+A retried read (an idempotent method) that times out, or runs out of the
+request's time budget, raises the API's last answer instead of the timeout: a
+server that holds the request before it answers (a file list waiting for browser
+downloads) can answer after the time left for the retry, and its answer says
+what happened and when to retry. A write raises its timeout: the retry may
+have run.
 """
 
 import random

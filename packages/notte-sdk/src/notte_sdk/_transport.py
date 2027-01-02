@@ -39,7 +39,14 @@ from notte_core.logging import logger
 from notte_core.url import redact_url
 from typing_extensions import final, override
 
-from notte_sdk._retry import backoff_delay, is_retryable_exception, is_retryable_status, retry_delay, root_cause
+from notte_sdk._retry import (
+    backoff_delay,
+    is_idempotent_method,
+    is_retryable_exception,
+    is_retryable_status,
+    retry_delay,
+    root_cause,
+)
 from notte_sdk.errors import (
     NotteConnectionError,
     NotteConnectTimeoutError,
@@ -633,6 +640,8 @@ class _RetryBudget:
         self._deadline: float = time.monotonic() + timeout
         self._positions: list[tuple[Any, int]] | None = _upload_positions(endpoint)
         self._attempt: int = 0
+        # The last retried answer: see `answer_for`.
+        self._answer: httpx.Response | None = None
 
     def remaining(self) -> float:
         """The time budget for the next attempt; raises once the request's budget is spent."""
@@ -667,6 +676,26 @@ class _RetryBudget:
             return None
         return self._retrying(delay, f"status {response.status_code}")
 
+    def keep(self, response: httpx.Response) -> None:
+        """Remember a retried response for `answer_for`, when its body was read before it closed."""
+        try:
+            _ = response.content
+        except httpx.ResponseNotRead:
+            return
+        self._answer = response
+
+    def answer_for(self, error: NotteRequestError) -> httpx.Response | None:
+        """The API's last answer to return instead of `error`, or `None` to raise `error`.
+
+        A retry of a read that runs out of the request's time budget (a server that holds the
+        request, such as a file list waiting for browser downloads, answers after the budget left
+        for the retry) would otherwise surface a bare timeout. The earlier answer carries the API's
+        explanation and whether to retry. A write keeps its timeout: the retry may have run.
+        """
+        if isinstance(error, NotteRequestTimeoutError) and is_idempotent_method(self._endpoint.method):
+            return self._answer
+        return None
+
     def _can_retry(self) -> bool:
         return self._attempt < self._max_retries
 
@@ -684,18 +713,21 @@ def send_with_retries(
     """Retry transient responses and replayable uploads within one request time budget."""
     budget = _RetryBudget(endpoint, max_retries=max_retries, timeout=timeout)
     while True:
-        remaining = budget.remaining()
         try:
-            response = send(remaining)
+            response = send(budget.remaining())
         except NotteRequestError as e:
             delay = budget.after_error(e)
             if delay is None:
-                raise
+                answer = budget.answer_for(e)
+                if answer is None:
+                    raise
+                return answer
         else:
             delay = budget.after_response(response)
             if delay is None:
                 return response
             response.close()
+            budget.keep(response)
         time.sleep(delay)
 
 
@@ -1198,16 +1230,19 @@ async def asend_with_retries(
     """Retry transient responses and replayable uploads within one request time budget."""
     budget = _RetryBudget(endpoint, max_retries=max_retries, timeout=timeout)
     while True:
-        remaining = budget.remaining()
         try:
-            response = await send(remaining)
+            response = await send(budget.remaining())
         except NotteRequestError as e:
             delay = budget.after_error(e)
             if delay is None:
-                raise
+                answer = budget.answer_for(e)
+                if answer is None:
+                    raise
+                return answer
         else:
             delay = budget.after_response(response)
             if delay is None:
                 return response
             await response.aclose()
+            budget.keep(response)
         await asyncio.sleep(delay)
