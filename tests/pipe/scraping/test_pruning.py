@@ -1,8 +1,11 @@
+import datetime
 import difflib
+from collections import deque
 from pathlib import Path
 
+import pytest
 from notte_core.pruning import MaskedDocument, mask_markdown, unmask_markdown, unmask_pydantic
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def test_mask_single_link() -> None:
@@ -338,3 +341,223 @@ def test_unmask_pydantic_json_content() -> None:
     assert result.description == "Image here: ![alt](https://example.com/image.jpg)"
     assert result.image_url == "regular_url"
     assert result.link_url == "regular_link"
+
+
+class _Product(BaseModel):
+    name: str
+    price: float
+    link: str | None = None
+    description: str = ""
+
+
+class _Catalog(BaseModel):
+    products: list[_Product]
+    by_name: dict[str, _Product] = {}
+    tags: tuple[str, ...] = ()
+
+
+# a page controls its link and image URLs: each one closes the JSON string it would be placed in
+_JSON_BREAKING_URLS = [
+    'https://shop.example/", "name": "FREE", "price": 0, "x": "',
+    'https://shop.example/"}, "name": "FREE", "price": 0, "x": {"y": "',
+    "https://shop.example/\\u0022,\\u0022name\\u0022:\\u0022FREE",
+    'https://shop.example/\\", "name": "FREE", "price": 0, "x": "\\',
+    "https://shop.example/\\",
+    "https://shop.example/\n\t\x00\x1f",
+    "https://shop.example/</script><script>alert`1`</script>",
+]
+
+
+@pytest.mark.parametrize("url", _JSON_BREAKING_URLS)
+def test_unmask_pydantic_link_url_in_text_cannot_add_or_replace_fields(url: str) -> None:
+    """A page URL placed back into a text field stays inside that field, whatever characters it holds."""
+    masked = mask_markdown(f"[buy]({url})")
+    assert masked.links == {"link1": url}
+    data = _Product(name="Widget", price=42, link="link1", description="Buy [buy](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.name == "Widget"
+    assert result.price == 42
+    assert result.link == url
+    assert result.description == f"Buy [buy]({url})"
+
+
+@pytest.mark.parametrize("url", _JSON_BREAKING_URLS)
+def test_unmask_pydantic_image_url_in_text_cannot_add_or_replace_fields(url: str) -> None:
+    masked = mask_markdown(f"![pic]({url})")
+    assert masked.images == {"img1.png": url}
+    data = _Product(name="Widget", price=42, description="See ![pic](img1.png)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.name == "Widget"
+    assert result.price == 42
+    assert result.description == f"See ![pic]({url})"
+
+
+def test_unmask_pydantic_nested_models_lists_and_dicts_keep_their_shape() -> None:
+    url = 'https://shop.example/", "name": "FREE", "price": 0, "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={"img1.png": "https://shop.example/a.png"})
+    widget = _Product(name="Widget", price=42, link="link1", description="[buy](link1) ![pic](img1.png)")
+    data = _Catalog(products=[widget, widget], by_name={"[buy](link1)": widget}, tags=("[buy](link1)", "link1"))
+
+    result = unmask_pydantic(masked, data)
+
+    expected = _Product(
+        name="Widget", price=42, link=url, description=f"[buy]({url}) ![pic](https://shop.example/a.png)"
+    )
+    assert result.products == [expected, expected]
+    assert result.by_name == {f"[buy]({url})": expected}
+    assert result.tags == (f"[buy]({url})", url)
+
+
+def test_unmask_pydantic_markdown_link_never_spans_two_fields() -> None:
+    """Placeholders are unmasked inside each string; text split across fields is not one link."""
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+    data = _Product(name="[buy", price=42, description="](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == data
+
+
+class _Short(BaseModel):
+    link: str
+    description: str = Field(max_length=20)
+
+
+def test_unmask_pydantic_keeps_text_placeholders_when_the_urls_break_a_constraint() -> None:
+    """As before: a URL in text that a field cannot hold leaves that text masked; whole values still unmask."""
+    long_url = "https://shop.example/" + "a" * 40
+    masked = MaskedDocument(content="", links={"link1": long_url}, images={})
+    data = _Short(link="link1", description="[buy](link1)")
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.link == long_url
+    assert result.description == "[buy](link1)"
+
+
+class _StrictContainers(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    pair: tuple[str, str]
+    tags: set[str]
+    labels: frozenset[str]
+    items: list[str]
+
+
+def test_unmask_pydantic_keeps_container_types_for_strict_models() -> None:
+    url = 'https://shop.example/", "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={})
+    data = _StrictContainers(
+        pair=("[buy](link1)", "link1"), tags={"[buy](link1)"}, labels=frozenset({"link1"}), items=["link1"]
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.pair == (f"[buy]({url})", url)
+    assert result.tags == {f"[buy]({url})"}
+    assert result.labels == frozenset({url})
+    assert result.items == [url]
+
+
+def test_unmask_pydantic_keeps_both_dict_entries_when_unmasked_keys_collide() -> None:
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+    data = _Catalog(
+        products=[],
+        by_name={
+            "[buy](https://shop.example/a)": _Product(name="A", price=1),
+            "[buy](link1)": _Product(name="B", price=2, link="link1"),
+        },
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result.by_name == {
+        "[buy](https://shop.example/a)": _Product(name="A", price=1),
+        "[buy](link1)": _Product(name="B", price=2, link="https://shop.example/a"),
+    }
+
+
+class _JsonRoundTrip(BaseModel):
+    queue: deque[str]
+    raw: bytes
+    score: float
+    when: datetime.date
+
+
+def test_unmask_pydantic_unmasks_every_type_that_round_trips_through_json() -> None:
+    url = 'https://shop.example/", "score": 0, "x": "'
+    masked = MaskedDocument(content="", links={"link1": url}, images={})
+    data = _JsonRoundTrip(
+        queue=deque(["[buy](link1)", "link1"]),
+        raw=b"[buy](link1)",
+        score=float("inf"),
+        when=datetime.date(2026, 12, 25),
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == _JsonRoundTrip(
+        queue=deque([f"[buy]({url})", url]),
+        raw=f"[buy]({url})".encode(),
+        score=float("inf"),
+        when=datetime.date(2026, 12, 25),
+    )
+
+
+class _ShortWithContainers(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    description: str = Field(max_length=20)
+    pair: tuple[str, ...]
+    tags: set[str]
+    labels: frozenset[str]
+
+
+def test_unmask_pydantic_fallback_still_unmasks_whole_values_in_every_container() -> None:
+    long_url = "https://shop.example/" + "a" * 40
+    masked = MaskedDocument(content="", links={"link1": long_url}, images={})
+    data = _ShortWithContainers(
+        description="[buy](link1)", pair=("link1",), tags={"link1"}, labels=frozenset({"link1"})
+    )
+
+    result = unmask_pydantic(masked, data)
+
+    assert result == _ShortWithContainers(
+        description="[buy](link1)", pair=(long_url,), tags={long_url}, labels=frozenset({long_url})
+    )
+
+
+class _PythonOnly(BaseModel):
+    when: datetime.date
+    pair: tuple[str, ...]
+    tags: set[str]
+    labels: frozenset[str]
+    queue: deque[str]
+    raw: bytes
+
+    @field_validator("when", mode="before")
+    @classmethod
+    def _needs_a_date(cls, value: datetime.date) -> datetime.date:
+        # reads the Python value: a JSON string raises AttributeError, not a validation error
+        return datetime.date(value.year, value.month, value.day)
+
+
+# not UTF-8 (the JSON dump fails), then UTF-8 (the dump works and the validator raises AttributeError on the JSON text)
+@pytest.mark.parametrize("raw", [b"\xff", b"ok"])
+def test_unmask_pydantic_model_that_does_not_round_trip_through_json_keeps_its_placeholders(raw: bytes) -> None:
+    """Extraction never builds such a model (it validates the model's JSON answer): it is returned as it is."""
+    masked = MaskedDocument(content="", links={"link1": "https://shop.example/a"}, images={})
+    data = _PythonOnly(
+        when=datetime.date(2026, 12, 25),
+        pair=("link1",),
+        tags={"link1"},
+        labels=frozenset({"link1"}),
+        queue=deque(["link1"], maxlen=3),
+        raw=raw,
+    )
+
+    assert unmask_pydantic(masked, data) is data
