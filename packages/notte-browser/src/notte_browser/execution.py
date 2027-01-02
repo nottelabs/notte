@@ -41,6 +41,7 @@ from notte_core.actions import (
 )
 from notte_core.config import config
 from notte_core.credentials import PASSWORD as _PASSWORD_PLACEHOLDER
+from notte_core.credentials.base import CARD_FIELDS, CredentialField
 from notte_core.credentials.types import ValueWithPlaceholder, get_str_value
 from notte_core.dom_tree import DomNode, NodeSelectors
 from notte_core.errors import (
@@ -699,6 +700,22 @@ _INIT_VERIFIED_TYPING_STATE_JS = f"""(el) => {{
 
 _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
     {_FIND_VERIFIED_ELEMENT_JS}
+    // A box of the same split control as the checked one: an input of the same type in the same form (or the same
+    // parent outside a form), each box limited by `maxlength`, the checked box too short for the whole value, and the
+    // box marked as part of the same control: the same autocomplete token or a card hint in its own attributes. Any
+    // other field (a postcode, a PIN next to the boxes) is not followed: the fill stops with an error instead.
+    function isSplitSibling(ref, el, total) {{
+        if (!ref || !el || ref.localName !== 'input' || el.localName !== 'input') return false;
+        if (String(ref.type || 'text').toLowerCase() !== String(el.type || 'text').toLowerCase()) return false;
+        if (!(ref.maxLength > 0 && ref.maxLength < total && el.maxLength > 0)) return false;
+        if (ref.form !== el.form) return false;
+        if (ref.form === null && ref.parentElement !== el.parentElement) return false;
+        const attr = (node, name) => String(node.getAttribute(name) || '').trim().toLowerCase();
+        const autocomplete = attr(el, 'autocomplete');
+        if (autocomplete && autocomplete !== 'off' && autocomplete === attr(ref, 'autocomplete')) return true;
+        const hints = ['id', 'name', 'autocomplete', 'aria-label', 'placeholder'].map((name) => attr(el, name)).join(' ');
+        return /(^|[^a-z])(cc|ccnum|ccnumber|pan)([^a-z]|$)|card/.test(hints);
+    }}
     if (!state || !state.doc || !state.doc.defaultView) {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: true, wrote: false, ambiguous: false }};
     }}
@@ -733,10 +750,24 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         if (activeTag !== 'input' && activeTag !== 'textarea' && !active.isContentEditable) {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
         }}
+        if (args.splitBoxesOnly && !isSplitSibling(liveEl, active, args.total)) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+        }}
         target = active;
         state.stayedOnInitial = false;
     }} else {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+    }}
+    // Leaving a box of a split card control commits it, as a person's blur would: `change` on the box just filled.
+    const previous = state.lastTarget;
+    if (
+        args.splitBoxesOnly && previous && previous !== target && previous.isConnected
+        && state.touched.some((b) => b.el === previous)
+    ) {{
+        previous.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        if (!hasActiveFocus(doc, target)) {{
+            return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false }};
+        }}
     }}
     const startedOnInitial = target === liveEl;
     const targetRoot = startedOnInitial ? state.root : target.getRootNode();
@@ -768,6 +799,18 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
         return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
     }}
     let currentVal = isTextControl ? String(target.value ?? '') : (target.textContent || '');
+    // A box entered for the first time is replaced by the first accepted character, as `expectedForBox` assumes: every
+    // box of a split card control, or a box that selected its whole content on focus. A rejected key leaves it intact.
+    let replaceOnWrite = false;
+    if (!touchedEntry && !startedOnInitial && isTextControl && currentVal.length > 0) {{
+        let wholeSelected = false;
+        try {{
+            wholeSelected = target.selectionStart === 0 && target.selectionEnd === currentVal.length;
+        }} catch (e) {{
+            wholeSelected = false;
+        }}
+        replaceOnWrite = Boolean(args.splitBoxesOnly) || wholeSelected;
+    }}
     if (args.index === 0 && args.clear && currentVal.length > 0) {{
         if (!isWritableInRoot(target, doc, targetRoot, isTextControl, false, win) || !hasActiveFocus(doc, target)) {{
             return {{ ok: false, expected: null, actual: null, stayedOnInitial: state.stayedOnInitial, wrote: false, ambiguous: false, removed: false }};
@@ -815,7 +858,7 @@ _TYPE_VERIFIED_CHAR_JS = f"""(state, args) => {{
                 ? (win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype)
                 : (win.HTMLInputElement && win.HTMLInputElement.prototype);
             const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
-            const nextVal = String(target.value ?? '') + args.ch;
+            const nextVal = (replaceOnWrite ? '' : String(target.value ?? '')) + args.ch;
             if (setter) setter.call(target, nextVal);
             else target.value = nextVal;
         }} else {{
@@ -1126,8 +1169,13 @@ async def _type_verified_field_chars(
     mfa: bool = False,
     settle: bool = False,
     allow_removal_on_last: bool = False,
+    split_boxes_only: bool = False,
 ) -> None:
-    """Atomically verify focus/document and write each character inside `field`'s verified document."""
+    """Atomically verify focus/document and write each character inside `field`'s verified document.
+
+    With `allow_same_document_input`, the characters follow the focus to another field of the verified document;
+    `split_boxes_only` limits that to the other boxes of a split control the verified field belongs to.
+    """
     if len(text) == 0:
         if clear:
             await _write_verified_field(window, field, "", clear=True, exact=exact)
@@ -1162,6 +1210,8 @@ async def _type_verified_field_chars(
                         "index": index,
                         "clear": clear,
                         "allowSameDoc": allow_same_document_input,
+                        "splitBoxesOnly": split_boxes_only,
+                        "total": len(text),
                         "isLast": is_last,
                         "touch": touch,
                     },
@@ -2636,15 +2686,23 @@ async def _interact_located(
             exact_password = (
                 isinstance(value, ValueWithPlaceholder) and value.placeholder_value == _PASSWORD_PLACEHOLDER
             )
+            # A card number split over several boxes moves the focus to the next box of the checked document as
+            # each fills (as a one-time code does): the characters follow it to the other boxes of that control
+            # only, never to another field or frame.
+            card_value = (
+                isinstance(value, ValueWithPlaceholder)
+                and CredentialField.from_placeholder(value.placeholder_value) in CARD_FIELDS
+            )
             await _type_verified_field_chars(
                 window,
                 verified_field,
                 get_str_value(value),
                 clear=action.clear_before_fill,
                 delay_ms=100,
-                allow_same_document_input=False,
+                allow_same_document_input=card_value,
                 exact=exact_password,
                 settle=True,
+                split_boxes_only=True,
             )
         case FallbackFillAction(value=value):
             await click_or_tap(locator.page, locator, budget.remaining_ms())
