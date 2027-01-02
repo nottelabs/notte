@@ -25,7 +25,7 @@ from notte_core.storage import BaseStorage
 
 from notte_browser.action_hooks import notify_pointer_moved
 from notte_browser.dom.locate import locate_element, locate_file_upload_element, selectors_through_shadow_dom
-from notte_browser.driver import CDPSession, Frame, Locator, evaluate_in_main_world
+from notte_browser.driver import CDPSession, ElementHandle, FileChooser, Frame, Locator, evaluate_in_main_world
 from notte_browser.errors import (
     DownloadRedirectedError,
     FailedToDownloadFileError,
@@ -241,6 +241,26 @@ async def _evaluate_blob_expression(
     return await evaluate_in_main_world(frame, expression)
 
 
+async def _owner_frame(handle: ElementHandle) -> Frame | None:
+    try:
+        return await handle.owner_frame()
+    finally:
+        await handle.dispose()
+
+
+class _ChooserOfAnotherFrame(Exception):
+    pass
+
+
+async def _set_chooser_files(chooser: FileChooser, frame: Frame | None, path: str, timeout_ms: float) -> None:
+    """Sets the file of a chooser that a click on an element of `frame` opened. The click lands on whatever is at
+    the point (a frame of another site laid over the element, or held by it): a chooser of another frame's input
+    is not the element's, and does not get the file."""
+    if frame is None or await chooser.element.owner_frame() != frame:
+        raise _ChooserOfAnotherFrame("the file chooser that opened belongs to another frame than the element")
+    await chooser.set_files(path, timeout=timeout_ms)
+
+
 async def upload_file(
     window: BrowserWindow,
     locator: Locator,
@@ -277,10 +297,14 @@ async def upload_file(
             if locator_node.attributes.tag_name in clickable_els:
                 if verbose:
                     logger.info("Attempting file chooser detection")
+                frame = await _owner_frame(await locator.element_handle(timeout=remaining_ms()))
                 async with window.page.expect_file_chooser(timeout=remaining_ms()) as fc:
                     await click_or_tap(window.page, locator, remaining_ms())
                 file_chooser = await fc.value
-                await file_chooser.set_files(upload_file_path)
+                try:
+                    await _set_chooser_files(file_chooser, frame, upload_file_path, remaining_ms())
+                except _ChooserOfAnotherFrame as e:
+                    raise FailedToUploadFileError(action_id=action.id, file_path=file_path, error=e) from e
                 file_chooser_flag = True
             else:
                 new_locator_node = None
@@ -328,6 +352,7 @@ async def upload_file(
                     )
                 # click on the center of the element
                 try:
+                    frame = await _owner_frame(await locator.element_handle(timeout=remaining_ms()))
                     async with window.page.expect_file_chooser(timeout=remaining_ms()) as fc_info:
                         point = (bbox["x"] + bbox["width"] * 0.54, bbox["y"] + bbox["height"] * 0.35)
                         if await is_touch_page(window.page):
@@ -336,7 +361,7 @@ async def upload_file(
                             await window.page.mouse.click(*point)
                             notify_pointer_moved(window.page, point)
                         fc = await fc_info.value
-                        await fc.set_files(upload_file_path, timeout=remaining_ms())
+                        await _set_chooser_files(fc, frame, upload_file_path, remaining_ms())
                         return True
                 except Exception:
                     logger.warning("Error setting files through bounding box...")

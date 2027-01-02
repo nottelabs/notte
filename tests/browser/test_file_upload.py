@@ -23,7 +23,11 @@ async def test_upload_preserves_press_enter_sequence(
     locator.bounding_box.return_value = {"x": 0, "y": 0, "width": 100, "height": 100}
     if bounding_box_fallback:
         locator.set_input_files.side_effect = RuntimeError("Node is not an HTMLInputElement")
+    # the chooser is of an input of the clicked element's frame
+    frame = MagicMock()
+    locator.element_handle.return_value.owner_frame.return_value = frame
     chooser = AsyncMock()
+    chooser.element = MagicMock(owner_frame=AsyncMock(return_value=frame))
     chooser_result = asyncio.get_running_loop().create_future()
     chooser_result.set_result(chooser)
     chooser_context = MagicMock()

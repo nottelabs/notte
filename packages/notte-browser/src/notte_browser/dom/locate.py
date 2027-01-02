@@ -158,7 +158,29 @@ def selectors_through_shadow_dom(node: DomNode) -> NodeSelectors:
     )
 
 
+def document_root(node: DomNode) -> DomNode:
+    """The root of the document `node` is in: the root of its frame, or of the whole tree for the main page."""
+    while node.parent is not None and not _is_frame_root(node):
+        node = node.parent
+    return node
+
+
+def _in_document(node: DomNode) -> list[DomNode]:
+    """The children of `node` in its own document: a frame grafted under an iframe element is another document."""
+    return [child for child in node.children if not _is_frame_root(child)]
+
+
 def locate_file_upload_element(node: DomNode) -> DomNode | None:
+    """The file input an upload to `node` goes to: `node` itself, the input its `<label for>` names, one it holds,
+    or a sibling. Only elements of `node`'s own document count: a label names an element of its document, and an
+    embedded frame (of another site, an ad or a widget) is another document, whose input must not get the file."""
+    candidate = _find_file_input(node)
+    if candidate is None or document_root(candidate) is not document_root(node):
+        return None
+    return candidate
+
+
+def _find_file_input(node: DomNode) -> DomNode | None:
     def is_file_input(node: DomNode) -> bool:
         attr = node.attributes
         if attr is None:
@@ -168,17 +190,11 @@ def locate_file_upload_element(node: DomNode) -> DomNode | None:
     def find_element_by_id(node: DomNode, element_id: str) -> DomNode | None:
         if node.attributes is not None and node.attributes.id_name == element_id:
             return node
-        for child in node.children:
+        for child in _in_document(node):
             result = find_element_by_id(child, element_id)
             if result:
                 return result
         return None
-
-    def get_root(node: DomNode) -> DomNode:
-        root = node
-        while root.parent:
-            root = root.parent
-        return root
 
     # Recursively search for file input in node and its children
     def find_file_input_recursive(node: DomNode, max_depth: int = 3, current_depth: int = 0) -> DomNode | None:
@@ -191,7 +207,7 @@ def locate_file_upload_element(node: DomNode) -> DomNode | None:
 
         # Recursively check children
         if node.children and current_depth < max_depth:
-            for child in node.children:
+            for child in _in_document(node):
                 result = find_file_input_recursive(child, max_depth, current_depth + 1)
                 if result:
                     return result
@@ -204,9 +220,8 @@ def locate_file_upload_element(node: DomNode) -> DomNode | None:
     # Check if it's a label pointing to a file input
     if node.attributes is not None and node.attributes.tag_name == "label" and node.attributes.label_for:
         input_id = node.attributes.label_for
-        root_element = get_root(node)
-
-        target_input = find_element_by_id(root_element, input_id)
+        # the id is looked up in the label's document only, as the browser does
+        target_input = find_element_by_id(document_root(node), input_id)
         if target_input and is_file_input(target_input):
             return target_input
 
@@ -217,7 +232,7 @@ def locate_file_upload_element(node: DomNode) -> DomNode | None:
 
     # Check siblings
     if node.parent:
-        for sibling in node.parent.children:
+        for sibling in _in_document(node.parent):
             if sibling.attributes is not None:
                 if is_file_input(sibling):
                     return sibling
