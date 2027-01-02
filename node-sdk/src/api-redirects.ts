@@ -7,7 +7,7 @@
 
 import type { Client } from '@/lib/client/client';
 import { getValidRequestBody } from '@/lib/client/core/utils.gen';
-import { isRuntimeHandoff, nextRedirectHop, preservesMethod } from '@/redirect-policy';
+import { changesToGet, isRuntimeHandoff, nextRedirectHop } from '@/redirect-policy';
 
 /** NotteClient follows only the redirects that keep the method and body. */
 export const METHOD_PRESERVING_REDIRECTS: ReadonlySet<number> = new Set([307, 308]);
@@ -106,25 +106,28 @@ async function followRedirects(
   // The body the first request was built from, by the generated client's own rule.
   let body = getValidRequestBody(call as Parameters<typeof getValidRequestBody>[0]) as BodyInit | null | undefined;
   let headers = request.headers;
+  let bodyOrigins: readonly string[] | undefined;
   // fetch encodes FormData again with a new boundary: let it write the matching header.
   if (body instanceof FormData) headers.delete('content-type');
   for (let hop = 0; options.statuses.has(response.status) && response.headers.get('location'); hop++) {
     // Before reading Location, which can be malformed: never leave the redirect's body open.
     await response.body?.cancel();
+    // As fetch does: a 303 turns anything but GET and HEAD into a GET, and a 301 or 302 a POST.
+    const toGet = changesToGet(response.status, method);
     let next: ReturnType<typeof nextRedirectHop>;
     try {
       next = nextRedirectHop({
         hop, status: response.status, initialUrl, from: currentUrl,
         location: response.headers.get('location')!, runtimeHandoff, headers,
+        sendsBody: body != null && !toGet, bodyOrigins,
       });
     } catch {
       next = { refusal: 'Refusing to follow a redirect to an invalid URL' };
     }
     if ('refusal' in next) throw refuse(next.refusal);
     headers = next.headers;
-    // As fetch does: a 303 turns anything but GET and HEAD into a GET, and a 301 or 302 a POST.
-    if (!preservesMethod(response.status) &&
-      (response.status === 303 ? method !== 'GET' && method !== 'HEAD' : method === 'POST')) {
+    bodyOrigins = next.bodyOrigins;
+    if (toGet) {
       method = 'GET';
       body = undefined;
       for (const name of BODY_HEADERS) headers.delete(name);

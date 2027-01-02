@@ -147,7 +147,8 @@ def _redirect_request(initial: httpx.Request, response: httpx.Response, history:
 
     Raises `NotteTooManyRedirectsError` past `MAX_REDIRECTS`, and `NotteInvalidURLError` for a
     destination that is not HTTPS (plain HTTP only from one loopback HTTP server to another, never
-    as a downgrade from HTTPS) or that has URL credentials.
+    as a downgrade from HTTPS), that has URL credentials, or that would receive the request's body
+    on another origin.
     """
     request = response.next_request
     assert request is not None
@@ -176,7 +177,39 @@ def _redirect_request(initial: httpx.Request, response: httpx.Response, history:
     if hop > 0:
         # A runtime cannot hand the key on, even to another path of its own origin.
         _ = request.headers.pop(RUNTIME_KEY_HEADER, None)
+    # A 307/308 sends the body again, and bodies carry credentials (secrets, vault passwords,
+    # proxy OAuth secrets, cookies). It goes only to the origin the call was sent to, and to the
+    # runtime the function run's first hop handed off to.
+    if _sends_body(request) and not any(
+        _same_origin(url, origin) for origin in _body_origins(initial, response, history)
+    ):
+        raise NotteInvalidURLError(
+            f"Refusing to send the request body to another origin on a {response.status_code} redirect: "
+            + f"{url.scheme}://{url.netloc.decode('ascii')}"
+        )
     return request
+
+
+def _sends_body(request: httpx.Request) -> bool:
+    """Whether `request` carries a body. httpx drops the body headers when a redirect turns it into a GET."""
+    return request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers
+
+
+def _body_origins(initial: httpx.Request, response: httpx.Response, history: list[httpx.Response]) -> list[httpx.URL]:
+    """The origins the body of `initial` may be sent to on the redirect `response` answers with."""
+    origins = [initial.url]
+    first = (history or [response])[0]
+    if not _is_runtime_handoff(initial) or first.status_code not in (307, 308):
+        return origins
+    # The first hop's destination: the request that the next redirect, or this one, answered.
+    if not history:
+        assert response.next_request is not None
+        target = response.next_request.url
+    else:
+        target = history[1].request.url if len(history) > 1 else response.request.url
+    if target.scheme == "https" or _is_loopback_http(initial.url):
+        origins.append(target)
+    return origins
 
 
 class _RetryRequest(Protocol):

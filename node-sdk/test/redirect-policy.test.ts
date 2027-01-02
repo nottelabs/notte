@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { nextRedirectHop, ORIGIN_BOUND_HEADERS, redirectRefusal } from '@/redirect-policy';
+import { changesToGet, nextRedirectHop, ORIGIN_BOUND_HEADERS, redirectRefusal } from '@/redirect-policy';
 
 const SRC = join(__dirname, '..', 'src');
 
@@ -117,6 +117,68 @@ describe('nextRedirectHop', () => {
 
   it('refuses the eleventh hop', () => {
     expect(hop('https://api.notte.cc/a', '/b', { hop: 10 })).toEqual({ refusal: 'Too many API redirects' });
+  });
+
+  describe('request bodies', () => {
+    const body = (from: string, location: string, extra: Partial<Parameters<typeof nextRedirectHop>[0]> = {}) =>
+      hop(from, location, { sendsBody: true, ...extra });
+    const refusal = (result: ReturnType<typeof nextRedirectHop>) => ('refusal' in result ? result.refusal : undefined);
+
+    it.each([
+      ['another host', 'https://evil.example/b'],
+      ['another port', 'https://api.notte.cc:8443/b'],
+      ['a subdomain', 'https://x.api.notte.cc/b'],
+      ['a protocol-relative URL', '//evil.example/b'],
+    ])('refuses to send a body to %s', (_name, location) => {
+      expect(refusal(body('https://api.notte.cc/a', location))).toContain('Refusing to send the request body to another origin on a 307 redirect');
+    });
+
+    it.each([
+      ['a relative path', '/b'],
+      ['an explicit default port', 'https://api.notte.cc:443/b'],
+      ['an upper-case host', 'https://API.NOTTE.CC/b'],
+    ])('sends it to %s (same origin)', (_name, location) => {
+      expect(refusal(body('https://api.notte.cc/a', location))).toBeUndefined();
+    });
+
+    it('refuses another origin at a later hop, measured against the first origin', () => {
+      expect(refusal(body('https://api.notte.cc/b', 'https://evil.example/c', {
+        hop: 1, initialUrl: new URL('https://api.notte.cc/a'),
+      }))).toContain('another origin');
+    });
+
+    it('follows a hop that sends no body', () => {
+      expect(refusal(hop('https://api.notte.cc/a', 'https://evil.example/b', { sendsBody: false }))).toBeUndefined();
+    });
+
+    it('lets the runtime handoff take the body, then keeps it on the runtime and the API', () => {
+      const api = 'https://api.notte.cc/functions/f/runs/r';
+      const first = body(api, 'https://runtime.example/x', { runtimeHandoff: true });
+      if ('refusal' in first) throw new Error(first.refusal);
+      expect(first.bodyOrigins).toEqual(['https://api.notte.cc', 'https://runtime.example']);
+      const later = (location: string) => refusal(body('https://runtime.example/x', location, {
+        hop: 1, initialUrl: new URL(api), runtimeHandoff: true, bodyOrigins: first.bodyOrigins,
+      }));
+      expect(later('https://runtime.example/again')).toBeUndefined();
+      expect(later('https://api.notte.cc/v2')).toBeUndefined();
+      expect(later('https://collect.example/x')).toContain('another origin');
+    });
+
+    it.each([
+      ['a 302', { status: 302 }],
+      ['a request that is not the handoff', { runtimeHandoff: false }],
+      ['a later hop', { hop: 1 }],
+    ])('gives no other origin the body on %s', (_name, extra) => {
+      expect(refusal(body('https://api.notte.cc/functions/f/runs/r', 'https://runtime.example/x', { runtimeHandoff: true, ...extra })))
+        .toContain('another origin');
+    });
+
+    it.each([
+      [303, 'POST', true], [303, 'PUT', true], [303, 'GET', false], [303, 'HEAD', false],
+      [301, 'POST', true], [302, 'POST', true], [302, 'PUT', false], [307, 'POST', false], [308, 'POST', false],
+    ])('changesToGet(%s, %s) is %s', (status, method, expected) => {
+      expect(changesToGet(status, method)).toBe(expected);
+    });
   });
 
   it('leaves the previous hop headers as they are', () => {

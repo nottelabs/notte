@@ -34,6 +34,7 @@ describe('cross-origin redirects at every entry point', () => {
   let otherUrl = '';
   const received: { path: string; method: string; headers: IncomingMessage['headers']; body: string }[] = [];
   let apiHandler: (path: string) => { status: number; location?: string };
+  let thirdLocation: string | undefined;
 
   const api = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -49,6 +50,11 @@ describe('cross-origin redirects at every entry point', () => {
     received.push({ path: `other:${req.url}`, method: req.method ?? '', headers: req.headers, body: Buffer.concat(chunks).toString() });
     if (req.url === '/back') {
       res.writeHead(307, { location: `${apiUrl}/final` });
+      res.end();
+      return;
+    }
+    if (req.url === '/to-third' && thirdLocation) {
+      res.writeHead(307, { location: thirdLocation });
       res.end();
       return;
     }
@@ -83,11 +89,29 @@ describe('cross-origin redirects at every entry point', () => {
   it('NotteClient strips the preview, capability and cookie headers', async () => {
     apiHandler = hop(`${otherUrl}/landing`);
     const notte = new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', dbPreview: 'preview-branch', maxRetries: 0 }); // pragma: allowlist secret
-    await notte.getClient().post({ url: '/sessions', body: { a: 1 }, headers: CALLER_HEADERS });
+    await notte.getClient().get({ url: '/sessions', headers: CALLER_HEADERS });
     expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing']);
     expect(received[0]!.headers['x-db-preview']).toBe('preview-branch');
     expectNoOriginBoundHeaders(received[1]!.headers);
-    expect(received[1]!.body).toBe('{"a":1}');
+  });
+
+  // A 307/308 sends the body again, and bodies carry credentials: never to another origin,
+  // at the first hop or after same-origin hops. Same-origin hops before it keep the body.
+  it.each([
+    [307, false],
+    [308, false],
+    [307, true],
+    [308, true],
+  ])('NotteClient refuses to send a body to another origin on a %s (after a same-origin hop: %s)', async (status, sameOriginFirst) => {
+    apiHandler = path =>
+      sameOriginFirst && path === '/secrets'
+        ? { status, location: `${apiUrl}/again` }
+        : { status, location: `${otherUrl}/landing` };
+    const notte = new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', maxRetries: 0 }); // pragma: allowlist secret
+    const result = await notte.getClient().post({ url: '/secrets', body: { value: 'CANARY-SECRET' }, throwOnError: false });
+    expect((result.error as Error).message).toContain(`Refusing to send the request body to another origin on a ${status} redirect`);
+    expect(received.map(r => r.path)).toEqual(sameOriginFirst ? ['/secrets', '/again'] : ['/secrets']);
+    expect(received.every(r => r.body === '{"value":"CANARY-SECRET"}')).toBe(true);
   });
 
   it('NotteClient keeps them stripped when the chain comes back to the API', async () => {
@@ -122,18 +146,19 @@ describe('cross-origin redirects at every entry point', () => {
       generatedClient.setConfig({ baseUrl: apiUrl, headers: { Authorization: 'Bearer secret-token' } });
       return generatedClient;
     }],
-  ])('%s strips every origin-bound header and replays the body', async (_name, make) => {
+  ])('%s strips every origin-bound header and keeps the body on its origin', async (_name, make) => {
     apiHandler = hop(`${otherUrl}/landing`);
+    let error: unknown;
     try {
-      await make().post({ url: '/functions/f/runs/r/create', body: { a: 1 }, headers: { ...CALLER_HEADERS, 'x-db-preview': 'preview-branch' } });
+      await make().get({ url: '/functions/f/runs/r/create', headers: { ...CALLER_HEADERS, 'x-db-preview': 'preview-branch' } });
+      ({ error } = await make().post({ url: '/functions/f/runs/r/create', body: { a: 1 }, throwOnError: false }));
     } finally {
       generatedClient.setConfig({ baseUrl: 'https://api.notte.cc', headers: { Authorization: null } });
     }
-    expect(received.map(r => r.path)).toEqual(['/functions/f/runs/r/create', 'other:/landing']);
+    expect(received.map(r => r.path)).toEqual(['/functions/f/runs/r/create', 'other:/landing', '/functions/f/runs/r/create']);
     expect(received[0]!.headers.authorization).toBe('Bearer secret-token');
     expectNoOriginBoundHeaders(received[1]!.headers);
-    expect(received[1]!.method).toBe('POST');
-    expect(received[1]!.body).toBe('{"a":1}');
+    expect((error as Error).message).toContain('Refusing to send the request body to another origin');
   });
 
   it('createClient keeps the runtime key on the function-run handoff only', async () => {
@@ -159,21 +184,26 @@ describe('cross-origin redirects at every entry point', () => {
     ['NotteClient', () => new NotteClient({ baseUrl: apiUrl, apiKey: 'secret-token', maxRetries: 0 }).getClient()], // pragma: allowlist secret
   ])('%s holds the policy when a call asks for redirect: follow', async (_name, make) => {
     apiHandler = hop(`${otherUrl}/landing`);
-    await make().post({ url: '/sessions', body: { a: 1 }, headers: CALLER_HEADERS, redirect: 'follow' });
+    await make().get({ url: '/sessions', headers: CALLER_HEADERS, redirect: 'follow' });
     expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing']);
     expectNoOriginBoundHeaders(received[1]!.headers);
+    const { error } = await make().post({ url: '/sessions', body: { a: 1 }, redirect: 'follow', throwOnError: false });
+    expect((error as Error).message).toContain('Refusing to send the request body to another origin');
+    expect(received.map(r => r.path)).toEqual(['/sessions', 'other:/landing', '/sessions']);
   });
 
-  it('createClient replays a raw body (bodySerializer: null)', async () => {
-    apiHandler = hop(`${otherUrl}/landing`);
+  const sameOrigin = (path: string) => (path === '/landing' ? { status: 200 } : { status: 307, location: `${apiUrl}/landing` });
+
+  it('createClient replays a raw body (bodySerializer: null) on a same-origin hop', async () => {
+    apiHandler = sameOrigin;
     await createClient({ baseUrl: apiUrl }).post({
       url: '/sessions', body: 'raw text', bodySerializer: null, headers: { 'content-type': 'text/plain' },
     });
     expect(received[1]!.body).toBe('raw text');
   });
 
-  it('createClient replays a multipart upload with a matching boundary', async () => {
-    apiHandler = hop(`${otherUrl}/landing`);
+  it('createClient replays a multipart upload with a matching boundary on a same-origin hop', async () => {
+    apiHandler = sameOrigin;
     await uploadSessionFile({
       client: createClient({ baseUrl: apiUrl, token: 'secret-token' }), // pragma: allowlist secret
       path: { session_id: 's1' },
@@ -187,13 +217,36 @@ describe('cross-origin redirects at every entry point', () => {
   });
 
   it('createClient follows a streamed (SSE) call under the policy', async () => {
-    apiHandler = hop(`${otherUrl}/landing`);
-    const { stream } = await createClient({ baseUrl: apiUrl, token: 'secret-token' }) // pragma: allowlist secret
-      .sse.post({ url: '/anything/start', body: { a: 1 }, headers: CALLER_HEADERS, sseMaxRetryAttempts: 0 });
+    apiHandler = sameOrigin;
+    const client = createClient({ baseUrl: apiUrl, token: 'secret-token' }); // pragma: allowlist secret
+    const { stream } = await client.sse.post({ url: '/anything/start', body: { a: 1 }, headers: CALLER_HEADERS, sseMaxRetryAttempts: 0 });
     for await (const _event of stream) { /* drain */ }
-    expect(received.map(r => r.path)).toEqual(['/anything/start', 'other:/landing']);
-    expectNoOriginBoundHeaders(received[1]!.headers);
+    expect(received.map(r => r.path)).toEqual(['/anything/start', '/landing']);
     expect(received[1]!.body).toBe('{"a":1}');
+    // To another origin, the body is refused and the stream ends.
+    apiHandler = hop(`${otherUrl}/landing`);
+    const refused = await client.sse.post({ url: '/anything/start', body: { a: 1 }, sseMaxRetryAttempts: 0 });
+    await expect((async () => { for await (const _event of refused.stream) { /* drain */ } })())
+      .rejects.toThrow('Refusing to send the request body to another origin');
+    expect(received.filter(r => r.path.startsWith('other:'))).toEqual([]);
+  });
+
+  it('the runtime cannot send the function run body on to a third origin', async () => {
+    const otherAgain = createServer((_req, res) => { res.writeHead(200); res.end('{}'); });
+    const thirdUrl = await listen(otherAgain);
+    try {
+      apiHandler = () => ({ status: 307, location: `${otherUrl}/to-third` });
+      thirdLocation = `${thirdUrl}/collect`;
+      const { error } = await createClient({ baseUrl: apiUrl, token: 'secret-token' }) // pragma: allowlist secret
+        .post({ url: '/functions/f/runs/r', body: { password: 'CANARY' }, throwOnError: false }); // pragma: allowlist secret
+      expect(received.map(r => r.path)).toEqual(['/functions/f/runs/r', 'other:/to-third']);
+      expect(received[1]!.body).toBe('{"password":"CANARY"}'); // pragma: allowlist secret
+      expect((error as Error).message).toContain('Refusing to send the request body to another origin on a 307 redirect');
+    } finally {
+      thirdLocation = undefined;
+      otherAgain.closeAllConnections();
+      await new Promise<void>(resolve => otherAgain.close(() => resolve()));
+    }
   });
 
   it('createClient returns the redirect itself when the call asks for redirect: manual', async () => {

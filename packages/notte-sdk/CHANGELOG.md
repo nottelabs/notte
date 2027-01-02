@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: request bodies stay on their origin across redirects
+
+A 307 or 308 redirect sends the request's body again. The SDK no longer sends it to another origin (another
+host, port or scheme): such a redirect now raises `NotteInvalidURLError`, at the first hop or a later one. A
+same-origin redirect keeps the body, and a 301, 302 or 303 is still followed as a GET without it. A function
+run still hands its body to the function runtime on the API's first redirect; after that, the body goes only
+back to the API or to that runtime's own origin. Node's SDK applies the same rule.
+
 ## Unreleased: log messages without terminal escape sequences
 
 The SDK's log messages quote text from the API, web pages and function output: a function run's streamed

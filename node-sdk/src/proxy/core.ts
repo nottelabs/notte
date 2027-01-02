@@ -2,7 +2,7 @@ import { validatePath, DEFAULT_ALLOWED_PATTERNS } from './patterns';
 import type { NotteProxyConfig } from './types';
 import { NotteProxyAuthError } from './types';
 import { ACCEPT_RUN_STATUSES_HEADER } from '../run-statuses';
-import { isRuntimeHandoff, nextRedirectHop } from '../redirect-policy';
+import { changesToGet, isRuntimeHandoff, nextRedirectHop } from '../redirect-policy';
 
 const DEFAULT_API_URL = 'https://api.notte.cc';
 const DEFAULT_FORWARD_HEADERS = ['content-type', 'accept', ACCEPT_RUN_STATUSES_HEADER];
@@ -268,6 +268,7 @@ export async function handleProxyRequest(
       let currentMethod = request.method;
       let currentHeaders = forwardHeaders;
       let currentHasBody = hasBody;
+      let bodyOrigins: readonly string[] | undefined;
 
       const initialOptions: RequestInit = {
         method: currentMethod,
@@ -294,6 +295,7 @@ export async function handleProxyRequest(
         await response.body?.cancel();
         // The shared policy: no downgrade, no URL credentials, at most 10 hops, and none of
         // the API's headers (`ORIGIN_BOUND_HEADERS`) on a hop to another origin.
+        const toGet = changesToGet(response.status, currentMethod);
         const next = nextRedirectHop({
           hop,
           status: response.status,
@@ -302,17 +304,17 @@ export async function handleProxyRequest(
           location: locationHeader,
           runtimeHandoff,
           headers: currentHeaders,
+          sendsBody: currentHasBody && !toGet,
+          bodyOrigins,
         });
         if ('refusal' in next) {
           throw new Error(next.refusal);
         }
         const location = next.url;
         const nextHeaders = next.headers;
+        bodyOrigins = next.bodyOrigins;
 
-        if (
-          (response.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||
-          ((response.status === 301 || response.status === 302) && currentMethod === 'POST')
-        ) {
+        if (toGet) {
           currentMethod = 'GET';
           currentHasBody = false;
           for (const header of BODY_HEADERS) {

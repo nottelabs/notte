@@ -1014,9 +1014,9 @@ describe('handleProxyRequest', () => {
       expect(body.details).toContain('Too many API redirects');
     });
 
-    it('returns 502 when a streamed non-handoff body receives a 307', async () => {
+    it('returns 502 when a streamed non-handoff body receives a same-origin 307', async () => {
       vi.mocked(globalThis.fetch).mockResolvedValueOnce(
-        new Response('', { status: 307, headers: { location: 'https://other.example.com/start' } }),
+        new Response('', { status: 307, headers: { location: 'https://mock-api.notte.cc/v2/sessions/start' } }),
       );
 
       const response = await handleProxyRequest(
@@ -1029,6 +1029,53 @@ describe('handleProxyRequest', () => {
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
       const body = await response.json();
       expect(body.details).toContain('streamed request body');
+    });
+
+    it.each([307, 308])('refuses to send a non-handoff body to another origin on a %s', async status => {
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+        new Response('', { status, headers: { location: 'https://other.example.com/start' } }),
+      );
+
+      const response = await handleProxyRequest(
+        makeRequest('sessions/start', { method: 'POST', body: '{}' }),
+        ['sessions', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(502);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const body = await response.json();
+      expect(body.details).toContain(`Refusing to send the request body to another origin on a ${status} redirect`);
+    });
+
+    it.each([
+      ['a third origin', 'https://collect.example.com/x', 502],
+      ['the runtime host on another port', 'https://runner.example.com:8443/x', 502],
+      ['the runtime origin', 'https://runner.example.com/again', 200],
+      ['the API', 'https://mock-api.notte.cc/v2/functions/fn-1/runs/start', 200],
+    ])('after the handoff, sends the body to %s only when it is the runtime or the API', async (_name, location, status) => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response('', { status: 307, headers: { location: 'https://runner.example.com/execute' } }),
+        )
+        .mockResolvedValueOnce(new Response('', { status: 308, headers: { location } }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }),
+        );
+
+      const payload = JSON.stringify({ variables: { password: 'CANARY' } }); // pragma: allowlist secret
+      const response = await handleProxyRequest(
+        makeRequest('functions/fn-1/runs/start', { method: 'POST', body: payload }),
+        ['functions', 'fn-1', 'runs', 'start'],
+        baseConfig(),
+      );
+
+      expect(response.status).toBe(status);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(status === 200 ? 3 : 2);
+      if (status === 200) {
+        const init = vi.mocked(globalThis.fetch).mock.calls[2]?.[1] as RequestInit;
+        expect(new TextDecoder().decode(init.body as Uint8Array)).toBe(payload);
+      }
     });
 
     it('returns 413 when a function execution request declares Content-Length over the 5 MiB limit', async () => {
