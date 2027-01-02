@@ -4,7 +4,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING, Generic, TypeVar, Unpack, overload
-from urllib.parse import quote
 
 from notte_core._sync import run_sync
 from notte_core.credentials.base import BaseVault, VaultState
@@ -16,7 +15,7 @@ from typing_extensions import final, override
 from notte_sdk._generated.resources import AsyncPersonasOperations, PersonasOperations
 from notte_sdk._requests import wire_request
 from notte_sdk.endpoints._async_resource import AwaitableResource
-from notte_sdk.endpoints.base import NotteEndpoint
+from notte_sdk.endpoints.base import NotteEndpoint, path_segment
 from notte_sdk.endpoints.vaults import AsyncNotteVault, AsyncVaultsClient, NotteVault
 from notte_sdk.types import (
     CreatePhoneNumberRequest,
@@ -40,7 +39,7 @@ _NO_VAULT_FOR_CREDENTIALS = "Cannot add credentials to a persona without a vault
 
 def _phone_number_path(persona_id: str) -> str:
     # Served by the API but missing from its OpenAPI schema, so there is no generated endpoint.
-    return f"/personas/{quote(persona_id, safe='')}/sms/number"
+    return f"/personas/{path_segment(persona_id)}/sms/number"
 
 
 def _create_number_endpoint(

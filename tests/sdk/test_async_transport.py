@@ -774,6 +774,26 @@ async def test_paths_off_the_server_send_no_request(monkeypatch: pytest.MonkeyPa
     assert "outside the API server" in result.outcome[2]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/personas/../sms/number",
+        "/personas/./sms/number",
+        "/personas/%2e%2e/sms/number",
+        "/personas/%2E./sms/number",
+        "//../sms/number",
+        "connections/../operations/x",
+    ],
+)
+async def test_dot_segments_send_no_request(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    # These stay on the server, so only the dot-segment check stops them reaching another route.
+    result = await same(monkeypatch, sequence(ok()), lambda api: api._request(endpoint(path=path)))
+    assert result.requests == []
+    assert result.outcome[:2] == ("error", ValueError)
+    assert "dot segment" in result.outcome[2]
+
+
 # ---------------------------------------------------------------------------
 # TLS handshake recovery, against a real TLS server
 

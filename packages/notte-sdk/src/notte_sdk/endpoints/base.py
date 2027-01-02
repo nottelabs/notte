@@ -93,6 +93,20 @@ def _remove_dot_segments(path: str) -> str:
     return "/".join(output)
 
 
+def _check_no_dot_segments(endpoint_path: str) -> None:
+    """Raise if an endpoint's own path holds a `.` or `..` segment (`%2e` counts as a dot).
+
+    No route has one, and `path_segment` refuses IDs that would make one, so a dot segment
+    means an ID was put in the path without it. Resolving it would send the request to
+    another route of the same server, which the base check above cannot tell apart.
+    """
+    for segment in urlsplit(endpoint_path).path.split("/"):
+        if segment.lower().replace("%2e", ".") in (".", ".."):
+            raise ValueError(
+                f"Endpoint path {endpoint_path!r} contains a dot segment, which would send the request to another route"
+            )
+
+
 # The client that owns a resource client: `NotteClient` or `AsyncNotteClient`.
 TRoot = TypeVar("TRoot")
 # A local file to upload: its path, or `(filename, path)` to send it under another name.
@@ -611,6 +625,8 @@ class _ClientCore(ABC, Generic[TRoot]):
         endpoint_path = endpoint.path.lstrip("/")
         url = urljoin(path, endpoint_path)
         self._check_request_url(url, urlsplit(path).path, endpoint)
+        # The path as resolved: a leading "//" would make urlsplit read the next segment as a host.
+        _check_no_dot_segments(endpoint_path)
         return url
 
     def _check_request_url(self, url: str, base_path: str, endpoint: NotteEndpoint[TResponse]) -> None:

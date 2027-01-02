@@ -41,7 +41,9 @@ cannot pass the key on. 307 and 308 still resend the method and body.
 An ID passed as a path parameter is percent-encoded as one segment (`/`, `?`, `#` and `%` included), and
 an ID that is empty, `.` or `..`, or contains a control character, raises `ValueError` before any request
 is sent. A request URL that would leave the configured server, or climb above its base path, raises
-`ValueError` too. Node's SDK applies the same ID check.
+`ValueError` too, as does an endpoint path with a `.` or `..` segment (`%2e` counts as a dot), which would
+reach another route of the same server. This covers a persona's phone-number calls (`create_number`,
+`delete_number`) too. Node's SDK applies the same ID check.
 
 ## Unreleased: `session.fetch` takes a credentials mode
 
