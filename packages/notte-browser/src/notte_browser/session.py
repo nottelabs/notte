@@ -138,6 +138,7 @@ from notte_browser.errors import (
 from notte_browser.evaluation_result import evaluate_page
 from notte_browser.js import script
 from notte_browser.playwright import connect, launch
+from notte_browser.recorded_action import mask_recorded_action
 from notte_browser.resolution import resolve, resolve_selectors
 from notte_browser.scrape import default_extractor, scrape_page
 from notte_browser.settle import PageSettle, page_script
@@ -1017,6 +1018,10 @@ class NotteSession(AsyncResource, SyncResource):
         if resolved_action is None:
             # resolution failed: keep the initial action in the trajectory
             resolved_action = step_action
+        # The action was resolved from the element's text, attributes and frames, which can show a vault secret the
+        # page received: the result, the trajectory and its callbacks get it with the session's secrets masked (a
+        # copy; the element was acted on with its selectors as they are).
+        resolved_action = mask_recorded_action(resolved_action, self._scrape_secrets())
 
         if not success and exception is None:
             # Actions that signal failure by returning (a tool returning `success=False`,

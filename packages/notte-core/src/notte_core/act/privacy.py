@@ -272,6 +272,13 @@ class ActPrivacy:
         spans = self._shown_spans(value, description=description, masked=masked)
         return replace_spans(value, spans, {text: text for _start, _end, text in spans})
 
+    def shown_spans(self, value: str, *, masked: bool = False) -> list[tuple[int, int, str]]:
+        """Where `shown` (with `masked`) would mask `value`, in it as written: `(start, end, placeholder)`, overlapping
+        ones included, before any is replaced (a reformatted secret with the literals inside it)."""
+        if not self.replacements or not value:
+            return []
+        return self._shown_spans(value, masked=masked)
+
     def document(self, value: str) -> str:
         """`shown` for a page read as markdown (a scrape's markdown). A secret is also found where the converter
         escaped its punctuation with a backslash (`real\\_user@x.org`, `a\\*b`), whichever characters it escaped,
