@@ -36,6 +36,9 @@ class Trajectory:
             ElementLiteral | Literal["any"],
             Callable[[TrajectoryHoldee], Awaitable[None]],
         ] = {}
+        # what the trajectory's owner does to each element before a callback or the record reads it (a session masks
+        # its vault secrets in a result, `NotteSession.trajectory`); it returns the element to record
+        self.prepare: Callable[[TrajectoryHoldee], TrajectoryHoldee] | None = None
 
     @property
     def elements(self) -> list[TrajectoryHoldee]:
@@ -86,7 +89,9 @@ class Trajectory:
         self.callbacks[on] = callback
 
     async def append(self, element: TrajectoryHoldee) -> None:
-        """Run the `any` callback, then the element's own callback, then record the element."""
+        """Run the `any` callback, then the element's own callback, then record the element (each after `prepare`)."""
+        if self.prepare is not None:
+            element = self.prepare(element)
         cb_key = get_element_key(element)
         for callback in (self.callbacks.get("any"), self.callbacks.get(cb_key)):
             if callback is not None:
