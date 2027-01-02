@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import ntpath
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -16,6 +18,76 @@ from notte_core.credentials.base import BaseVault, Credential, CredentialsDict, 
 from notte_core.logging import logger
 from notte_core.resource import SyncResource
 from notte_core.url import get_root_domain
+
+
+def _is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def _has_directory(path: str) -> bool:
+    """Whether `path` names a directory (absolute or relative) rather than being a bare executable name."""
+    if _is_windows():
+        # a drive (`C:aac`) names a directory too
+        return "/" in path or "\\" in path or bool(ntpath.splitdrive(path)[0])
+    return "/" in path
+
+
+def _executable_in(directory: str, name: str) -> str | None:
+    """The executable `name` in `directory`; on Windows `.exe` is appended to a name without an extension, as CreateProcess does."""
+    if _is_windows() and not os.path.splitext(name)[1]:
+        name += ".exe"
+    path = os.path.join(directory, name)
+    if os.path.isfile(path) and (_is_windows() or os.access(path, os.X_OK)):
+        return path
+    return None
+
+
+def _qualified(path: str) -> str | None:
+    """`path` with its root and, on Windows, its drive or share; None when it depends on the current directory.
+
+    A Windows path rooted without a drive (`\\bin\\aac.exe`, which Python before 3.13 calls absolute) is pinned
+    to the current drive now, so a later change of drive cannot make it name another file. A drive-relative path
+    (`C:aac`) depends on that drive's current directory and gets None, like a relative one.
+    """
+    if not _is_windows():
+        return path if os.path.isabs(path) else None
+    drive, rest = ntpath.splitdrive(path)
+    if drive.startswith(("//", "\\\\")) and not rest:
+        # a share root (`\\server\share`) is fully qualified without a trailing separator
+        return path
+    if not rest.startswith(("/", "\\")):
+        return None
+    if drive:
+        return path
+    return ntpath.splitdrive(os.getcwd())[0] + path
+
+
+def resolve_executable(path: str) -> str | None:
+    """Absolute path of the executable to start for `path`, or None when there is none.
+
+    A child process that receives a credential is started by this absolute path, never by a bare name:
+    Windows looks a bare name up in the current directory before PATH, so a planted `aac.exe` in the
+    working folder would receive the token. A bare name is searched only in PATH's absolute entries
+    (`.`, empty and relative entries also mean the current directory); a path the caller gives,
+    absolute or relative, is used as given and made absolute once (against the current directory).
+    """
+    if _has_directory(path):
+        full = _qualified(path)
+        if full is None:
+            if _is_windows() and ntpath.splitdrive(path)[0]:
+                # `C:aac`: relative to another drive's current directory
+                return None
+            # joined, not normalized: collapsing `..` before a symlink would name another file
+            full = os.path.join(os.getcwd(), path)
+        return _executable_in(os.path.dirname(full), os.path.basename(full))
+    for entry in (os.environ.get("PATH") or os.defpath).split(os.pathsep):
+        directory = _qualified(entry)
+        if directory is None:
+            continue
+        found = _executable_in(directory, path)
+        if found is not None:
+            return found
+    return None
 
 
 class _AacError(BaseModel):
@@ -82,7 +154,8 @@ class AacVault(BaseVault, SyncResource):
             session: Hex fingerprint (or unique prefix) of the cached connection to use when no token is
                 given. Required when the user's `aac` has cached more than one connection.
             timeout: Seconds to wait for the user's provider to answer a credential request.
-            aac_path: Path to the aac CLI binary.
+            aac_path: Path to the aac CLI binary, or a name searched in PATH's absolute directories
+                (never in the current directory). Resolved to an absolute path when the vault starts.
         """
         super().__init__()
         self.token: str | None = token or os.environ.get("AAC_TOKEN")
@@ -91,6 +164,8 @@ class AacVault(BaseVault, SyncResource):
         self._session: str | None = session
         self._timeout: int = timeout
         self._aac_path: str = aac_path
+        # the absolute path `aac` is started by, resolved in start()
+        self._aac_executable: str | None = None
         # $HOME for `aac` once this vault pairs with a token, where `aac` keeps its identity and connections
         self._home: str | None = None
         # one `aac` request at a time: concurrent first requests would pair twice with a single-use token
@@ -99,12 +174,19 @@ class AacVault(BaseVault, SyncResource):
 
     @override
     def start(self) -> None:
-        if shutil.which(self._aac_path) is None:
-            raise RuntimeError(
-                f"'{self._aac_path}' CLI not found. Install from: https://github.com/bitwarden/agent-access/releases"
-            )
+        executable = self._resolve_aac()
         with self._lock:
+            self._aac_executable = executable
             self._stopped = False
+
+    def _resolve_aac(self) -> str:
+        executable = resolve_executable(self._aac_path)
+        if executable is None:
+            raise RuntimeError(
+                f"'{self._aac_path}' CLI not found (PATH is searched, the current directory is not). "
+                + "Install from: https://github.com/bitwarden/agent-access/releases"
+            )
+        return executable
 
     @override
     def stop(self) -> None:
@@ -126,8 +208,11 @@ class AacVault(BaseVault, SyncResource):
             return self._request_credential_locked(domain)
 
     def _request_credential_locked(self, domain: str) -> _AacCredential | None:
+        if self._aac_executable is None:
+            # a vault used without start()
+            self._aac_executable = self._resolve_aac()
         cmd: list[str] = [
-            self._aac_path,
+            self._aac_executable,
             "connect",
             "--domain",
             domain,

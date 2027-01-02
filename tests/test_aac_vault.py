@@ -1,8 +1,11 @@
 import asyncio
 import json
+import os
+import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import threading
 from _thread import LockType
 from pathlib import Path
@@ -11,6 +14,7 @@ from typing import cast
 
 import pyotp
 import pytest
+from notte_core.credentials import aac as aac_module
 from notte_core.credentials.aac import AacVault
 
 SEED = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
@@ -29,13 +33,21 @@ CONNECTION_FAILED = {"error": {"code": "connection_failed", "message": "connecti
 class FakeAac:
     """An `aac` executable that prints `stdout`, exits with `exit_code` and records each call's arguments, $HOME and $AAC_TOKEN."""
 
-    def __init__(self, tmp_path: Path, stdout: str, exit_code: int = 0, delay: float = 0, pairs: bool = True) -> None:
-        self.path: Path = tmp_path / "aac"
+    def __init__(
+        self,
+        tmp_path: Path,
+        stdout: str,
+        exit_code: int = 0,
+        delay: float = 0,
+        pairs: bool = True,
+        name: str = "aac",
+    ) -> None:
+        self.path: Path = tmp_path / name
         self.calls_file: Path = tmp_path / "calls.jsonl"
         output_file = tmp_path / "stdout.txt"
         _ = output_file.write_text(stdout)
-        _ = self.path.write_text(
-            "#!/usr/bin/env python3\n"
+        script = tmp_path / f"{name}.py"
+        _ = script.write_text(
             "import json, os, sys, time\n"
             f"with open({str(self.calls_file)!r}, 'a') as f:\n"
             "    f.write(json.dumps({'args': sys.argv[1:], 'home': os.environ.get('HOME'), 'token': os.environ.get('AAC_TOKEN')}) + '\\n')\n"
@@ -49,6 +61,8 @@ class FakeAac:
             f"sys.stdout.write(open({str(output_file)!r}).read())\n"
             f"sys.exit({exit_code})\n"
         )
+        # the interpreter by path (tests change PATH), quoted for paths with spaces
+        _ = self.path.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
         self.path.chmod(self.path.stat().st_mode | stat.S_IXUSR)
 
     def _records(self) -> list[dict[str, list[str] | str | None]]:
@@ -360,6 +374,201 @@ class TestAacVaultLifecycle:
         with AacVault(token="ABC-DEF-123", aac_path=str(fake_aac.path)):
             pass
         assert fake_aac.calls == []
+
+
+class TestAacVaultExecutable:
+    """`aac` receives the pairing token: it is started by an absolute path, never found through the current directory."""
+
+    @pytest.fixture()
+    def layout(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+        """An install directory for the real `aac` and a working directory where an attacker can plant files."""
+        install, work = tmp_path / "install", tmp_path / "work"
+        install.mkdir()
+        work.mkdir()
+        monkeypatch.chdir(work)
+        return install, work
+
+    @staticmethod
+    def _spawned(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Record the executable of each `aac` request while still running it."""
+        spawned: list[str] = []
+        run = subprocess.run
+
+        def spy(
+            cmd: list[str], *, capture_output: bool, text: bool, timeout: int, check: bool, env: dict[str, str]
+        ) -> subprocess.CompletedProcess[str]:
+            spawned.append(cmd[0])
+            return run(cmd, capture_output=capture_output, text=text, timeout=timeout, check=check, env=env)
+
+        monkeypatch.setattr(subprocess, "run", spy)
+        return spawned
+
+    def _request(self, vault: AacVault) -> None:
+        creds = asyncio.run(vault.get_credentials_async("https://github.com"))
+        assert creds is not None
+
+    def test_starts_the_absolute_path_found_on_path(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        install, work = layout
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL))
+        planted = FakeAac(work, _credential_response(GITHUB_CREDENTIAL))
+        monkeypatch.setenv("PATH", str(install))
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123") as vault:
+            self._request(vault)
+        assert spawned == [str(real.path)]
+        assert real.tokens == ["ABC-DEF-123"]
+        assert planted.calls == []
+
+    @pytest.mark.parametrize("entry", [".", "", "bin"], ids=["dot", "empty", "relative"])
+    def test_skips_path_entries_that_resolve_against_the_current_directory(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, entry: str
+    ) -> None:
+        install, work = layout
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL))
+        planted_dir = work / entry
+        planted_dir.mkdir(exist_ok=True)
+        planted = FakeAac(planted_dir, _credential_response(GITHUB_CREDENTIAL))
+        monkeypatch.setenv("PATH", os.pathsep.join([entry, str(install)]))
+        with AacVault(token="ABC-DEF-123") as vault:
+            self._request(vault)
+        assert real.tokens == ["ABC-DEF-123"]
+        assert planted.calls == []
+
+    def test_refuses_an_aac_found_only_in_the_current_directory(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _, work = layout
+        planted = FakeAac(work, _credential_response(GITHUB_CREDENTIAL))
+        monkeypatch.setenv("PATH", ".")
+        vault = AacVault(token="ABC-DEF-123")
+        with pytest.raises(RuntimeError, match="CLI not found"):
+            vault.start()
+        assert planted.calls == []
+
+    def test_does_not_trust_a_lookup_that_searches_the_current_directory_first(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Windows: `shutil.which` and CreateProcess both look in the current directory before PATH
+        install, work = layout
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL))
+        planted = FakeAac(work, _credential_response(GITHUB_CREDENTIAL))
+        monkeypatch.setenv("PATH", str(install))
+
+        def which(cmd: str, mode: int = os.F_OK | os.X_OK, path: str | None = None) -> str | None:
+            return str(planted.path)
+
+        monkeypatch.setattr(shutil, "which", which)
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123") as vault:
+            self._request(vault)
+        assert spawned == [str(real.path)]
+        assert planted.calls == []
+
+    @pytest.mark.parametrize("name", ["aac", "aac.exe", "AAC.EXE"])
+    def test_windows_finds_aac_exe_only_in_path_directories(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        install, work = layout
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        # CreateProcess appends only `.exe`; the other PATHEXT forms would not be started either
+        monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+        planted = [
+            FakeAac(work, "", name=planted_name) for planted_name in ("aac.exe", "aac.cmd", "aac.bat", "aac.com")
+        ]
+        # created with the requested spelling: the test filesystem may be case-sensitive
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL), name=name if "." in name else name + ".exe")
+        monkeypatch.setenv("PATH", os.pathsep.join([".", str(install)]))
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123", aac_path=name) as vault:
+            self._request(vault)
+        # Windows compares file names without case
+        assert [str(Path(executable).resolve()).lower() for executable in spawned] == [str(real.path.resolve()).lower()]
+        assert all(fake.calls == [] for fake in planted)
+
+    @pytest.mark.parametrize("relative", ["./aac", "bin/aac"])
+    def test_an_explicit_relative_path_is_pinned_when_the_vault_starts(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, relative: str
+    ) -> None:
+        _, work = layout
+        (work / relative).parent.mkdir(exist_ok=True)
+        chosen = FakeAac((work / relative).parent, _credential_response(GITHUB_CREDENTIAL))
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123", aac_path=relative) as vault:
+            monkeypatch.chdir(layout[0])
+            self._request(vault)
+        assert all(os.path.isabs(executable) for executable in spawned)
+        assert [Path(executable).resolve() for executable in spawned] == [chosen.path.resolve()]
+
+    def test_an_explicit_path_through_a_symlink_keeps_its_meaning(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        install, work = layout
+        nested = install / "nested"
+        nested.mkdir()
+        real = FakeAac(install, _credential_response(GITHUB_CREDENTIAL))
+        (work / "link").symlink_to(nested)
+        spawned = self._spawned(monkeypatch)
+        with AacVault(token="ABC-DEF-123", aac_path="link/../aac") as vault:
+            self._request(vault)
+        assert [Path(executable).resolve() for executable in spawned] == [real.path.resolve()]
+
+    def test_an_absolute_path_needs_no_current_directory(
+        self, fake_aac: FakeAac, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def deleted() -> str:
+            raise FileNotFoundError("the working directory was removed")
+
+        monkeypatch.setattr(os, "getcwd", deleted)
+        assert aac_module.resolve_executable(str(fake_aac.path)) == str(fake_aac.path)
+
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("\\bin\\aac.exe", "D:\\bin\\aac.exe"),
+            ("/bin/aac.exe", "D:/bin/aac.exe"),
+            ("C:\\bin\\aac.exe", "C:\\bin\\aac.exe"),
+            ("\\\\server\\share\\aac.exe", "\\\\server\\share\\aac.exe"),
+            ("\\\\server\\share", "\\\\server\\share"),
+            ("C:", None),
+            ("C:aac.exe", None),
+            ("bin\\aac.exe", None),
+            ("aac.exe", None),
+        ],
+        ids=["rooted", "rooted-slash", "drive", "unc", "unc-root", "drive-only", "drive-relative", "relative", "bare"],
+    )
+    def test_windows_pins_a_rooted_path_to_the_current_drive(
+        self, monkeypatch: pytest.MonkeyPatch, path: str, expected: str | None
+    ) -> None:
+        # Python before 3.13 calls `\bin\aac.exe` absolute; after a change of drive it would name another file
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        monkeypatch.setattr(os, "getcwd", lambda: "D:\\work")
+        assert aac_module._qualified(path) == expected  # pyright: ignore[reportPrivateUsage]
+
+    def test_windows_refuses_a_drive_relative_aac_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        # a file a bare-name lookup would find: None below means refused, not missing
+        candidate = FakeAac(tmp_path, "", name="C:aac.exe")
+        monkeypatch.setenv("PATH", str(tmp_path))
+        assert aac_module.resolve_executable("C:aac.exe") is None
+        monkeypatch.setattr(aac_module, "_has_directory", lambda path: False)
+        assert aac_module.resolve_executable("C:aac.exe") == str(candidate.path)
+
+    def test_windows_treats_a_backslash_as_a_path_separator(
+        self, layout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: True)
+        assert aac_module._has_directory("bin\\aac")  # pyright: ignore[reportPrivateUsage]
+        monkeypatch.setattr(aac_module, "_is_windows", lambda: False)
+        assert not aac_module._has_directory("bin\\aac")  # pyright: ignore[reportPrivateUsage]
+
+    def test_an_absolute_path_is_used_as_given(self, fake_aac: FakeAac, monkeypatch: pytest.MonkeyPatch) -> None:
+        spawned = self._spawned(monkeypatch)
+        monkeypatch.setenv("PATH", "")
+        with AacVault(token="ABC-DEF-123", aac_path=str(fake_aac.path)) as vault:
+            self._request(vault)
+        assert spawned == [str(fake_aac.path)]
 
 
 class TestAacVaultReadOnly:

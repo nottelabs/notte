@@ -2,6 +2,8 @@
  * Helper function to format error messages
  */
 import { spawn } from 'node:child_process';
+import { constants, accessSync, statSync } from 'node:fs';
+import { delimiter, isAbsolute, sep } from 'node:path';
 
 function formatError(error: unknown): string {
 	if (typeof error === 'object' && error !== null) {
@@ -22,23 +24,72 @@ function formatError(error: unknown): string {
 	return String(error);
 }
 
-function openBrowser(url: string): void {
-	const platform = process.platform;
-	let command: string;
-	let args: string[];
-
-	if (platform === 'darwin') {
-		command = 'open';
-		args = [url];
-	} else if (platform === 'win32') {
-		command = 'rundll32';
-		args = ['url.dll,FileProtocolHandler', url];
-	} else {
-		command = 'xdg-open';
-		args = [url];
+/**
+ * Absolute path of the executable `name` in PATH's absolute directories. A
+ * relative or empty PATH entry means the current directory, which is never
+ * searched.
+ */
+function findOnPath(name: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+	for (const directory of (env.PATH ?? '').split(delimiter)) {
+		if (!isAbsolute(directory)) {
+			continue;
+		}
+		// concatenated, not joined: collapsing `..` before a symlink would name another file
+		const candidate = directory.endsWith(sep) ? directory + name : directory + sep + name;
+		try {
+			if (statSync(candidate).isFile()) {
+				accessSync(candidate, constants.X_OK);
+				return candidate;
+			}
+		} catch {
+			// not there, or not executable: try the next directory
+		}
 	}
+	return undefined;
+}
 
-	const child = spawn(command, args, {
+/**
+ * Whether `root` is a fully qualified Windows path: a drive and a root
+ * (`C:\Windows`) or a share (`\\server\share`). A rooted path without a drive
+ * (`\Windows`) names a folder on whatever drive is current.
+ */
+function isFullyQualifiedWindowsPath(root: string): boolean {
+	return /^[A-Za-z]:[\\/]/.test(root) || /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.test(root);
+}
+
+/**
+ * The command that opens `url` in the user's browser, started by an absolute
+ * path: the URL carries the viewer's session token, and Windows looks a bare
+ * name up in the current directory before PATH.
+ */
+function browserOpenCommand(
+	url: string,
+	platform: NodeJS.Platform = process.platform,
+	env: NodeJS.ProcessEnv = process.env,
+): { command: string; args: string[] } | undefined {
+	if (platform === 'darwin') {
+		return { command: '/usr/bin/open', args: [url] };
+	}
+	if (platform === 'win32') {
+		const systemRoot = [env.SystemRoot, env.windir].find(
+			(root): root is string => root !== undefined && isFullyQualifiedWindowsPath(root),
+		);
+		return {
+			command: `${(systemRoot ?? 'C:\\Windows').replace(/[\\/]+$/, '')}\\System32\\rundll32.exe`,
+			args: ['url.dll,FileProtocolHandler', url],
+		};
+	}
+	const xdgOpen = findOnPath('xdg-open', env);
+	return xdgOpen === undefined ? undefined : { command: xdgOpen, args: [url] };
+}
+
+function openBrowser(url: string): void {
+	const opener = browserOpenCommand(url);
+	if (opener === undefined) {
+		// The viewer is a convenience path: no browser opener on PATH opens nothing.
+		return;
+	}
+	const child = spawn(opener.command, opener.args, {
 		detached: true,
 		stdio: 'ignore',
 	});
@@ -144,4 +195,4 @@ function normalizeJsonSchema(schema: unknown): unknown {
   return out;
 }
 
-export { formatError, normalizeJsonSchema, openBrowser };
+export { browserOpenCommand, formatError, normalizeJsonSchema, openBrowser };
