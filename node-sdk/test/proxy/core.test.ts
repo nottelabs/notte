@@ -663,6 +663,100 @@ describe('handleProxyRequest', () => {
       expect(response.headers.get('content-type')).toBe('image/png');
     });
 
+    describe('bodies that could render on the app origin', () => {
+      const html = '<!doctype html><script>fetch("/api/notte/vaults")</script>';
+
+      async function proxyFile(upstreamHeaders: Record<string, string>, body: BodyInit | null = html) {
+        vi.mocked(globalThis.fetch).mockImplementation(async input => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.host === 'mock-api.notte.cc') {
+            return new Response(null, { status: 307, headers: { location: 'https://bucket.example.com/f1?sig=1' } });
+          }
+          return new Response(body, { status: 200, headers: upstreamHeaders });
+        });
+        return handleProxyRequest(makeRequest('sessions/s1/files/f1'), ['sessions', 's1', 'files', 'f1'], baseConfig());
+      }
+
+      function expectInert(response: Response) {
+        expect(response.headers.get('content-disposition')).toMatch(/^attachment\s*(;|$)/i);
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(response.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+      }
+
+      it('serves a session file that followed the storage redirect as an attachment', async () => {
+        const response = await proxyFile({
+          'content-type': 'text/html',
+          'content-disposition': "attachment; filename*=UTF-8''report.html",
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toBe('text/html');
+        expect(response.headers.get('content-disposition')).toBe("attachment; filename*=UTF-8''report.html");
+        expectInert(response);
+        expect(await response.text()).toBe(html);
+      });
+
+      it.each([
+        ['text/html', {}],
+        ['image/svg+xml', {}],
+        ['application/xhtml+xml', {}],
+        ['text/xml', {}],
+        ['TEXT/HTML; charset=utf-8', {}],
+        ['', {}],
+        ['text/html', { 'content-disposition': 'inline' }],
+        ['text/html', { 'content-disposition': 'INLINE; filename="report.html"' }],
+        ['text/html', { 'content-disposition': 'attachmentx' }],
+        ['text/html', { 'content-disposition': 'form-data; name="report"' }],
+        ['text/html', { 'content-disposition': 'Attachment;filename=report.html' }],
+        ['application/octet-stream', {}],
+        ['text/plain', {}],
+      ])('makes a %s body inert whatever the upstream disposition (%j)', async (contentType, extra) => {
+        const headers: Record<string, string> = { ...(extra as Record<string, string>) };
+        if (contentType) headers['content-type'] = contentType;
+        const response = await proxyFile(headers);
+
+        expectInert(response);
+        const disposition = (extra as Record<string, string>)['content-disposition'];
+        if (!disposition || !/^attachment(;|$)/i.test(disposition)) {
+          expect(response.headers.get('content-disposition')).toBe('attachment');
+        }
+      });
+
+      it('makes a body without a stream inert too', async () => {
+        const upstream = new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
+        Object.defineProperty(upstream, 'body', { value: null });
+        vi.mocked(globalThis.fetch).mockResolvedValue(upstream);
+        const response = await handleProxyRequest(makeRequest('sessions/s1/files/f1'), ['sessions', 's1', 'files', 'f1'], baseConfig());
+
+        expectInert(response);
+        expect(await response.text()).toBe(html);
+      });
+
+      it('keeps JSON and event streams readable by the client, with nosniff and a sandboxing CSP', async () => {
+        vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+          new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } }),
+        );
+        const json = await handleProxyRequest(makeRequest('sessions'), ['sessions'], baseConfig());
+        expect(json.headers.get('content-disposition')).toBeNull();
+        expect(json.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(json.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+        expect(await json.json()).toEqual({ ok: true });
+
+        vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+          new Response('data: 1\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+        );
+        const sse = await handleProxyRequest(makeRequest('anything/start', { method: 'POST', body: '{}' }), ['anything', 'start'], baseConfig());
+        expect(sse.headers.get('content-disposition')).toBeNull();
+        expect(sse.headers.get('x-content-type-options')).toBe('nosniff');
+      });
+
+      it('does not treat an HTML type that mentions json as JSON', async () => {
+        const response = await proxyFile({ 'content-type': 'text/html; x=application/json' });
+        expectInert(response);
+        expect(response.headers.get('content-disposition')).toBe('attachment');
+      });
+    });
+
     it('should return 502 when fetch fails', async () => {
       vi.mocked(globalThis.fetch).mockRejectedValue(new Error('Connection refused'));
 
