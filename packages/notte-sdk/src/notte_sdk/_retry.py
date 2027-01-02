@@ -22,6 +22,7 @@ What is retried:
 Nothing else is retried: 500, other 5xx codes, and 4xx always surface as is.
 """
 
+import math
 import random
 import socket
 import time
@@ -131,7 +132,7 @@ def parse_retry_after(header: str | None, now: float | None = None) -> float | N
     except ValueError:
         pass
     else:
-        return seconds if seconds >= 0 else None
+        return seconds if math.isfinite(seconds) and seconds >= 0 else None
     try:
         date = parsedate_to_datetime(value)
     except (TypeError, ValueError):
@@ -143,7 +144,8 @@ def parse_retry_after(header: str | None, now: float | None = None) -> float | N
 
 def backoff_delay(attempt: int, rand: Callable[[], float] = random.random) -> float:
     """Exponential backoff with full jitter for the retry following attempt ``attempt`` (0-based)."""
-    return rand() * min(RETRY_MAX_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS * 2**attempt)
+    max_exponent = math.ceil(math.log2(RETRY_MAX_DELAY_SECONDS / RETRY_BASE_DELAY_SECONDS))
+    return rand() * min(RETRY_MAX_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS * 2 ** min(attempt, max_exponent))
 
 
 def retry_delay(attempt: int, retry_after: str | None, rand: Callable[[], float] = random.random) -> float | None:
