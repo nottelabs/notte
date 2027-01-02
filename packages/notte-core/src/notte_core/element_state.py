@@ -163,7 +163,7 @@ def mask_split_secrets(states: Mapping[str, ElementState], secrets: Mapping[str,
     for (element_id, value), found in zip(fields, spans):
         if not found:
             continue
-        cut = _cut_secret_start(value, matcher, literals) if states[element_id].value_truncated else None
+        cut = cut_secret_start(value, matcher, literals) if states[element_id].value_truncated else None
         if cut is not None:
             # A cut value ending with a secret's start: `masked` finds that start only in the value as it is, which a
             # part replaced here would break up (the end of a card number's start read as a code's first digits).
@@ -204,14 +204,14 @@ def _mask_cut_secret(text: str, matcher: SecretMatcher, literals: list[str], sec
     """`text` with its secrets replaced, and the start of a secret it ends with (cut) replaced too. The end is matched
     on the text as it is, before whole secrets are replaced: replacing one secret inside another one's start (a pin
     inside a card number's groups) would break that start up and leave the rest of it visible."""
-    cut = _cut_secret_start(text, matcher, literals)
+    cut = cut_secret_start(text, matcher, literals)
     if cut is None:
         return matcher.replace(text, secrets)
     start, cut_secret = cut
     return matcher.replace(text[:start], secrets) + secrets[cut_secret]
 
 
-def _cut_secret_start(text: str, matcher: SecretMatcher, literals: list[str]) -> tuple[int, str] | None:
+def cut_secret_start(text: str, matcher: SecretMatcher, literals: list[str]) -> tuple[int, str] | None:
     """Where the start of a secret that a cut `text` ends with begins (a whole secret running into it included), and
     which secret it is, or None (see `_mask_cut_secret`)."""
     # (length, secret, matched formatted): each secret's start at the end, as typed, with its whitespace collapsed

@@ -320,9 +320,13 @@ class ActHistory:
             self.entries[-1].pending = False
             # masked here, before names and messages are cut to their display length (a protected value across the
             # cut would keep its start); a message the browser cut can end with a protected value's start, which only
-            # `cut_text` masks
+            # `cut_text` masks. Kept in the history, sent again while the page no longer shows it: read from the
+            # states as the models are told them, a vault secret the message reformatted masked too
             self.entries[-1].field_errors = field_errors(
-                page, display_text=self.privacy.text, display_cut=self.privacy.cut_text
+                page,
+                display_text=self.privacy.text,
+                display_cut=self.privacy.cut_text,
+                shown_states=self.privacy.states(page.states),
             )
             source_url = self.entries[-1].source_url
             self.entries[-1].left_page = source_url is not None and source_url != page.url
@@ -828,6 +832,8 @@ async def run_act(
             display_cut=history.privacy.cut_text,
             # the titles around an element, read from the page's DOM: its own text
             display_context=history.privacy.shown,
+            # a select's options are the page's own text too
+            display_option=history.privacy.shown,
             shown_states=history.privacy.states(page.states),
             # the fields the writer had no value for (in this call or an earlier one), not offered to TYPE_TEXT
             no_text=history.no_text(page, instruction) | left_empty,
@@ -1219,7 +1225,8 @@ async def _answer_dialog(
     if accept and dialog.kind == "prompt":
         context = WriteContext(
             goal=history.privacy.text(instruction),
-            field={"label": message, "kind": "dialog prompt", "value": history.privacy.text(dialog.default)},
+            # the text the page put in the prompt: its own text, masked as its message is (a vault secret reformatted)
+            field={"label": message, "kind": "dialog prompt", "value": history.privacy.shown(dialog.default)},
             page=state.page.model_dump(),
             recent_actions=state.recent_actions,
             variables=sorted(variables),
@@ -1324,7 +1331,8 @@ def _write_context(
         "value": target.value or "",
     }
     field.update(field_context(page, target.element_id, labels, history.privacy.text, exclude=target.label))
-    state = page.states.get(target.element_id)
+    # the field's state as the models are told it (`ActPrivacy.states`): its error can repeat a vault secret reformatted
+    state = history.privacy.states(page.states).get(target.element_id)
     if state is not None and state.invalid:
         field["invalid"] = True
     if state is not None and state.error:
@@ -1416,6 +1424,8 @@ async def run_choose(
             display_cut=history.privacy.cut_text,
             # the titles around an element, read from the page's DOM: its own text
             display_context=history.privacy.shown,
+            # a select's options are the page's own text too
+            display_option=history.privacy.shown,
             shown_states=history.privacy.states(page.states),
         ).elements,
         recent_actions=history.privacy.payload(history.recent()),

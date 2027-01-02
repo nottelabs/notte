@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from notte_core.act.space import ObservedPage, decode_attribute_value, render_attribute_value, render_tag_name
 from notte_core.credentials.matching import SecretMatcher, encoded_spellings, replace_spans
-from notte_core.element_state import ElementState, mask_split_secrets
+from notte_core.element_state import ElementState, cut_secret_start, mask_split_secrets
 
 # whitespace inside a protected value as the page may show it: spaces, line breaks, or a break onto the next line of
 # the rendered page, after that line's element prefix (`_[:]`, `I1[:]`)
@@ -22,6 +22,8 @@ _CUT_ATTRIBUTE = re.compile(r'((?<![\w-])-*+\b[\w-]++=")([^"\n]*)\.\.\.(?=")')
 # a rendered element's tag, its attributes, and a component header: what says what an element is (`_structure`)
 # (a tag name as the renderer writes it: `x.button`, `x&#44;y`, `render_tag_name`)
 _TAG = re.compile(r'</?(?:[^\W\d]|[:_])(?:[\w.:-]|&#\d+;)*(?:\s(?:[^<>"\n]|"[^"\n]*")*)?>')
+# a `{{name}}` placeholder: a variable's, or a vault placeholder of that form
+_PLACEHOLDER = re.compile(r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}")
 # an action id at the start of a rendered line (`I1[:]`): what the model refers to an element by
 _ACTION_ID = re.compile(r"^\s*[A-Z]\d+\[:\]", re.MULTILINE)
 _ATTRIBUTE = re.compile(r'(?<![\w-])-*+\b([\w-]++)="([^"\n]*)"')
@@ -144,6 +146,11 @@ def _around(start: int, end: int, ranges: list[tuple[int, int]]) -> list[tuple[i
     return pieces
 
 
+def _inside(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    """`[start, end)` is a part of one of `ranges` other than all of it (a short secret inside a vault placeholder)."""
+    return any(s <= start and end <= e and (s, e) != (start, end) for s, e in ranges)
+
+
 def _cut_prefix_length(value: str, literal: str, minimum: int) -> int:
     """The length of the longest start of `literal` (from `minimum` characters) `value` ends with, 0 for none."""
     for length in range(min(len(literal), len(value)), min(minimum, len(literal)) - 1, -1):
@@ -179,6 +186,15 @@ class ActPrivacy:
     secrets: dict[str, str] = field(default_factory=dict, repr=False)
     # masking runs on every element and line of the page: its patterns are built once per set of replacements
     _patterns: _Patterns | None = field(default=None, init=False, repr=False, compare=False)
+    # the last states masked (`states`), with the secrets they were masked with
+    _states: (
+        tuple[
+            Mapping[str, ElementState],
+            tuple[tuple[tuple[str, str], ...], tuple[tuple[str, str], ...]],
+            Mapping[str, ElementState],
+        ]
+        | None
+    ) = field(default=None, init=False, repr=False, compare=False)
 
     def remember(self, variables: Mapping[str, str]) -> None:
         for name, value in variables.items():
@@ -192,10 +208,98 @@ class ActPrivacy:
                 self.secrets[value] = placeholder
 
     def states(self, states: Mapping[str, ElementState]) -> Mapping[str, ElementState]:
-        """`states` (by element id, in document order) with each part of a vault secret spread over several fields
-        (a code typed one digit per box, a card number in four boxes) replaced by its placeholder: `text` masks one
-        value at a time, and no field holds such a secret alone (`mask_split_secrets`)."""
-        return mask_split_secrets(states, self.secrets) if self.secrets else states
+        """`states` (by element id, in document order) as the models are told them: each vault secret replaced by its
+        placeholder in the field values and error messages as observe masks them (`mask_states`), as typed or as the
+        page reformatted it (a card number in groups, full-width digits), and each part of one spread over several
+        fields (a code typed one digit per box, a card number in four boxes). `text` masks only the exact spellings,
+        which a typed value is compared on (`readback`): every value or message of a state shown to a model is read
+        from here, never from the page's own states."""
+        if not self.secrets:
+            return states
+        key = (tuple(self.replacements.items()), tuple(self.secrets.items()))
+        cached = self._states
+        if cached is not None and cached[0] is states and cached[1] == key:
+            return cached[2]
+        masked: dict[str, ElementState] = {}
+        for element_id, state in mask_split_secrets(states, self.secrets).items():
+            value = None if state.value is None else self._state_text(state.value, cut=state.value_truncated)
+            error = None if state.error is None else self._state_text(state.error, cut=state.error_truncated)
+            if (value, error) == (state.value, state.error):
+                masked[element_id] = state
+                continue
+            # the browser hashed the whole value: the digest could confirm a guess of a hidden or masked part
+            digest = None if state.value_truncated or value != state.value else state.value_digest
+            masked[element_id] = state.model_copy(update={"value": value, "error": error, "value_digest": digest})
+        # the same page is shown several times in one step (its elements, the writer's field, the history)
+        self._states = (states, key, masked)
+        return masked
+
+    def _state_text(self, value: str, *, cut: bool) -> str:
+        """A field's value or error message as the models are told it: every protected value masked in one pass over
+        the text as the page has it, the caller values and the exact spellings (as `text` masks them) with the vault
+        secrets as typed or as the page reformatted them, anywhere in it (as observe masks a field,
+        `ElementState.masked`). Overlapping matches become one (`replace_spans`), so neither value stays partly
+        visible (a username inside a caller's email). A vault placeholder already in it (a secret split over several
+        fields, `mask_split_secrets`) is kept whole against the vault secrets (`_kept`). With `cut` (the browser cut
+        the text), a protected value it ends with the start of is masked from there, as `cut_text` and
+        `ElementState.masked` mask it."""
+        compiled = self._compiled()
+        placeholders = self._placeholder_ranges(value)
+        spans = [
+            (m.start(), m.end(), text)
+            for m in compiled.literals.finditer(value)
+            if not self._kept(m.start(), m.end(), text := compiled.lookup.get(m.group(), m.group()), placeholders)
+        ]
+        spans += [(m.start(), m.end(), text) for pattern, text in compiled.multiline for m in pattern.finditer(value)]
+        spans += [
+            (start, end, self.secrets[secret])
+            for start, end, secret in compiled.matcher.secret_spans(value)
+            if not self._kept(start, end, self.secrets[secret], placeholders)
+        ]
+        if cut:
+            start = self._cut_start(value, compiled.matcher, placeholders)
+            if start is not None:
+                # merged with every match it overlaps, and those they overlap (`replace_spans`): none is cut in two
+                spans.append((start[0], len(value), start[1]))
+        return replace_spans(value, spans, {text: text for _start, _end, text in spans}) if spans else value
+
+    def _cut_start(
+        self, value: str, matcher: SecretMatcher, placeholders: list[tuple[int, int]]
+    ) -> tuple[int, str] | None:
+        """Where the start of a protected value a cut `value` ends with begins, and its placeholder: a vault secret as
+        the page formatted it (`cut_secret_start`), or a protected literal as typed or with its whitespace collapsed
+        (`_cut_suffix`), the earliest of them. None when there is none, or it starts inside a vault placeholder."""
+        found: list[tuple[int, str]] = []
+        vault = cut_secret_start(value, matcher, sorted(self.secrets, key=len, reverse=True))
+        if vault is not None:
+            found.append((vault[0], self.secrets[vault[1]]))
+        best: tuple[int, int, str] | None = None
+        for literal in self.replacements:
+            length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
+            if length > 0 and (best is None or (length, len(literal)) > best[:2]):
+                best = (length, len(literal), literal)
+        if best is not None:
+            found.append((len(value) - best[0], self.replacements[best[2]]))
+        found = [(at, text) for at, text in found if not self._kept(at, len(value), text, placeholders)]
+        return min(found, key=lambda item: item[0]) if found else None
+
+    def _placeholder_ranges(self, value: str) -> list[tuple[int, int]]:
+        """Where `value` holds a vault placeholder (`4242 4242 4242 4242`, `cooljohnny1567`), which a short vault
+        secret (a CVV, a PIN, a username) can be a part of (`_kept`)."""
+        return [
+            (m.start(), m.end())
+            for placeholder in set(self.secrets.values())
+            if placeholder
+            for m in re.finditer(re.escape(placeholder), value)
+        ]
+
+    def _kept(self, start: int, end: int, placeholder: str, ranges: list[tuple[int, int]]) -> bool:
+        """A match of `[start, end)`, masked with `placeholder`, is left as it is: a vault secret's that is a part of a
+        vault placeholder of `ranges` (a CVV `424` in the card placeholder `4242 4242 4242 4242`, a username `john` in
+        its own placeholder `cooljohnny1567`). Masking it would
+        leave neither readable, and the placeholder is the same public text whatever the secrets. A caller value is
+        always masked, and so is a match over the placeholder's edge (`_inside`)."""
+        return placeholder in self.secrets.values() and _inside(start, end, ranges)
 
     def _protect(self, value: str, placeholder: str) -> None:
         if not value:
@@ -221,11 +325,15 @@ class ActPrivacy:
 
     def _cut_suffix(self, value: str) -> str:
         # the literal whose start covers most of the end of `value` (the longer literal on a tie), so that a shorter
-        # one inside it cannot leave the rest of its start visible
+        # one inside it cannot leave the rest of its start visible; never a vault secret's starting inside a vault
+        # placeholder (the end of `4242 4242 4242 4242` is no start of a PIN `4242 ...`, `_kept`)
+        placeholders = self._placeholder_ranges(value)
         best: tuple[int, int, str] | None = None
         for literal in self.replacements:
             # as typed, and with its whitespace collapsed as rendered text shows it (a field's error message)
             length = max(_cut_prefix_length(value, shown, 3) for shown in (literal, " ".join(literal.split())))
+            if length > 0 and self._kept(len(value) - length, len(value), self.replacements[literal], placeholders):
+                continue
             if length > 0 and (best is None or (length, len(literal)) > best[:2]):
                 best = (length, len(literal), literal)
         if best is None:
@@ -244,9 +352,16 @@ class ActPrivacy:
     def _flat_text(self, value: str) -> str:
         """`text` on `value` as plain text: its attribute values are not decoded."""
         value = _CUT_ATTRIBUTE.sub(lambda match: match[1] + self._cut_suffix(match[2]) + "...", value)
-        # One pass avoids replacing parts of placeholders emitted by another replacement.
+        # One pass avoids replacing parts of placeholders emitted by another replacement. A vault placeholder already in
+        # the text is kept whole against the vault secrets too (a CVV `424` in `4242 4242 4242 4242`, `_kept`)
         compiled = self._compiled()
-        value = compiled.literals.sub(lambda match: compiled.lookup.get(match.group(), match.group()), value)
+        placeholders = self._placeholder_ranges(value)
+
+        def masked(match: re.Match[str]) -> str:
+            text = compiled.lookup.get(match.group(), match.group())
+            return match.group() if self._kept(match.start(), match.end(), text, placeholders) else text
+
+        value = compiled.literals.sub(masked, value)
         return self._multiline(value)
 
     def shown_masked(self, value: str) -> str:
@@ -340,10 +455,12 @@ class ActPrivacy:
         structure = _structure(value) if description else []
         ids = [(m.start(), m.end()) for m in _ACTION_ID.finditer(value)] if description else []
         kept = [(id_start - 1, id_end) for id_start, id_end in ids]
+        placeholders = self._placeholder_ranges(value)
         spans = [
             (m.start(), m.end(), compiled.lookup.get(m.group(), m.group()))
             for m in compiled.literals.finditer(value)
             if not _overlaps(m.start(), m.end(), ids)
+            and not self._kept(m.start(), m.end(), compiled.lookup.get(m.group(), m.group()), placeholders)
         ]
         # a protected value with other whitespace than single spaces, as `_multiline` masks it; one over a line break
         # is masked on each line, around the next line's action id and the line break before it
@@ -458,8 +575,20 @@ class ActPrivacy:
             for literal, placeholder in self.replacements.items():
                 if placeholder not in vault_placeholders:
                     _ = lookup.setdefault(matcher.replace_shown(literal, self.secrets), placeholder)
+                    # and as a field shows it once `states` masked the vault secrets in it anywhere, not only as whole
+                    # words (`ElementState.masked`): `jane` inside `janeprivate@x.org`
+                    _ = lookup.setdefault(matcher.replace(literal, self.secrets), placeholder)
             literals = sorted(lookup, key=len, reverse=True)
-            pattern = r"\{\{[A-Za-z_][A-Za-z0-9_]*\}\}|" + "|".join(re.escape(key) for key in literals)
+            # a placeholder is kept whole, unless a caller value starts with it (`{{username}}private@x.org`): those
+            # spellings are tried first, the rest after it
+            leading = [key for key in literals if _PLACEHOLDER.match(key) and _PLACEHOLDER.fullmatch(key) is None]
+            pattern = "|".join(
+                [
+                    *(re.escape(key) for key in leading),
+                    _PLACEHOLDER.pattern,
+                    *(re.escape(key) for key in literals if key not in leading),
+                ]
+            )
             multiline: list[tuple[re.Pattern[str], str]] = []
             for literal in literals:
                 # accessible names and rendered text collapse and trim whitespace
